@@ -125,9 +125,9 @@ describe("optionality", () => {
   it("adds a fourth tab and fetches nothing use-case related until it is opened", async () => {
     await import("./app.js");
     await flush();
-    expect($$(".view-tab").map((t) => t.textContent)).toEqual(["Screens", "Design System", "Board", "Use Cases, Beta"]);
+    expect($$(".view-tab").map((t) => t.textContent)).toEqual(["Screens", "Board", "Design System", "Use Cases, Beta"]);
     expect($("#usecases-view").hidden).toBe(true);
-    // The only read is the Screens tab's reverse entry (list_use_cases scoped to the open screen); the Use Cases tab fetches nothing itself.
+    // The only read is the Notes panel's reverse entry (list_use_cases scoped to the open screen); the Use Cases tab fetches nothing itself.
     expect(useCaseCalls().every((c) => c.tool === "list_use_cases" && c.body.screen === "editor")).toBe(true);
     expect(calls.some((c) => c.tool === "list_use_cases" && c.body.include)).toBe(false);
     expect($(".uc-guide")).toBeNull(); // nothing is rendered either, not even the empty guide
@@ -148,27 +148,23 @@ describe("optionality", () => {
     expect(calls.some((c) => c.method !== "GET" && /set_use_cases|generate_personas|delete_entity/.test(c.tool ?? ""))).toBe(false);
   });
 
-  it("while it shows, the Screens and Context sidebars and the Elements panel make way; every other view comes back unchanged", async () => {
+  it("while it shows, the Screens card makes way; every other view comes back unchanged", async () => {
     await import("./app.js");
     await flush();
     expect($("#sidebar-screens").hidden).toBe(false);
     await openTab();
     expect($("#sidebar-screens").hidden).toBe(true);
-    expect($("#sidebar-context").hidden).toBe(true);
-    expect($("#inspector").hidden).toBe(true);
     expect($("#screens-view").hidden).toBe(true);
-    expect($("#flow-mode-toggle").disabled).toBe(true);
-    expect($("#comment-mode-toggle").disabled).toBe(true);
-    expect($("#inspect-mode-toggle").disabled).toBe(true);
+    expect($("#flow-mode-toggle").getAttribute("aria-disabled")).toBe("true");
+    expect($("#comment-mode-toggle").getAttribute("aria-disabled")).toBe("true");
+    expect($("#inspect-mode-toggle").getAttribute("aria-disabled")).toBe("true");
     $('[data-view="screens"]').click();
     await flush();
     expect($("#usecases-view").hidden).toBe(true);
     expect($("#sidebar-screens").hidden).toBe(false);
-    expect($("#sidebar-context").hidden).toBe(false);
-    expect($("#inspector").hidden).toBe(false);
     expect($("#screens-view").hidden).toBe(false);
-    expect($("#flow-mode-toggle").disabled).toBe(false);
-    expect($("#inspect-mode-toggle").disabled).toBe(false);
+    expect($("#flow-mode-toggle").getAttribute("aria-disabled")).toBe(null);
+    expect($("#inspect-mode-toggle").getAttribute("aria-disabled")).toBe(null);
     $('[data-view="board"]').click();
     await flush();
     expect($("#usecases-view").hidden).toBe(true);
@@ -368,7 +364,7 @@ describe("with use cases", () => {
     await flush();
     expect($(".uc-plist").textContent).toBe("Personas could not be loaded.");
     expect($("#uc-add").getAttribute("aria-disabled")).toBe("true");
-    expect($("#uc-add").title).toBe("Saving is paused until usecases/personas.json is fixed.");
+    expect($("#uc-add").dataset.tooltip).toBe("Saving is paused until usecases/personas.json is fixed.");
     $$(".uc-subtab")[3].click();
     await flush();
     expect($$(".uc-plist")[1].textContent).toBe("Data objects could not be loaded.");
@@ -404,10 +400,10 @@ describe("with use cases", () => {
     const add = $("#uc-add");
     expect(add.getAttribute("aria-disabled")).toBe("true");
     expect(add.disabled).toBe(false);
-    expect(add.title).toBe(reason);
+    expect(add.dataset.tooltip).toBe(reason);
     const edit = $$(".uc-actions .chrome-btn").find((b) => b.textContent.includes("Edit"));
     expect(edit.getAttribute("aria-disabled")).toBe("true");
-    expect(edit.title).toBe(reason);
+    expect(edit.dataset.tooltip).toBe(reason);
     expect($(".uc-variant-chip[data-kind=add]").getAttribute("aria-disabled")).toBe("true");
     calls.length = 0;
     add.click();
@@ -440,7 +436,7 @@ describe("with use cases", () => {
         for (const control of controls) {
           expect(control.getAttribute("aria-disabled"), selector).toBe("true");
           expect(control.disabled).toBeFalsy();
-          expect(control.title, selector).toBe(reason);
+          expect(control.dataset.tooltip, selector).toBe(reason);
           control.click();
         }
       }
@@ -461,14 +457,14 @@ describe("with use cases", () => {
       await openTab();
       const worldReason = "Saving is paused until usecases/world.json is fixed.";
       expect($("#uc-add").getAttribute("aria-disabled")).toBe("true");
-      expect($("#uc-add").title).toBe(worldReason);
+      expect($("#uc-add").dataset.tooltip).toBe(worldReason);
       const edit = $$(".uc-actions .chrome-btn").find((b) => b.textContent.includes("Edit"));
       expect(edit.getAttribute("aria-disabled")).toBe("true");
       $$(".uc-subtab").find((b) => b.dataset.section === "personas").click();
       await flush();
       const persona = $(".uc-content .uc-persona-new");
       expect(persona.getAttribute("aria-disabled")).toBe("true");
-      expect(persona.title).toBe(worldReason);
+      expect(persona.dataset.tooltip).toBe(worldReason);
       persona.click();
       await flush();
       expect($(".uc-dialog")).toBeNull();
@@ -532,7 +528,7 @@ describe("reverse entry", () => {
     store = { personas, dimensions, objects, cases: [caseOf(1, "mapping/elements", "ready"), caseOf(2, "personas")] };
     await import("./app.js");
     await flush();
-    expect($("#screen-usecases").hidden).toBe(false); // straight into Screens, the Use Cases tab never opened
+    expect($("#screen-usecases").hidden).toBe(false); // straight into Screens, the Use Cases tab never opened (it lives in the Notes panel, CHR-1268)
     expect(calls.some((c) => c.tool === "list_use_cases" && c.body.include)).toBe(false);
     expect($(".screen-usecases-sub").textContent).toBe("Steps that map to editor");
     expect($$(".screen-usecases-row").map((r) => r.textContent)).toEqual(["Case 1", "Case 2"]);
@@ -582,13 +578,12 @@ describe("review round 1", () => {
 });
 
 describe("review fixes", () => {
-  it("the Context panel markup keeps unique ids and the notes -> comments sibling rule (comments divider)", async () => {
+  it("the shell markup keeps unique ids", async () => {
     await import("./app.js");
     await flush();
     const ids = $$("[id]").map((e) => e.id);
     expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
-    expect($("#notes-panel").nextElementSibling.id).toBe("comments-panel");
-    expect($("#screen-usecases").nextElementSibling.id).toBe("notes-panel");
+    expect($("#notes-panel").contains($("#screen-usecases"))).toBe(true);
   });
 
   it("events that arrive while the tab is hidden are applied: coming back shows the new state", async () => {
@@ -618,7 +613,7 @@ describe("review fixes", () => {
       .click();
     await flush();
     expect(calls.some((c) => c.path === "/api/use-case")).toBe(true);
-    expect($("dialog")).not.toBeNull();
+    expect($("dialog.uc-dialog")).not.toBeNull();
   });
 
   it("a group with a trailing slash (not addressable as a tree path) switches to the flat list, so every case is reachable", async () => {
@@ -780,7 +775,7 @@ describe("world pool", () => {
     await flush();
     $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "New entity").click();
     await flush();
-    const field = document.querySelector("dialog input[autofocus]");
+    const field = document.querySelector("dialog.uc-dialog input[autofocus]");
     field.value = "Household policy";
     field.dispatchEvent(new Event("input", { bubbles: true }));
     [...document.querySelectorAll("dialog .uc-foot-actions button")].find((b) => b.textContent === "Create entity").click();
@@ -791,7 +786,7 @@ describe("world pool", () => {
     // an entry opens its dialog, and a delete names the entity kind (and nothing else)
     $(".uc-world-page tr[data-id=leo] .uc-link-row").click();
     await flush();
-    expect(document.querySelector("dialog h1").textContent).toBe("Edit entity");
+    expect(document.querySelector("dialog.uc-dialog h1").textContent).toBe("Edit entity");
     [...document.querySelectorAll("dialog .uc-foot-actions button")].find((b) => b.textContent === "Delete").click();
     await flush();
     [...document.querySelectorAll("dialog .uc-foot-actions button")].find((b) => b.textContent === "Delete Leo").click();
@@ -809,7 +804,7 @@ describe("world pool", () => {
     const dialogButton = (label) => [...document.querySelectorAll("dialog .uc-foot-actions button")].find((b) => b.textContent === label);
     $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "New relationship type").click();
     await flush();
-    const label = document.querySelector("dialog input[autofocus]");
+    const label = document.querySelector("dialog.uc-dialog input[autofocus]");
     label.value = "holds";
     label.dispatchEvent(new Event("input", { bubbles: true }));
     dialogButton("Create relationship type").click();
@@ -817,7 +812,7 @@ describe("world pool", () => {
     expect(calls.filter((c) => c.tool === "set_use_cases").at(-1).body).toEqual({ relationship_types: [{ id: "holds", label: "holds" }] });
     $(".uc-cst[data-constellation=couple] .uc-link-row").click();
     await flush();
-    expect(document.querySelector("dialog h1").textContent).toBe("Edit constellation");
+    expect(document.querySelector("dialog.uc-dialog h1").textContent).toBe("Edit constellation");
     dialogButton("Delete").click();
     await flush();
     dialogButton("Delete Couple without children").click();
@@ -841,7 +836,7 @@ describe("world pool", () => {
     await flush();
     $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "Generate…").click();
     await flush();
-    expect(document.querySelector("dialog .uc-segmented [aria-checked=true]").textContent).toBe("Constellations");
+    expect(document.querySelector("dialog.uc-dialog .uc-segmented [aria-checked=true]").textContent).toBe("Constellations");
     [...document.querySelectorAll("dialog button")].find((b) => b.textContent.includes("Preview")).click();
     await flush();
     const dry = calls.find((c) => c.tool === "generate_personas");
@@ -858,7 +853,7 @@ describe("world pool", () => {
     expect($$(".uc-guide-steps button").map((b) => b.textContent)).toEqual(["addNew entity", "addNew relationship type", "addNew constellation", "Generate constellations"]);
     $$(".uc-guide-steps button").find((b) => b.textContent.endsWith("New constellation")).click();
     await flush();
-    expect(document.querySelector("dialog h1").textContent).toBe("New constellation");
+    expect(document.querySelector("dialog.uc-dialog h1").textContent).toBe("New constellation");
   });
 
   it("a world that cannot be read says so in the World tab, the filter menu and a toast, never an empty world", async () => {

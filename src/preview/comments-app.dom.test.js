@@ -90,24 +90,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("right panel collapse button", () => {
-  it("names the active tab in label and tooltip, also after collapse and expand", async () => {
-    memoryStorage.set("artisign.inspector.collapsed", "false");
-    await boot("one");
-    const btn = $("#inspector-collapse");
-    const names = () => [btn.getAttribute("aria-label"), btn.dataset.tooltip];
-    expect(names()).toEqual(["Collapse Elements panel", "Collapse Elements panel"]);
-    $("#panel-tab-activity").click();
-    expect(names()).toEqual(["Collapse Activity panel", "Collapse Activity panel"]);
-    btn.click();
-    expect(names()).toEqual(["Expand Activity panel", "Expand Activity panel"]);
-    btn.click();
-    expect(names()).toEqual(["Collapse Activity panel", "Collapse Activity panel"]);
-    $("#panel-tab-elements").click();
-    expect(names()).toEqual(["Collapse Elements panel", "Collapse Elements panel"]);
-  });
-});
-
 const TS = "2026-11-26T10:00:00.000Z";
 function seedThreads() {
   threadData = {
@@ -148,25 +130,28 @@ describe("canvas comments", () => {
       ["2", "agent", "detached", "Comment 2 on gone, detached"],
     ]);
     expect(pins().every((p) => p.tagName === "BUTTON")).toBe(true);
-    expect($("#comments-row-label").textContent).toBe("2 open comments");
-    expect($("#comments-row-hint").textContent).toBe("1 detached · shown on canvas");
+    expect($("#comment-count-badge").textContent).toBe("2");
+    expect($("#comment-count-badge").hidden).toBe(false);
+    expect($("#comments-tool-toggle").getAttribute("aria-label")).toBe("Comments, 2 open"); // the count is the Comments tool's badge
+    expect($("#comments-tool-toggle").contains($("#comment-count-badge"))).toBe(true);
+    expect($("#comment-mode-toggle").getAttribute("aria-label")).toBe("Comment");
   });
 
-  it("the sidebar row reads No open comments without threads", async () => {
+  it("the Comments tool carries no count without threads", async () => {
     await boot("one");
     loadFrame();
-    expect($("#comments-row-label").textContent).toBe("No open comments");
-    expect($("#comments-row-hint").hidden).toBe(true);
+    expect($("#comment-count-badge").hidden).toBe(true);
+    expect($("#comments-tool-toggle").getAttribute("aria-label")).toBe("Comments");
     expect(pins()).toEqual([]);
   });
 
-  it("the sidebar row turns comment mode on and focuses the first pin", async () => {
+  it("the Comment tool turns comment mode on and shows the banner; there is no floating canvas toolbar any more (CHR-1268)", async () => {
     seedThreads();
     await boot("one");
     loadFrame();
-    $("#comments-row").click();
+    expect($("#comment-toolbar")).toBeNull();
+    $("#comment-mode-toggle").click();
     expect($("#comment-mode-toggle").getAttribute("aria-pressed")).toBe("true");
-    expect(document.activeElement).toBe(pins()[0]);
     expect($("#comment-banner").hidden).toBe(false);
   });
 
@@ -183,7 +168,7 @@ describe("canvas comments", () => {
     expect(pins()[0].dataset.active).toBe("true");
     expect($(".comment-target-outline").hidden).toBe(false);
     pins()[1].click();
-    expect(document.querySelectorAll(".comment-popover:not([hidden])")).toHaveLength(1);
+    expect(document.querySelectorAll(".comment-popover[open]")).toHaveLength(1);
     expect($(".comment-popover-header b").textContent).toBe("#2");
     expect($(".comment-popover-alert").hidden).toBe(false); // the detached thread offers Pick element
   });
@@ -266,30 +251,252 @@ describe("canvas comments", () => {
     expect(posts).toEqual([{ action: "reanchor", comment_id: "c2", screen: "one", node_id: "card-trigger" }]);
   });
 
-  it("the toolbar is one tab stop with arrow-key movement", async () => {
+  it("the tool bar is one vertical toolbar and one tab stop, arrows walk down and up (the roving fallback where the browser has no focusgroup)", async () => {
     await boot("one");
     loadFrame();
-    const tools = ["#comment-tool-select", "#comment-tool-comment", "#comment-tool-resolved", "#comment-tool-hide"].map($);
-    expect(tools.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1]);
+    const bar = $("#tool-bar");
+    expect([bar.getAttribute("role"), bar.getAttribute("aria-orientation"), bar.getAttribute("focusgroup")]).toEqual(["toolbar", "vertical", "toolbar wrap block"]);
+    const all = [...document.querySelectorAll("#tool-bar-tools .tool-btn")];
+    // The Board's own tools are in the bar but hidden here (CHR-1283), so they are neither a tab stop nor an arrow-key stop. Canvas tools first, then the panel tools (CHR-1288); no Design system button (CHR-1284).
+    expect(all.filter((b) => b.hidden).map((b) => b.id)).toEqual(["board-clusters-toggle", "board-collapse-all-btn"]);
+    const tools = all.filter((b) => !b.hidden);
+    expect(tools.map((b) => b.id)).toEqual(["comment-mode-toggle", "inspect-mode-toggle", "flow-mode-toggle", "notes-tool-toggle", "comments-tool-toggle", "resolved-toggle"]);
+    expect(document.getElementById("design-system-tool")).toBeNull();
+    expect([...$("#tool-bar-tools").children].map((el) => el.id).filter(Boolean).indexOf("tool-group-sep")).toBe(5); // the divider sits after the canvas group
+    expect(all.map((b) => b.tabIndex).filter((i) => i === 0)).toHaveLength(1);
+    expect(tools.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
     tools[0].focus();
-    tools[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(tools[3]);
-    expect(tools.map((b) => b.tabIndex)).toEqual([-1, -1, -1, 0]);
+    tools[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(tools[5]); // wraps
+    tools[5].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(tools[0]);
+    expect(tools.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
   });
 
-  it("the toolbar shows resolved pins muted, and hides pins without leaving the mode", async () => {
+  it("the Comments tool opens the thread list: detached first, then the log order; a row opens that thread's popover", async () => {
     seedThreads();
     await boot("one");
     loadFrame();
-    $("#comment-tool-comment").click();
-    $("#comment-tool-resolved").click();
+    expect($("#tool-panel").hidden).toBe(true);
+    $("#comments-tool-toggle").click();
+    expect($("#tool-panel").hidden).toBe(false);
+    expect($("#tool-panel-title").textContent).toBe("Comments");
+    expect($("#tool-panel-context").textContent).toBe("one");
+    expect($("#comments-tool-toggle").getAttribute("aria-pressed")).toBe("true");
+    expect($("#comments-count-open").textContent).toBe("2");
+    expect($("#comments-count-resolved").textContent).toBe("1");
+    const rows = [...document.querySelectorAll("#comments-list .comment-row")];
+    expect(rows.map((r) => [r.dataset.thread, r.dataset.state, r.querySelector(".comment-row-node").textContent, r.querySelector(".comment-row-text").textContent])).toEqual([
+      ["c2", "detached", "gone", "ux-agent: Old button"],
+      ["c1", "open", "card-goal", "ux-agent: On it"], // the last message of the thread
+    ]);
+    expect(rows[0].querySelector(".comment-row-tag").textContent).toBe("Detached");
+    rows[1].click();
+    expect(popover().open).toBe(true);
+    expect($(".comment-popover-header b").textContent).toBe("#1");
+    expect(document.querySelector("#comments-list .comment-row.is-active").dataset.thread).toBe("c1");
+    expect($("#comments-foot").textContent).toContain("Detached threads lost their element");
+  });
+
+  it("a row opens its thread even while another popover is open: the press does not close it first and rebuild the row away from the click", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    $("#comments-tool-toggle").click();
+    pins()[0].click(); // #1 is open
+    const row = $('#comments-list .comment-row[data-thread="c2"]');
+    row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    expect(popover().open).toBe(true); // still there: the row is not an "outside" press
+    expect($('#comments-list .comment-row[data-thread="c2"]')).toBe(row); // and the same element is still in the list
+    row.click();
+    expect($(".comment-popover-header b").textContent).toBe("#2");
+    expect($("#comments-list .comment-row.is-active").dataset.thread).toBe("c2");
+    expect($("#comments-list .comment-row.is-active").getAttribute("aria-current")).toBe("true");
+    $(".comment-popover-header [aria-label=\"Close\"]")?.click();
+    expect(document.querySelector("#comments-list .comment-row.is-active")).toBeNull();
+  });
+
+  it("Resolved lists the resolved threads and puts a check pin on each; Open takes them away again", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    $("#comments-tool-toggle").click();
+    expect(pins().map((p) => p.dataset.state)).toEqual(["open", "detached"]);
+    $("#comments-tab-resolved").click();
+    expect($("#comments-tab-resolved").getAttribute("aria-selected")).toBe("true");
+    expect([...document.querySelectorAll("#comments-list .comment-row")].map((r) => [r.dataset.thread, r.dataset.state])).toEqual([["c3", "resolved"]]);
     expect(pins().map((p) => p.dataset.state)).toEqual(["open", "detached", "resolved"]);
     expect(pins()[2].getAttribute("aria-label")).toBe("Comment 3 on card-goal, resolved");
-    $("#comment-tool-hide").click();
+    $("#comments-tab-open").click();
+    expect(pins().map((p) => p.dataset.state)).toEqual(["open", "detached"]);
+  });
+
+  it("resolved pins show only while the Comments panel's Resolved tab is open: not after closing the panel, not after a reload", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    $("#comments-tool-toggle").click();
+    $("#comments-tab-resolved").click();
+    expect(pins().map((p) => p.dataset.state)).toContain("resolved");
+    $("#tool-panel-close").click();
+    expect(pins().map((p) => p.dataset.state)).toEqual(["open", "detached"]);
+    $("#comments-tool-toggle").click(); // the tab is still Resolved
+    expect(pins().map((p) => p.dataset.state)).toContain("resolved");
+    $("#notes-tool-toggle").click(); // another panel replaces it
+    expect(pins().map((p) => p.dataset.state)).not.toContain("resolved");
+  });
+
+  it("the Open | Resolved tabs are a tablist: arrows and Home/End move between them", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    $("#comments-tool-toggle").click();
+    const key = (k) => $("#comments-tabs").dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    key("ArrowRight");
+    expect([$("#comments-tab-resolved").getAttribute("aria-selected"), $("#comments-tab-resolved").tabIndex, document.activeElement.id]).toEqual(["true", 0, "comments-tab-resolved"]);
+    key("ArrowLeft");
+    expect([$("#comments-tab-open").getAttribute("aria-selected"), document.activeElement.id]).toEqual(["true", "comments-tab-open"]);
+    key("End");
+    expect($("#comments-tab-resolved").getAttribute("aria-selected")).toBe("true");
+    key("Home");
+    expect($("#comments-tab-open").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("resolving the last pin with the Comments panel open puts focus back on the Comments tool", async () => {
+    seedThreads();
+    threadData.threads = threadData.threads.filter((t) => t.id === "c1");
+    threadData.comments = threadData.comments.filter((c) => c.id === "c1" || c.parent_id === "c1");
+    await boot("one");
+    loadFrame();
+    $("#comments-tool-toggle").click();
+    $("#comments-list .comment-row").click(); // opened from its row
+    threadData.threads[0].status = "resolved";
+    $('.comment-popover-header [aria-label="Resolve"]').click();
+    await flush();
+    expect(document.activeElement.id).toBe("comments-tool-toggle"); // the row went with the thread
+  });
+
+  it("resolving the last pin puts focus back on the Comment tool when no panel is open", async () => {
+    seedThreads();
+    threadData.threads = threadData.threads.filter((t) => t.id === "c1");
+    threadData.comments = threadData.comments.filter((c) => c.id === "c1" || c.parent_id === "c1");
+    await boot("one");
+    loadFrame();
+    pins()[0].click();
+    threadData.threads[0].status = "resolved"; // what the daemon answers after the resolve
+    $('.comment-popover-header [aria-label="Resolve"]').click();
+    await flush();
     expect(pins()).toEqual([]);
+    expect(document.activeElement.id).toBe("comment-mode-toggle");
+  });
+
+  it("leaving for the Design System view also ends inspect and flow mode (their tools are greyed out there)", async () => {
+    await boot("one");
+    loadFrame();
+    $("#inspect-mode-toggle").click();
+    $('[data-view="design-system"]').click();
+    await flush();
+    expect($("#inspect-mode-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect($("#tool-panel").hidden).toBe(true);
+    $('[data-view="screens"]').click();
+    await flush();
+    $("#flow-mode-toggle").click();
+    $('[data-view="design-system"]').click();
+    await flush();
+    expect($("#flow-mode-toggle").getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("Show resolved is a switch in the Screens view; its tooltip count is the Resolved tab's (CHR-1292)", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    const toggle = $("#resolved-toggle");
+    expect(pins()).toHaveLength(2); // open and detached
+    expect(toggle.dataset.tooltip).toBe("Show resolved comments (1)");
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    expect(pins()).toHaveLength(3);
+    expect($("#tool-toast").hidden).toBe(true);
+    expect(toggle.dataset.tooltip).toBe("Hide resolved comments (1)");
+    $("#comments-tool-toggle").click();
+    expect($("#comments-count-resolved, #comments-tab-resolved").textContent).toContain("1"); // the tab counts the same threads
+    toggle.click();
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    expect(pins()).toHaveLength(2);
+  });
+
+  it("Show resolved with 0 resolved comments: the click still switches, the button shows it, a hint says why nothing appears (CHR-1292)", async () => {
+    seedThreads();
+    threadData.threads = threadData.threads.filter((t) => t.status !== "resolved");
+    threadData.comments = threadData.comments.filter((c) => !c.resolved);
+    await boot("one");
+    loadFrame();
+    const again = $("#resolved-toggle");
+    expect(again.dataset.tooltip).toBe("Show resolved comments (0)");
+    again.click();
+    expect(again.getAttribute("aria-pressed")).toBe("true");
+    expect($("#tool-toast").textContent).toBe("No resolved comments on this screen");
+    expect($("#tool-toast").hidden).toBe(false);
+  });
+
+  it("the tool keys keep working while the tool bar is folded", async () => {
+    await boot("one");
+    loadFrame();
+    $("#tool-bar-fold").click();
+    expect($("#tool-bar").dataset.collapsed).toBe("true");
+    const press = (k) => document.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+    press("c");
     expect($("#comment-mode-toggle").getAttribute("aria-pressed")).toBe("true");
-    $("#comment-tool-select").click();
-    expect($("#comment-mode-toggle").getAttribute("aria-pressed")).toBe("false");
+    press("n");
+    expect($("#tool-panel-title").textContent).toBe("Notes");
+    press("m");
+    expect($("#tool-panel-title").textContent).toBe("Comments");
+    press("f");
+    expect($("#flow-mode-toggle").getAttribute("aria-pressed")).toBe("true");
+    press("d"); // CHR-1284: D is unassigned
+    await flush();
+    expect($('[data-view="design-system"]').getAttribute("aria-pressed")).not.toBe("true");
+    press("3");
+    await flush();
+    expect($('[data-view="design-system"]').getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("closing the panel returns focus to its tool; Esc closes it after a mode; one panel at a time", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    $("#comments-tool-toggle").click();
+    $("#tool-panel-close").click();
+    expect($("#tool-panel").hidden).toBe(true);
+    expect($("#comments-tool-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect(document.activeElement).toBe($("#comments-tool-toggle"));
+    $("#comments-tool-toggle").click();
+    $("#notes-tool-toggle").click(); // replaces it
+    expect($("#tool-panel-title").textContent).toBe("Notes");
+    expect([$("#comments-panel").hidden, $("#notes-panel").hidden]).toEqual([true, false]);
+    expect([$("#comments-tool-toggle"), $("#notes-tool-toggle")].map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    escape();
+    expect($("#tool-panel").hidden).toBe(true);
+  });
+
+  it("Inspect is the panel of inspect mode: mode and panel open and close together, and another panel ends the mode", async () => {
+    await boot("one");
+    loadFrame();
+    $("#inspect-mode-toggle").click();
+    expect($("#tool-panel-title").textContent).toBe("Inspect");
+    expect($("#inspect-panel").hidden).toBe(false);
+    $("#tool-panel-close").click();
+    expect($("#inspect-mode-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect($("#tool-panel").hidden).toBe(true);
+    $("#inspect-mode-toggle").click();
+    $("#notes-tool-toggle").click();
+    expect($("#inspect-mode-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect($("#tool-panel-title").textContent).toBe("Notes");
+    $("#flow-mode-toggle").click(); // modes stay exclusive: flow does not touch the open Notes panel
+    expect($("#tool-panel-title").textContent).toBe("Notes");
+    $("#inspect-mode-toggle").click();
+    expect($("#flow-mode-toggle").getAttribute("aria-pressed")).toBe("false");
+    expect($("#tool-panel-title").textContent).toBe("Inspect");
   });
 
   it("never writes into the screen document", async () => {
@@ -304,16 +511,20 @@ describe("canvas comments", () => {
   });
 });
 
-describe("Notes panel", () => {
+describe("Notes panel (CHR-1268)", () => {
   it("shows the tag chips for a tagged screen with no notes, without an empty text band", async () => {
     await boot("two");
+    $("#notes-tool-toggle").click();
     expect($("#notes-panel").hidden).toBe(false);
+    expect($("#tool-panel-context").textContent).toBe("two");
     expect([...document.querySelectorAll("#notes-panel-chips .chrome-chip")].map((c) => c.textContent)).toEqual(["alpha", "beta"]);
     expect($("#notes-panel-text").hidden).toBe(true);
+    expect($("#notes-panel-empty").hidden).toBe(true);
   });
 
-  it("stays hidden for a screen with neither notes nor tags", async () => {
+  it("says so for a screen with neither notes, tags, tag notes nor use cases", async () => {
     await boot("one");
-    expect($("#notes-panel").hidden).toBe(true);
+    $("#notes-tool-toggle").click();
+    expect($("#notes-panel-empty").hidden).toBe(false);
   });
 });

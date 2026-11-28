@@ -2,16 +2,17 @@
 // edges drawn as SVG curves between them. All DOM/measurement work lives
 // here — the actual layout/edge/scroll math is in board.js.
 //
-// Comment mode is not supported on the board — the board's per-tile iframes
-// don't carry comment listeners at all, so toggling comment mode has no
-// effect while the board is showing (app.js falls back to "none" when
-// switching views away from a mode the new view doesn't support, except it
-// keeps flow mode since the board does support that).
+// The tiles' iframes carry no comment or inspect listeners: the Comment and
+// Inspect tools (CHR-1295, CHR-1296) catch the pointer in a parent-document
+// layer and hit-test the tile documents through tileFrames() (tile-hit.js).
+// The comment pins on the board (CHR-1264, board-comments.js) are an overlay
+// in the parent document that measures tiles through commentGeometry().
 
 import { fetchRender } from "./api.js";
+import { createCanvasInput } from "./canvas-input.js";
 import { applyFlowMode } from "./flows.js";
 import { icon } from "./icons.js";
-import { PIN_ICON_SVG } from "./screens.js";
+import { DESKTOP_MIN_WIDTH } from "./screens.js";
 import {
   computeLayout,
   buildBoardModel,
@@ -20,19 +21,16 @@ import {
   findTile,
   elementSideAnchor,
   tileAnchor,
-  OUTSIDE_FILTER_BADGE,
   bezierPath,
-  computeCenterScroll,
   edgesFromNode,
   screenIdFromRef,
   clampZoom,
   computeFitAllZoom,
   computeBoardColumns,
   computeZoomAroundCursor,
-  computeWheelZoomFactor,
   labelDisplayMode,
-  LOW_ZOOM_AFFORDANCE_THRESHOLD,
   BASE_GAP,
+  BASE_GAP_Y,
   BASE_PADDING,
   DEFAULT_BOARD_ZOOM,
 } from "./board.js";
@@ -49,11 +47,17 @@ const EDGE_LABEL_ARROW_PX = 16;
 // cursor exact (computeZoomAroundCursor) instead of an approximation.
 // `columns` is NOT fixed here (CHR-623 review) — it's chosen dynamically by
 // computeBoardColumns, see relayout()/GRID_OPTIONS.
-const GRID_OPTIONS = { gapX: BASE_GAP, gapY: BASE_GAP, padding: BASE_PADDING };
+const GRID_OPTIONS = { gapX: BASE_GAP, gapY: BASE_GAP_Y, padding: BASE_PADDING };
 // A batch of near-simultaneous iframe `load` events (e.g. ~186 screens all
 // finishing at once) coalesces into a single relayout — see
 // scheduleRelayout's own comment.
 const RELAYOUT_COALESCE_MS = 50;
+/** A cluster card at least this wide on screen (px) has room for its Collapse toggle beside the label. */
+const ROOMY_FRAME_WIDTH = 200;
+/** The card's padding right of its last tile, in board px (board.js's frame padding). */
+const FRAME_RIGHT_PAD = 24;
+/** What the Collapse toggle takes of a header, in px on screen (its width, its gap and a little air). */
+const COLLAPSE_TOGGLE_WIDTH = 104;
 // If a wheel/pinch zoom gesture fired more recently than this, a coalesced
 // relayout defers instead of running — the grid shape (in particular the
 // column count) must not change mid-gesture, or tiles jump under the
@@ -69,6 +73,8 @@ const ZOOM_GESTURE_QUIET_MS = 150;
  *   onRelayout?: () => void,
  *   onTogglePin?: (screen: string) => void,
  *   onToggleCluster?: (cluster: { root: string, expanded: boolean, memberNames: string[] }) => void,
+ *   onTileKeydown?: (event: KeyboardEvent) => void,
+ *   onManualNavigate?: () => void,
  * }} args `onZoomChange` fires whenever zoom changes for ANY reason —
  *   quick-jump/step buttons, Fit all, the range input, or Ctrl/Cmd+wheel/
  *   pinch on the canvas — so app.js can keep the toolbar's range input,
@@ -79,6 +85,9 @@ const ZOOM_GESTURE_QUIET_MS = 150;
  *   last zoom applied" bookkeeping, since a grid-shape change can leave a
  *   previously-exact `lastFitAllZoom` no longer matching what Fit all would
  *   compute now.
+ *   `onLayout` (CHR-1264) fires after every change of tile geometry or zoom
+ *   (relayout and setZoom) — the read-only comment overlay re-measures its
+ *   markers from it; it never writes into a tile.
  *   `onTogglePin` (CHR-624) fires when a tile's pin button is clicked —
  *   app.js owns the actual pin/unpin write (setBoardState) and the
  *   resulting SSE broadcast is what actually changes what's pinned; this
@@ -86,6 +95,12 @@ const ZOOM_GESTURE_QUIET_MS = 150;
  *   `onToggleCluster` (CHR-733) fires when a cluster frame's header is
  *   clicked — like `onTogglePin`, app.js owns the write (`set_board_state`
  *   `expanded`) and the SSE broadcast is what actually re-renders.
+ *   `onTileKeydown` (CHR-1271) receives every key pressed while the focus is
+ *   inside a tile's document (same-origin srcdoc) — a press that never
+ *   reaches the top document, so the shell's keyboard shortcuts keep working
+ *   once a tile was clicked, as they do inside the Screens view's frame.
+ *   `onManualNavigate` (CHR-1290/CHR-1291) fires when a drag or the wheel moves or zooms the canvas by hand — app.js pauses Follow.
+ *   `getInsets` (CHR-1299) returns what the floating cards cover of the window right now; it feeds Fit all and the centring, never the canvas origin.
  *   `emptyStateEl`/`emptyStateBodyEl` (CHR-624) — shown/filled by setScreens
  *   whenever the visible set is empty, per the `board-view-empty` design.
  */
@@ -99,8 +114,12 @@ export function createBoardView({
   emptyStateBodyEl,
   onZoomChange,
   onRelayout,
+  onLayout,
   onTogglePin,
   onToggleCluster,
+  onTileKeydown,
+  onManualNavigate,
+  getInsets,
 }) {
   /** @type {string[]} */
   let screens = [];
@@ -117,8 +136,8 @@ export function createBoardView({
   let clustersOn = false;
   let currentProject = "";
   let model = buildBoardModel([], [], [], { clusters: false });
-  /** @type {{ tiles: object[], frames: object[], mores: object[], connectors: { from: string, to: string, more?: boolean }[], contentWidth: number, contentHeight: number }} */
-  let layout = { tiles: [], frames: [], mores: [], connectors: [], contentWidth: 0, contentHeight: 0 };
+  /** @type {{ tiles: object[], frames: object[], mores: object[], contentWidth: number, contentHeight: number }} */
+  let layout = { tiles: [], frames: [], mores: [], contentWidth: 0, contentHeight: 0 };
   const framesEl = document.createElement("div");
   framesEl.className = "board-frames";
   // The column count the CURRENT `layout` was built with — set only by
@@ -131,6 +150,24 @@ export function createBoardView({
   /** @type {Map<string, () => void>} */
   const modeCleanupByScreen = new Map();
   let flowModeOn = false;
+  /** Comment or Inspect is active (CHR-1295, CHR-1296): the tool owns the left button, like flow mode. */
+  let pickToolOn = false;
+  // CHR-1290/CHR-1291 — the canvas input shared with the Screens view: a left-drag pans (the surface scrolls), the mouse wheel and a pinch zoom around the pointer, a trackpad two-finger scroll stays the surface's native scroll. Flow mode keeps the left button for its clicks.
+  const canvasInput = createCanvasInput({
+    surfaceEl,
+    isToolActive: () => flowModeOn || pickToolOn,
+    canHandle: () => !isHidden(),
+    ignoreSelector: "#board-comment-layer *",
+    onManual: () => onManualNavigate?.(),
+    onPan: (dx, dy) => {
+      surfaceEl.scrollLeft -= dx;
+      surfaceEl.scrollTop -= dy;
+    },
+    onZoom: (factor, clientX, clientY) => {
+      lastWheelAt = performance.now();
+      setZoom(zoom * factor, { cursor: { clientX, clientY } });
+    },
+  });
   /** @type {{ from: string } | null} */
   let highlightedSource = null;
   let resizeObserver;
@@ -144,9 +181,19 @@ export function createBoardView({
   let pinnedScreens = new Set();
   let outsideFilterScreens = new Set();
 
-  /** GRID_OPTIONS plus the tiles that draw the outside-filter badge, so cluster frames leave room for it. */
+  /** The size of every screen of the project (get_project's viewport data), for the glyph of a label and the shape of a thumbnail — also of variants that have no tile on the board. @type {Map<string, { width: number, height: number }>} */
+  let viewports = new Map();
+  /** Whether a screen is drawn as a desktop frame: its viewport, else the size its tile was measured at, else a phone. */
+  function isDesktop(screen) {
+    const size = viewports.get(screen) ?? measuredSizes[screen];
+    return (size?.width ?? 0) >= DESKTOP_MIN_WIDTH;
+  }
+
+  /** The screen the agent is writing right now (design: violet ring and a "Writing" chip), or null. */
+  let writingName = null;
+
   function gridOptions() {
-    return { ...GRID_OPTIONS, badged: outsideFilterScreens };
+    return GRID_OPTIONS;
   }
   let edgesVisible = true;
   // CHR-623 review findings 3/5: a single coalescing timer shared by every
@@ -157,9 +204,49 @@ export function createBoardView({
   // named (not inline) so mount()'s teardown can actually remove them.
   let relayoutTimer = null;
   let lastWheelAt = 0;
+  // CHR-1298 — while the Board's view is `hidden` (display: none) nothing in it has a size: a relayout would lay the grid out for a 0 x 0 surface and a tile document that loads then reads 0 as its size. So nothing is measured or laid out while hidden; `unmeasured` holds the tiles whose documents loaded meanwhile (read on the next relayout), `hiddenSeen` says the view was away (the browser drops a hidden element's scroll position, so the pan is put back), `pan` is the last scroll position seen while visible.
+  const unmeasured = new Set();
+  let hiddenSeen = false;
+  let pan = { left: 0, top: 0 };
+  function isHidden() {
+    return surfaceEl.closest("[hidden]") !== null;
+  }
 
   function screenIdToNodeId(el) {
     return el.getAttribute("id");
+  }
+
+  /**
+   * CHR-1299 — the surface fills the window; its padding is the constant area the cards take when open, where the content starts at scroll 0. A card never changes it. (style.css `#board-surface`)
+   * @returns {{ left: number, right: number, top: number, bottom: number }}
+   */
+  function contentPad() {
+    const style = getComputedStyle(surfaceEl);
+    return { left: parseFloat(style.paddingLeft) || 0, right: parseFloat(style.paddingRight) || 0, top: parseFloat(style.paddingTop) || 0, bottom: parseFloat(style.paddingBottom) || 0 };
+  }
+
+  /** The area the cards leave free right now, in surface pixels — what Fit all fits into and centring aims at. `getInsets` (app.js) measures the cards; without it the content area stands in. */
+  function freeArea() {
+    const insets = getInsets?.() ?? contentPad();
+    return {
+      left: insets.left,
+      top: insets.top,
+      width: Math.max(0, surfaceEl.clientWidth - insets.left - insets.right),
+      height: Math.max(0, surfaceEl.clientHeight - insets.top - insets.bottom),
+    };
+  }
+
+  /** The scroll offset that puts the centre of a box (board px at the current zoom) in the middle of the free area, clamped to the scrollable range. */
+  function scrollToCenter(box) {
+    const pad = contentPad();
+    const scale = zoom / 100;
+    const free = freeArea();
+    const maxLeft = Math.max(0, pad.left + layout.contentWidth * scale + pad.right - surfaceEl.clientWidth);
+    const maxTop = Math.max(0, pad.top + layout.contentHeight * scale + pad.bottom - surfaceEl.clientHeight);
+    return {
+      left: Math.min(Math.max(0, pad.left + box.x + box.width / 2 - (free.left + free.width / 2)), maxLeft),
+      top: Math.min(Math.max(0, pad.top + box.y + box.height / 2 - (free.top + free.height / 2)), maxTop),
+    };
   }
 
   function centerOnScreen(screenId) {
@@ -169,14 +256,24 @@ export function createBoardView({
     if (!tile) return;
     const scale = zoom / 100;
     const scaledTile = { x: tile.x * scale, y: tile.y * scale, width: tile.width * scale, height: tile.height * scale };
-    const { left, top } = computeCenterScroll(
-      scaledTile,
-      surfaceEl.clientWidth,
-      surfaceEl.clientHeight,
-      layout.contentWidth * scale,
-      layout.contentHeight * scale,
-    );
+    const { left, top } = scrollToCenter(scaledTile);
     surfaceEl.scrollTo({ left, top, behavior: "smooth" });
+  }
+
+  /**
+   * Brings a tile into view for a thread opened from the Comments panel: at least `minZoom`, the tile centred (instantly, so a popover can be placed right after). False when the screen has no tile here.
+   * @param {string} screen
+   * @param {number} minZoom
+   */
+  function revealTile(screen, minZoom) {
+    const tile = resolveEdgeEnd(layout, screen)?.rect;
+    if (!tile) return false;
+    if (zoom < minZoom) setZoom(minZoom);
+    const scale = zoom / 100;
+    const { left, top } = scrollToCenter({ x: tile.x * scale, y: tile.y * scale, width: tile.width * scale, height: tile.height * scale });
+    surfaceEl.scrollLeft = left;
+    surfaceEl.scrollTop = top;
+    return true;
   }
 
   function setHighlight(source) {
@@ -218,11 +315,15 @@ export function createBoardView({
     // "flow mode on" click behavior. It's a no-op when enabled is false, so
     // the highlight-on-click behavior for "flow mode off" is wired
     // separately by attachTileClicks regardless of flowModeOn.
+    const inputCleanup = canvasInput.attachDoc(doc, iframe); // first: the click that ends a drag is swallowed before the flow and highlight handlers see it
     const flowCleanup = applyFlowMode(doc, flowModeOn, (targetScreen) => centerOnScreen(targetScreen));
     const clickCleanup = flowModeOn ? () => {} : attachTileClicks(doc, screenId);
+    if (onTileKeydown) doc.addEventListener("keydown", onTileKeydown);
     modeCleanupByScreen.set(screenId, () => {
       flowCleanup();
       clickCleanup();
+      inputCleanup();
+      if (onTileKeydown) doc.removeEventListener("keydown", onTileKeydown);
     });
   }
 
@@ -235,34 +336,46 @@ export function createBoardView({
   function applyZoomSizing() {
     const scale = zoom / 100;
     canvasInnerEl.style.transform = `scale(${scale})`;
+    canvasInnerEl.style.setProperty("--bz", String(scale)); // chrome that keeps its size at every zoom divides by it (style.css)
     canvasEl.style.width = `${layout.contentWidth * scale}px`;
     canvasEl.style.height = `${layout.contentHeight * scale}px`;
   }
 
-  /**
-   * Two zoom-dependent tile chrome rules from the chr-621 tag notes, both
-   * driven by the same LOW_ZOOM_AFFORDANCE_THRESHOLD: the label's display
-   * mode (hidden/truncated/full — board.js's labelDisplayMode), and the
-   * UNPINNED pin button's visibility (CHR-624) — below the threshold it's
-   * hover-revealed instead of always shown (a static/headless check can't
-   * express hover, so it's simply absent below the threshold here); a
-   * PINNED tile's button always stays visible at any zoom, since it carries
-   * information ("this is here because it's pinned") a hover can't replace.
-   */
+  /** The zoom-dependent label rule (board.js's labelDisplayMode): hidden when the board is an overview, truncated to the tile's width on screen below 100 %, full from there. The sizes are style.css's (the label keeps one size at every zoom). */
   function applyZoomDependentTileChrome() {
-    const mode = labelDisplayMode(zoom);
-    const showUnpinnedAffordance = zoom >= LOW_ZOOM_AFFORDANCE_THRESHOLD;
-    for (const tile of layout.tiles) {
-      const el = tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(tile.screen)}"]`);
-      if (!el) continue;
-      const label = el.querySelector(".board-tile-label");
-      if (label) {
-        label.dataset.mode = mode;
-        label.style.maxWidth = mode === "truncated" ? `${tile.width}px` : "";
+    for (const label of tilesEl.querySelectorAll(".board-tile-label")) label.dataset.mode = labelDisplayMode(zoom, { member: label.parentElement?.classList.contains("member") });
+    for (const caption of tilesEl.querySelectorAll(".board-tile-caption")) caption.dataset.mode = labelDisplayMode(zoom, { member: true });
+    // An expanded cluster's toggle sits inside its header when the card is wide enough on screen to hold it beside the label, and beside the card otherwise.
+    for (const frame of layout.frames) {
+      framesEl.querySelector(`.board-cluster-frame[data-root="${CSS.escape(frame.root)}"]`)?.classList.toggle("roomy", (frame.width * zoom) / 100 >= ROOMY_FRAME_WIDTH);
+      // The label of an expanded cluster's main tile has the whole card to its right, not just the (smaller) tile's width.
+      const main = findTile(layout.tiles, frame.root);
+      const label = tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(frame.root)}"] .board-tile-label`);
+      if (main && label) {
+        const room = ((frame.x + frame.width - main.x - FRAME_RIGHT_PAD) * zoom) / 100;
+        const roomy = (frame.width * zoom) / 100 >= ROOMY_FRAME_WIDTH;
+        label.style.width = frame.expanded ? `${Math.max(88, room - (roomy ? COLLAPSE_TOGGLE_WIDTH : 0))}px` : ""; // the Collapse toggle takes its share of a roomy card's header
       }
-      const pin = el.querySelector(".board-tile-pin");
-      if (pin) pin.hidden = !pinnedScreens.has(tile.screen) && !showUnpinnedAffordance;
     }
+  }
+
+  /** The viewport glyph of each label: a monitor for a wide screen, a phone otherwise. */
+  function applyViewportIcons() {
+    for (const tile of layout.tiles) {
+      const el = tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(tile.screen)}"] .board-tile-viewport`);
+      if (el) el.textContent = isDesktop(tile.screen) ? "desktop_windows" : "smartphone";
+    }
+  }
+
+  /**
+   * The project's viewport data arrived or changed: glyphs and thumbnails follow.
+   * @param {Map<string, { width: number, height: number }>} next
+   */
+  function setViewports(next) {
+    viewports = next;
+    if (layout.frames.length > 0) renderFrames();
+    applyViewportIcons();
+    applyZoomDependentTileChrome();
   }
 
   /**
@@ -276,9 +389,19 @@ export function createBoardView({
    * their cursor.
    */
   function relayout() {
-    currentColumns = computeBoardColumns(model.items, measuredSizes, surfaceEl.clientWidth, surfaceEl.clientHeight, gridOptions());
+    if (isHidden()) {
+      hiddenSeen = true;
+      return; // measured and laid out when the view shows again (app.js's setView calls relayout then)
+    }
+    for (const screen of unmeasured) {
+      const iframe = iframesByScreen.get(screen);
+      if (iframe) measuredSizes[screen] = readNaturalSize(iframe);
+    }
+    unmeasured.clear();
+    const pad = contentPad();
+    currentColumns = computeBoardColumns(model.items, measuredSizes, surfaceEl.clientWidth - pad.left - pad.right, surfaceEl.clientHeight - pad.top - pad.bottom, gridOptions());
     layout = computeLayout(model.items, measuredSizes, { ...gridOptions(), scale: 1, columns: currentColumns });
-    layout = { frames: [], mores: [], connectors: [], ...layout };
+    layout = { frames: [], mores: [], ...layout };
     tilesEl.style.width = `${layout.contentWidth}px`;
     tilesEl.style.height = `${layout.contentHeight}px`;
     edgesEl.setAttribute("width", String(layout.contentWidth));
@@ -297,10 +420,18 @@ export function createBoardView({
       frame.style.transform = `scale(${tile.width / tile.naturalWidth})`;
     }
     renderFrames();
+    applyViewportIcons();
     applyZoomSizing();
     applyZoomDependentTileChrome();
     drawEdges();
+    if (hiddenSeen) {
+      // Back from another view: zoom stays (it is a transform on the canvas), the pan comes back.
+      hiddenSeen = false;
+      surfaceEl.scrollLeft = pan.left;
+      surfaceEl.scrollTop = pan.top;
+    }
     onRelayout?.();
+    onLayout?.();
   }
 
   /**
@@ -372,17 +503,18 @@ export function createBoardView({
     }
     if (cursor) {
       const rect = surfaceEl.getBoundingClientRect();
+      const pad = contentPad(); // the content starts `pad` into the scroll area: measure the cursor and the viewport from there
       const { left, top } = computeZoomAroundCursor({
-        cursorX: cursor.clientX - rect.left,
-        cursorY: cursor.clientY - rect.top,
+        cursorX: cursor.clientX - rect.left - pad.left,
+        cursorY: cursor.clientY - rect.top - pad.top,
         scrollLeft: surfaceEl.scrollLeft,
         scrollTop: surfaceEl.scrollTop,
         oldZoomPercent: zoom,
         newZoomPercent: clamped,
         contentWidth: layout.contentWidth,
         contentHeight: layout.contentHeight,
-        viewportWidth: surfaceEl.clientWidth,
-        viewportHeight: surfaceEl.clientHeight,
+        viewportWidth: surfaceEl.clientWidth - pad.left - pad.right,
+        viewportHeight: surfaceEl.clientHeight - pad.top - pad.bottom,
       });
       zoom = clamped;
       applyZoomSizing();
@@ -394,6 +526,7 @@ export function createBoardView({
       applyZoomSizing();
       applyZoomDependentTileChrome();
     }
+    onLayout?.();
     onZoomChange?.(zoom, source);
   }
 
@@ -405,10 +538,83 @@ export function createBoardView({
    * action's — see relayout()'s own comment.
    */
   function fitAll() {
-    setZoom(
-      computeFitAllZoom(model.items, measuredSizes, surfaceEl.clientWidth, surfaceEl.clientHeight, { ...gridOptions(), columns: currentColumns }),
-      { source: "fitall" },
-    );
+    if (isHidden()) return; // the viewport is 0 x 0 then
+    const free = freeArea();
+    setZoom(computeFitAllZoom(model.items, measuredSizes, free.width, free.height, { ...gridOptions(), columns: currentColumns }), { source: "fitall" });
+    // The content starts at the constant pad; bring it to where the free area starts (CHR-1299).
+    const pad = contentPad();
+    surfaceEl.scrollLeft = Math.max(0, pad.left - free.left);
+    surfaceEl.scrollTop = Math.max(0, pad.top - free.top);
+  }
+
+  /**
+   * Zooms to one tile and centres it — a group comment pin's click (CHR-1264).
+   * Zooms in: to at least 100 % and 1.5x the current zoom, more when the tile needs it to fill the surface (the 200 % cap applies); never out.
+   * @param {string} screen
+   */
+  function zoomToTile(screen) {
+    const tile = findTile(layout.tiles, screen);
+    if (!tile) return;
+    const room = 2 * BASE_PADDING;
+    const free = freeArea();
+    const fit = Math.min(free.width / (tile.width + room), free.height / (tile.height + room)) * 100;
+    setZoom(Math.max(100, zoom * 1.5, fit));
+    const scale = zoom / 100;
+    const { left, top } = scrollToCenter({ x: tile.x * scale, y: tile.y * scale, width: tile.width * scale, height: tile.height * scale });
+    surfaceEl.scrollLeft = left;
+    surfaceEl.scrollTop = top;
+  }
+
+  /**
+   * What the read-only comment overlay measures against (CHR-1264): the zoom,
+   * every tile's base-layout box, and each tile's rendered document — read
+   * like flow edges read their elements, never written to.
+   * @returns {{ zoom: number, tiles: { screen: string, x: number, y: number, width: number, height: number, naturalWidth: number }[], docOf: (screen: string) => Document | null, chipsAt: (screen: string) => { left: number, top: number, height: number } | null, reserveChips: (screen: string, width: number) => void }} `chipsAt`: where the room the label keeps for the count chips starts on screen (viewport pixels), null while the label is not drawn; `reserveChips` makes that room as wide as the chips
+   */
+  function commentGeometry() {
+    return {
+      zoom,
+      tiles: layout.tiles.map((t) => ({ screen: t.screen, x: t.x, y: t.y, width: t.width, height: t.height, naturalWidth: t.naturalWidth })),
+      docOf: (screen) => iframesByScreen.get(screen)?.contentDocument ?? null,
+      chipsAt: (screen) => {
+        const slot = tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(screen)}"] .board-tile-chips-slot`);
+        const label = slot?.parentElement;
+        if (!slot || !label || label.dataset.mode === "hidden") return null;
+        const box = slot.getBoundingClientRect();
+        return { left: box.left, top: label.getBoundingClientRect().top, height: label.getBoundingClientRect().height };
+      },
+      reserveChips: (screen, width) => {
+        const slot = tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(screen)}"] .board-tile-chips-slot`);
+        if (slot && slot.style.width !== `${width}px`) slot.style.width = `${width}px`;
+      },
+    };
+  }
+
+  /**
+   * Every tile as the shared hit-test (tile-hit.js) sees it, in paint order: its on-screen rect, its layout width and its rendered document, read live.
+   * @returns {import("./tile-hit.js").TileFrame[]}
+   */
+  function tileFrames() {
+    return layout.tiles.flatMap((t) => {
+      const iframe = iframesByScreen.get(t.screen);
+      if (!iframe) return [];
+      return [{ screen: t.screen, rect: () => iframe.getBoundingClientRect(), layoutWidth: () => iframe.offsetWidth, doc: () => iframe.contentDocument }];
+    });
+  }
+
+  /**
+   * The screen the agent is writing now gets the violet ring and the "Writing" chip (design `board-cluster` writing); null clears it. A no-op while nothing changes, so the agent bar's regular refresh costs nothing.
+   * @param {string | null} screen
+   */
+  function setWritingScreen(screen) {
+    if (screen === writingName) return;
+    writingName = screen;
+    for (const el of tilesEl.querySelectorAll(".board-tile")) {
+      const on = el.dataset.screen === screen;
+      el.classList.toggle("writing", on);
+      const chip = el.querySelector(".board-tile-writing");
+      if (chip) chip.hidden = !on;
+    }
   }
 
   function setEdgesVisible(visible) {
@@ -487,20 +693,6 @@ export function createBoardView({
 
   function drawEdges() {
     edgesEl.innerHTML = "";
-    // Variant-of connectors are structure, not flow — drawn even with edges off.
-    for (const connector of layout.connectors) {
-      const parent = findTile(layout.tiles, connector.from);
-      const child = connector.more ? layout.mores.find((m) => m.id === connector.to) : findTile(layout.tiles, connector.to);
-      if (!parent || !child) continue;
-      const startX = parent.x + parent.width;
-      const midX = (startX + child.x) / 2;
-      const startY = parent.y + parent.height / 2;
-      const endY = child.y + child.height / 2;
-      const path = document.createElementNS(SVG_NS, "path");
-      path.setAttribute("d", `M ${startX} ${startY} H ${midX} V ${endY} H ${child.x}`);
-      path.setAttribute("class", "board-connector");
-      edgesEl.appendChild(path);
-    }
     // With edges hidden, flow-mode centering (attachTileClicks/applyFlowMode
     // -> centerOnScreen) and highlight-on-click still work exactly as
     // before — setHighlight just has nothing to paint while this is false.
@@ -525,13 +717,14 @@ export function createBoardView({
     }
   }
 
-  /** Cluster frames (header, thumbnail strip) and "+N more" tiles — a layer under the tiles, rebuilt on every relayout. */
+  /** Cluster frames (the card, its Expand / Collapse toggle, the variant thumbnails) and "+N more" tiles — a layer under the tiles, rebuilt on every relayout. The cluster's label (icon, name, variant count, pin mark) is its main tile's own label. */
   function renderFrames() {
     framesEl.innerHTML = "";
     for (const frame of layout.frames) {
       const cluster = model.clusters.find((c) => c.root === frame.root);
       const el = document.createElement("div");
       el.className = frame.expanded ? "board-cluster-frame expanded" : "board-cluster-frame";
+      el.classList.toggle("outside-filter", outsideFilterScreens.has(frame.root));
       el.dataset.root = frame.root;
       el.style.left = `${frame.x}px`;
       el.style.top = `${frame.y}px`;
@@ -543,20 +736,10 @@ export function createBoardView({
       header.setAttribute("aria-expanded", String(frame.expanded));
       header.setAttribute("aria-label", `${frame.expanded ? "Collapse" : "Expand"} ${frame.root}`);
       header.style.height = `${frame.headerHeight}px`;
-      const name = document.createElement("b");
-      const nameText = document.createElement("span");
-      nameText.className = "board-cluster-name";
-      nameText.textContent = frame.root;
-      name.append(icon(frame.expanded ? "expand_more" : "chevron_right", "board-cluster-chevron"), nameText);
-      const meta = document.createElement("span");
-      meta.textContent = `${frame.size} in subtree · depth ${frame.depth}`;
-      header.append(name, meta);
-      if (frame.expanded) {
-        const action = document.createElement("span");
-        action.className = "board-cluster-action";
-        action.append(icon("expand_less", "icon-xs"), "collapse");
-        header.appendChild(action);
-      }
+      const toggle = document.createElement("span");
+      toggle.className = "board-cluster-toggle";
+      toggle.append(icon(frame.expanded ? "keyboard_arrow_up" : "keyboard_arrow_down", "icon-xs"), frame.expanded ? "Collapse" : "Expand");
+      header.appendChild(toggle);
       header.addEventListener("click", (evt) => {
         evt.stopPropagation();
         if (cluster) onToggleCluster?.(cluster);
@@ -567,11 +750,15 @@ export function createBoardView({
         const strip = document.createElement("div");
         strip.className = "board-cluster-thumbs";
         strip.style.top = `${main ? main.y - frame.y + main.height + 12 : frame.headerHeight}px`;
+        // The first thumb stands for the frame above it (design `cluster-thumb` desktop-on / mobile-on); the others are its variants.
+        const own = document.createElement("span");
+        own.className = `board-cluster-thumb on ${isDesktop(frame.root) ? "desktop" : "mobile"}`;
+        strip.appendChild(own);
         for (const thumb of frame.thumbs) {
           const micro = document.createElement("span");
-          micro.className = `board-cluster-thumb kind-${thumb.kind ?? "state"}`;
+          micro.className = `board-cluster-thumb kind-${thumb.kind ?? "state"} ${isDesktop(thumb.screen) ? "desktop" : "mobile"}`;
           micro.classList.toggle("deeper", thumb.deeper);
-          micro.title = thumb.screen;
+          micro.dataset.tooltip = thumb.screen;
           strip.appendChild(micro);
         }
         if (frame.moreThumbs > 0) {
@@ -593,36 +780,88 @@ export function createBoardView({
       el.style.width = `${more.width}px`;
       el.style.height = `${more.height}px`;
       el.textContent = `+${more.names.length} more`;
-      el.title = more.names.join("\n");
+      el.dataset.tooltip = more.names.join("\n");
       framesEl.appendChild(el);
     }
+  }
+
+  /** The caption of a variant tile in an expanded cluster: its name without the family's prefix ("cart-empty" under "cart" reads "empty"). */
+  function captionOf(screen, root) {
+    return screen.startsWith(`${root}-`) && screen.length > root.length + 1 ? screen.slice(root.length + 1) : screen;
+  }
+
+  /**
+   * What a tile is in the cluster layout, as classes, and its label chrome built to match — called for a new tile and again for a kept one whose cluster expanded or collapsed.
+   * - a plain tile or a collapsed cluster's main tile: the label above it (viewport glyph, name, variant count of a cluster's main screen, room for the comment chips, a pin mark while pinned);
+   * - an expanded cluster's main tile: the same label is the card's header, and the tile is the ringed `current` member with the caption "default" below it;
+   * - a variant tile of an expanded cluster (`member`): only its caption below (name, chips, pin mark).
+   */
+  function applyTileRole(tile, screen) {
+    const cluster = model.clusters.find((c) => c.memberNames.includes(screen));
+    const isRoot = cluster?.root === screen;
+    const member = Boolean(cluster?.expanded && !isRoot);
+    tile.classList.toggle("outside-filter", outsideFilterScreens.has(screen));
+    tile.classList.toggle("context", model.contextNames.has(screen));
+    // Inside a cluster's frame the frame is the card; every other tile draws its own.
+    tile.classList.toggle("in-cluster", Boolean(cluster));
+    tile.classList.toggle("member", member);
+    tile.classList.toggle("current", Boolean(cluster?.expanded && isRoot));
+    tile.classList.toggle("writing", screen === writingName);
+    tile.querySelector(".board-tile-label")?.remove();
+    tile.querySelector(".board-tile-caption")?.remove();
+
+    const label = document.createElement("div");
+    label.className = "board-tile-label";
+    const name = document.createElement("span");
+    name.className = "board-tile-name";
+    name.textContent = member ? captionOf(screen, cluster.root) : screen;
+    if (member) label.append(name);
+    else {
+      label.append(icon("smartphone", "board-tile-viewport"), name);
+      if (cluster) {
+        const count = document.createElement("span");
+        count.className = "board-tile-count";
+        count.textContent = `${cluster.size} variant${cluster.size === 1 ? "" : "s"}`;
+        label.append(count);
+      }
+    }
+    // Reserved by board-comments.js for the count chips, which sit in the overlay layer: name, count, chips, pin mark.
+    const slot = document.createElement("span");
+    slot.className = "board-tile-chips-slot";
+    label.append(slot);
+    // The pin mark is a button: the only way to unpin from the board itself (pinning starts in the card's list).
+    const pin = document.createElement("button");
+    pin.type = "button";
+    pin.className = "board-tile-pin";
+    pin.hidden = !pinnedScreens.has(screen);
+    pin.setAttribute("aria-label", `Unpin ${screen} from the board`);
+    pin.setAttribute("aria-pressed", "true");
+    pin.appendChild(icon("keep", "icon-xs"));
+    pin.addEventListener("click", (evt) => {
+      // Tiles have their own click handling for flow-source highlighting (see attachTileClicks, wired inside the iframe's own document — unaffected by this); stopPropagation keeps the press from also reaching #board-surface's own click listener (setHighlight(null)).
+      evt.stopPropagation();
+      onTogglePin?.(screen);
+    });
+    label.append(pin);
+    tile.prepend(label);
+    if (cluster?.expanded && isRoot) {
+      const caption = document.createElement("span");
+      caption.className = "board-tile-caption";
+      caption.textContent = "default";
+      tile.append(caption);
+    }
+    applyViewportIconIn(tile, screen);
+  }
+
+  function applyViewportIconIn(tile, screen) {
+    const el = tile.querySelector(".board-tile-viewport");
+    if (el) el.textContent = isDesktop(screen) ? "desktop_windows" : "smartphone";
   }
 
   function buildTile(screen) {
     const tile = document.createElement("div");
     tile.className = "board-tile";
     tile.dataset.screen = screen;
-    const isPinned = pinnedScreens.has(screen);
-    // The dashed-border/badge `outside-filter` treatment (CHR-624) — a tile
-    // that's on the board SOLELY because it's pinned, not because it also
-    // matches the shared filter. Purely visual: `.board-tile`'s own
-    // overflow isn't clipped (unlike `.board-tile-frame`), so the label
-    // above and the badge/pin below/beside it can sit outside the tile's
-    // own box without affecting computeBoardLayout's geometry at all.
-    tile.classList.toggle("outside-filter", outsideFilterScreens.has(screen));
-    tile.classList.toggle("context", model.contextNames.has(screen));
-
-    const label = document.createElement("div");
-    label.className = "board-tile-label";
-    label.textContent = screen;
-    tile.appendChild(label);
-
-    if (outsideFilterScreens.has(screen)) {
-      const badge = document.createElement("span");
-      badge.className = "board-tile-badge";
-      badge.textContent = OUTSIDE_FILTER_BADGE;
-      tile.appendChild(badge);
-    }
 
     const frame = document.createElement("div");
     frame.className = "board-tile-frame";
@@ -635,52 +874,34 @@ export function createBoardView({
     // on #screen-frame for why).
     iframe.setAttribute("sandbox", "allow-same-origin");
     iframe.addEventListener("load", () => {
-      measuredSizes[screen] = readNaturalSize(iframe);
       applyTileMode(iframe, screen);
+      if (isHidden()) {
+        unmeasured.add(screen); // a hidden document has no size to read — see `unmeasured`
+        return;
+      }
+      measuredSizes[screen] = readNaturalSize(iframe);
       scheduleRelayout();
     });
     frame.appendChild(iframe);
+    // CHR-1295, CHR-1296: the pointer overlay of the Comment and Inspect tools (board-pick.js), inert until a tool is active.
+    const pick = document.createElement("div");
+    pick.className = "board-tile-pick";
+    frame.appendChild(pick);
     tile.appendChild(frame);
 
-    // A <button>, not the design's plain <span> — this one is clickable, so
-    // it needs the native focus/keyboard-activation/role a real button
-    // gives for free. Visibility (hidden below LOW_ZOOM_AFFORDANCE_THRESHOLD
-    // when unpinned) is applied right after by applyZoomDependentTileChrome
-    // (called from relayout(), right after setScreens rebuilds every tile).
-    const pin = document.createElement("button");
-    pin.type = "button";
-    pin.className = "board-tile-pin pin-button";
-    pin.classList.toggle("pinned", isPinned);
-    pin.setAttribute("aria-label", isPinned ? `Unpin ${screen}` : `Pin ${screen}`);
-    pin.setAttribute("aria-pressed", String(isPinned));
-    pin.innerHTML = PIN_ICON_SVG;
-    pin.addEventListener("click", (evt) => {
-      // Tiles have their own click handling for flow-source highlighting
-      // (see attachTileClicks, wired inside the iframe's own document —
-      // unaffected by this) and centerOnScreen navigation; this button
-      // isn't inside the iframe, but stopPropagation keeps it from also
-      // reaching #board-surface's own click listener (setHighlight(null)).
-      evt.stopPropagation();
-      onTogglePin?.(screen);
-    });
-    tile.appendChild(pin);
+    const writing = document.createElement("span");
+    writing.className = "board-tile-writing";
+    writing.hidden = screen !== writingName;
+    writing.append(icon("edit", "icon-xs"), "Writing");
+    tile.appendChild(writing);
 
+    applyTileRole(tile, screen);
     iframesByScreen.set(screen, iframe);
     return tile;
   }
 
-  /**
-   * Ctrl/Cmd+scroll-wheel and trackpad pinch (Chrome/Firefox synthesize
-   * pinch as a `wheel` event with `ctrlKey: true`) zoom around the cursor —
-   * a plain wheel/two-finger scroll (neither modifier) is left alone so
-   * #board-surface's native scroll still pans the canvas.
-   */
-  function handleWheel(evt) {
-    if (!evt.ctrlKey && !evt.metaKey) return;
-    evt.preventDefault();
-    lastWheelAt = performance.now();
-    const factor = computeWheelZoomFactor(evt.deltaY, evt.deltaMode, surfaceEl.clientHeight);
-    setZoom(zoom * factor, { cursor: { clientX: evt.clientX, clientY: evt.clientY } });
+  function handleSurfaceScroll() {
+    if (!isHidden()) pan = { left: surfaceEl.scrollLeft, top: surfaceEl.scrollTop };
   }
 
   function handleSurfaceClick(evt) {
@@ -690,19 +911,22 @@ export function createBoardView({
   /** @returns {() => void} teardown for every listener/observer/timer mount() sets up. */
   function mount() {
     surfaceEl.addEventListener("click", handleSurfaceClick);
-    // Not passive: handleWheel calls preventDefault() to stop the browser's
-    // own page-zoom/native-scroll response to a Ctrl/Cmd+wheel or pinch.
-    surfaceEl.addEventListener("wheel", handleWheel, { passive: false });
+    const unmountInput = canvasInput.mount();
+    surfaceEl.addEventListener("scroll", handleSurfaceScroll, { passive: true });
     // A resized #board-surface (window resize, side-panel collapse) also
     // goes through scheduleRelayout — see its own comment; recomputing the
     // column count on every intermediate resize-observer tick (there can be
     // dozens during a drag-resize or a side-panel collapse animation) would
     // be wasted, possibly janky work.
-    resizeObserver = new ResizeObserver(() => scheduleRelayout());
+    resizeObserver = new ResizeObserver(() => {
+      if (isHidden()) hiddenSeen = true; // shrunk to nothing because the view went away: nothing to lay out
+      else scheduleRelayout();
+    });
     resizeObserver.observe(surfaceEl);
     return () => {
       surfaceEl.removeEventListener("click", handleSurfaceClick);
-      surfaceEl.removeEventListener("wheel", handleWheel);
+      unmountInput();
+      surfaceEl.removeEventListener("scroll", handleSurfaceScroll);
       clearTimeout(relayoutTimer);
       resizeObserver?.disconnect();
     };
@@ -756,6 +980,7 @@ export function createBoardView({
     allScreens = pinInfo.screens ?? nextScreens.map((name) => ({ name, tags: [] }));
     expandedNames = pinInfo.expanded ?? [];
     clustersOn = pinInfo.clusters ?? false;
+    if (pinInfo.viewports) viewports = pinInfo.viewports;
     model = buildBoardModel(allScreens, screens, expandedNames, { clusters: clustersOn });
     pinnedScreens = new Set(pinInfo.pinned ?? []);
     outsideFilterScreens = new Set(pinInfo.outsideFilter ?? []);
@@ -764,7 +989,7 @@ export function createBoardView({
     if (emptyStateBodyEl && isEmpty) {
       const filter = pinInfo.filter ?? "";
       emptyStateBodyEl.textContent = filter
-        ? `"${filter}" matches nothing, and nothing is pinned. Clear the filter or pin a screen from the sidebar to bring it onto the board.`
+        ? `No screen matches \u201c${filter}\u201d and nothing is pinned.\nClear the filter, or pin a screen from the list.`
         : "This project has no screens yet.";
     }
     for (const cleanup of modeCleanupByScreen.values()) cleanup();
@@ -812,8 +1037,10 @@ export function createBoardView({
     }
     const added = model.tileNames.filter((screen) => !iframesByScreen.has(screen));
     for (const screen of added) tilesEl.appendChild(buildTile(screen));
+    // A kept tile may have changed its part in the cluster (a member now, the main screen now ringed): its chrome follows, its iframe stays.
     for (const screen of model.tileNames) {
-      tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(screen)}"]`)?.classList.toggle("context", model.contextNames.has(screen));
+      const el = tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(screen)}"]`);
+      if (el) applyTileRole(el, screen);
     }
     relayout();
     await Promise.all(added.map((screen) => loadTileRender(screen, currentProject)));
@@ -853,7 +1080,17 @@ export function createBoardView({
     setFlowMode,
     setZoom,
     fitAll,
+    zoomToTile,
+    commentGeometry,
+    tileFrames,
+    revealTile,
+    /** @param {boolean} on */
+    setPickTool(on) {
+      pickToolOn = on;
+    },
     setEdgesVisible,
+    setWritingScreen,
+    setViewports,
     // CHR-623 review finding 7: switching TO an already-built board tab
     // must relayout immediately, not through scheduleRelayout's coalescing
     // delay — #board-view is `hidden` (clientWidth 0) while another tab

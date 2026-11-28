@@ -20,223 +20,183 @@
   <body>
     <div id="app">
       <header id="topbar">
-        <span id="app-title">artisign</span>
-        <div id="project-picker">
-          <button type="button" id="project-picker-trigger" class="chrome-dropdown" aria-haspopup="true" aria-expanded="false" data-shortcut-id="project-menu">
-            <span id="project-picker-icon" class="icon" aria-hidden="true">folder_open</span>
-            <span id="project-picker-name">No project open</span>
-            <span id="project-picker-chevron" class="icon" aria-hidden="true">expand_more</span>
-          </button>
-          <div id="project-menu" class="chrome-menu" role="menu" aria-label="Projects" hidden>
-            <p id="menu-label-open" class="chrome-menu-label" role="presentation" hidden>Open projects<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="project-menu"></span></p>
-            <div id="menu-open-list" role="group" aria-labelledby="menu-label-open"></div>
-            <div id="menu-divider-1" class="chrome-menu-divider" role="separator" hidden></div>
-            <p id="menu-label-recent" class="chrome-menu-label" role="presentation" hidden>Recent</p>
-            <div id="menu-recent-list" role="group" aria-labelledby="menu-label-recent"></div>
-            <div id="menu-divider-2" class="chrome-menu-divider" role="separator"></div>
-            <button type="button" id="menu-action-open" class="chrome-menu-item" role="menuitem">
-              <span class="icon chrome-menu-icon" aria-hidden="true">folder_open</span>Open project…<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="menu-open"></span>
+        <!-- CHR-1267: three floating groups on the dotted workspace — brand + project picker, view tabs, status + settings. -->
+        <div id="topbar-brand" class="float-pill">
+          <span id="app-title">artisign</span>
+          <div id="project-picker">
+            <button type="button" id="project-picker-trigger" class="chrome-dropdown" aria-haspopup="true" aria-expanded="false" data-shortcut-id="project-menu">
+              <span id="project-picker-icon" class="icon" aria-hidden="true">folder_open</span>
+              <span id="project-picker-name">No project open</span>
+              <span id="project-picker-chevron" class="icon" aria-hidden="true">expand_more</span>
             </button>
-            <button type="button" id="menu-action-init" class="chrome-menu-item" role="menuitem">
-              <span class="icon chrome-menu-icon" aria-hidden="true">add</span>New project…<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="menu-new"></span>
-            </button>
+            <div id="project-menu" class="chrome-menu" role="menu" aria-label="Projects" hidden>
+              <p id="menu-label-open" class="chrome-menu-label" role="presentation" hidden>Open projects<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="project-menu"></span></p>
+              <div id="menu-open-list" role="group" aria-labelledby="menu-label-open"></div>
+              <div id="menu-divider-1" class="chrome-menu-divider" role="separator" hidden></div>
+              <p id="menu-label-recent" class="chrome-menu-label" role="presentation" hidden>Recent</p>
+              <div id="menu-recent-list" role="group" aria-labelledby="menu-label-recent"></div>
+              <div id="menu-divider-2" class="chrome-menu-divider" role="separator"></div>
+              <button type="button" id="menu-action-open" class="chrome-menu-item" role="menuitem">
+                <span class="icon chrome-menu-icon" aria-hidden="true">folder_open</span>Open project…<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="menu-open"></span>
+              </button>
+              <button type="button" id="menu-action-init" class="chrome-menu-item" role="menuitem">
+                <span class="icon chrome-menu-icon" aria-hidden="true">add</span>New project…<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="menu-new"></span>
+              </button>
+            </div>
           </div>
         </div>
-        <span class="chrome-divider-v project-only" aria-hidden="true"></span>
-        <nav id="view-tabs" class="project-only">
-          <button type="button" class="view-tab chrome-tab" data-view="screens" aria-pressed="true">Screens</button>
-          <button type="button" class="view-tab chrome-tab" data-view="design-system" aria-pressed="false">Design System</button>
-          <button type="button" class="view-tab chrome-tab" data-view="board" aria-pressed="false">Board</button>
-          <button type="button" class="view-tab chrome-tab" data-view="usecases" aria-pressed="false">Use Cases<span class="chrome-badge"><span class="visually-hidden">, </span>Beta</span></button>
+        <nav id="view-tabs" class="float-pill project-only" aria-label="Views">
+          <button type="button" class="view-tab" data-view="screens" aria-pressed="true">Screens</button>
+          <button type="button" class="view-tab" data-view="board" aria-pressed="false">Board</button>
+          <button type="button" class="view-tab" data-view="design-system" aria-pressed="false">Design System</button>
+          <button type="button" class="view-tab" data-view="usecases" aria-pressed="false">Use Cases<span class="chrome-badge"><span class="visually-hidden">, </span>Beta</span></button>
         </nav>
-        <span class="chrome-divider-v project-only" aria-hidden="true"></span>
-        <!-- CHR-628/CHR-629/CHR-631: one always-present follow-mode toggle, not a fork per
-             tab/state — see the `$follow-toggle` component's usage note. data-state (off/
-             following/paused) drives the look; the divider + "Resume" button only show
-             while paused (style.css). Two sibling buttons, not one button with the "Resume"
-             affordance nested inside it (review fix 4) — a button can't contain another
-             interactive descendant, and a keyboard activation's own event.target is the
-             outer button either way, never a nested span. -->
-        <span id="follow-toggle" class="follow-toggle chrome-pill project-only" data-state="off">
-          <button type="button" id="follow-toggle-toggle" class="follow-toggle-toggle" aria-pressed="false" data-tooltip="Follow the agent" data-shortcut-id="follow">
-            <span id="follow-toggle-dot" class="follow-toggle-dot" aria-hidden="true"></span>
-            <span id="follow-toggle-label" class="follow-toggle-label">Follow</span>
-          </button>
-          <span id="follow-toggle-divider" class="follow-toggle-divider" aria-hidden="true"></span>
-          <button type="button" id="follow-toggle-resume" class="follow-toggle-resume" data-tooltip="Resume follow" data-shortcut-id="follow-resume">Resume</button>
-        </span>
-        <span class="topbar-spacer" aria-hidden="true"></span>
-        <!-- CHR-912: icon-only mode toggles. aria-label is the accessible name; data-tooltip is the shared tooltip (app.js swaps it for the disabled reason while comparing). CHR-916: data-shortcut-id names the entry of the shortcut mapping (shortcuts.js); the key shown in the tooltip is filled in at boot. -->
-        <button type="button" id="flow-mode-toggle" class="chrome-icon-btn project-only" aria-pressed="false" aria-label="Flow mode" data-tooltip="Flow mode" data-shortcut-id="flow">
-          <span class="icon" aria-hidden="true">route</span>
-        </button>
-        <button type="button" id="comment-mode-toggle" class="chrome-icon-btn project-only" aria-pressed="false" aria-label="Comment mode" data-tooltip="Comment mode" data-shortcut-id="comment">
-          <span class="icon" aria-hidden="true">chat_bubble</span>
-        </button>
-        <button type="button" id="inspect-mode-toggle" class="chrome-icon-btn project-only" aria-pressed="false" aria-label="Inspect mode" data-tooltip="Inspect mode" data-shortcut-id="inspect">
-          <span class="icon" aria-hidden="true">frame_inspect</span>
-        </button>
-        <div id="canvas-controls" class="project-only">
-          <span class="chrome-divider-v" aria-hidden="true"></span>
-          <!-- Zoom: a dropdown showing the current preset; the preset buttons keep .zoom-button / data-zoom / aria-pressed (app.js syncs them and the label). -->
-          <div id="zoom-controls">
-            <button type="button" id="zoom-trigger" class="chrome-dropdown" aria-haspopup="true" aria-expanded="false" aria-label="Zoom">
-              <span id="zoom-label">Fit</span>
-              <span class="icon" aria-hidden="true">expand_more</span>
+        <div id="topbar-end" class="float-pill">
+          <!-- CHR-1269: the Design System view and Use Cases have no Agent bar; their top bar carries the Live chip and the Follow control instead (shown by style.css only there). Same state as the Agent bar's, drawn by agent-bar.js. -->
+          <span id="topbar-agent" class="project-only">
+            <span id="topbar-follow" class="float-follow">
+              <span id="topbar-follow-on" class="topbar-follow-part"><label id="topbar-follow-label" class="agent-follow-label" for="topbar-follow-switch" data-tooltip="Follow the agent" data-shortcut-id="follow">Follow</label><input type="checkbox" id="topbar-follow-switch" class="follow-switch" role="switch" switch /></span>
+              <span id="topbar-follow-paused" class="topbar-follow-part" hidden><span class="agent-follow-label"><span class="icon" aria-hidden="true">pause_circle</span>Follow paused</span><button type="button" id="topbar-follow-resume" class="follow-resume" data-tooltip="Resume following" data-shortcut-id="follow-resume"><span class="icon" aria-hidden="true">play_arrow</span>Resume</button></span>
+            </span>
+            <span id="topbar-connection" class="live-chip" role="status" data-state="live" data-tooltip="Live reload: connected"><span class="live-chip-dot" aria-hidden="true"></span><span id="topbar-connection-label">Live</span></span>
+          </span>
+          <button type="button" id="warning-badge" class="chrome-chip chrome-chip--warning" data-tooltip="Render diagnostics — click to step through" hidden></button>
+          <!-- CHR-926: app settings (theme, the per-browser toggles), MCP setup and About. CHR-1272: a floating popover (design `float-popover`, `shell-settings-menu`), opened by its declared invoker, the gear; an ARIA menu wired by settings-menu.js. -->
+          <div id="settings-controls">
+            <button type="button" id="settings-trigger" class="chrome-icon-btn" popovertarget="settings-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="settings-menu" aria-label="Settings" data-tooltip="Settings">
+              <span class="icon" aria-hidden="true">settings</span>
             </button>
-            <div id="zoom-menu" class="chrome-menu" role="menu" aria-label="Zoom" hidden>
-              <button type="button" class="zoom-button chrome-menu-item" data-zoom="fit" role="menuitemradio" aria-checked="true"><span class="icon chrome-menu-check" aria-hidden="true"></span>Fit<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="zoom-fit"></span></button>
-              <button type="button" class="zoom-button chrome-menu-item" data-zoom="0.5" role="menuitemradio" aria-checked="false"><span class="icon chrome-menu-check" aria-hidden="true"></span>50%<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="zoom-50"></span></button>
-              <button type="button" class="zoom-button chrome-menu-item" data-zoom="1" role="menuitemradio" aria-checked="false"><span class="icon chrome-menu-check" aria-hidden="true"></span>100%<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="zoom-100"></span></button>
-              <button type="button" class="zoom-button chrome-menu-item" data-zoom="2" role="menuitemradio" aria-checked="false"><span class="icon chrome-menu-check" aria-hidden="true"></span>200%<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="zoom-200"></span></button>
-              <div class="chrome-menu-divider" role="separator"></div>
-              <button type="button" class="zoom-step-button chrome-menu-item" role="menuitem" data-zoom-step="in">Zoom in<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="zoom-in"></span></button>
-              <button type="button" class="zoom-step-button chrome-menu-item" role="menuitem" data-zoom-step="out">Zoom out<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="zoom-out"></span></button>
-            </div>
-          </div>
-          <button type="button" id="status-bar-toggle" class="chrome-icon-btn" aria-pressed="false" aria-label="Status bar" data-tooltip="Status bar" data-shortcut-id="status-bar">
-            <span class="icon" aria-hidden="true">smartphone</span>
-          </button>
-        </div>
-        <!-- Always shown (the empty no-project topbar has it too): separates the tools from Live / settings. -->
-        <span class="chrome-divider-v" aria-hidden="true"></span>
-        <button type="button" id="warning-badge" class="chrome-chip chrome-chip--warning" title="Render diagnostics — click to step through" hidden></button>
-        <span id="connection-status" class="chrome-live" data-tooltip="Live reload: connected">
-          <span id="connection-status-dot" class="chrome-live-dot" aria-hidden="true"></span>
-          <span id="connection-status-label">Live</span>
-        </span>
-        <!-- CHR-926: app settings (theme, the per-browser toggles), MCP setup and About. An ARIA menu like the zoom menu (CHR-920); wired by settings-menu.js. -->
-        <div id="settings-controls">
-          <button type="button" id="settings-trigger" class="chrome-icon-btn" aria-haspopup="true" aria-expanded="false" aria-controls="settings-menu" aria-label="Settings" data-tooltip="Settings">
-            <span class="icon" aria-hidden="true">settings</span>
-          </button>
-          <div id="settings-menu" class="chrome-menu" role="menu" aria-label="Settings" hidden>
-            <h4 class="chrome-menu-label" role="presentation">App settings</h4>
-            <div class="settings-theme-row" role="presentation">
-              <span id="settings-theme-label">Theme</span>
-              <div id="settings-theme" class="settings-seg" role="group" aria-labelledby="settings-theme-label">
-                <button type="button" class="settings-seg-button" role="menuitemradio" aria-checked="false" data-theme-pref="system"><span class="icon" aria-hidden="true">brightness_auto</span>System</button>
-                <button type="button" class="settings-seg-button" role="menuitemradio" aria-checked="false" data-theme-pref="light"><span class="icon" aria-hidden="true">light_mode</span>Light</button>
-                <button type="button" class="settings-seg-button" role="menuitemradio" aria-checked="false" data-theme-pref="dark"><span class="icon" aria-hidden="true">dark_mode</span>Dark</button>
+            <div id="settings-menu" class="float-popover" popover="auto" role="menu" aria-label="Settings">
+              <span class="float-popover-label" role="presentation">App settings</span>
+              <div class="settings-theme-row" role="presentation">
+                <span id="settings-theme-label">Theme</span>
+                <div id="settings-theme" class="settings-seg" role="group" aria-labelledby="settings-theme-label">
+                  <button type="button" class="settings-seg-button" role="menuitemradio" aria-checked="false" data-theme-pref="system"><span class="icon" aria-hidden="true">brightness_auto</span>System</button>
+                  <button type="button" class="settings-seg-button" role="menuitemradio" aria-checked="false" data-theme-pref="light"><span class="icon" aria-hidden="true">light_mode</span>Light</button>
+                  <button type="button" class="settings-seg-button" role="menuitemradio" aria-checked="false" data-theme-pref="dark"><span class="icon" aria-hidden="true">dark_mode</span>Dark</button>
+                </div>
               </div>
-            </div>
-            <button type="button" class="chrome-menu-item settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="follow"><span>Follow agent by default</span><span class="settings-switch" aria-hidden="true"></span></button>
-            <button type="button" class="chrome-menu-item settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="clusters"><span>Board clusters</span><span class="settings-switch" aria-hidden="true"></span></button>
-            <button type="button" class="chrome-menu-item settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="edges"><span>Board edges</span><span class="settings-switch" aria-hidden="true"></span></button>
-            <button type="button" class="chrome-menu-item settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="variant-map"><span>Variant map</span><span class="settings-switch" aria-hidden="true"></span></button>
-            <button type="button" class="chrome-menu-item settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="sidebar-tags"><span>Tags in sidebar</span><span class="settings-switch" aria-hidden="true"></span></button>
-            <div class="chrome-menu-divider" role="separator"></div>
-            <h4 class="chrome-menu-label" role="presentation">MCP setup</h4>
-            <button type="button" id="settings-mcp" class="chrome-menu-item settings-item-detail" role="menuitem">
-              <span class="icon chrome-menu-icon" aria-hidden="true">electrical_services</span>
-              <span class="settings-item-text"><span>Connect AI tools…</span><span id="settings-mcp-sub" class="settings-item-sub" hidden></span></span>
-            </button>
-            <div id="settings-about" role="presentation" hidden>
-              <div class="chrome-menu-divider" role="separator"></div>
-              <h4 class="chrome-menu-label" role="presentation">About artisign</h4>
-              <div id="settings-about-row" class="settings-about-row" role="presentation">
-                <span id="settings-version"></span>
-                <span id="settings-update-status" class="settings-update-status" hidden><span id="settings-update-icon" class="icon" aria-hidden="true"></span><span id="settings-update-text"></span></span>
+              <button type="button" class="settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="follow"><span>Follow the agent by default</span><span class="settings-switch" aria-hidden="true"></span></button>
+              <button type="button" class="settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="clusters"><span>Clusters on the Board</span><span class="settings-switch" aria-hidden="true"></span></button>
+              <button type="button" class="settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="edges"><span>Flow arrows on the Board</span><span class="settings-switch" aria-hidden="true"></span></button>
+              <button type="button" class="settings-toggle-row" role="menuitemcheckbox" aria-checked="false" data-setting="sidebar-tags"><span>Tags in the screen list</span><span class="settings-switch" aria-hidden="true"></span></button>
+              <span class="float-popover-divider" role="separator"></span>
+              <span class="float-popover-label" role="presentation">MCP setup</span>
+              <button type="button" id="settings-mcp" class="settings-item-detail" role="menuitem" data-opens-dialog>
+                <span class="settings-item-icon" aria-hidden="true"><span class="icon">electrical_services</span></span>
+                <span class="settings-item-text"><span class="settings-item-label">Connect AI tools…</span><span id="settings-mcp-sub" class="settings-item-sub" hidden></span></span>
+              </button>
+              <div id="settings-about" role="presentation" hidden>
+                <span class="float-popover-divider" role="separator"></span>
+                <span class="float-popover-label" role="presentation">About artisign</span>
+                <div id="settings-about-row" class="settings-about-row" role="presentation">
+                  <span id="settings-version"></span>
+                  <span id="settings-update-status" class="settings-update-status" hidden><span id="settings-update-icon" class="icon" aria-hidden="true"></span><span id="settings-update-text"></span></span>
+                </div>
+                <div id="settings-update-cmd" class="settings-update-cmd" role="presentation" hidden></div>
+                <button type="button" id="settings-whats-new" class="settings-item-detail" role="menuitem" tabindex="-1" data-opens-dialog>
+                  <span class="settings-item-icon" aria-hidden="true"><span class="icon">new_releases</span></span>
+                  <span class="settings-item-text"><span class="settings-item-label">What's New</span></span>
+                </button>
               </div>
-              <div id="settings-update-cmd" class="settings-update-cmd" role="presentation" hidden></div>
-              <button type="button" id="settings-whats-new" class="chrome-menu-item" role="menuitem" tabindex="-1"><span class="icon chrome-menu-icon" aria-hidden="true">new_releases</span>What's New</button>
             </div>
           </div>
         </div>
       </header>
       <div id="body">
-        <aside id="sidebar-screens" class="side-panel" data-collapsed="false">
-          <div class="side-panel-header">
-            <span class="side-panel-title">Screens</span>
-            <span class="side-panel-rail-icon icon" aria-hidden="true">view_list</span>
-            <button type="button" id="sidebar-screens-collapse" class="side-panel-collapse chrome-icon-btn chrome-icon-btn--sm" aria-expanded="true" aria-label="Collapse Screens panel" data-panel="Screens" data-tooltip="Collapse Screens panel" data-shortcut-id="panel-screens">
-              <span class="icon side-panel-collapse-icon" aria-hidden="true">left_panel_close</span>
+        <!-- CHR-1267: the left floating card — Screens | Mockups, find field, tag toggle, the tree. Grip drags it (position remembered per viewer), the chevron folds it; it runs down to the zoom pill's bottom line and scrolls inside. -->
+        <aside id="sidebar-screens" class="float-card" data-collapsed="false" aria-label="Screens and mockups">
+          <div id="sidebar-screens-resize" class="panel-resize" data-edge="right" role="separator" aria-orientation="vertical" aria-label="Resize Screens panel. Use left and right arrow keys; double-click to reset." tabindex="0"></div>
+          <div class="float-card-head">
+            <button type="button" id="sidebar-screens-grip" class="float-grip" aria-label="Screens card handle. Use arrow keys to move." data-tooltip="Drag to move"><span class="icon" aria-hidden="true">drag_indicator</span></button>
+            <div id="nav-tabs" class="seg-tabs" role="tablist" aria-label="Browse">
+              <button type="button" id="nav-tab-screens" class="seg-tab" role="tab" aria-selected="true" aria-controls="nav-scroll">Screens<span id="nav-count-screens" class="seg-count">0</span></button>
+              <button type="button" id="nav-tab-mockups" class="seg-tab" role="tab" aria-selected="false" aria-controls="nav-scroll">Mockups<span id="nav-count-mockups" class="seg-count">0</span></button>
+            </div>
+            <span id="sidebar-screens-live" class="visually-hidden" role="status" aria-live="polite"></span>
+            <button type="button" id="sidebar-screens-collapse" class="chrome-icon-btn chrome-icon-btn--sm" aria-expanded="true" aria-label="Collapse Screens panel" data-panel="Screens" data-tooltip="Collapse Screens panel" data-shortcut-id="panel-screens">
+              <span class="icon side-panel-collapse-icon" aria-hidden="true">expand_less</span>
             </button>
           </div>
-          <div class="side-panel-body">
+          <div id="sidebar-screens-body" class="float-card-body">
             <div id="screen-filter">
               <div id="screen-filter-row">
                 <div id="screen-filter-input-wrap">
                   <span id="screen-filter-icon" class="icon" aria-hidden="true">search</span>
-                  <input type="text" id="screen-filter-input" placeholder="Search screens, mockups and tags…" aria-label="Filter screens, mockups and tags" autocomplete="off" />
+                  <input type="text" id="screen-filter-input" placeholder="Find a screen or tag" aria-label="Filter screens, mockups and tags" autocomplete="off" />
+                  <button type="button" id="screen-filter-clear" aria-label="Clear filter" hidden><span class="icon" aria-hidden="true">close</span></button>
                 </div>
-                <button type="button" id="screen-tags-toggle" class="chrome-btn chrome-btn--ghost" aria-pressed="true" title="Show tag chips on every row"><span class="icon" aria-hidden="true">sell</span>Tags</button>
+                <button type="button" id="screen-tags-toggle" aria-pressed="true" aria-label="Show tags" data-tooltip="Show tags"><span class="icon" aria-hidden="true">sell</span></button>
               </div>
-              <div id="screen-filter-hint"></div>
+              <!-- CHR-1271: on the Board this line is the board's status ("5 on the board") and Clear pins; elsewhere what the filter matched. -->
+              <div id="screen-filter-status">
+                <div id="screen-filter-hint"></div>
+                <button type="button" id="board-clear-pins-btn" hidden>Clear pins</button>
+              </div>
             </div>
-            <ul id="screen-list"></ul>
-            <div id="mockup-section" hidden>
-              <div class="sidebar-section-title">Mockups</div>
-              <ul id="mockup-list"></ul>
+            <div id="nav-scroll" role="tabpanel" aria-labelledby="nav-tab-screens">
+              <ul id="screen-list" role="tree" aria-label="Screens"></ul>
+              <ul id="mockup-list" role="tree" aria-label="Mockups" hidden></ul>
             </div>
           </div>
         </aside>
-        <aside id="sidebar-context" class="side-panel" data-collapsed="false">
-          <div class="side-panel-header">
-            <span class="side-panel-title">Context</span>
-            <span class="side-panel-rail-icon icon" aria-hidden="true">chat_bubble</span>
-            <button type="button" id="sidebar-context-collapse" class="side-panel-collapse chrome-icon-btn chrome-icon-btn--sm" aria-expanded="true" aria-label="Collapse Context panel" data-panel="Context" data-tooltip="Collapse Context panel" data-shortcut-id="panel-context">
-              <span class="icon side-panel-collapse-icon" aria-hidden="true">left_panel_close</span>
+        <!-- CHR-1268: the side tool bar between the left card and the screen (design `tool-bar` + `tool-btn`). Icon-only: aria-label is the accessible name, tool-bar.js wires the tool tooltips (data-tooltip, shown by the shared tooltip, CHR-1285) and the roving focus. aria-disabled tools stay focusable; the tooltip says why. The grip drags the bar (position remembered), the chevron folds it. data-shortcut-id names the entry of the shortcut mapping (shortcuts.js); the key in the tooltip is filled in at boot. -->
+        <div id="tool-bar" class="project-only" role="toolbar" aria-label="Screen tools" aria-orientation="vertical" focusgroup="toolbar wrap block" data-collapsed="false">
+          <div id="tool-bar-head">
+            <button type="button" id="tool-bar-grip" class="float-grip" aria-label="Tool bar handle. Use arrow keys to move." data-tooltip="Drag to move"><span class="icon" aria-hidden="true">drag_indicator</span></button>
+            <button type="button" id="tool-bar-fold" class="chrome-icon-btn chrome-icon-btn--sm" aria-expanded="true" aria-label="Fold tool bar" data-tooltip="Fold tool bar" data-shortcut-id="tool-bar-fold"><span class="icon" aria-hidden="true">keyboard_arrow_up</span></button>
+          </div>
+          <span id="tool-bar-live" class="visually-hidden" role="status" aria-live="polite"></span>
+          <div id="tool-bar-tools">
+            <!-- CHR-1288: two groups, as tool-states.js (TOOLS) lists them. Top: the tools that act on the canvas; bottom: the tools that open a panel. CHR-1283: a tool without a function in the current view is hidden (the Board's Clusters and Collapse all). -->
+            <button type="button" id="comment-mode-toggle" class="tool-btn" aria-pressed="false" aria-label="Comment" data-tool-hint="Comment" data-shortcut-id="comment"><span class="icon" aria-hidden="true">add_comment</span></button>
+            <button type="button" id="inspect-mode-toggle" class="tool-btn" aria-pressed="false" aria-label="Inspect" data-tool-hint="Inspect" data-shortcut-id="inspect"><span class="icon" aria-hidden="true">frame_inspect</span></button>
+            <button type="button" id="flow-mode-toggle" class="tool-btn" aria-pressed="false" aria-label="Flow" data-tool-hint="Flow" data-shortcut-id="flow"><span class="icon" aria-hidden="true">route</span></button>
+            <button type="button" id="board-clusters-toggle" class="tool-btn" aria-pressed="true" aria-label="Clusters" data-tool-hint="Clusters" data-shortcut-id="board-clusters" hidden><span class="icon" aria-hidden="true">workspaces</span></button>
+            <button type="button" id="board-collapse-all-btn" class="tool-btn" aria-label="Collapse all clusters" data-tool-hint="Collapse all clusters" data-shortcut-id="board-collapse-all" hidden><span class="icon" aria-hidden="true">unfold_less</span></button>
+            <span id="tool-group-sep" class="tool-sep" role="separator" aria-orientation="horizontal"></span>
+            <button type="button" id="notes-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Notes" data-tool-hint="Notes" data-shortcut-id="notes"><span class="icon" aria-hidden="true">description</span></button>
+            <button type="button" id="comments-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Comments" data-tool-hint="Comments" data-shortcut-id="comments">
+              <span class="icon" aria-hidden="true">chat_bubble</span>
+              <span id="comment-count-badge" class="tool-badge" hidden></span>
             </button>
+            <!-- CHR-1292: a switch on its own (Screens view and Board): on or off whatever the number of resolved comments. -->
+            <button type="button" id="resolved-toggle" class="tool-btn" aria-pressed="false" aria-label="Show resolved comments" data-tool-hint="Show resolved comments" data-shortcut-id="show-resolved"><span class="icon" aria-hidden="true">task_alt</span></button>
           </div>
-          <div class="side-panel-body">
-            <!-- Use Cases: the use cases that map to the screen shown. Filled by app.js (updateScreenUseCases) only for a project whose use cases the Use Cases tab has loaded. Above the notes panel so the notes / comments sibling selectors keep matching. -->
-            <section id="screen-usecases" hidden></section>
-            <section id="notes-panel" hidden>
-              <button type="button" id="notes-panel-header" class="chrome-section-header" aria-expanded="true">
-                <span id="notes-panel-chevron" class="icon section-chevron" aria-hidden="true">expand_more</span>
-                <span id="notes-panel-title">Notes</span>
-                <span id="notes-panel-screen"></span>
-              </button>
-              <div id="notes-panel-body">
-                <div id="notes-panel-text" class="md"></div>
-                <div id="notes-panel-chips"></div>
-                <div id="notes-panel-tags"></div>
-              </div>
-            </section>
-            <!-- CHR-1253: threads live on the canvas now; the sidebar keeps one row that counts them and opens comment mode. -->
-            <section id="comments-panel">
-              <button type="button" id="comments-row" class="comments-row">
-                <span class="icon" aria-hidden="true">chat_bubble</span>
-                <span id="comments-row-label">No open comments</span>
-                <span id="comments-row-hint" hidden>shown on canvas</span>
-              </button>
-            </section>
-          </div>
-        </aside>
+        </div>
+        <!-- CHR-1292: a short, non-blocking hint beside the tool bar (e.g. "No resolved comments on this screen"). -->
+        <div id="tool-toast" role="status" aria-live="polite" hidden></div>
         <main id="main">
           <div id="screens-view" class="main-view">
             <!-- CHR-732: variant breadcrumb — filled and shown by variants.js only for a variant or a screen that has variants. -->
             <nav id="variant-bar" aria-label="Variant path" hidden></nav>
             <div id="screens-stage">
             <div id="canvas">
-              <!-- CHR-890: how-to-start guide, shown on the bare canvas (the frame is hidden) while the project has no screens. Native size, outside the zoomed #screen-holder. -->
-              <div id="empty-guide" hidden>
-                <div id="empty-guide-head">
-                  <p id="empty-guide-label">Get started</p>
-                  <h2 id="empty-guide-title">Design your first screen</h2>
-                </div>
+              <!-- CHR-890: how-to-start guide, shown on the bare canvas (the frame is hidden) while the project has no screens. CHR-1272: a floating card (design `get-started-card`) centred on the dotted workspace, not zoom-scaled. -->
+              <section id="empty-guide" aria-labelledby="empty-guide-title" hidden>
+                <p id="empty-guide-label">Get started</p>
+                <h2 id="empty-guide-title">Design your first screen</h2>
                 <ol id="empty-guide-steps">
                   <li>
-                    <span class="empty-guide-num">1</span>
+                    <span class="empty-guide-num" aria-hidden="true">1</span>
                     <div class="empty-guide-body">
-                      <div class="empty-guide-text">Ask your AI tool to design a screen in this project.</div>
+                      <p class="empty-guide-text">Ask your AI tool to design a screen in this project.</p>
                       <div id="empty-guide-prompt-box">
-                        <span id="empty-guide-prompt"></span>
-                        <button type="button" id="empty-guide-copy" class="chrome-btn chrome-btn--compact">Copy</button>
+                        <code id="empty-guide-prompt"></code>
+                        <button type="button" id="empty-guide-copy" class="float-btn float-btn--field"><span class="icon" aria-hidden="true">content_copy</span><span id="empty-guide-copy-label">Copy</span></button>
                       </div>
                     </div>
                   </li>
                   <li>
-                    <span class="empty-guide-num">2</span>
-                    <div class="empty-guide-body"><div class="empty-guide-text">Watch it appear here while the agent works.</div></div>
+                    <span class="empty-guide-num" aria-hidden="true">2</span>
+                    <div class="empty-guide-body"><p class="empty-guide-text">Watch it appear here while the agent works.</p></div>
                   </li>
                   <li>
-                    <span class="empty-guide-num">3</span>
-                    <div class="empty-guide-body"><div class="empty-guide-text">Review it. Use Comment mode to leave feedback the agent reads.</div></div>
+                    <span class="empty-guide-num" aria-hidden="true">3</span>
+                    <div class="empty-guide-body"><p class="empty-guide-text">Review it. Use the Comment tool to leave feedback the agent reads.</p></div>
                   </li>
                 </ol>
-              </div>
+              </section>
               <div id="frame-caption" hidden></div>
               <div id="screen-holder">
                 <!--
@@ -248,21 +208,14 @@
                 -->
                 <iframe id="screen-frame" title="Screen preview" sandbox="allow-same-origin"></iframe>
                 <!--
-                  Device chrome overlay lives in the PARENT document, layered
-                  over the iframe — never inside its srcdoc. It must never
-                  appear in stored screen HTML or a get_screen response.
-                -->
-                <div id="status-bar-overlay" hidden>
-                  <span id="status-bar-time">9:41</span>
-                  <span id="status-bar-glyphs">●●● 🛜 🔋</span>
-                </div>
-                <!--
                   Inspect mode's selection outline — same layering rationale
-                  as #status-bar-overlay: positioned in the PARENT document,
+                  positioned in the PARENT document,
                   in the iframe's own (unscaled) coordinate space, since
                   #screen-holder carries the zoom transform both share.
                 -->
                 <div id="inspect-overlay" hidden></div>
+                <!-- CHR-1268 — flow mode's hover: the outline plus a chip naming the target screen (design `flow-hint`). Same layering as #inspect-overlay. -->
+                <div id="flow-overlay" hidden><span id="flow-overlay-chip"><span class="icon" aria-hidden="true">route</span><span id="flow-overlay-target"></span></span></div>
                 <!--
                   CHR-631 — the whole-screen follow-mode write highlight, shown
                   after a write_html on the currently displayed screen. Same
@@ -285,10 +238,8 @@
               -->
               <div id="comment-layer"></div>
             </div>
-            <aside id="variant-map" aria-label="Variant tree" hidden></aside>
-            <!-- CHR-1252: comment mode's banner and the floating canvas toolbar (filled by comment-canvas.js). -->
+            <!-- CHR-1252: comment mode's banner (filled by comment-canvas.js). -->
             <div id="comment-banner" role="status" hidden></div>
-            <div id="comment-toolbar"></div>
             </div>
             <!-- CHR-738: side-by-side variant compare — a mode of this view, filled and shown by compare.js in place of #screens-stage. The columns' iframes are sandboxed like #screen-frame (iframe-fit.js). -->
             <div id="compare-view" hidden>
@@ -300,286 +251,352 @@
             </div>
           </div>
           <div id="mockup-view" class="main-view" hidden></div>
+          <!-- CHR-1263: the comment layer of the mockup columns — PARENT document, over #mockup-view, clipped to it; pins are placed from each column iframe's own rect (comment-hosts.js). -->
+          <div id="mockup-comment-layer" hidden></div>
           <div id="design-system-view" class="main-view" hidden></div>
-          <!-- Use Cases tab (see the use-case spec): built by usecases.js, filled only after the tab is first opened. Its own list panel lives inside; the Screens/Context sidebars and the Elements panel are hidden while it shows. -->
+          <!-- Use Cases tab (see the use-case spec): built by usecases.js, filled only after the tab is first opened. Its own list panel lives inside; the Screens card is hidden while it shows. -->
           <div id="usecases-view" class="main-view" hidden></div>
           <div id="board-view" class="main-view" hidden>
             <!--
-              Board-tab-only bar: a continuous zoom slider (5%-200%) with
-              Fit-all/100% quick jumps and a flow-edge visibility toggle
-              (CHR-623), plus the shared filter's result readout and Clear
-              pins (CHR-624) — the filter INPUT itself lives only in the
-              sidebar (#screen-filter-input), never duplicated here; see the
-              chr-621 design-system tag notes' "Filter ∪ pins" section.
-            -->
-            <div id="board-toolbar">
-              <button type="button" id="board-fitall-btn" class="board-quickjump" data-shortcut-id="board-fit-all">Fit all</button>
-              <button type="button" id="board-100-btn" class="board-quickjump" data-shortcut-id="board-100">100%</button>
-              <span id="board-toolbar-divider" aria-hidden="true"></span>
-              <div id="board-zoom-slider">
-                <button type="button" id="board-zoom-minus" class="board-zoom-step" aria-label="Zoom out"><span class="icon" aria-hidden="true">remove</span></button>
-                <input type="range" id="board-zoom-range" min="5" max="200" step="1" value="80" aria-label="Board zoom" />
-                <button type="button" id="board-zoom-plus" class="board-zoom-step" aria-label="Zoom in"><span class="icon" aria-hidden="true">add</span></button>
-                <span id="board-zoom-readout">80%</span>
-              </div>
-              <button type="button" id="board-edges-toggle" class="toggle-button" aria-pressed="true" data-shortcut-id="board-edges">Edges: On</button>
-              <button type="button" id="board-clusters-toggle" class="toggle-button" aria-pressed="true" data-shortcut-id="board-clusters">Clusters: On</button>
-              <button type="button" id="board-collapse-all-btn" class="board-quickjump" data-shortcut-id="board-collapse-all">Collapse all</button>
-              <span id="board-toolbar-spacer"></span>
-              <span id="board-toolbar-status"></span>
-              <span id="board-toolbar-actions">
-                <button type="button" id="board-clear-pins-btn" class="board-quickjump" hidden>Clear pins</button>
-              </span>
-            </div>
-            <!--
-              One scrollable surface holding every screen as a tile
-              (#board-tiles) plus an SVG overlay drawing flow edges between
-              them (#board-edges). #board-canvas is sized in JS to the tile
-              content's SCALED (zoomed) pixel size — its child #board-canvas-inner
-              carries the actual `transform: scale()` and stays at the
-              content's unscaled (100%-zoom) size, same wrapper/transform
-              split as mockup-zoom.js's applyMockupZoom, so native scrolling
-              (including smooth-scroll centering on flow navigation and
-              zoom-around-cursor) works against the real post-zoom size
-              without any extra pan/zoom logic. Comment mode has no effect
-              here — see board-view.js's module comment.
+              CHR-1271: the Board's controls live in the shell like everywhere else — zoom in the zoom pill (Fit all, the 5%-200% slider), the toggles in the tool bar, the filter result and Clear pins in the left card. The surface below is only the canvas.
             -->
             <div id="board-surface">
               <!--
-                CHR-625/ADR-005 — shown when an agent's set_board_state call
-                (source "agent") switches the human here; see
-                handleBoardStateEvent in app.js. Positioned like
-                #board-empty-state below: overlays #board-surface directly,
-                outside #board-canvas's zoom-transform coordinate space, so it
-                stays put regardless of scroll/zoom — see the
-                `board-view-presented` design screen. Stays visible until
-                dismissed (no auto-dismiss timer).
+                #board-canvas is sized in JS to the tile content's SCALED (zoomed) pixel size — its child #board-canvas-inner
+                is transformed (scale) around the content's unscaled (100%-zoom) size, same wrapper/transform split as
+                mockup-zoom.js's applyMockupZoom, so native scrolling (including smooth-scroll centering on flow navigation and
+                zoom-around-cursor) works against the real post-zoom size without any extra pan/zoom logic.
               -->
-              <div id="board-presented-banner" role="status" hidden>
-                <span id="board-presented-icon" class="icon" aria-hidden="true">visibility</span>
-                <span id="board-presented-text"></span>
-                <button type="button" id="board-presented-dismiss" aria-label="Dismiss agent presentation notice"><span class="icon" aria-hidden="true">close</span></button>
-              </div>
-              <!--
-                CHR-624/ADR-005 — shown instead of the (empty) tile canvas
-                when filter matches ∪ pinned is empty: either the project has
-                no screens at all, or the filter matches nothing and nothing
-                is pinned. Overlays #board-surface directly (position:
-                absolute, outside #board-canvas's zoom-transform coordinate
-                space) rather than trying to center it inside the zoomed
-                canvas — see the `board-view-empty` design screen.
-              -->
-              <div id="board-empty-state" hidden>
-                <span id="board-empty-icon" class="icon" aria-hidden="true">view_list</span>
-                <div id="board-empty-title">No screens to show</div>
-                <div id="board-empty-body"></div>
-              </div>
               <div id="board-canvas">
                 <div id="board-canvas-inner">
                   <div id="board-tiles"></div>
                   <svg id="board-edges"></svg>
                 </div>
+                <!-- CHR-1264: the comment pins and count chips (board-comments.js), in the parent document at the zoomed size, next to the transformed inner box. -->
+                <div id="board-comment-layer"></div>
               </div>
             </div>
+            <!-- CHR-1295, CHR-1296: the Inspect outlines and the comment popover, positioned from each tile iframe's on-screen rect and clipped to the board view (the same way as the mockup columns' layer). -->
+            <div id="board-inspect-layer"><div id="board-inspect-hover" class="board-inspect-box" data-hover hidden></div><div id="board-inspect-selection" class="board-inspect-box" hidden></div></div>
+            <div id="board-comment-canvas-layer"></div>
+            <div id="board-comment-banner" role="status" hidden></div>
+            <div id="board-inspect-hint" role="status" hidden></div>
+            <!--
+              CHR-625/ADR-005 — shown when an agent's set_board_state call switched the human here: a pill above the zoom pill that stays until dismissed.
+              Overlays the board area directly (outside #board-canvas's zoom-transform coordinate space) so it stays put regardless of scroll/zoom.
+              A live region that is always present: it is unhidden BEFORE its text is written, so the announcement fires.
+            -->
+            <div id="board-presented-banner" role="status" hidden>
+              <span id="board-presented-icon" aria-hidden="true"></span>
+              <span id="board-presented-text"></span>
+              <button type="button" id="board-presented-dismiss" aria-label="Dismiss agent presentation notice"><span class="icon" aria-hidden="true">close</span></button>
+            </div>
+            <!--
+              CHR-624 — shown when the visible set is empty (the filter matches nothing and nothing is pinned), per the `board-view-empty` design screen.
+            -->
+            <div id="board-empty-state" hidden>
+              <span id="board-empty-icon" class="icon" aria-hidden="true">grid_view</span>
+              <div id="board-empty-title">Nothing on the board</div>
+              <div id="board-empty-body"></div>
+              <button type="button" id="board-empty-clear" class="chrome-btn">Clear filter</button>
+            </div>
           </div>
-          <!-- CHR-927: update notice. A polite live region that is always present (so the toast is announced when it appears); the toast over the canvas never moves the layout. -->
-          <div id="update-notice" role="status" aria-live="polite">
-            <div id="update-toast" class="update-toast" hidden>
-              <span class="icon update-toast-icon" aria-hidden="true">upgrade</span>
+          <!-- CHR-927: update notice. CHR-1272: the "Notifications" region of the floating chrome (design `shell-update-notice`); the toast is a `popover="manual"` under the settings button (no light dismiss, never takes focus). The status node is the one live region, always present, and only changes when the announced version does. -->
+          <section id="toast-region" role="region" aria-label="Notifications">
+            <p id="update-live" class="visually-hidden" role="status"></p>
+            <div id="update-toast" class="update-toast" popover="manual">
+              <span class="update-toast-icon-box" aria-hidden="true"><span class="icon">upgrade</span></span>
               <div class="update-toast-body">
-                <span id="update-toast-title" class="update-toast-title"></span>
+                <div class="update-toast-text">
+                  <span id="update-toast-title" class="update-toast-title"></span>
+                  <span class="update-toast-sub">Run this in a terminal. It restarts artisign on the same port.</span>
+                </div>
                 <div id="update-toast-command"></div>
               </div>
-              <button type="button" id="update-toast-close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Hide for today" data-tooltip="Hide for today"><span class="icon" aria-hidden="true">close</span></button>
+              <button type="button" id="update-toast-close" class="float-icon-btn" aria-label="Hide for today" data-tooltip="Hide for today"><span class="icon" aria-hidden="true">close</span></button>
             </div>
-          </div>
+          </section>
         </main>
-        <aside id="inspector" class="side-panel side-panel-right" data-collapsed="false">
-          <div class="side-panel-header">
-            <!-- CHR-631: $panel-tabs — Elements is the default active tab; Activity is new.
-                 aria-pressed, not role="tablist"/"tab" (review fix 4): a real tabs pattern
-                 also needs aria-controls, role="tabpanel" on each body and arrow-key
-                 navigation, none of which this two-button toggle has — a half-implemented
-                 ARIA pattern reads worse to a screen reader than a plain toggle-button pair,
-                 the same convention .view-tab/.toggle-button already use elsewhere here. -->
-            <div id="panel-tabs" class="panel-tabs">
-              <button type="button" id="panel-tab-elements" class="chrome-tab panel-tab" aria-pressed="true">Elements</button>
-              <button type="button" id="panel-tab-activity" class="chrome-tab panel-tab" aria-pressed="false">Activity</button>
-            </div>
-            <span id="compare-panel-title" class="side-panel-title" hidden>Compare</span>
-            <span class="side-panel-rail-icon icon" aria-hidden="true">code</span>
-            <button type="button" id="inspector-collapse" class="side-panel-collapse chrome-icon-btn chrome-icon-btn--sm" aria-expanded="true" aria-label="Collapse Elements panel" data-panel="Elements" data-tooltip="Collapse Elements panel" data-shortcut-id="panel-elements">
-              <span class="icon side-panel-collapse-icon" aria-hidden="true">right_panel_close</span>
-            </button>
+        <!-- CHR-1269: the Agent bar — the right column's floating card (design `float-card` + `agent-status` + `agent-activity`). What the agent is doing now, the Follow switch and the Activity feed. It folds to its head by itself while a tool panel below takes the column (agent-bar.js). The grip drags it (position remembered), the chevron folds it. -->
+        <aside id="agent-bar" class="float-card" data-collapsed="false" aria-labelledby="agent-bar-title">
+          <div id="agent-bar-resize" class="panel-resize" data-edge="left" role="separator" aria-orientation="vertical" aria-label="Resize right panels. Use left and right arrow keys; double-click to reset." tabindex="0"></div>
+          <div class="float-card-head">
+            <button type="button" id="agent-bar-grip" class="float-grip" aria-label="Agent bar handle. Use arrow keys to move." data-tooltip="Drag to move"><span class="icon" aria-hidden="true">drag_indicator</span></button>
+            <h2 id="agent-bar-title" class="float-card-title">Agent</h2>
+            <!-- Shown only while the bar is folded: the status dot and the live status (design `agent-bar-folded`). -->
+            <span id="agent-bar-folded-status" class="agent-folded-status" data-look="active" hidden><span class="agent-folded-dot" aria-hidden="true"></span><span id="agent-bar-folded-text"></span></span>
+            <span id="connection" class="live-chip" role="status" data-state="live" data-tooltip="Live reload: connected"><span class="live-chip-dot" aria-hidden="true"></span><span id="connection-label">Live</span></span>
+            <button type="button" id="agent-bar-fold" class="chrome-icon-btn" aria-expanded="true" aria-label="Fold Agent bar" data-tooltip="Fold Agent bar" data-shortcut-id="panel-agent"><span id="agent-bar-fold-icon" class="icon" aria-hidden="true">keyboard_arrow_up</span></button>
           </div>
-          <div class="side-panel-body">
-            <section id="compare-panel" hidden></section>
-            <div id="panel-body-elements">
-              <section id="variant-inspector" hidden></section>
-              <ul id="inspector-list"></ul>
-              <p id="inspector-empty" hidden>No elements.</p>
-              <p id="inspector-error" hidden></p>
+          <span id="agent-bar-live" class="visually-hidden" role="status" aria-live="polite"></span>
+          <div id="agent-bar-body" class="float-card-body">
+            <div id="agent-status" data-look="active">
+              <!-- Only the two text lines are the live region: the switch and Resume below are controls, not a status message. -->
+              <p id="agent-status-now" role="status"><span id="agent-status-dot" aria-hidden="true"></span><span id="agent-status-text"></span></p>
+              <p id="agent-status-detail" role="status"></p>
+              <div id="agent-follow-row">
+                <label id="follow-label" class="agent-follow-label" for="follow-switch" data-tooltip="Follow the agent" data-shortcut-id="follow"><span class="icon" aria-hidden="true">visibility</span>Follow the agent</label>
+                <input type="checkbox" id="follow-switch" class="follow-switch" role="switch" switch />
+              </div>
+              <div id="agent-follow-paused-row" hidden>
+                <span class="agent-follow-label"><span class="icon" aria-hidden="true">pause_circle</span>Follow paused</span>
+                <button type="button" id="follow-resume" class="follow-resume" data-tooltip="Resume following" data-shortcut-id="follow-resume"><span class="icon" aria-hidden="true">play_arrow</span>Resume</button>
+              </div>
             </div>
-            <div id="panel-body-activity" hidden>
-              <ul id="activity-feed-list"></ul>
-              <p id="activity-feed-empty" hidden>No agent activity yet this session.</p>
+            <div class="agent-section-head"><span>Activity</span><span>Newest first</span></div>
+            <ol id="agent-feed"></ol>
+            <div id="agent-feed-empty" hidden>
+              <span class="icon" aria-hidden="true">history</span>
+              <p class="agent-feed-empty-title">No activity yet</p>
+              <p class="agent-feed-empty-text">Each read and write of your AI tool shows up here, with Follow on or off.</p>
             </div>
           </div>
         </aside>
-      </div>
-      <main id="no-project-state" hidden>
-        <section id="empty-card">
-          <span id="empty-icon" class="icon" aria-hidden="true">folder_open</span>
-          <h1 id="empty-title">No project open</h1>
-          <p id="empty-copy">artisign is running, but no project is open yet. Open or create one here, or ask your AI tool to do it.</p>
-          <div id="empty-actions">
-            <button type="button" id="empty-btn-open" class="chrome-btn chrome-btn--primary">Open project…</button>
-            <button type="button" id="empty-btn-init" class="chrome-btn">New project…</button>
+        <!-- CHR-1268: the right column's floating panel — Inspect, Notes, Comments or Compare's Differences, one at a time (tool-panels.js). It sits below the Agent bar, which folds to its head above it. The grip drags it (position remembered), the cross closes it. -->
+        <aside id="tool-panel" class="float-card" hidden aria-labelledby="tool-panel-title">
+          <div id="tool-panel-resize" class="panel-resize" data-edge="left" role="separator" aria-orientation="vertical" aria-label="Resize right panels. Use left and right arrow keys; double-click to reset." tabindex="0"></div>
+          <div class="float-card-head">
+            <button type="button" id="tool-panel-grip" class="float-grip" aria-label="Panel handle. Use arrow keys to move." data-tooltip="Drag to move"><span class="icon" aria-hidden="true">drag_indicator</span></button>
+            <h2 id="tool-panel-title" class="float-card-title">Comments</h2>
+            <span id="tool-panel-context" class="tool-panel-context"></span>
+            <button type="button" id="tool-panel-close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Close panel" data-tooltip="Close panel"><span class="icon" aria-hidden="true">close</span></button>
           </div>
+          <span id="tool-panel-live" class="visually-hidden" role="status" aria-live="polite"></span>
+          <div class="float-card-body">
+            <section id="inspect-panel" class="tool-panel-body" hidden>
+              <div id="inspector-summary" class="inspect-summary" hidden></div>
+              <section id="variant-inspector" hidden></section>
+              <div class="tool-section-head"><span>Layers</span><span id="inspector-count" class="tool-section-meta"></span></div>
+              <ul id="inspector-list" role="tree" aria-label="Layers"></ul>
+              <p id="inspector-empty" hidden>No elements. Click an element on the screen to inspect it.</p>
+              <p id="inspector-error" hidden></p>
+              <div id="inspector-details" hidden></div>
+            </section>
+            <section id="notes-panel" class="tool-panel-body" hidden>
+              <div id="notes-panel-text" class="md"></div>
+              <div id="notes-panel-chips"></div>
+              <div id="notes-panel-tags"></div>
+              <section id="screen-usecases" hidden></section>
+              <p id="notes-panel-empty" hidden>This screen has no notes, tag notes or use cases yet.</p>
+            </section>
+            <section id="comments-panel" class="tool-panel-body" hidden>
+              <div id="comments-tabs" class="seg-tabs" role="tablist" aria-label="Comment status">
+                <button type="button" id="comments-tab-open" class="seg-tab" role="tab" aria-selected="true" aria-controls="comments-list">Open<span id="comments-count-open" class="seg-count">0</span></button>
+                <button type="button" id="comments-tab-resolved" class="seg-tab" role="tab" aria-selected="false" aria-controls="comments-list">Resolved<span id="comments-count-resolved" class="seg-count">0</span></button>
+              </div>
+              <!-- CHR-1295: on the Board the tile pins are a choice of their own (the panel lists the threads either way). -->
+              <div id="comments-pins-row" hidden><label for="comments-pins-toggle">Pins on tiles</label><input type="checkbox" id="comments-pins-toggle" class="follow-switch" role="switch" switch checked /></div>
+              <ul id="comments-list" role="tabpanel" aria-labelledby="comments-tab-open"></ul>
+              <p id="comments-empty" hidden></p>
+              <p id="comments-foot"></p>
+            </section>
+            <section id="compare-panel" class="tool-panel-body" hidden></section>
+          </div>
+        </aside>
+        <!-- CHR-1267: the zoom pill (− / % / + / Fit). The % value opens a popover with a continuous 5–200 % slider and the presets. -->
+        <div id="zoom-pill-wrap" class="project-only">
+          <div id="canvas-controls" class="float-pill" role="group" aria-label="Zoom">
+            <button type="button" id="zoom-out" class="chrome-icon-btn zoom-step-button" data-zoom-step="out" aria-label="Zoom out" data-tooltip="Zoom out" data-shortcut-id="zoom-out"><span class="icon" aria-hidden="true">remove</span></button>
+            <button type="button" id="zoom-trigger" aria-haspopup="dialog" aria-expanded="false" aria-controls="zoom-menu" aria-label="Zoom level, open the zoom slider"><span id="zoom-label">100%</span></button>
+            <button type="button" id="zoom-in" class="chrome-icon-btn zoom-step-button" data-zoom-step="in" aria-label="Zoom in" data-tooltip="Zoom in" data-shortcut-id="zoom-in"><span class="icon" aria-hidden="true">add</span></button>
+            <span class="zoom-pill-divider" aria-hidden="true"></span>
+            <button type="button" id="zoom-fit" class="zoom-button" data-zoom="fit" aria-pressed="false"><span class="icon" aria-hidden="true">fit_screen</span><span id="zoom-fit-label">Fit</span></button>
+          </div>
+          <div id="zoom-menu" popover="auto" role="dialog" aria-label="Zoom">
+            <div class="zoom-pop-head"><b>Zoom</b><span id="zoom-pop-hint">Drag the slider</span></div>
+            <input type="range" id="zoom-range" min="5" max="200" step="1" value="100" aria-label="Zoom" />
+            <div class="zoom-pop-scale" aria-hidden="true"><span>5%</span><span>100%</span><span>200%</span></div>
+            <div class="zoom-pop-sep" aria-hidden="true"></div>
+            <div class="zoom-pop-presets">
+              <button type="button" class="zoom-button zoom-preset" data-zoom="fit" aria-pressed="false"><span class="icon" aria-hidden="true">fit_screen</span>Fit<span class="chrome-menu-hint zoom-preset-hint" aria-hidden="true" data-shortcut-id="zoom-fit"></span></button>
+              <button type="button" class="zoom-button zoom-preset" data-zoom="0.5" aria-pressed="false"><span class="icon" aria-hidden="true">zoom_out</span>50%<span class="chrome-menu-hint zoom-preset-hint" aria-hidden="true" data-shortcut-id="zoom-50"></span></button>
+              <button type="button" class="zoom-button zoom-preset" data-zoom="1" aria-pressed="false"><span class="icon" aria-hidden="true">crop_free</span>100%<span class="chrome-menu-hint zoom-preset-hint" aria-hidden="true" data-shortcut-id="zoom-100"></span></button>
+              <button type="button" class="zoom-button zoom-preset" data-zoom="2" aria-pressed="false"><span class="icon" aria-hidden="true">zoom_in</span>200%<span class="chrome-menu-hint zoom-preset-hint" aria-hidden="true" data-shortcut-id="zoom-200"></span></button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- CHR-1272: no project open (design `no-project-empty-state`). Only the brand with the "No project" picker and the settings button stay in the top bar (the rest is project-only); this card sits on the dotted workspace. -->
+      <main id="no-project-state" hidden>
+        <section id="empty-card" aria-labelledby="empty-title">
+          <span id="empty-icon-box" aria-hidden="true"><span id="empty-icon" class="icon">folder_open</span></span>
+          <div id="empty-text">
+            <h1 id="empty-title">No project open</h1>
+            <p id="empty-copy">artisign is running, but no project is open yet. Open or create one here, or ask your AI tool to do it.</p>
+          </div>
+          <div id="empty-actions">
+            <button type="button" id="empty-btn-open" class="dialog-btn dialog-btn--confirm" autofocus>Open project…</button>
+            <button type="button" id="empty-btn-init" class="dialog-btn">New project…</button>
+          </div>
+          <p id="empty-error" class="dialog-error" role="alert" hidden></p>
           <div id="empty-ai">
-            <p id="empty-ai-label">Or ask your AI tool</p>
-            <p id="empty-ai-prompt">Create an artisign project in ~/work/acme</p>
+            <h2 id="empty-ai-label">Or ask your AI tool</h2>
+            <div id="empty-ai-prompt"></div>
             <p id="empty-ai-more">To pick up an existing one, ask: “Open my project acme”.</p>
           </div>
-          <div id="empty-recent">
-            <p id="empty-recent-label">Recent</p>
-            <div id="empty-recent-list"></div>
-          </div>
+          <nav id="empty-recent" aria-labelledby="empty-recent-label" hidden>
+            <h2 id="empty-recent-label">Recent</h2>
+            <ul id="empty-recent-list"></ul>
+          </nav>
         </section>
       </main>
     </div>
-    <!-- CHR-916: the keyboard shortcut reference (?), built from the shortcut mapping by shortcuts-dialog.js. -->
-    <div id="shortcuts-scrim" class="chrome-scrim" hidden>
-      <section id="shortcuts-dialog" class="chrome-dialog" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title" tabindex="-1">
-        <div class="dialog-head">
-          <h1 id="shortcuts-title" class="dialog-title">Keyboard shortcuts</h1>
-          <button type="button" id="shortcuts-close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
-        </div>
-        <p class="dialog-sub">Single keys work while no text field has focus. Nothing fires with Ctrl, Cmd or Alt held, so browser shortcuts stay untouched.</p>
-        <div id="shortcuts-columns"></div>
-      </section>
-    </div>
+    <!-- CHR-916: the keyboard shortcut reference (?), built from the shortcut mapping by shortcuts-dialog.js. CHR-1272: every dialog below is a native modal <dialog> in the floating look (design pattern `float-dialog`): opened with showModal() (the browser traps Tab, closes on Escape and, with closedby="any", on a click on the scrim); focus goes back to the opener (float-dialog.js). -->
+    <dialog id="shortcuts-dialog" class="float-dialog" aria-labelledby="shortcuts-title" closedby="any" tabindex="-1">
+        <header class="float-dialog-head">
+          <div class="float-dialog-titles">
+            <h1 id="shortcuts-title" class="float-dialog-title">Keyboard shortcuts</h1>
+          <p id="shortcuts-sub" class="float-dialog-sub">Single keys work while no text field has focus. Nothing fires with Ctrl, Cmd or Alt held, so browser shortcuts stay untouched.</p>
+          </div>
+          <button type="button" id="shortcuts-close" class=" float-icon-btn" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
+        </header>
+      <div id="shortcuts-columns" class="float-dialog-body"></div>
+    </dialog>
     <!-- CHR-926: Connect AI tools — which tools are connected and what to copy to connect the rest (copy only). CHR-1048: a second tab shows the artisign agent skill (SKILL.md: read, copy, download; per-tool status), and a reader step swaps in for the tabs. Content built by mcp-dialog.js from GET /api/setup. -->
-    <div id="mcp-scrim" class="chrome-scrim" hidden>
-      <section id="mcp-dialog" class="chrome-dialog" role="dialog" aria-modal="true" aria-labelledby="mcp-title" tabindex="-1">
-        <div id="mcp-main" class="mcp-view">
-          <div class="dialog-head">
-            <h1 id="mcp-title" class="dialog-title">Connect AI tools</h1>
-            <button type="button" id="mcp-close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
+    <dialog id="mcp-dialog" class="float-dialog" aria-labelledby="mcp-title" closedby="any">
+      <div id="mcp-main" class="mcp-view">
+        <header class="float-dialog-head">
+          <div class="float-dialog-titles">
+            <h1 id="mcp-title" class="float-dialog-title">Connect AI tools</h1>
+          <p id="mcp-sub" class="float-dialog-sub">Give your AI tools the artisign MCP server, then teach them the conventions with the agent skill.</p>
           </div>
-          <div class="mcp-tabs" role="tablist" aria-label="Connect AI tools">
-            <button type="button" id="mcp-tab-mcp" class="chrome-tab" role="tab" aria-selected="true" aria-controls="mcp-panel-mcp">MCP server</button>
-            <button type="button" id="mcp-tab-skill" class="chrome-tab" role="tab" aria-selected="false" aria-controls="mcp-panel-skill" tabindex="-1">Agent skill</button>
-          </div>
+          <button type="button" id="mcp-close" class=" float-icon-btn" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
+        </header>
+        <div class="mcp-tabs" role="tablist" aria-label="Setup">
+          <button type="button" id="mcp-tab-mcp" class="float-btn" role="tab" aria-selected="true" aria-controls="mcp-panel-mcp">MCP server</button>
+          <button type="button" id="mcp-tab-skill" class="float-btn" role="tab" aria-selected="false" aria-controls="mcp-panel-skill" tabindex="-1">Agent skill</button>
+        </div>
+        <div class="float-dialog-body mcp-body">
           <div id="mcp-panel-mcp" class="mcp-view" role="tabpanel" aria-labelledby="mcp-tab-mcp">
-            <div id="mcp-command" class="mcp-group"></div>
-            <div class="mcp-group">
-              <div class="mcp-list-label">Or add it by hand, per tool</div>
-              <div id="mcp-clients" class="mcp-clients"></div>
+            <div class="float-dialog-group">
+              <h2 class="float-dialog-group-label">All tools at once</h2>
+              <div id="mcp-command" class="float-dialog-group-body"></div>
             </div>
-            <div class="mcp-actions">
-              <span id="mcp-summary" class="mcp-summary"></span>
-              <button type="button" id="mcp-done" class="chrome-btn chrome-btn--primary">Done</button>
+            <div class="float-dialog-group">
+              <h2 class="float-dialog-group-label">Or one tool at a time</h2>
+              <ul id="mcp-clients" class="status-list"></ul>
             </div>
           </div>
           <div id="mcp-panel-skill" class="mcp-view" role="tabpanel" aria-labelledby="mcp-tab-skill" hidden>
-            <div id="skill-card" class="mcp-card"></div>
-            <div id="skill-command" class="mcp-group"></div>
-            <div class="mcp-group">
-              <div class="mcp-list-label">Status per tool</div>
+            <div id="skill-card"></div>
+            <div class="float-dialog-group">
+              <h2 class="float-dialog-group-label">Install it</h2>
+              <div id="skill-command" class="float-dialog-group-body"></div>
+            </div>
+            <div class="float-dialog-group">
+              <h2 class="float-dialog-group-label">Status per tool</h2>
               <div id="skill-clients"></div>
             </div>
-            <div class="mcp-actions">
-              <span id="skill-summary" class="mcp-summary"></span>
-              <button type="button" id="skill-done" class="chrome-btn chrome-btn--primary">Done</button>
-            </div>
           </div>
         </div>
-        <div id="mcp-reader" class="mcp-view" hidden>
-          <div class="dialog-head mcp-reader-head">
-            <button type="button" id="mcp-reader-back" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Back to Agent skill" data-tooltip="Back"><span class="icon" aria-hidden="true">arrow_back</span></button>
-            <h1 id="mcp-reader-title" class="dialog-title mcp-reader-title">SKILL.md</h1>
-            <button type="button" id="mcp-reader-close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
-          </div>
-          <div class="mcp-reader-meta">This is the file <span class="mcp-path">artisign setup --skill</span> puts into each tool's skills folder.</div>
-          <div class="mcp-reader-frame">
-            <div id="mcp-reader-body" class="md mcp-reader-body" tabindex="0" role="region" aria-label="SKILL.md"></div>
-            <div class="mcp-reader-fade" aria-hidden="true"></div>
-          </div>
-          <div class="mcp-actions">
-            <button type="button" id="mcp-reader-copy" class="chrome-btn">Copy SKILL.md</button>
-            <button type="button" id="mcp-reader-download" class="chrome-btn">Download</button>
-            <span class="mcp-actions-spacer"></span>
-            <button type="button" id="mcp-reader-done" class="chrome-btn chrome-btn--primary">Back</button>
-          </div>
+        <footer class="float-dialog-foot">
+          <span id="mcp-summary" class="float-dialog-summary" role="status"></span>
+          <button type="button" id="mcp-done" class="dialog-btn dialog-btn--confirm" autofocus>Done</button>
+        </footer>
+      </div>
+      <div id="mcp-reader" class="mcp-view" hidden>
+        <header class="float-dialog-head mcp-reader-head">
+          <button type="button" id="mcp-reader-back" class="float-icon-btn" aria-label="Back to Agent skill" data-tooltip="Back to Agent skill"><span class="icon" aria-hidden="true">arrow_back</span></button>
+          <h1 id="mcp-reader-title" class="float-dialog-title mcp-reader-title">SKILL.md</h1>
+          <button type="button" id="mcp-reader-close" class="float-icon-btn" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
+        </header>
+        <p class="mcp-reader-meta">This is the file <code class="mcp-path">artisign setup --skill</code> puts into each tool's skills folder.</p>
+        <div class="mcp-reader-frame">
+          <article id="mcp-reader-body" class="md mcp-reader-body" tabindex="0" aria-label="SKILL.md"></article>
+          <div class="mcp-reader-fade" aria-hidden="true"></div>
         </div>
-      </section>
-    </div>
+        <footer class="float-dialog-foot mcp-reader-foot">
+          <button type="button" id="mcp-reader-copy" class="dialog-btn">Copy SKILL.md</button>
+          <button type="button" id="mcp-reader-download" class="dialog-btn dialog-btn--ghost">Download</button>
+          <span class="mcp-actions-spacer"></span>
+          <button type="button" id="mcp-reader-done" class="dialog-btn dialog-btn--confirm">Back</button>
+        </footer>
+      </div>
+    </dialog>
     <!-- CHR-928: What's New — the CHANGELOG sections since the last seen version, once after an update; reopened from the settings menu. Content built by whats-new.js from GET /api/whats-new. -->
-    <div id="whats-new-scrim" class="chrome-scrim" hidden>
-      <section id="whats-new-dialog" class="chrome-dialog" role="dialog" aria-modal="true" aria-labelledby="whats-new-title" tabindex="-1">
-        <div class="dialog-head whats-new-head">
-          <h1 id="whats-new-title" class="dialog-title">What's New</h1>
-          <button type="button" id="whats-new-close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
-        </div>
-        <div id="whats-new-body" class="whats-new-body-scroll"></div>
-        <div class="whats-new-foot">
-          <span id="whats-new-summary" class="whats-new-summary"></span>
-          <button type="button" id="whats-new-done" class="chrome-btn chrome-btn--primary">Close</button>
-        </div>
-      </section>
-    </div>
-    <div id="dialog-scrim" class="chrome-scrim" hidden>
-      <section id="open-project-dialog" class="project-dialog chrome-dialog" role="dialog" aria-modal="true" aria-labelledby="open-project-title" tabindex="-1" hidden>
-        <div class="dialog-head">
-          <h1 id="open-project-title" class="dialog-title">Open project</h1>
-          <button type="button" class="dialog-close chrome-icon-btn chrome-icon-btn--sm" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
-        </div>
-        <div class="quick-access">
-          <button type="button" class="quick-chip" data-quick="home"><span class="icon" aria-hidden="true">home</span>Home</button>
-          <button type="button" class="quick-chip" data-quick="workspace"><span class="icon" aria-hidden="true">folder_special</span>Workspace</button>
-          <button type="button" class="quick-chip" data-quick="desktop"><span class="icon" aria-hidden="true">desktop_windows</span>Desktop</button>
-        </div>
-        <div class="browse-bar">
-          <nav class="breadcrumbs"></nav>
-          <button type="button" class="btn-new-folder chrome-btn chrome-btn--ghost" aria-pressed="false"><span class="icon" aria-hidden="true">create_new_folder</span>New folder</button>
-        </div>
-        <div class="dir-list"></div>
-        <p class="selection-hint">Selected: <span class="selection-path">—</span> — folders already containing a project are badged.</p>
-        <p class="dialog-error" hidden></p>
-        <div class="dialog-actions">
-          <button type="button" class="btn-cancel chrome-btn">Cancel</button>
-          <button type="button" class="btn-confirm chrome-btn chrome-btn--primary" disabled>Open</button>
-        </div>
-      </section>
-      <section id="init-project-dialog" class="project-dialog chrome-dialog" role="dialog" aria-modal="true" aria-labelledby="init-project-title" tabindex="-1" hidden>
-        <div class="dialog-head">
-          <h1 id="init-project-title" class="dialog-title">New project</h1>
-          <button type="button" class="dialog-close chrome-icon-btn chrome-icon-btn--sm" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
-        </div>
-        <p class="dialog-sub">Choose where the new project folder is created.</p>
-        <div class="quick-access">
-          <button type="button" class="quick-chip" data-quick="home"><span class="icon" aria-hidden="true">home</span>Home</button>
-          <button type="button" class="quick-chip" data-quick="workspace"><span class="icon" aria-hidden="true">folder_special</span>Workspace</button>
-          <button type="button" class="quick-chip" data-quick="desktop"><span class="icon" aria-hidden="true">desktop_windows</span>Desktop</button>
+    <dialog id="whats-new-dialog" class="float-dialog" aria-labelledby="whats-new-title" closedby="any">
+        <header class="float-dialog-head">
+          <div class="float-dialog-titles">
+            <h1 id="whats-new-title" class="float-dialog-title">What's New</h1>
+          <p id="whats-new-sub" class="float-dialog-sub">Release notes of the version you run and the one before it.</p>
+          </div>
+          <button type="button" id="whats-new-close" class=" float-icon-btn" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
+        </header>
+      <div class="whats-new-scroll">
+        <div id="whats-new-body" class="whats-new-body-scroll" tabindex="0" role="region" aria-labelledby="whats-new-title"></div>
+      </div>
+      <footer class="float-dialog-foot">
+        <span id="whats-new-summary" class="float-dialog-summary"></span>
+        <button type="button" id="whats-new-done" class="dialog-btn dialog-btn--confirm" autofocus>Close</button>
+      </footer>
+    </dialog>
+    <!-- CHR-1272: Open project and New project (also opened from the project menu inside a project): one folder browser each, built by project-dialogs.js. -->
+    <dialog id="open-project-dialog" class="float-dialog project-dialog" aria-labelledby="open-project-title" aria-describedby="open-project-sub" closedby="any">
+        <header class="float-dialog-head">
+          <div class="float-dialog-titles">
+            <h1 id="open-project-title" class="float-dialog-title">Open project</h1>
+          <p id="open-project-sub" class="float-dialog-sub">Pick the folder that holds the project.</p>
+          </div>
+          <button type="button" class="dialog-close float-icon-btn" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
+        </header>
+      <div class="float-dialog-body">
+        <div class="quick-access" role="group" aria-label="Places">
+          <button type="button" class="quick-chip" data-quick="home" aria-pressed="false" autofocus><span class="icon" aria-hidden="true">home</span>Home</button>
+          <button type="button" class="quick-chip" data-quick="workspace" aria-pressed="false"><span class="icon" aria-hidden="true">folder_special</span>Workspace</button>
+          <button type="button" class="quick-chip" data-quick="desktop" aria-pressed="false"><span class="icon" aria-hidden="true">desktop_windows</span>Desktop</button>
         </div>
         <div class="browse-bar">
-          <nav class="breadcrumbs"></nav>
-          <button type="button" class="btn-new-folder chrome-btn chrome-btn--ghost" aria-pressed="false"><span class="icon" aria-hidden="true">create_new_folder</span>New folder</button>
+          <nav class="breadcrumbs" aria-label="Folder path"><ol class="breadcrumb-list"></ol></nav>
+          <button type="button" class="btn-new-folder new-folder-btn" aria-expanded="false"><span class="icon" aria-hidden="true">create_new_folder</span>New folder</button>
         </div>
-        <div class="dir-list"></div>
-        <div class="field-name">
-          <label for="init-name-input">Project name</label>
-          <input type="text" id="init-name-input" class="field-name-input chrome-field" placeholder="my-new-project" autocomplete="off" />
+        <div class="new-folder-slot"></div>
+        <div class="dir-tray">
+          <div class="dir-list" role="listbox" aria-label="Folders" hidden></div>
+          <p class="dir-list-empty" hidden>No subfolders.</p>
         </div>
-        <p class="selection-hint">Will create: <span class="selection-path">—</span></p>
-        <p class="dialog-error" hidden></p>
-        <div class="dialog-actions">
-          <button type="button" class="btn-cancel chrome-btn">Cancel</button>
-          <button type="button" class="btn-confirm chrome-btn chrome-btn--primary" disabled>Create &amp; open</button>
+        <p class="selection-hint" aria-live="polite"></p>
+        <p class="dialog-error" role="alert" hidden></p>
+      </div>
+      <footer class="float-dialog-foot float-dialog-foot--end">
+        <button type="button" class="btn-cancel dialog-btn">Cancel</button>
+        <button type="button" class="btn-confirm dialog-btn dialog-btn--confirm" disabled>Open</button>
+      </footer>
+    </dialog>
+    <dialog id="init-project-dialog" class="float-dialog project-dialog" aria-labelledby="init-project-title" aria-describedby="init-project-sub" closedby="any">
+        <header class="float-dialog-head">
+          <div class="float-dialog-titles">
+            <h1 id="init-project-title" class="float-dialog-title">New project</h1>
+          <p id="init-project-sub" class="float-dialog-sub">Choose where the new project folder is created.</p>
+          </div>
+          <button type="button" class="dialog-close float-icon-btn" aria-label="Close" data-tooltip="Close"><span class="icon" aria-hidden="true">close</span></button>
+        </header>
+      <div class="float-dialog-body">
+        <div class="quick-access" role="group" aria-label="Places">
+          <button type="button" class="quick-chip" data-quick="home" aria-pressed="false"><span class="icon" aria-hidden="true">home</span>Home</button>
+          <button type="button" class="quick-chip" data-quick="workspace" aria-pressed="false"><span class="icon" aria-hidden="true">folder_special</span>Workspace</button>
+          <button type="button" class="quick-chip" data-quick="desktop" aria-pressed="false"><span class="icon" aria-hidden="true">desktop_windows</span>Desktop</button>
         </div>
-      </section>
-    </div>
+        <div class="browse-bar">
+          <nav class="breadcrumbs" aria-label="Folder path"><ol class="breadcrumb-list"></ol></nav>
+          <button type="button" class="btn-new-folder new-folder-btn" aria-expanded="false"><span class="icon" aria-hidden="true">create_new_folder</span>New folder</button>
+        </div>
+        <div class="new-folder-slot"></div>
+        <div class="dir-tray">
+          <div class="dir-list" role="listbox" aria-label="Folders" hidden></div>
+          <p class="dir-list-empty" hidden>No subfolders.</p>
+        </div>
+        <div class="text-field">
+          <label for="init-name-input" class="text-field-label">Project name</label>
+          <input type="text" id="init-name-input" class="text-field-input" placeholder="my-new-project" autocomplete="off" spellcheck="false" aria-describedby="init-name-hint" autofocus />
+          <p id="init-name-hint" class="text-field-hint selection-hint"></p>
+        </div>
+        <p class="dialog-error" role="alert" hidden></p>
+      </div>
+      <footer class="float-dialog-foot float-dialog-foot--end">
+        <button type="button" class="btn-cancel dialog-btn">Cancel</button>
+        <button type="button" class="btn-confirm dialog-btn dialog-btn--confirm" disabled>Create &amp; open</button>
+      </footer>
+    </dialog>
     <script type="module" src="/app.js"></script>
   </body>
 </html>

@@ -3,6 +3,7 @@
 // CHR-920 end to end through app.js: the project menu as an ARIA menu with arrow keys and focus return, the dialogs' markup and focus round trip, the shortcut reference's focus trap.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import html from "./index.html?raw";
+import { installDialogStubs, pressEscape } from "./dialog-stub.test-helper.js";
 
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
 
@@ -55,6 +56,7 @@ let documentListeners = [];
 const nativeAddEventListener = document.addEventListener.bind(document);
 
 beforeEach(async () => {
+  installDialogStubs();
   memoryStorage.clear();
   vi.resetModules();
   document.body.innerHTML = bodyHtml;
@@ -82,7 +84,7 @@ describe("project menu", () => {
     trigger.focus();
     trigger.click();
     expect($("#project-menu").hidden).toBe(false);
-    expect(rows().map((r) => r.title || r.id)).toEqual(["/p", "/q", "/r/gamma", "menu-action-open", "menu-action-init"]);
+    expect(rows().map((r) => r.dataset.tooltip || r.id)).toEqual(["/p", "/q", "/r/gamma", "menu-action-open", "menu-action-init"]);
     expect(document.activeElement).toBe(rows()[0]);
     const current = $("#project-menu [aria-current]");
     expect(current).toBe(rows()[0]); // the current project is a row like the others
@@ -155,52 +157,50 @@ describe("project menu", () => {
     $("#project-picker-trigger").click();
     $("#menu-action-open").click();
     expect($("#project-menu").hidden).toBe(true);
-    expect($("#dialog-scrim").hidden).toBe(false);
+    expect($("#open-project-dialog").open).toBe(true);
   });
 });
 
-describe("zoom menu", () => {
-  const rows = () => [...document.querySelectorAll("#zoom-menu button")];
+describe("zoom popover (CHR-1267)", () => {
+  const open = () => $("#zoom-menu").hasAttribute("data-open"); // jsdom has no Popover API, so the fallback toggles data-open
+  const presets = () => [...document.querySelectorAll("#zoom-menu .zoom-button")];
 
-  it("is an ARIA menu: opening focuses the current level, arrows move, Escape and a keyboard Tab close it", async () => {
+  it("is a labelled dialog off the % value: opening focuses the slider, Escape and a press outside close it, the trigger keeps focus", () => {
     const trigger = $("#zoom-trigger");
-    expect($("#zoom-menu").getAttribute("role")).toBe("menu");
+    expect($("#zoom-menu").getAttribute("role")).toBe("dialog");
+    expect($("#zoom-menu").getAttribute("aria-label")).toBe("Zoom");
+    expect(trigger.getAttribute("aria-haspopup")).toBe("dialog");
+    expect(trigger.getAttribute("aria-controls")).toBe("zoom-menu");
     trigger.focus();
     trigger.click();
-    expect(rows().map((r) => r.getAttribute("role"))).toEqual(["menuitemradio", "menuitemradio", "menuitemradio", "menuitemradio", "menuitem", "menuitem"]);
-    expect(rows().map((r) => r.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false", null, null]);
-    expect(document.activeElement).toBe(rows()[0]); // Fit is the current level
-    expect(rows().map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
-    keydown(document.activeElement, "ArrowDown");
-    expect(document.activeElement).toBe(rows()[1]);
-    keydown(document.activeElement, "End");
-    expect(document.activeElement).toBe(rows()[5]);
+    expect(open()).toBe(true);
+    expect(trigger.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe($("#zoom-range"));
     keydown(document.activeElement, "Escape");
-    expect($("#zoom-menu").hidden).toBe(true);
+    expect(open()).toBe(false);
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(trigger);
     trigger.click();
-    const outside = $("#flow-mode-toggle");
-    keydown(document.activeElement, "Tab");
-    outside.focus();
-    await later();
-    expect($("#zoom-menu").hidden).toBe(true);
-    expect(document.activeElement).toBe(outside);
-    // Shift+Tab from the first row onto the trigger closes it as well.
-    trigger.click();
-    keydown(document.activeElement, "Tab", { shiftKey: true });
-    trigger.focus();
-    await later();
-    expect($("#zoom-menu").hidden).toBe(true);
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    expect(open()).toBe(false);
   });
 
-  it("picking a level checks it and the next open starts on it", () => {
+  it("the slider is continuous from 5% to 200% and its value reads as a percentage", () => {
+    const range = $("#zoom-range");
+    expect([range.min, range.max, range.step]).toEqual(["5", "200", "1"]);
+    expect(range.getAttribute("aria-label")).toBe("Zoom");
+    range.value = "64";
+    range.dispatchEvent(new Event("input", { bubbles: true }));
+    expect($("#zoom-label").textContent).toBe("64%");
+    expect(range.getAttribute("aria-valuetext")).toBe("64%");
+  });
+
+  it("picking a preset marks it, closes the popover and returns focus to the % value", () => {
     $("#zoom-trigger").click();
-    rows()[2].click();
-    expect($("#zoom-menu").hidden).toBe(true);
-    expect(rows()[2].getAttribute("aria-checked")).toBe("true");
-    $("#zoom-trigger").click();
-    expect(document.activeElement).toBe(rows()[2]);
+    presets()[2].click(); // 100%
+    expect(open()).toBe(false);
+    expect(presets()[2].getAttribute("aria-pressed")).toBe("true");
+    expect(document.activeElement).toBe($("#zoom-trigger"));
   });
 });
 
@@ -223,11 +223,11 @@ describe("choosing a project row", () => {
 });
 
 describe("project dialogs", () => {
-  it("are modal dialogs with a name; the focus round trip starts and ends on the trigger", async () => {
+  it("are native modal dialogs with a name; the focus round trip starts and ends on the trigger", async () => {
     for (const id of ["open-project-dialog", "init-project-dialog"]) {
       const dialog = document.getElementById(id);
-      expect(dialog.getAttribute("role")).toBe("dialog");
-      expect(dialog.getAttribute("aria-modal")).toBe("true");
+      expect(dialog.tagName).toBe("DIALOG"); // showModal() makes it modal and traps Tab; no role / aria-modal by hand
+      expect(dialog.getAttribute("closedby")).toBe("any");
       expect(document.getElementById(dialog.getAttribute("aria-labelledby")).textContent).toMatch(/project/i);
     }
     const trigger = $("#project-picker-trigger");
@@ -236,8 +236,8 @@ describe("project dialogs", () => {
     $("#menu-action-open").click(); // the menu closes and hands focus to the trigger, the dialog remembers it
     await flush();
     expect(document.activeElement).toBe($("#open-project-dialog .quick-chip"));
-    keydown(document.activeElement, "Escape");
-    expect($("#dialog-scrim").hidden).toBe(true);
+    expect(pressEscape($("#open-project-dialog"))).toBe(true);
+    expect($("#open-project-dialog").open).toBe(false);
     expect(document.activeElement).toBe(trigger);
     trigger.click();
     $("#menu-action-init").click();
@@ -254,28 +254,23 @@ describe("shortcut reference focus restore", () => {
     flow.focus();
     keydown(document.body, "?", { shiftKey: true });
     flow.hidden = true;
-    keydown(document.activeElement, "Escape");
-    expect($("#shortcuts-scrim").hidden).toBe(true);
+    pressEscape($("#shortcuts-dialog"));
+    expect($("#shortcuts-dialog").open).toBe(false);
     expect(document.activeElement).toBe($("#project-picker-trigger"));
   });
 });
 
 describe("shortcut reference", () => {
-  it("is a modal dialog whose Tab stays inside", () => {
+  it("is a native modal dialog (the browser traps Tab); Escape closes it and focus goes back to the opener", () => {
     const flow = $("#flow-mode-toggle");
     flow.focus();
     keydown(document.body, "?", { shiftKey: true });
     const dialog = $("#shortcuts-dialog");
-    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(dialog.tagName).toBe("DIALOG");
+    expect(dialog.hasAttribute("data-modal")).toBe(true); // opened with showModal(), not show()
     expect(document.activeElement).toBe(dialog);
-    const close = $("#shortcuts-close");
-    close.focus(); // where the browser's own Tab takes focus from the dialog
-    const tab = keydown(close, "Tab"); // the close button is the only control: Tab wraps onto itself
-    expect(tab.defaultPrevented).toBe(true);
-    expect(document.activeElement).toBe(close);
-    expect(keydown(close, "Tab", { shiftKey: true }).defaultPrevented).toBe(true);
-    keydown(close, "Escape");
-    expect($("#shortcuts-scrim").hidden).toBe(true);
+    pressEscape(dialog);
+    expect(dialog.open).toBe(false);
     expect(document.activeElement).toBe(flow);
   });
 });

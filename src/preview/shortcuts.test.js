@@ -36,15 +36,19 @@ describe("resolveShortcut", () => {
     expect(press("F")).toBe("flow"); // Caps Lock
     expect(press("c")).toBe("comment");
     expect(press("i")).toBe("inspect");
-    expect(press("s")).toBe("status-bar");
+    expect(press("s")).toBeNull(); // the status bar is gone
     expect(press("w")).toBe("follow");
     expect(press("r")).toBe("follow-resume");
     expect(press("1")).toBe("view-screens");
-    expect(press("2")).toBe("view-design-system");
-    expect(press("3")).toBe("view-board");
+    expect(press("2")).toBe("view-board");
+    expect(press("3")).toBe("view-design-system");
+    expect(press("4")).toBe("view-usecases");
     expect(press("[")).toBe("panel-screens");
-    expect(press("\\")).toBe("panel-context");
-    expect(press("]")).toBe("panel-elements");
+    expect(press("\\")).toBe("tool-bar-fold"); // the tool bar's fold (CHR-1268)
+    expect(press("]")).toBe("panel-agent"); // the Agent bar's fold (CHR-1269)
+    expect(press("n")).toBe("notes");
+    expect(press("m")).toBe("comments");
+    expect(press("d")).toBeNull(); // CHR-1284: the Design system button and D are gone; the view tab and 3 switch views
     expect(press("p")).toBe("project-menu");
     expect(press("/")).toBe("filter");
     expect(press("t")).toBe("theme");
@@ -52,14 +56,13 @@ describe("resolveShortcut", () => {
     expect(press("Escape")).toBe("leave");
   });
 
-  it("zoom presets are Shift+digit (by code, any layout) in Screens, Fit all / 100% on the Board", () => {
-    expect(press("!", { shiftKey: true, code: "Digit1" })).toBe("zoom-fit");
-    expect(press("%", { shiftKey: true, code: "Digit5" })).toBe("zoom-50");
-    expect(press(")", { shiftKey: true, code: "Digit0" })).toBe("zoom-100");
-    expect(press("@", { shiftKey: true, code: "Digit2" })).toBe("zoom-200");
-    expect(press("!", { shiftKey: true, code: "Digit1" }, { view: "board" })).toBe("board-fit-all");
-    expect(press(")", { shiftKey: true, code: "Digit0" }, { view: "board" })).toBe("board-100");
-    expect(press("%", { shiftKey: true, code: "Digit5" }, { view: "board" })).toBeNull(); // no 50% on the Board
+  it("zoom presets are Shift+digit (by code, any layout), the same in Screens and on the Board", () => {
+    for (const view of ["screens", "board"]) {
+      expect(press("!", { shiftKey: true, code: "Digit1" }, { view })).toBe("zoom-fit");
+      expect(press("%", { shiftKey: true, code: "Digit5" }, { view })).toBe("zoom-50");
+      expect(press(")", { shiftKey: true, code: "Digit0" }, { view })).toBe("zoom-100");
+      expect(press("@", { shiftKey: true, code: "Digit2" }, { view })).toBe("zoom-200");
+    }
   });
 
   it("+ and - zoom (the unshifted = counts as +)", () => {
@@ -67,6 +70,19 @@ describe("resolveShortcut", () => {
     expect(press("=")).toBe("zoom-in");
     expect(press("-")).toBe("zoom-out");
     expect(press("+", { repeat: true })).toBe("zoom-in"); // zoom keeps stepping while held
+  });
+
+  it("F is the Flow tool outside the Board, E is its flow arrows on the Board", () => {
+    expect(press("f")).toBe("flow");
+    expect(press("f", {}, { view: "board" })).toBeNull();
+    expect(press("e", {}, { view: "board" })).toBe("board-edges");
+  });
+
+  it("M is Comments everywhere, Shift+M is Show resolved (Screens view and Board)", () => {
+    expect(press("m")).toBe("comments");
+    expect(press("m", {}, { view: "board" })).toBe("comments");
+    expect(press("M", { shiftKey: true }, { view: "board" })).toBe("show-resolved");
+    expect(press("M", { shiftKey: true })).toBe("show-resolved");
   });
 
   it("E / G / Shift+G are Board only", () => {
@@ -78,9 +94,9 @@ describe("resolveShortcut", () => {
     expect(press("G", { shiftKey: true })).toBeNull();
   });
 
-  it("O and N exist only while the project menu is open", () => {
+  it("O exists only while the project menu is open, and N means Notes outside it", () => {
     expect(press("o")).toBeNull();
-    expect(press("n")).toBeNull();
+    expect(press("n")).toBe("notes");
     expect(press("o", {}, { overlay: "project-menu" })).toBe("menu-open");
     expect(press("n", {}, { overlay: "project-menu" })).toBe("menu-new");
   });
@@ -106,18 +122,16 @@ describe("resolveShortcut", () => {
   it("non-US layouts: the produced character counts, with Shift / Option / AltGr as the layout needs", () => {
     // German Mac: [ is Option+5, ] is Option+6, / is Shift+7, ? is Shift+ß.
     expect(press("[", { altKey: true, code: "Digit5" }, { mac: true })).toBe("panel-screens");
-    expect(press("]", { altKey: true, code: "Digit6" }, { mac: true })).toBe("panel-elements");
     expect(press("/", { shiftKey: true, code: "Digit7" })).toBe("filter");
     expect(press("?", { shiftKey: true, code: "Minus" })).toBe("help");
     // German Windows: AltGr+8 is [, reported as ctrl+alt with AltGraph set.
     expect(press("[", { ctrlKey: true, altKey: true, altGraph: true, code: "Digit8" })).toBe("panel-screens");
-    expect(press("\\", { ctrlKey: true, altKey: true, altGraph: true, code: "Minus" })).toBe("panel-context");
     // ...but a real Ctrl+Alt without AltGraph is not.
     expect(press("[", { ctrlKey: true, altKey: true })).toBeNull();
   });
 
   it("a plain Alt/Option on a character key is accepted on macOS only", () => {
-    for (const [k, id] of [["/", "filter"], ["+", "zoom-in"], ["-", "zoom-out"], ["[", "panel-screens"], ["]", "panel-elements"]]) {
+    for (const [k, id] of [["/", "filter"], ["+", "zoom-in"], ["-", "zoom-out"], ["[", "panel-screens"]]) {
       expect(press(k, { altKey: true }, { mac: true })).toBe(id);
       expect(press(k, { altKey: true }, { mac: false })).toBeNull(); // Alt+/ etc. belong to the browser or OS elsewhere
     }

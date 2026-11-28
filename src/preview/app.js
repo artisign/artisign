@@ -9,9 +9,12 @@ import {
   fetchMockupRender,
   fetchDesignSystem,
   fetchComments,
+  fetchMockupComments,
+  fetchScreenComments,
   fetchFlows,
   fetchTags,
   fetchScreenNodes,
+  fetchScreenViewports,
   fetchCompare,
   postComment,
   fetchProjects,
@@ -31,53 +34,68 @@ import { createShortcutsDialog } from "./shortcuts-dialog.js";
 import { createSettingsMenu } from "./settings-menu.js";
 import { createMcpDialog } from "./mcp-dialog.js";
 import { createUpdateNotice, UPDATE_DISMISSED_KEY } from "./update-notice.js";
-import { setRovingTabindex, wireMenu } from "./menu-keys.js";
-import { renderScreenList, filterScreens, buildScreenTree, ancestorNames } from "./screens.js";
-import { createVariantUI } from "./variants.js";
-import { createCompareView } from "./compare.js";
-import { modeToggleStates } from "./compare-data.js";
-import { renderMockupList, filterMockups } from "./mockups.js";
+import { copyWithLabel } from "./clipboard.js";
+import { createZoomPill, MAX_ZOOM_PERCENT, MIN_ZOOM_PERCENT } from "./zoom-pill.js";
+import { makeCardDraggable } from "./float-card.js";
+import { makePanelResizable, LEFT_PANEL, RIGHT_PANEL, MIN_CANVAS_SPACE } from "./panel-resize.js";
+import { createToolBar } from "./tool-bar.js";
+import { createToolPanels } from "./tool-panels.js";
+import { createRightColumn } from "./right-column.js";
+import { renderCommentsPanel } from "./comments-panel.js";
 import { renderScreenChips, renderTagNotes } from "./notes-panel.js";
-import { renderMockupView } from "./mockup-view.js";
+import { renderScreenUseCases } from "./usecases-screen-link.js";
+import { setMarkdown } from "./markdown.js";
+import { renderScreenList, renderBoardScreenList, filterScreens, buildScreenTree, flattenTree, ancestorNames, subtreeNames, displayName, viewportIconName } from "./screens.js";
+import { icon } from "./icons.js";
+import { createVariantUI, variantContext } from "./variants.js";
+import { renderVariantInspector } from "./variant-inspector.js";
+import { createCompareView } from "./compare.js";
+import { TOOLS, toolShown, toolStates } from "./tool-states.js";
+import { writingScreen, createAgentBar, IDLE_AFTER_MS } from "./agent-bar.js";
+import { renderMockupList, filterMockups, mockupExpandKey } from "./mockups.js";
+import { renderMockupView, renderColumnChips, markSelectedColumn } from "./mockup-view.js";
 import { applyMockupZoom } from "./mockup-zoom.js";
-import { applyFlowMode } from "./flows.js";
+import { applyFlowMode, updateFlowOverlay } from "./flows.js";
 import { bareNodeId } from "./comments.js";
-import { createCommentCanvas, countRow } from "./comment-canvas.js";
+import { createCommentCanvas, countRow, threadKind, commentTarget } from "./comment-canvas.js";
+import { createScreenHost, createMockupHost, createBoardHost } from "./comment-hosts.js";
+import { createBoardPicker } from "./board-pick.js";
+import { elementClientBox } from "./tile-hit.js";
 import {
   pushActivityEntry,
-  activityTargetExists,
   activityIsNavigable,
   followAwaitsTarget,
   resolveFollowNavigation,
   highlightDurationMs,
   highlightNodes,
   highlightScreen,
-  renderActivityFeed,
-  renderFollowToggle,
+  activityTargetExists,
   nextFollowState,
   followToggleClickAction,
   FOLLOW_OFF,
   WRITE_RERENDER_GRACE_MS,
 } from "./activity.js";
 import { renderDesignSystem } from "./design-system.js";
-import { setMarkdown } from "./markdown.js";
 import { connectEvents } from "./sse.js";
 import { applyCanvas } from "./canvas.js";
+import { anchoredPosition, createCanvasInput } from "./canvas-input.js";
+import { computeCanvasInsets, clampBarCenter } from "./canvas-insets.js";
 import { updateWarningBadge } from "./warnings.js";
 import { createBoardView } from "./board-view.js";
+import { createBoardComments } from "./board-comments.js";
 import { createUseCasesView } from "./usecases.js";
-import { renderScreenUseCases } from "./usecases-screen-link.js";
 import {
   MIN_BOARD_ZOOM,
+  TOOL_MIN_ZOOM,
   MAX_BOARD_ZOOM,
   DEFAULT_BOARD_ZOOM,
   clampZoom,
-  zoomSliderOffset,
   stepZoomDown,
   stepZoomUp,
   computeBoardVisibility,
   clusterToggleWrite,
-  formatBoardStatusText,
+  formatBoardStatus,
+  countBoardItems,
 } from "./board.js";
 import { createProjectUI } from "./projects.js";
 import { createProjectDialogs } from "./project-dialogs.js";
@@ -94,8 +112,8 @@ import {
   parseEnumPref,
   parseBoardZoomPref,
 } from "./prefs.js";
-import { createInspectorPanel, applyInspectMode, updateInspectOverlay } from "./inspector.js";
-import { buildEntries } from "./inspector-data.js";
+import { createInspectorPanel, applyInspectMode, updateInspectOverlay, placeInspectBox } from "./inspector.js";
+import { buildEntries, resolveModelId } from "./inspector-data.js";
 import { loadDaemonStorage } from "./daemon-prefs.js";
 
 // CHR-924 — preferences live in the daemon's settings.json, not in this browser. They are loaded (top-level await) before anything below reads one; localStorage is only the source of the one-time carry-over and the pre-paint theme mirror. `localStorage` itself can throw on access in some privacy modes, so it is resolved tolerantly.
@@ -109,33 +127,25 @@ const localPrefs = (() => {
 const prefsStorage = await loadDaemonStorage(localPrefs);
 
 const screenListEl = document.getElementById("screen-list");
-const mockupSectionEl = document.getElementById("mockup-section");
 const mockupListEl = document.getElementById("mockup-list");
 const mockupViewEl = document.getElementById("mockup-view");
 const screenFilterInput = document.getElementById("screen-filter-input");
 const screenFilterHint = document.getElementById("screen-filter-hint");
 const screenTagsToggle = document.getElementById("screen-tags-toggle");
-const notesPanelEl = document.getElementById("notes-panel");
-const notesPanelHeader = document.getElementById("notes-panel-header");
-const notesPanelScreen = document.getElementById("notes-panel-screen");
-const notesPanelText = document.getElementById("notes-panel-text");
-const notesPanelChipsEl = document.getElementById("notes-panel-chips");
-const notesPanelTagsEl = document.getElementById("notes-panel-tags");
+const screenFilterClear = document.getElementById("screen-filter-clear");
+const navTabScreens = document.getElementById("nav-tab-screens");
+const navTabMockups = document.getElementById("nav-tab-mockups");
+const navScrollEl = document.getElementById("nav-scroll");
+const navCountScreens = document.getElementById("nav-count-screens");
+const navCountMockups = document.getElementById("nav-count-mockups");
 const screenFrame = document.getElementById("screen-frame");
 const canvasEl = document.getElementById("canvas");
-// CHR-732 — variant breadcrumb / tree map / inspector cards. onSelect is the sidebar's own human-navigation path (pauses follow).
+// CHR-732 — the variant breadcrumb above the frame. onSelect is the nav tree's own human-navigation path (pauses follow).
 let variantLayoutShown = false;
-let variantMapVisible = true; // restored from the pref once prefsStorage exists (below)
+const variantBarEl = document.getElementById("variant-bar");
 const variantUI = createVariantUI({
-  barEl: document.getElementById("variant-bar"),
-  mapEl: document.getElementById("variant-map"),
-  inspectorEl: document.getElementById("variant-inspector"),
+  barEl: variantBarEl,
   onSelect: (name) => selectScreenHuman(name),
-  // CHR-912 — the tree map can be hidden; per-browser, shown by default (today's behaviour).
-  map: {
-    visible: () => variantMapVisible,
-    onToggle: setVariantMap,
-  },
   // CHR-738 — the Single | Compare toggle and the popover checkboxes; `compare` (below) is only read once the UI renders.
   compare: {
     state: () => compare.state(),
@@ -143,30 +153,34 @@ const variantUI = createVariantUI({
     onPick: (name) => compare.toggle(name),
   },
 });
-/** The variant-map toggle, shared by the bar's own button and the settings menu (CHR-926). The bar must be re-rendered afterwards (the bar's caller does; the menu calls refreshVariantUI). */
-function setVariantMap(visible) {
-  variantMapVisible = visible;
-  writeBoolPref(prefsStorage, "artisign.variantMap", visible);
-  // The map takes canvas width, so the fit zoom is recomputed.
-  queueMicrotask(refitActivePane);
+
+/** The Inspect panel's "Variant" and "Also reached from" cards follow the inspected screen's data. */
+function refreshInspectorVariant() {
+  const screen = inspectedScreen();
+  renderVariantInspector(variantInspectorEl, variantContext(buildScreenTree(screens), screen), screenFlows, screen, selectScreenHuman);
 }
 
 function refreshVariantUI() {
   const shown = variantUI.update(screens, screenFlows, currentScreen);
-  // The bar and map take canvas space, so the fit zoom has to be recomputed when they appear or go.
+  refreshInspectorVariant();
+  // The breadcrumb takes a band above the frame, so the fit zoom has to be recomputed when it appears or goes.
   if (shown !== variantLayoutShown) {
     variantLayoutShown = shown;
     updateCanvas();
   }
 }
 const screensStageEl = document.getElementById("screens-stage");
+const mainEl = document.getElementById("main");
+const mockupCommentLayerEl = document.getElementById("mockup-comment-layer");
 const compareViewEl = document.getElementById("compare-view");
 const comparePanelEl = document.getElementById("compare-panel");
-const comparePanelTitleEl = document.getElementById("compare-panel-title");
-const panelTabsEl = document.getElementById("panel-tabs");
+const notesPanelText = document.getElementById("notes-panel-text");
+const notesPanelChipsEl = document.getElementById("notes-panel-chips");
+const notesPanelTagsEl = document.getElementById("notes-panel-tags");
+const notesPanelEmptyEl = document.getElementById("notes-panel-empty");
+const screenUseCasesEl = document.getElementById("screen-usecases");
 const screenHolderEl = document.getElementById("screen-holder");
 const frameCaptionEl = document.getElementById("frame-caption");
-const statusBarOverlayEl = document.getElementById("status-bar-overlay");
 const emptyGuideEl = document.getElementById("empty-guide");
 const emptyGuidePromptEl = document.getElementById("empty-guide-prompt");
 const emptyGuideCopyBtn = document.getElementById("empty-guide-copy");
@@ -174,7 +188,6 @@ const screensViewEl = document.getElementById("screens-view");
 const designSystemViewEl = document.getElementById("design-system-view");
 const boardViewEl = document.getElementById("board-view");
 const usecasesViewEl = document.getElementById("usecases-view");
-const screenUseCasesEl = document.getElementById("screen-usecases");
 const boardSurfaceEl = document.getElementById("board-surface");
 const boardCanvasEl = document.getElementById("board-canvas");
 const boardCanvasInnerEl = document.getElementById("board-canvas-inner");
@@ -182,61 +195,60 @@ const boardTilesEl = document.getElementById("board-tiles");
 const boardEdgesEl = document.getElementById("board-edges");
 const boardEmptyStateEl = document.getElementById("board-empty-state");
 const boardEmptyBodyEl = document.getElementById("board-empty-body");
-const boardFitallBtn = document.getElementById("board-fitall-btn");
-const board100Btn = document.getElementById("board-100-btn");
-const boardZoomMinusBtn = document.getElementById("board-zoom-minus");
-const boardZoomPlusBtn = document.getElementById("board-zoom-plus");
-const boardZoomRangeInput = document.getElementById("board-zoom-range");
-const boardZoomReadoutEl = document.getElementById("board-zoom-readout");
-const boardEdgesToggleBtn = document.getElementById("board-edges-toggle");
-const boardToolbarStatusEl = document.getElementById("board-toolbar-status");
+const boardEmptyClearBtn = document.getElementById("board-empty-clear");
 const boardClearPinsBtn = document.getElementById("board-clear-pins-btn");
 const boardClustersToggleBtn = document.getElementById("board-clusters-toggle");
 const boardCollapseAllBtn = document.getElementById("board-collapse-all-btn");
+const toolGroupSepEl = document.getElementById("tool-group-sep");
+const resolvedToggleBtn = document.getElementById("resolved-toggle");
+const toolToastEl = document.getElementById("tool-toast");
+const boardCommentLayerEl = document.getElementById("board-comment-layer");
+const commentsPinsRowEl = document.getElementById("comments-pins-row");
+const commentsPinsToggleEl = document.getElementById("comments-pins-toggle");
+const boardInspectLayerEl = document.getElementById("board-inspect-layer");
+const boardInspectHoverEl = document.getElementById("board-inspect-hover");
+const boardInspectSelectionEl = document.getElementById("board-inspect-selection");
+const boardCommentCanvasLayerEl = document.getElementById("board-comment-canvas-layer");
+const boardCommentBannerEl = document.getElementById("board-comment-banner");
+const boardInspectHintEl = document.getElementById("board-inspect-hint");
 const boardPresentedBannerEl = document.getElementById("board-presented-banner");
 const boardPresentedTextEl = document.getElementById("board-presented-text");
 const boardPresentedDismissBtn = document.getElementById("board-presented-dismiss");
-const followToggleEl = document.getElementById("follow-toggle");
-const followToggleToggleEl = document.getElementById("follow-toggle-toggle");
-const followToggleResumeEl = document.getElementById("follow-toggle-resume");
-const followToggleLabelEl = document.getElementById("follow-toggle-label");
 const activityScreenHighlightEl = document.getElementById("activity-screen-highlight");
-const panelTabElementsEl = document.getElementById("panel-tab-elements");
-const panelTabActivityEl = document.getElementById("panel-tab-activity");
-const panelBodyElementsEl = document.getElementById("panel-body-elements");
-const panelBodyActivityEl = document.getElementById("panel-body-activity");
-const activityFeedListEl = document.getElementById("activity-feed-list");
-const activityFeedEmptyEl = document.getElementById("activity-feed-empty");
 const flowModeToggle = document.getElementById("flow-mode-toggle");
 const commentModeToggle = document.getElementById("comment-mode-toggle");
+const notesToolToggle = document.getElementById("notes-tool-toggle");
+const commentsToolToggle = document.getElementById("comments-tool-toggle");
+const toolPanelEl = document.getElementById("tool-panel");
 const canvasControlsEl = document.getElementById("canvas-controls");
 const zoomButtons = document.querySelectorAll(".zoom-button");
 const zoomTrigger = document.getElementById("zoom-trigger");
 const zoomMenu = document.getElementById("zoom-menu");
-const zoomControlsEl = document.getElementById("zoom-controls");
 const zoomLabel = document.getElementById("zoom-label");
-const statusBarToggle = document.getElementById("status-bar-toggle");
+const zoomRange = document.getElementById("zoom-range");
+const zoomFitLabel = document.getElementById("zoom-fit-label");
+const zoomPopHint = document.getElementById("zoom-pop-hint");
+const commentCountBadge = document.getElementById("comment-count-badge");
 const warningBadge = document.getElementById("warning-badge");
-const connectionStatus = document.getElementById("connection-status");
 const viewTabs = document.querySelectorAll(".view-tab");
-const commentsRowBtn = document.getElementById("comments-row");
-const commentsRowLabel = document.getElementById("comments-row-label");
-const commentsRowHint = document.getElementById("comments-row-hint");
 const commentLayerEl = document.getElementById("comment-layer");
-const commentToolbarEl = document.getElementById("comment-toolbar");
 const commentBannerEl = document.getElementById("comment-banner");
 const bodyEl = document.getElementById("body");
 const sidebarScreensEl = document.getElementById("sidebar-screens");
 const sidebarScreensCollapseBtn = document.getElementById("sidebar-screens-collapse");
-const sidebarContextEl = document.getElementById("sidebar-context");
-const sidebarContextCollapseBtn = document.getElementById("sidebar-context-collapse");
+const sidebarScreensGripEl = document.getElementById("sidebar-screens-grip");
+const appEl = document.getElementById("app");
 const inspectModeToggle = document.getElementById("inspect-mode-toggle");
-const inspectorEl = document.getElementById("inspector");
-const inspectorCollapseBtn = document.getElementById("inspector-collapse");
+// CHR-1268 — the Inspect panel (right column) holds the inspector's list; it is also inspect mode's selection source (outline + label on the canvas).
 const inspectorListEl = document.getElementById("inspector-list");
 const inspectorEmptyEl = document.getElementById("inspector-empty");
+const inspectorCountEl = document.getElementById("inspector-count");
+const inspectorSummaryEl = document.getElementById("inspector-summary");
+const inspectorDetailsEl = document.getElementById("inspector-details");
+const variantInspectorEl = document.getElementById("variant-inspector");
 const inspectorErrorEl = document.getElementById("inspector-error");
 const inspectOverlayEl = document.getElementById("inspect-overlay");
+const flowOverlayEl = document.getElementById("flow-overlay");
 const noProjectStateEl = document.getElementById("no-project-state");
 const projectPickerTrigger = document.getElementById("project-picker-trigger");
 const projectPickerName = document.getElementById("project-picker-name");
@@ -249,9 +261,11 @@ const menuRecentList = document.getElementById("menu-recent-list");
 const menuActionOpen = document.getElementById("menu-action-open");
 const menuActionInit = document.getElementById("menu-action-init");
 const emptyRecentList = document.getElementById("empty-recent-list");
+const emptyRecentEl = document.getElementById("empty-recent");
+const emptyPromptEl = document.getElementById("empty-ai-prompt");
+const emptyErrorEl = document.getElementById("empty-error");
 const emptyBtnOpen = document.getElementById("empty-btn-open");
 const emptyBtnInit = document.getElementById("empty-btn-init");
-const dialogScrim = document.getElementById("dialog-scrim");
 const openProjectDialogEl = document.getElementById("open-project-dialog");
 const initProjectDialogEl = document.getElementById("init-project-dialog");
 
@@ -259,16 +273,16 @@ const initProjectDialogEl = document.getElementById("init-project-dialog");
 let screens = [];
 /** @type {{ from: string, event: string, to: string, to_kind: string }[]} every flow edge of the project — the variant UI (CHR-732) reads "also reached from" and flow counts off it; kept fresh by loadScreens and the "flows" SSE event. */
 let screenFlows = [];
-/** @type {{ tag: string, notes: string }[]} — every project tag with its own notes (CHR-596). */
-let tagNotes = [];
-// Which tag specs the reader has opened. Survives a re-render of the panel,
-// which happens on every SSE screen event and sidebar filter keystroke.
-const expandedTagNotes = new Set();
+/** @type {Map<string, { width: number, height: number }>} each screen's frame size — the nav tree's desktop / mobile icon (CHR-1267); an empty map falls back to the mobile icon. */
+let screenViewports = new Map();
 let currentScreen = null;
 /** @type {{ name: string, title?: string, description?: string, tags: string[], variants: { id: string, title: string, description?: string }[] }[]} */
 let mockups = [];
 // Mutually exclusive with currentScreen — see selectScreen/selectMockup.
 let currentMockup = null;
+// The selected variant of currentMockup (CHR-1270) — the one the tree highlights, the canvas rings. In memory only: it resets with the mockup and is never persisted. Null while no mockup is open (or it has no variants).
+/** @type {string | null} */
+let currentMockupVariant = null;
 // The Board's shared filter (CHR-624/ADR-005) — daemon-held, per project,
 // not reset locally on a project switch (unlike the old purely-local
 // version of this variable): loadBoardState() populates it from
@@ -280,8 +294,16 @@ let currentMockup = null;
 let screenFilter = "";
 /** @type {string[]} pinned screen names, same daemon-held/SSE-driven lifecycle as screenFilter. */
 let pinnedScreens = [];
-let notesExpanded = true;
 let currentView = "screens";
+/** The open-thread count of the shown scope (the Comments tool's badge) and the shown scope's threads and messages (the Comments panel's list). */
+let openCommentCount = 0;
+let resolvedThreadCount = 0; // CHR-1292: the threads the Comments panel counts on its Resolved tab
+let latestComments = { comments: [], threads: [] };
+/** @type {"open" | "resolved"} the Comments panel's tab; Resolved also puts a check pin on every resolved thread. */
+let commentsTab = "open";
+/** @type {{ tag: string, notes: string }[]} every project tag with its own notes (CHR-596) — the Notes panel shows the ones the open screen carries. */
+let tagNotes = [];
+const expandedTagNotes = new Set(); // the tag notes the reader has opened, kept across re-renders
 /** @type {"none" | "flow" | "comment" | "inspect"} */
 let activeMode = "none";
 let modeCleanup = () => {}; // click handling + outlines/markers inside the iframe
@@ -289,6 +311,9 @@ let warningBadgeCleanup = () => {}; // click-to-cycle listener on the warning ba
 let warningCount = 0;
 /** @type {"fit" | number} */
 let zoom = "fit";
+// CHR-1290/CHR-1291 — the canvas pans by scrolling where the frame overflows (drag, trackpad scroll) and by `canvasPan` where it fits; wheel zoom re-anchors through whichever applies.
+/** How far the frame was moved off its centring by hand on an axis where it fits (an overflowing axis scrolls instead); applyCanvas hands back what it could apply. */
+let canvasPan = { x: 0, y: 0 };
 // Separate zoom state for the mockup comparison row (see applyMockupZoom in
 // mockup-zoom.js) — the topbar's zoom buttons are shared between it and the
 // screen canvas, but each remembers its own level (see setZoom/isMockupZoomActive).
@@ -335,8 +360,12 @@ let heldFollowTimer = null;
 // (re-)render; a write's cue stays armed until `expires` so the `change`
 // re-render that follows it re-applies the cue instead of wiping it.
 let pendingDesignSystemCue = null; // { target, kind, expires } | null
+/** @type {ReturnType<typeof createZoomPill> | null} created with the zoom section below; the first updateCanvas() runs before it. */
+let zoomPill = null;
+
 let boardBuilt = false; // built lazily on first activation, then kept in sync via SSE — see loadBoard()
 let activeProjectRoot = null; // the project root currently displayed; null while the empty state shows
+let eventsConnected = true; // whether /events is open — the Live chip and the Agent bar's status
 let eventSource; // current /events connection — closed and reopened with a fresh ?project= on every switch
 
 // Which screen the iframe's CURRENT document actually renders — set from
@@ -352,8 +381,6 @@ let iframeRenderedScreen = null;
 let pendingRenderScreen = null;
 let pendingRenderOk = true; // whether the render pending in pendingRenderScreen succeeded
 let iframeRenderOk = true; // ...and the one the iframe currently shows
-
-variantMapVisible = readBoolPref(prefsStorage, "artisign.variantMap", true);
 
 // CHR-738 — side-by-side variant compare. Mode, selection and zoom are per-browser prefs (compare.js -> prefs.js).
 const compare = createCompareView(
@@ -384,7 +411,6 @@ function enterCompare() {
   if (!currentScreen) return;
   if (activeMode !== "none") setMode(activeMode);
   pauseFollow(); // a navigation that leaves the family would end the comparison
-  expandInspectorPanel(); // the compare panel replaces Elements in the inspector (CHR-888)
   compare.enter(currentScreen);
 }
 
@@ -404,10 +430,12 @@ let boardEdgesVisible = true;
 // lifecycle as `pinnedScreens`), stored as given by the daemon.
 let boardClustersOn = true;
 let expandedClusters = [];
+// Whether `expandedClusters` holds a list the daemon sent for the current project (CHR-1297: the first one is only a baseline for the tree sync).
+let expandedClustersSeen = false;
 // The zoom "Fit all" last computed, if any — the only way to know whether
 // its quick-jump button should read active, since (unlike "100%") its
 // target isn't a fixed constant. Set from board.setZoom's onZoomChange
-// callback (source === "fitall"), read by updateBoardToolbar.
+// callback (source === "fitall"), read by syncZoomUI (the pill's Fit button).
 let lastFitAllZoom = null;
 // Debounces the board zoom preference write (CHR-623 review finding 3) — a
 // slider drag fires onZoomChange, and so a localStorage write, on every
@@ -436,7 +464,11 @@ const board = createBoardView({
     if (source === "fitall") lastFitAllZoom = value;
     boardZoom = value;
     scheduleBoardZoomPrefWrite(value);
-    updateBoardToolbar();
+    syncZoomUI();
+    if (currentView === "board") {
+      boardCanvas.layout(); // the tools' limit is the zoom: the banner and an open popover follow
+      syncBoardTools();
+    }
   },
   // CHR-623 review finding 2: a relayout can change the grid shape under a
   // `lastFitAllZoom` that was exact for the PREVIOUS shape — invalidate it
@@ -444,11 +476,261 @@ const board = createBoardView({
   // compute anymore.
   onRelayout: () => {
     lastFitAllZoom = null;
-    updateBoardToolbar();
+    syncZoomUI();
   },
   onTogglePin: (screen) => toggleScreenPin(screen),
+  onLayout: () => {
+    boardComments.layout();
+    if (currentView !== "board") return;
+    boardCanvas.layout();
+    syncBoardInspectOverlay();
+    if (activeMode === "inspect") inspectorPanel.refreshExpanded(); // a reloaded tile: the selection's values are read again
+  },
+  onTileKeydown: (evt) => onShortcutKeydown(evt),
+  onManualNavigate: () => pauseFollow(), // a drag or the wheel on the Board is human navigation (ADR-005 pause rule 1)
+  getInsets: measureCanvasInsets,
 });
 board.mount();
+
+// CHR-1264 — read-only comment pins on the tiles (overlay in this document; nothing inside a tile iframe).
+const BOARD_COMMENTS_KEY = "artisign.board.comments";
+const BOARD_RESOLVED_KEY = "artisign.board.showResolved";
+let boardCommentsOn = readBoolPref(prefsStorage, BOARD_COMMENTS_KEY, true);
+// CHR-1292 — the Show resolved switch is one state for the Screens view and the Board, kept in the view state and the prefs, never derived from the comments (the key keeps its old name so a stored choice survives).
+let showResolvedOn = readBoolPref(prefsStorage, BOARD_RESOLVED_KEY, false);
+let boardCommentsRequestId = 0;
+/** What the last GET /api/comments?scope=screens answered: the Comments panel lists it on the Board. */
+let latestBoardComments = { comments: [], threads: [] };
+const boardComments = createBoardComments({
+  layerEl: boardCommentLayerEl,
+  surfaceEl: boardSurfaceEl,
+  geometry: () => board.commentGeometry(),
+  enabled: boardCommentsOn,
+  showResolved: showResolvedOn,
+  onZoomToTile: (screen) => board.zoomToTile(screen),
+  // A pin or chip opens the thread in the comment canvas's popover (CHR-1295); a second press on the open one closes it.
+  onOpenThread: (id) => (boardCanvas.activeThread() === id ? boardCanvas.dismiss() : boardCanvas.openThread(id)),
+  onOpenInScreens: (screen, threadId) => void openScreenThread(screen, threadId),
+});
+
+// CHR-1295, CHR-1296 — Comment and Inspect on the Board. The comment canvas (comment-canvas.js) serves the popover and the new-thread composer on a board host; board-comments.js keeps drawing the pins. One pointer layer (board-pick.js) and one hit-test (tile-hit.js) feed both tools.
+/** The screen whose elements the Inspect panel lists while the Board shows (null: nothing inspected yet). */
+let boardInspectScreen = null;
+/** The element under the pointer in Inspect mode: its screen and DOM id, looked up again on every placement (a tile can reload under it). @type {{ screen: string, id: string } | null} */
+let boardInspectHover = null;
+/** The panel's entries for `boardInspectScreen` are on their way: a second click waits for them. @type {Promise<void> | null} */
+let boardInspectLoad = null;
+
+const boardHost = createBoardHost({
+  layerEl: boardCommentCanvasLayerEl,
+  stageEl: boardViewEl,
+  getFrames: () => board.tileFrames(),
+  getZoom: () => boardZoom,
+});
+
+/** Posts one thread action from the board's popover; the Board's threads reload at once (the SSE "comments" event would a moment later). @param {Parameters<typeof postComment>[0]} input */
+async function boardCommentAction(input) {
+  const result = await postComment(input, activeProjectRoot);
+  if (result.ok) await loadBoardComments();
+  return result;
+}
+
+const boardCanvas = createCommentCanvas({
+  host: boardHost,
+  bannerEl: boardCommentBannerEl,
+  keyOf: (t) => t.screen ?? null,
+  canWrite: () => boardZoom >= TOOL_MIN_ZOOM,
+  onActiveChange: () => {
+    boardComments.setActiveThread(boardCanvas.activeThread());
+    markActiveCommentRow();
+  },
+  // A resolve or delete takes its pin with it: the focus goes back to a marker of the thread, else the Comment tool.
+  fallbackFocus: (threadId) => (threadId ? boardComments.markerOf(threadId) : null) ?? commentModeToggle,
+  actions: {
+    setMode: (on) => {
+      if (on !== (activeMode === "comment")) setMode("comment");
+    },
+    create: (nodeId, text, screen) => (screen === null ? Promise.resolve({ ok: false, message: "No screen is open." }) : boardCommentAction({ screen, node_id: nodeId, text })),
+    reply: (rootId, text) => boardCommentAction({ parent_id: rootId, text }),
+    resolve: (rootId) => boardCommentAction({ parent_id: rootId, text: "", resolved: true }),
+    reopen: (rootId) => boardCommentAction({ action: "reopen", comment_id: rootId }),
+    remove: (rootId) => boardCommentAction({ action: "delete", comment_id: rootId }),
+    reanchor: () => Promise.resolve({ ok: false, message: "Moving a thread to another element is done in the Screens view." }),
+    copy: (text) => {
+      void navigator.clipboard?.writeText(text).catch(() => {});
+    },
+    openInScreens: (threadId) => {
+      const screen = boardComments.screenOf(threadId);
+      if (screen !== null) void openScreenThread(screen, threadId);
+    },
+  },
+});
+
+/** The element Inspect would select at a hit: the nearest one with an id, never the screen root. @param {Document} doc @param {Element | null} el */
+function inspectTarget(doc, el) {
+  const withId = el?.closest("[id]") ?? null;
+  return withId && withId !== doc.body.firstElementChild ? withId : null;
+}
+
+const boardPicker = createBoardPicker({
+  containerEl: boardCanvasEl,
+  targetSelector: ".board-tile-pick",
+  frames: () => board.tileFrames(),
+  onHover: (hit, el) => {
+    if (activeMode === "comment") {
+      // Below the zoom limit writing is off: no outline invites a click.
+      boardCanvas.hover(hit?.screen ?? null, hit && el && boardZoom >= TOOL_MIN_ZOOM ? commentTarget(hit.doc, el) : null);
+    } else if (activeMode === "inspect") {
+      const target = hit && boardZoom >= TOOL_MIN_ZOOM ? inspectTarget(hit.doc, el) : null;
+      boardInspectHover = target ? { screen: hit.screen, id: target.id } : null;
+      syncBoardInspectOverlay();
+    }
+  },
+  onPick: (hit, el) => {
+    if (activeMode === "comment") {
+      if (hit && el) boardCanvas.pick(hit.screen, commentTarget(hit.doc, el)); // empty board space does nothing
+    } else if (activeMode === "inspect") {
+      if (boardZoom < TOOL_MIN_ZOOM) return;
+      const target = hit ? inspectTarget(hit.doc, el) : null;
+      if (hit && target) void inspectBoardElement(hit.screen, target.id);
+      else clearInspectFocus(); // empty board space, or the screen itself, clears the selection
+    }
+  },
+});
+
+/** Selects an element of a tile in the Inspect panel: the panel lists that tile's screen first when it showed another. @param {string} screen @param {string} domId */
+async function inspectBoardElement(screen, domId) {
+  if (boardInspectScreen !== screen) {
+    boardInspectScreen = screen;
+    syncPanelContext();
+    inspectorPanel.clearFocus();
+    boardInspectLoad = loadInspectorEntries();
+    refreshInspectorVariant();
+  }
+  await boardInspectLoad;
+  if (boardInspectScreen !== screen || currentView !== "board") return;
+  const { modelId } = resolveModelId(domId, inspectorPanel.getModelIds());
+  handleInspectSelect(modelId, domId);
+}
+
+/** Puts the hover and selection outlines over their elements in the tiles, from the tiles' on-screen rects (they follow pan, zoom and reloads). */
+function syncBoardInspectOverlay() {
+  const frames = board.tileFrames();
+  const origin = boardInspectLayerEl.getBoundingClientRect();
+  const boxOf = (screen, id) => {
+    const frame = frames.find((f) => f.screen === screen);
+    const el = frame?.doc()?.getElementById(id);
+    if (!frame || !el) return null;
+    const b = elementClientBox(frame, el);
+    return { left: b.left - origin.left, top: b.top - origin.top, right: b.right - origin.left, bottom: b.bottom - origin.top };
+  };
+  const inspecting = currentView === "board" && activeMode === "inspect";
+  placeInspectBox(boardInspectHoverEl, inspecting && boardInspectHover ? boxOf(boardInspectHover.screen, boardInspectHover.id) : null, boardInspectHover?.id ?? null);
+  const selected = inspecting ? inspectorPanel.getFocusedDomId() : null;
+  placeInspectBox(boardInspectSelectionEl, selected && boardInspectScreen ? boxOf(boardInspectScreen, selected) : null, inspectorPanel.getFocusedLabel());
+}
+
+/** Comment mode belongs to the canvas of the view that shows: the Screens view's or the Board's. */
+function syncCommentModes() {
+  commentCanvas.setMode(activeMode === "comment" && currentView !== "board");
+  syncBoardTools();
+}
+
+/** Whichever tool is active on the Board gets the pointer layer; below the zoom limit the tools say so instead of acting. */
+function syncBoardTools() {
+  const onBoard = currentView === "board";
+  boardCanvas.setMode(activeMode === "comment" && onBoard);
+  const picking = onBoard && (activeMode === "comment" || activeMode === "inspect");
+  boardPicker.setActive(picking);
+  board.setPickTool(picking);
+  if (!(onBoard && activeMode === "inspect")) boardInspectHover = null;
+  const tooLow = onBoard && activeMode === "inspect" && boardZoom < TOOL_MIN_ZOOM;
+  boardInspectHintEl.hidden = !tooLow;
+  if (tooLow) boardInspectHintEl.textContent = "Zoom in to inspect";
+  syncBoardInspectOverlay();
+  boardPicker.refresh();
+}
+
+// Empty board space (the surface, the canvas and the tiles' own box, never a tile or its controls): Inspect clears its selection there.
+boardSurfaceEl.addEventListener("click", (evt) => {
+  if ((evt.target === boardSurfaceEl || evt.target === boardCanvasEl || evt.target === boardTilesEl) && activeMode === "inspect") clearInspectFocus();
+});
+
+boardSurfaceEl.addEventListener(
+  "scroll",
+  () => {
+    boardCanvas.layout();
+    syncBoardInspectOverlay();
+    boardPicker.refresh();
+  },
+  { passive: true },
+);
+
+/** The Comments tool on the Board: the pins and count chips on the tiles on/off. */
+function toggleBoardComments() {
+  boardCommentsOn = !boardCommentsOn;
+  writeBoolPref(prefsStorage, BOARD_COMMENTS_KEY, boardCommentsOn);
+  boardComments.setEnabled(boardCommentsOn);
+  if (!boardCommentsOn) boardCanvas.dismiss(); // a popover without its pins would hang in the air
+  commentsPinsToggleEl.checked = boardCommentsOn;
+  renderBoardStatus(); // the Comments tool's state follows
+}
+resolvedToggleBtn.addEventListener("click", () => {
+  showResolvedOn = !showResolvedOn;
+  writeBoolPref(prefsStorage, BOARD_RESOLVED_KEY, showResolvedOn);
+  syncResolvedPins(); // the Screens view's pins and the Board's
+  syncToolStates();
+  if (showResolvedOn) showResolvedHint();
+});
+
+/** CHR-1292 — a short, non-blocking hint beside the tool bar; no modal. */
+let toolToastTimer;
+function showToolToast(text) {
+  toolToastEl.textContent = text;
+  toolToastEl.hidden = false;
+  clearTimeout(toolToastTimer);
+  toolToastTimer = setTimeout(() => (toolToastEl.hidden = true), 3500);
+}
+
+/** Switching Show resolved on says why nothing appears: no resolved comments, or the pins are off. */
+function showResolvedHint() {
+  const onBoard = currentView === "board";
+  if (resolvedCommentCount() === 0) showToolToast(onBoard ? "No resolved comments on the board" : currentMockup !== null ? "No resolved comments on this mockup" : "No resolved comments on this screen");
+  else if (onBoard && !boardCommentsOn) showToolToast("Comments are off on the Board: turn them on to see the resolved pins");
+}
+
+/** The resolved threads the switch is about: the shown tiles on the Board, the open screen (or mockup) elsewhere. The Comments panel's Resolved tab counts the same threads. */
+function resolvedCommentCount() {
+  if (currentView === "board") return boardComments.summary(computeBoardVisibility(screens, screenFilter, pinnedScreens).visibleNames).resolved;
+  return resolvedThreadCount;
+}
+
+/** One request for every screen's threads; the board's markers and status line follow. */
+async function loadBoardComments() {
+  const project = activeProjectRoot;
+  if (!project) return;
+  const requestId = ++boardCommentsRequestId;
+  const result = await fetchScreenComments(project);
+  if (requestId !== boardCommentsRequestId || project !== activeProjectRoot) return; // a newer request or a project switch moved on
+  boardComments.setData({ comments: result.comments, threads: result.threads });
+  boardCanvas.setData({ scope: "board", comments: result.comments, threads: result.threads });
+  latestBoardComments = { comments: result.comments, threads: result.threads };
+  if (currentView === "board" && toolPanels.shown() === "comments") renderCommentsList();
+  renderBoardStatus();
+}
+
+/**
+ * "Open in Screens" from a board preview: the Screens view on that screen with the thread's popover open.
+ * @param {string} screen
+ * @param {string | null} threadId
+ */
+async function openScreenThread(screen, threadId) {
+  pauseFollow(); // a human navigation, like a tab or sidebar click
+  if (compare.isOn()) compare.leave();
+  setView("screens");
+  if (currentScreen !== screen || currentMockup !== null) await selectScreen(screen);
+  if (threadId !== null) commentCanvas.openThread(threadId);
+}
 
 // Use Cases tab: nothing is fetched until the tab is first shown. Opening a mapped screen leaves the tab for Screens.
 const useCases = createUseCasesView({
@@ -463,7 +745,7 @@ const useCases = createUseCasesView({
     pauseFollow();
     setView("screens");
     if (screen !== currentScreen || currentMockup !== null) await selectScreen(screen);
-    if (node) handleInspectSelect(node, node); // an element-mapped frame opens the screen with that element selected (Elements panel + canvas outline)
+    if (node) handleInspectSelect(node, node); // an element-mapped frame opens the screen with that element selected (canvas outline)
   },
 });
 
@@ -489,6 +771,9 @@ function toggleScreenPin(screen, screensToPin = [screen]) {
 
 boardClearPinsBtn.addEventListener("click", () => {
   if (activeProjectRoot) reportBoardStateFailure(setBoardState(activeProjectRoot, { pins: { op: "clear" } }));
+});
+boardEmptyClearBtn.addEventListener("click", () => {
+  screenFilterClear.click(); // the same path as the find field's own clear button
 });
 
 // CHR-625/ADR-005 review fix — whether the "agent switched you here" banner
@@ -521,69 +806,49 @@ function showAgentPresentedBanner() {
   // must trigger the announcement.
   boardPresentedBannerEl.hidden = false;
   updateAgentPresentedBannerText();
+  renderBoardStatus(); // the card's line says the agent put the screens there
 }
 
 function hideAgentPresentedBanner() {
   agentPresentationActive = false;
   boardPresentedBannerEl.hidden = true;
+  renderBoardStatus(); // the card's line stops saying the agent put the screens there
 }
 
 boardPresentedDismissBtn.addEventListener("click", () => hideAgentPresentedBanner());
 
-/** No-op while the banner isn't showing — called from renderBoardStatus (see agentPresentationActive's own doc comment for why this needs to re-derive rather than hold a captured count). */
+/** What the Board counts: clusters and plain screens, not every variant (see countBoardItems). */
+function boardItemCount(visibility = computeBoardVisibility(screens, screenFilter, pinnedScreens)) {
+  return countBoardItems(screens, visibility.visibleNames, boardClustersOn);
+}
+
+/** The banner's words (design `board-view-presented`): "The agent switched you to the Board to show **5 screens**". Never rewritten while they read the same, so the live region speaks only for a real change. */
 function updateAgentPresentedBannerText() {
   if (!agentPresentationActive) return;
-  const shownCount = computeBoardVisibility(screens, screenFilter, pinnedScreens).shownCount;
-  // CHR-625 review fix 3 — a filter matching nothing sits right above the
-  // board's own empty state ("matches nothing"); "to show 0 screens" reads
-  // like a machine repeating itself. The approved copy's count covers the
-  // case where there's something to point at; drop it for the zero case.
-  boardPresentedTextEl.textContent =
-    shownCount === 0 ? "Agent switched you here" : `Agent switched you here to show ${shownCount} screen${shownCount === 1 ? "" : "s"}`;
+  const shownCount = boardItemCount();
+  const text = shownCount === 0 ? "The agent switched you to the Board" : `The agent switched you to the Board to show ${shownCount} screen${shownCount === 1 ? "" : "s"}`;
+  if (boardPresentedTextEl.textContent === text) return;
+  const parts = [document.createTextNode("The agent switched you to the Board")];
+  if (shownCount > 0) {
+    const count = document.createElement("b");
+    count.textContent = `${shownCount} screen${shownCount === 1 ? "" : "s"}`;
+    parts.push(document.createTextNode(" to show "), count);
+  }
+  boardPresentedTextEl.replaceChildren(...parts);
 }
 
-/** Re-renders the board toolbar's status text + Clear pins visibility from the current screens/screenFilter/pinnedScreens — cheap and pure, so it's fine to call unconditionally on every board-state-relevant change, not just while the Board tab is actually showing. */
+/** Re-renders everything the Board derives from screens/filter/pins/comments — the card's status line and Clear pins, the empty state's button, the banner, the tools — cheap and pure, so it is called on every board-state-relevant change, not just while the Board shows. */
 function renderBoardStatus() {
   const visibility = computeBoardVisibility(screens, screenFilter, pinnedScreens);
-  boardToolbarStatusEl.textContent = formatBoardStatusText(visibility);
-  // Gated on the raw pin list, not `visibility.pinnedCount` (review fix 5):
-  // the latter is the CLEANED count (a pin whose screen no longer exists is
-  // dropped from it), so a project whose pins are entirely ghosts — the
-  // JSDoc on `pinnedScreens` above already names the causes, a branch
-  // switch or a hand-deleted file the daemon never pruned — would hide the
-  // one button that can get rid of them.
-  boardClearPinsBtn.hidden = pinnedScreens.length === 0;
+  const boardCard = currentView === "board" && navTab === "screens";
+  if (boardCard) screenFilterHint.textContent = formatBoardStatus(boardItemCount(visibility), { filtered: screenFilter.trim() !== "", presented: agentPresentationActive });
+  // Gated on the raw pin list, not `visibility.pinnedCount`: the latter is the CLEANED count (a pin whose screen no longer exists is dropped from it), so a project whose pins are entirely ghosts — a branch switch or a hand-deleted file the daemon never pruned — would hide the one button that can get rid of them.
+  boardClearPinsBtn.hidden = !boardCard || pinnedScreens.length === 0;
+  boardEmptyClearBtn.hidden = screenFilter.trim() === "";
   updateAgentPresentedBannerText(); // CHR-625 — keeps the banner's own count from drifting away from this same visibility computation
+  syncToolStates();
 }
 
-/** Syncs every toolbar control (range input + its fill/aria-valuetext, readout, quick-jump active states, step-button aria-disabled states) from the current `boardZoom`. */
-function updateBoardToolbar() {
-  boardZoomRangeInput.value = String(boardZoom);
-  const rounded = Math.round(boardZoom);
-  boardZoomReadoutEl.textContent = `${rounded}%`;
-  // The raw value ("80") reads to a screen reader as the plain number
-  // eighty — aria-valuetext overrides that with the actual unit (CHR-623
-  // review finding 8).
-  boardZoomRangeInput.setAttribute("aria-valuetext", `${rounded}%`);
-  const fillPct = zoomSliderOffset(boardZoom, 100);
-  boardZoomRangeInput.style.background = `linear-gradient(to right, var(--chrome-accent) ${fillPct}%, var(--chrome-border) ${fillPct}%)`;
-  board100Btn.setAttribute("aria-pressed", String(boardZoom === 100));
-  boardFitallBtn.setAttribute("aria-pressed", String(lastFitAllZoom !== null && boardZoom === lastFitAllZoom));
-  // aria-disabled, not the `disabled` attribute (CHR-623 review finding 8):
-  // a hard-disabled button can't hold focus, so tabbing onto "−" right as
-  // it hits the floor bumps focus to <body>. Styled the same as :disabled
-  // used to look (style.css); a click while aria-disabled stays a harmless
-  // no-op — stepZoomDown/stepZoomUp already clamp at the floor/ceiling, so
-  // there's nothing to guard in the handlers below.
-  boardZoomMinusBtn.setAttribute("aria-disabled", String(boardZoom <= MIN_BOARD_ZOOM));
-  boardZoomPlusBtn.setAttribute("aria-disabled", String(boardZoom >= MAX_BOARD_ZOOM));
-}
-
-boardFitallBtn.addEventListener("click", () => board.fitAll());
-board100Btn.addEventListener("click", () => board.setZoom(100));
-boardZoomMinusBtn.addEventListener("click", () => board.setZoom(stepZoomDown(boardZoom)));
-boardZoomPlusBtn.addEventListener("click", () => board.setZoom(stepZoomUp(boardZoom)));
-boardZoomRangeInput.addEventListener("input", () => board.setZoom(Number(boardZoomRangeInput.value)));
 /** Header click on a cluster frame (CHR-733): expand adds the main screen, collapse removes every member listed in `expanded`. The re-render comes back through the `board_state` broadcast, like a pin. */
 function toggleCluster(cluster) {
   if (!activeProjectRoot) return;
@@ -594,24 +859,17 @@ boardCollapseAllBtn.addEventListener("click", () => {
   if (activeProjectRoot) reportBoardStateFailure(setBoardState(activeProjectRoot, { expanded: { op: "clear" } }));
 });
 
-function renderBoardClustersToggle() {
-  boardClustersToggleBtn.setAttribute("aria-pressed", String(boardClustersOn));
-  boardClustersToggleBtn.textContent = boardClustersOn ? "Clusters: On" : "Clusters: Off";
-  boardCollapseAllBtn.hidden = !boardClustersOn;
-}
-
-/** Board clusters on/off, shared by the toolbar button and the settings menu (CHR-926). */
+/** Board clusters on/off, shared by the Clusters tool and the settings menu (CHR-926). */
 function setBoardClusters(on) {
   boardClustersOn = on;
   writeBoolPref(prefsStorage, "artisign.boardClusters", boardClustersOn);
-  renderBoardClustersToggle();
   if (boardBuilt) board.setClusterState({ clusters: boardClustersOn });
+  syncToolStates();
 }
 
 boardClustersToggleBtn.addEventListener("click", () => setBoardClusters(!boardClustersOn));
 
 boardClustersOn = readBoolPref(prefsStorage, "artisign.boardClusters", boardClustersOn);
-renderBoardClustersToggle();
 
 // CHR-910 / CHR-926 — chrome theme (System / Light / Dark), chosen in the settings menu and cycled by T. The pre-paint inline script in index.html already set data-theme; this re-applies it with the full module and keeps it live.
 const osDarkQuery = prefersDarkQuery(window);
@@ -637,36 +895,37 @@ function setThemePref(pref) {
 mirrorTheme();
 applyTheme(document.documentElement, themePref, osDarkQuery);
 watchSystemTheme(document.documentElement, osDarkQuery, () => themePref);
-applyShortcutHints(document, isMacPlatform(navigator)); // the keys shown in tooltips and menus come from the same mapping the handler below binds
+const macPlatform = isMacPlatform(navigator);
+applyShortcutHints(document, macPlatform); // the keys shown in tooltips and menus come from the same mapping the handler below binds
 initTooltips(document);
 
-/** Board edges on/off, shared by the toolbar button and the settings menu (CHR-926). */
+/** Board flow arrows on/off, shared by the Flow tool (on the Board) and the settings menu (CHR-926). */
 function setBoardEdges(on) {
   boardEdgesVisible = on;
   writeBoolPref(prefsStorage, "artisign.boardEdgesVisible", boardEdgesVisible);
   board.setEdgesVisible(boardEdgesVisible);
-  boardEdgesToggleBtn.setAttribute("aria-pressed", String(boardEdgesVisible));
-  boardEdgesToggleBtn.textContent = boardEdgesVisible ? "Edges: On" : "Edges: Off";
+  syncToolStates();
 }
-
-boardEdgesToggleBtn.addEventListener("click", () => setBoardEdges(!boardEdgesVisible));
 
 boardZoom = clampZoom(parseBoardZoomPref(readStringPref(prefsStorage, "artisign.boardZoom", null), boardZoom, MIN_BOARD_ZOOM, MAX_BOARD_ZOOM));
 boardEdgesVisible = readBoolPref(prefsStorage, "artisign.boardEdgesVisible", boardEdgesVisible);
 board.setZoom(boardZoom);
 board.setEdgesVisible(boardEdgesVisible);
-boardEdgesToggleBtn.setAttribute("aria-pressed", String(boardEdgesVisible));
-boardEdgesToggleBtn.textContent = boardEdgesVisible ? "Edges: On" : "Edges: Off";
-updateBoardToolbar();
+
+/** The screen the Inspect panel lists: the open one, or on the Board the one last inspected on a tile. */
+function inspectedScreen() {
+  return currentView === "board" ? boardInspectScreen : currentScreen;
+}
 
 /** @param {string | null} screen */
 function getRenderedDocForScreen(screen) {
+  if (currentView === "board") return screen === null ? null : (board.tileFrames().find((f) => f.screen === screen)?.doc() ?? null);
   return screen !== null && iframeRenderedScreen === screen ? screenFrame.contentDocument : null;
 }
 
 const inspectorPanel = createInspectorPanel(
-  { listEl: inspectorListEl, emptyEl: inspectorEmptyEl, errorEl: inspectorErrorEl },
-  { getRenderedDoc: getRenderedDocForScreen },
+  { listEl: inspectorListEl, emptyEl: inspectorEmptyEl, errorEl: inspectorErrorEl, summaryEl: inspectorSummaryEl, detailsEl: inspectorDetailsEl },
+  { getRenderedDoc: getRenderedDocForScreen, onSelect: (id) => handleInspectSelect(id, id), showScreen: () => currentView === "board" }, // a row selects like a click on the canvas: the outline follows
 );
 
 const projectUI = createProjectUI(
@@ -685,6 +944,9 @@ const projectUI = createProjectUI(
     bodyEl,
     topbarEl: document.getElementById("topbar"),
     emptyRecentListEl: emptyRecentList,
+    emptyRecentEl,
+    emptyPromptEl,
+    emptyErrorEl,
     emptyBtnOpenEl: emptyBtnOpen,
     emptyBtnInitEl: emptyBtnInit,
   },
@@ -695,13 +957,23 @@ const projectUI = createProjectUI(
       renderProjects(projectsState, root); // before the load, so the picker never lags behind (or lies after a failed boot)
       await switchToProject(root);
     },
+    // Answers the message to show when it fails (the no-project card says it; the project menu has no place for one).
     onOpenRecent: async (dir) => {
-      const result = await openProject(dir);
-      if (result.ok) await applyProjectsResult(result.projects);
-      else {
-        console.error(result.message);
-        await syncProjects(); // the recent path may no longer exist — drop it from the list
+      // Only the request itself is "could not reach artisign"; a failure while applying its result is reported as what it is (it propagates to the card).
+      let result;
+      try {
+        result = await openProject(dir);
+      } catch (err) {
+        console.error(err);
+        return "Could not reach artisign. Try again.";
       }
+      if (result.ok) {
+        await applyProjectsResult(result.projects);
+        return null;
+      }
+      console.error(result.message);
+      await syncProjects(); // the recent path may no longer exist — drop it from the list
+      return result.message;
     },
     onOpenDialog: () => projectDialogs.showOpenDialog(),
     onInitDialog: () => projectDialogs.showInitDialog(),
@@ -709,7 +981,7 @@ const projectUI = createProjectUI(
 );
 
 const projectDialogs = createProjectDialogs(
-  { scrimEl: dialogScrim, openSectionEl: openProjectDialogEl, initSectionEl: initProjectDialogEl, fallbackFocusEl: projectPickerTrigger },
+  { openDialogEl: openProjectDialogEl, initDialogEl: initProjectDialogEl, fallbackFocusEl: projectPickerTrigger },
   {
     onOpen: async (dir) => {
       const result = await openProject(dir);
@@ -760,16 +1032,23 @@ async function syncProjects() {
 
 /** Resets every module-level piece of state tied to the previously active project, ready for a fresh boot. */
 function resetProjectState() {
+  canvasInsets = null;
   modeCleanup();
   modeCleanup = () => {};
   compare.reset(); // the stored mode flag stays: bootScreens restores it for the next project
   warningBadgeCleanup();
   warningBadgeCleanup = () => {};
   warningCount = 0;
-  commentCanvas.setData({ screen: null, comments: [], threads: [] });
+  commentCanvas.setHost(screenHost);
+  commentCanvas.setData({ scope: null, comments: [], threads: [] });
+  mockupColumns = [];
+  mockupThreads = [];
   screens = [];
   screenFlows = [];
+  screenViewports = new Map();
   tagNotes = []; // else one project's tag notes leak into the panel of the next
+  latestComments = { comments: [], threads: [] };
+  toolPanels.close(false);
   currentScreen = null;
   // screenFilter/pinnedScreens are deliberately NOT reset here (CHR-624) —
   // they're daemon-held, per-project state now, not local-only; loadBoardState()
@@ -780,10 +1059,16 @@ function resetProjectState() {
   clearTimeout(boardFilterWriteTimer);
   hideAgentPresentedBanner(); // CHR-625 — a presentation is per-project; don't carry it over to the next
   boardBuilt = false;
+  expandedClustersSeen = false;
+  pendingTreeReveal = null;
+  boardCommentsRequestId++; // an answer still on its way belongs to the project we just left
+  boardComments.setData({ comments: [], threads: [] });
+  boardCanvas.setData({ scope: null, comments: [], threads: [] });
+  latestBoardComments = { comments: [], threads: [] };
+  boardInspectScreen = null;
+  boardInspectHover = null;
   activeMode = "none";
-  flowModeToggle.setAttribute("aria-pressed", "false");
-  commentModeToggle.setAttribute("aria-pressed", "false");
-  inspectModeToggle.setAttribute("aria-pressed", "false");
+  syncToolStates();
   screenFrame.srcdoc = "";
   board.setScreens([], [], activeProjectRoot);
   useCases.reset();
@@ -796,6 +1081,7 @@ function resetProjectState() {
   updateInspectOverlay(inspectOverlayEl, null, null);
   mockups = [];
   currentMockup = null;
+  currentMockupVariant = null;
   mockupViewEl.innerHTML = "";
   mockupRequestId++; // discards any in-flight render from the project we just left — see loadCurrentMockup
   // CHR-631 — the activity feed is in-memory only, per the design spec
@@ -804,7 +1090,6 @@ function resetProjectState() {
   // followState), so only `paused` resets here — nothing is pending a
   // resume for in the project we're leaving.
   activityFeed = [];
-  renderActivityFeedPanel();
   clearActivityHighlights();
   mockupCueCleanup();
   mockupCueCleanup = () => {};
@@ -843,11 +1128,6 @@ function lastScreenKey(projectRoot) {
   return `artisign.last-screen:${projectRoot}`;
 }
 
-async function loadTags() {
-  tagNotes = await fetchTags(activeProjectRoot);
-  updateNotesPanel();
-}
-
 /**
  * Applies a filter/pinned pair — from loadBoardState's own GET, or directly
  * from an SSE `board_state` event's payload (same shape, so no extra
@@ -864,7 +1144,10 @@ async function loadTags() {
 function applyBoardState(filter, pinned, forceInputSync = false, expanded = []) {
   const expandedOnly = boardBuilt && (filter ?? "") === screenFilter && arraysEqual(pinned ?? [], pinnedScreens);
   screenFilter = filter ?? "";
+  const previousExpanded = expandedClustersSeen ? expandedClusters : null; // the first list of a project is the baseline, not a change
   expandedClusters = expanded ?? [];
+  expandedClustersSeen = true;
+  if (previousExpanded) syncBoardExpandedToTree(previousExpanded, expandedClusters); // CHR-1297
   // Skip while the human is typing in this very input (review fix 1) — the
   // broadcast this fires from is an echo of ITS OWN write (or a whitespace-
   // only filter the daemon normalised to `null`, board-state.ts), so writing
@@ -914,8 +1197,7 @@ function reportBoardStateFailure(writePromise) {
  * can start while this fetch is still in flight; without the check, a slow
  * response for the project we've since left would land in the NEW project's
  * UI. Also never lets a failure propagate to its caller's `Promise.all`
- * (review fix 4) — bootScreens awaits this alongside loadScreens/loadMockups/
- * loadTags, and a rejection there would abort the rest of boot (including
+ * (review fix 4) — bootScreens awaits this alongside loadScreens/loadMockups, and a rejection there would abort the rest of boot (including
  * restoring the persisted screen selection); on failure this instead resets
  * to empty so a fetch error can't leave the PREVIOUS project's filter/pins
  * on screen (resetProjectState deliberately no longer clears them itself).
@@ -935,8 +1217,16 @@ async function loadBoardState() {
   applyBoardState(state.filter, state.pinned, false, state.expanded ?? []);
 }
 
+async function loadTags() {
+  const root = activeProjectRoot;
+  const next = await fetchTags(root);
+  if (root !== activeProjectRoot) return; // a project switch moved on — stale response
+  tagNotes = next;
+  updateNotesPanel();
+}
+
 async function bootScreens() {
-  await Promise.all([loadScreens(), loadMockups(), loadTags(), loadBoardState()]);
+  await Promise.all([loadScreens(), loadMockups(), loadBoardState(), loadTags()]);
   const persisted = parseLastSelection(readStringPref(prefsStorage, lastScreenKey(activeProjectRoot), null));
   if (persisted?.kind === "mockup" && mockups.some((m) => m.name === persisted.name)) {
     await selectMockup(persisted.name);
@@ -954,8 +1244,8 @@ function restoreCompare() {
 /** Re-fetches everything the current view depends on — used after an SSE reconnect, where the gap while disconnected is invisible to us. */
 async function resyncCurrentProject() {
   loadScreensSelectingFirst(); // the first screen may have arrived while disconnected
-  loadTags();
   loadBoardState(); // CHR-624 — the daemon's board state is empty after a restart; a reconnect must resync it same as everything else
+  loadTags();
   compare.reloadAll();
   const mockupsOk = await loadMockups();
   if (currentScreen) {
@@ -964,8 +1254,10 @@ async function resyncCurrentProject() {
     loadInspectorEntries();
   }
   if (currentMockup && mockupsOk) {
-    if (mockups.some((m) => m.name === currentMockup)) loadCurrentMockup();
-    else await fallbackFromVanishedMockup();
+    if (mockups.some((m) => m.name === currentMockup)) {
+      loadCurrentMockup();
+      loadComments();
+    } else await fallbackFromVanishedMockup();
   }
   if (currentView === "design-system") loadDesignSystem();
   if (boardBuilt) loadBoard();
@@ -975,6 +1267,7 @@ async function resyncCurrentProject() {
 /** Falls back from a currentMockup selection that no longer exists (deleted on disk) to the first available screen — same as boot's "nothing persisted" path — or, if the project has no screens either, just refreshes the sidebar/main state around the now-empty selection. Shared by the SSE mockup handler and resyncCurrentProject. */
 async function fallbackFromVanishedMockup() {
   currentMockup = null;
+  currentMockupVariant = null;
   if (screens.length > 0) await selectScreen(pickInitialScreen(screens, null));
   else {
     refreshSidebar();
@@ -1028,7 +1321,12 @@ async function handleChangeEvent(event) {
       // plain tile and a cluster without touching visibility.
       const variantLinks = (list) => list.map((s) => `${s.name}>${s.variant_of ?? ""}:${s.variant_kind ?? ""}`).join("|");
       if (visibilityChanged || variantLinks(previousScreens) !== variantLinks(screens)) await loadBoard();
-      else await board.refreshScreen(event.name, activeProjectRoot);
+      else {
+        await board.refreshScreen(event.name, activeProjectRoot);
+        if (event.name === boardInspectScreen && currentView === "board") await loadInspectorEntries(); // the inspected tile's source changed — refs may have too
+        // A screen with threads can lose or regain a thread's node: the server recomputes `detached`.
+        if (boardComments.threadScreens().has(event.name)) await loadBoardComments();
+      }
     }
   } else if (event.kind === "tokens" || event.kind === "component" || event.kind === "pattern" || event.kind === "asset") {
     // Tokens/components/patterns can affect any screen's render (refs
@@ -1042,10 +1340,8 @@ async function handleChangeEvent(event) {
     // carries expand/focus state over), and the iframe's own `load` handler
     // then refreshes those rows' bodies once the re-render lands.
     compare.reloadAll();
-    if (currentScreen) {
-      await loadCurrentScreen();
-      await loadInspectorEntries();
-    }
+    if (currentScreen) await loadCurrentScreen();
+    if (currentScreen || boardInspectScreen) await loadInspectorEntries();
     if (currentView === "design-system") await loadDesignSystem();
   } else if (event.kind === "usecases") {
     useCases.onChange(event); // personas, data-objects, cases/<id>: the tab reloads what it shows (nothing happens while it is closed)
@@ -1058,10 +1354,13 @@ async function handleChangeEvent(event) {
     // A delete fires multiple "mockup" events for the same name (server-side,
     // one per file removed), so the vanished branch may run more than once;
     // fallbackFromVanishedMockup is idempotent.
-    if (mockups.some((m) => m.name === currentMockup)) await loadCurrentMockup();
-    else await fallbackFromVanishedMockup();
+    if (mockups.some((m) => m.name === currentMockup)) {
+      await loadCurrentMockup();
+      await loadComments(); // a thread is detached when its variant or id is gone: the flag comes from the server, per variant file
+    } else await fallbackFromVanishedMockup();
   } else if (event.kind === "comments") {
     await loadComments(); // refreshes the panel and, if comment mode is active, the open-thread markers
+    if (boardBuilt) await loadBoardComments();
   } else if (event.kind === "flows") {
     // The single-screen view reads data-flow-target straight off the
     // rendered HTML (see flows.js), which a "screen" event above already
@@ -1080,9 +1379,7 @@ async function handleChangeEvent(event) {
     refreshVariantUI();
     if (boardBuilt) board.setFlows(nextFlows);
   } else if (event.kind === "tag_meta") {
-    // Re-tagging a screen needs nothing extra here — a "screen" event above
-    // already refreshes the panel with the (unchanged) tag list; this branch
-    // only fires when a tag's own notes change.
+    // Re-tagging a screen needs nothing extra here — a "screen" event above already refreshes the panel with the (unchanged) tag list; this branch only fires when a tag's own notes change.
     await loadTags();
   }
 }
@@ -1138,7 +1435,7 @@ function handleBoardStateEvent(event) {
 
 /** Re-renders the follow toggle from the current `followState`, and persists its `enabled` bit (never `paused`, which is session-local — see the module-level doc comment) only when it actually changed (review fix 7) — this runs on every pauseFollow() call, most of which are a sidebar/tab/mode click that never touches `enabled` at all. */
 function renderFollowUI() {
-  renderFollowToggle(followToggleEl, followToggleToggleEl, followToggleLabelEl, followState);
+  renderAgentBar();
   if (followState.enabled !== persistedFollowEnabled) {
     writeBoolPref(prefsStorage, "artisign.followEnabled", followState.enabled);
     persistedFollowEnabled = followState.enabled;
@@ -1157,7 +1454,7 @@ function pauseFollow() {
   renderFollowUI();
 }
 
-/** Applies a follow-toggle action (see followToggleClickAction) — shared by the toggle button and the separate Resume button (review fix 4: two sibling buttons, not one button with "Resume" nested inside it — see index.html's own comment on why). */
+/** Applies a follow action — the Follow switch (see followToggleClickAction), the Resume button, the settings menu and the W key all end here. */
 function applyFollowToggleAction(action) {
   const wasOff = !followState.enabled;
   followState = nextFollowState(followState, action);
@@ -1169,9 +1466,6 @@ function applyFollowToggleAction(action) {
   // feed already has a target waiting).
   if (action === "resume" || (action === "toggle-on" && wasOff)) jumpToLatestActivity();
 }
-
-followToggleToggleEl.addEventListener("click", () => applyFollowToggleAction(followToggleClickAction(followState, false)));
-followToggleResumeEl.addEventListener("click", () => applyFollowToggleAction(followToggleClickAction(followState, true)));
 
 /** Finds the most recent feed entry with a live, navigable target and jumps to it — used when follow is turned on or resumed. A no-op if the feed has nothing navigable yet. */
 function jumpToLatestActivity() {
@@ -1185,27 +1479,7 @@ function jumpToLatestActivity() {
   if (latest) navigateToActivity(latest);
 }
 
-panelTabElementsEl.addEventListener("click", () => setRightPanelTab("elements"));
-panelTabActivityEl.addEventListener("click", () => setRightPanelTab("activity"));
-
-/** Switches the right panel between the Elements list and the new Activity feed ($panel-tabs) — a plain client-side split, not persisted (the feed itself resets on reload anyway). */
-function setRightPanelTab(tab) {
-  panelTabElementsEl.setAttribute("aria-pressed", String(tab === "elements"));
-  panelTabActivityEl.setAttribute("aria-pressed", String(tab === "activity"));
-  panelBodyElementsEl.hidden = tab !== "elements";
-  panelBodyActivityEl.hidden = tab !== "activity";
-  syncInspectorPanelName();
-}
-
-/** The right panel's collapse button names whatever the panel currently shows (Compare, Activity or Elements); label and tooltip come from the one place that builds them. */
-function syncInspectorPanelName() {
-  const comparing = !comparePanelEl.hidden;
-  const activity = panelTabActivityEl.getAttribute("aria-pressed") === "true";
-  inspectorCollapseBtn.dataset.panel = comparing ? "Compare" : activity ? "Activity" : "Elements";
-  applyPanelLabel(inspectorEl, inspectorCollapseBtn);
-}
-
-/** Label, tooltip and a11y name of a panel's collapse button from `data-panel` and the collapsed state. */
+/** Label, tooltip and a11y name of a card's collapse button from `data-panel` and the collapsed state. */
 function applyPanelLabel(panelEl, collapseBtn) {
   const label = `${panelEl.dataset.collapsed === "true" ? "Expand" : "Collapse"} ${collapseBtn.dataset.panel} panel`;
   collapseBtn.setAttribute("aria-label", label);
@@ -1217,15 +1491,19 @@ function currentActivityLists() {
   return { screenNames: screens.map((s) => s.name), mockupNames: mockups.map((m) => m.name) };
 }
 
-/** Re-renders the activity feed from the current `activityFeed` + the live screens/mockups lists (a target's existence can change independently of the feed itself — see activityTargetExists). */
-function renderActivityFeedPanel() {
-  renderActivityFeed(activityFeedListEl, activityFeedEmptyEl, activityFeed, {
-    exists: (event) => activityTargetExists(event, currentActivityLists()),
-    onSelect: handleActivityFeedSelect,
+/** Re-draws the Agent bar — status, Follow, feed — from the current follow state, feed, connection and open view. The feed's rows look at the live screens/mockups lists (a target's existence changes independently of the feed itself — see activityTargetExists). */
+function renderAgentBar() {
+  board.setWritingScreen(writingScreen({ feed: activityFeed, connected: eventsConnected, now: Date.now() })); // the Board rings the screen the status box says is being written
+  const lists = currentActivityLists();
+  agentBar.render({
+    feed: activityFeed,
+    follow: followState,
+    connected: eventsConnected,
+    exists: (event) => activityTargetExists(event, lists),
   });
 }
 
-/** A feed row's click is human navigation like any other (ADR-005 pause rule 1) — a click landing here means the human wants to look at that entry's target, so it pauses follow the same way a sidebar click or a tab switch does, then navigates there. The 2026-09-18 exemption that let a feed click skip pauseFollow is reversed: it pulled the view right back to the agent's current target on the next live call, which is wrong the moment the human actually clicked something. */
+/** A feed row's click is human navigation like any other (ADR-005 pause rule 1) — it pauses follow the way a sidebar click or a tab switch does, then goes to that entry's target. Without the pause the next live call would pull the view straight back. */
 function handleActivityFeedSelect(event) {
   pauseFollow();
   navigateToActivity(event);
@@ -1239,7 +1517,7 @@ function handleActivityFeedSelect(event) {
  */
 function handleActivityEvent(event) {
   activityFeed = pushActivityEntry(activityFeed, event);
-  renderActivityFeedPanel();
+  renderAgentBar();
   // A failed call never navigates or highlights — by design, not an
   // oversight (ADR-005: "never navigate or highlight — there is nothing
   // confirmed to point at").
@@ -1313,7 +1591,7 @@ function throttledActivityNavigate(event) {
 /**
  * Navigates to (and schedules a highlight for) an activity event's target —
  * shared by live follow (handleActivityEvent, gated on actually following)
- * and a feed click (handleActivityFeedSelect, unconditional). Uses
+ * and the Agent bar's feed click (a later slice, unconditional). Uses
  * activityIsNavigable, not the bare activityNavigationTarget (review fix
  * 2) — a write whose own target has already vanished by the time this
  * fires (`delete_entity`, most notably) must not jump to an error render.
@@ -1514,11 +1792,10 @@ function reconnectSse(project) {
   });
 }
 
-/** The Live chip: dot + "Live" / "Offline" (decision chr905-c-rollout-details). Informational, never a button. */
+/** The Live chip in the Agent bar head: dot + "Live" / "Offline"; the status box says it too. Informational, never a button. */
 function renderConnectionStatus(connected) {
-  connectionStatus.classList.toggle("disconnected", !connected);
-  document.getElementById("connection-status-label").textContent = connected ? "Live" : "Offline";
-  connectionStatus.dataset.tooltip = connected ? "Live reload: connected" : "Live reload disconnected, retrying";
+  eventsConnected = connected;
+  renderAgentBar();
 }
 
 // Bumped on every loadCurrentScreen()/loadComments() call; a fetch only
@@ -1542,6 +1819,30 @@ function selectScreenHuman(screen) {
 function selectMockupHuman(name) {
   pauseFollow();
   return selectMockup(name);
+}
+
+/** A variant row of the mockup tree: opens its mockup (when another one is open) with that variant selected; within the open mockup it only moves the selection. */
+function selectMockupVariantHuman(name, variantId) {
+  pauseFollow();
+  if (name !== currentMockup) return selectMockup(name, variantId);
+  setMockupVariant(variantId);
+  return Promise.resolve();
+}
+
+/** Moves the selected variant of the open mockup — tree row and canvas ring follow. */
+function setMockupVariant(variantId) {
+  if (currentMockupVariant === variantId) return;
+  currentMockupVariant = variantId;
+  markSelectedColumn(mockupColumns, currentMockupVariant);
+  refreshSidebar();
+}
+
+/** Expands the open mockup's variant tree so the selected variant's row is visible. */
+function revealMockupInSidebar(name) {
+  const expanded = currentExpandedScreens();
+  if (expanded.has(mockupExpandKey(name))) return;
+  expanded.add(mockupExpandKey(name));
+  saveExpandedScreens();
 }
 
 // CHR-731 — sidebar tree view state, per browser (never sent to the daemon).
@@ -1589,6 +1890,51 @@ function revealScreenInSidebar(screen) {
   saveExpandedScreens();
 }
 
+/** The group the card still has to scroll to and light up (CHR-1297): set by a Board expand, done once the Screens list is on screen. */
+let pendingTreeReveal = null;
+const TREE_FLASH_MS = 1200;
+
+/**
+ * CHR-1297 — one-way sync Board -> card tree. The Board's `expanded` names went from `before` to `after`: a group expanded there opens in the tree with its parents, a group collapsed there closes with everything below it (Shift+G collapses them all). The tree never writes back: toggling it is navigation and leaves the Board alone. The state is shared (`expandedScreens`), so it also holds while the card is folded or shows Mockups; only the scroll and the highlight wait for the Screens list to be visible.
+ */
+function syncBoardExpandedToTree(before, after) {
+  const was = new Set(before);
+  const now = new Set(after);
+  const added = after.filter((name) => !was.has(name));
+  const removed = before.filter((name) => !now.has(name));
+  if (added.length === 0 && removed.length === 0) return;
+  const tree = buildScreenTree(screens);
+  const expanded = currentExpandedScreens();
+  for (const name of removed) {
+    const node = tree.nodes.get(name);
+    if (node) for (const member of subtreeNames(node)) expanded.delete(member);
+    else expanded.delete(name);
+  }
+  let reveal = null;
+  for (const name of added) {
+    if (!tree.nodes.has(name)) continue;
+    for (const ancestor of ancestorNames(tree, name)) expanded.add(ancestor);
+    expanded.add(name);
+    reveal ??= name;
+  }
+  saveExpandedScreens();
+  if (reveal) pendingTreeReveal = reveal;
+}
+
+/** Scrolls the pending group into view inside the card (`nearest`: no move when it is already visible) and lights it up briefly. Waits while the Screens list is not on screen; call again when it is. */
+function revealPendingTreeGroup() {
+  if (!pendingTreeReveal) return;
+  const listShown = navTab === "screens" && !sidebarScreensEl.hidden && sidebarScreensEl.dataset.collapsed !== "true";
+  if (!listShown) return;
+  const name = pendingTreeReveal;
+  pendingTreeReveal = null;
+  const row = [...screenListEl.querySelectorAll("li.screen-item-row")].find((li) => li.dataset.screen === name);
+  if (!row) return; // a filter hides it
+  row.scrollIntoView({ block: "nearest" });
+  row.classList.add("tree-reveal");
+  setTimeout(() => row.classList.remove("tree-reveal"), TREE_FLASH_MS);
+}
+
 screenTagsToggle.setAttribute("aria-pressed", String(showSidebarTags));
 /** Tags in the sidebar on/off, shared by the Tags button and the settings menu (CHR-926). */
 function setSidebarTags(on) {
@@ -1599,47 +1945,135 @@ function setSidebarTags(on) {
 }
 screenTagsToggle.addEventListener("click", () => setSidebarTags(!showSidebarTags));
 
-/** Re-renders the screen list and the mockup list (both filtered by the same sidebar search), plus everything in the sidebar derived from them/the current selection, plus the board toolbar's status text/Clear pins (CHR-624 — cheap and pure, so it's simplest to always keep in sync here rather than gate it on the Board tab actually showing). */
+// Which list the left card shows — a mockup selection switches it to Mockups, a screen selection back to Screens (selectScreen / selectMockup); the tabs set it by hand.
+/** @type {"screens" | "mockups"} */
+let navTab = "screens";
+
+/** Switches the card's Screens | Mockups tab and re-renders; `focus` moves keyboard focus onto the chosen tab. */
+function setNavTab(tab, focus = false) {
+  navTab = tab;
+  refreshSidebar();
+  if (focus) (tab === "screens" ? navTabScreens : navTabMockups).focus();
+}
+
+navTabScreens.addEventListener("click", () => setNavTab("screens"));
+navTabMockups.addEventListener("click", () => setNavTab("mockups"));
+// Roving tabs: arrows and Home/End move between the two tabs.
+document.getElementById("nav-tabs").addEventListener("keydown", (evt) => {
+  const next = { ArrowLeft: "screens", ArrowRight: "mockups", Home: "screens", End: "mockups" }[evt.key];
+  if (!next) return;
+  evt.preventDefault();
+  setNavTab(next, true);
+});
+
+/** The card's find-field hint under the field: what the filter matched, empty while there is no filter. */
+function filterHintText(filteredMockupCount) {
+  if (screenFilter.trim() === "") return "";
+  if (navTab === "mockups") return `${filteredMockupCount} of ${mockups.length} mockup${mockups.length === 1 ? "" : "s"}`;
+  const { matchCount, contextCount } = flattenTree(buildScreenTree(screens), { filter: screenFilter });
+  return `${matchCount} match${matchCount === 1 ? "" : "es"}${contextCount > 0 ? `, ${contextCount} for context` : ""}, of ${screens.length} screen${screens.length === 1 ? "" : "s"}`;
+}
+
+/** Re-renders the card (tabs with counts, the screen tree or the mockup tree — both filtered by the same find field), plus everything derived from them/the current selection: the breadcrumb, and the board toolbar's status text/Clear pins (CHR-624 — cheap and pure, so it's simplest to always keep in sync here rather than gate it on the Board tab actually showing). */
 function refreshSidebar() {
-  renderScreenList(screenListEl, screens, currentScreen, selectScreenHuman, screenFilter, {
+  const showScreens = navTab === "screens";
+  navTabScreens.setAttribute("aria-selected", String(showScreens));
+  navTabMockups.setAttribute("aria-selected", String(!showScreens));
+  navTabScreens.tabIndex = showScreens ? 0 : -1;
+  navTabMockups.tabIndex = showScreens ? -1 : 0;
+  navScrollEl.setAttribute("aria-labelledby", showScreens ? "nav-tab-screens" : "nav-tab-mockups");
+  navCountScreens.textContent = String(screens.length);
+  navCountMockups.textContent = String(mockups.length);
+  screenListEl.hidden = !showScreens;
+  mockupListEl.hidden = showScreens;
+  // The Board's card groups the same rows under Matches / Pinned (or Pinned / All screens) and always shows the pin toggles.
+  (currentView === "board" ? renderBoardScreenList : renderScreenList)(screenListEl, screens, currentScreen, selectScreenHuman, screenFilter, {
     pinned: new Set(pinnedScreens),
     onTogglePin: toggleScreenPin,
     expanded: currentExpandedScreens(),
     onToggleExpand: toggleScreenExpanded,
     showTags: showSidebarTags,
+    viewports: screenViewports,
     compare: compare.isOn() ? { ...compare.state(), onToggle: compare.toggle } : undefined,
   });
   const filteredMockups = filterMockups(mockups, screenFilter);
-  renderMockupList(mockupListEl, filteredMockups, { activeName: currentMockup, onSelect: selectMockupHuman });
-  mockupSectionEl.hidden = filteredMockups.length === 0;
-  const filteredScreenCount = filterScreens(screens, screenFilter).length;
-  screenFilterHint.textContent = `${filteredScreenCount} screen${filteredScreenCount === 1 ? "" : "s"} · ${filteredMockups.length} mockup${filteredMockups.length === 1 ? "" : "s"} · matches name and tags`;
+  renderMockupList(mockupListEl, filteredMockups, {
+    activeName: currentMockup,
+    activeVariant: currentMockupVariant,
+    onSelect: selectMockupHuman,
+    onSelectVariant: selectMockupVariantHuman,
+    showTags: showSidebarTags,
+    expanded: currentExpandedScreens(),
+    onToggleExpand: toggleScreenExpanded,
+  });
+  // The Board's list says what a filter without a match means by itself (renderBoardScreenList).
+  if (!(showScreens && currentView === "board" && screens.length > 0)) appendNavEmpty(showScreens ? screenListEl : mockupListEl, showScreens ? screens.length : mockups.length, showScreens ? filterScreens(screens, screenFilter).length : filteredMockups.length);
+  screenFilterHint.textContent = filterHintText(filteredMockups.length);
+  screenFilterClear.hidden = screenFilter === "";
   refreshVariantUI();
   updateNotesPanel();
+  syncPanelContext();
   renderBoardStatus();
-  renderActivityFeedPanel(); // CHR-631 — a screen/mockup's deletion can flip a feed row to the inert "deleted" look; recompute alongside everything else refreshSidebar already keeps in sync
+  renderAgentBar(); // a feed row's target may have appeared or gone, and the Board's screen count moves with the list
+  revealPendingTreeGroup();
 }
 
+/** Fills the Notes panel for the open screen: its notes as Markdown, its tag chips, the notes of the tags it carries (collapsible), the use cases that map to it. */
 function updateNotesPanel() {
   const screen = screens.find((s) => s.name === currentScreen);
   const notes = screen?.notes ?? "";
   const screenTags = screen?.tags ?? [];
-  const screenTagsLower = new Set(screenTags.map((t) => t.toLowerCase()));
-  const matchingTagNotes = tagNotes.filter((t) => screenTagsLower.has(t.tag.toLowerCase()));
-  // A screen with no notes of its own but a tagged spec still gets a panel —
-  // the tag section is the whole point, not an addendum to the screen's own
-  // notes.
-  notesPanelEl.hidden = notes.length === 0 && matchingTagNotes.length === 0 && screenTags.length === 0;
-  if (notesPanelEl.hidden) return;
-  notesPanelScreen.textContent = screen.name;
-  // notesPanelText only ever holds the screen's own notes — setMarkdown
-  // replaces its children wholesale, so the tag sections render into their
-  // own sibling element (notesPanelTagsEl), never inside this one.
+  // setMarkdown replaces its element's children wholesale, so the tag sections render into their own sibling element.
   setMarkdown(notesPanelText, notes);
   notesPanelText.hidden = notes.length === 0;
   renderScreenChips(notesPanelChipsEl, screenTags);
-  notesPanelHeader.setAttribute("aria-expanded", String(notesExpanded));
-  renderTagNotes(notesPanelTagsEl, screenTags, tagNotes, expandedTagNotes);
+  renderTagNotes(notesPanelTagsEl, screenTags, tagNotes, expandedTagNotes, screens);
+  syncNotesEmpty();
+}
+
+/** The line shown when the open screen has no notes, no tag chips, no tag notes and no use cases (the use cases arrive on their own). */
+function syncNotesEmpty() {
+  notesPanelEmptyEl.hidden = !(notesPanelText.hidden && notesPanelChipsEl.childElementCount === 0 && notesPanelTagsEl.childElementCount === 0 && screenUseCasesEl.hidden);
+}
+
+let screenUseCasesRequest = 0;
+
+/** Reverse entry (Use Cases): the use cases whose steps map to the screen shown. One read per screen, independent of the Use Cases tab; hidden when nothing maps to it or the project has no usecases/ folder. */
+async function updateScreenUseCases() {
+  const request = ++screenUseCasesRequest;
+  screenUseCasesEl.hidden = true;
+  syncNotesEmpty();
+  if (!currentScreen || currentMockup !== null) return; // no screen shown (a mockup, another project): nothing to list
+  const screen = currentScreen;
+  const { total, items } = await useCases.forScreen(screen);
+  if (request !== screenUseCasesRequest || screen !== currentScreen) return;
+  renderScreenUseCases(screenUseCasesEl, {
+    total,
+    items,
+    screen,
+    onOpen: (id) => {
+      pauseFollow();
+      setView("usecases");
+      useCases.showCase(id);
+    },
+    onShowAll: () => {
+      pauseFollow();
+      setView("usecases");
+      useCases.showScreen(screen);
+    },
+  });
+  syncNotesEmpty();
+}
+
+/** The line a list shows instead of rows: nothing exists yet, or the filter matches nothing. */
+function appendNavEmpty(listEl, total, matching) {
+  if (matching > 0) return;
+  const item = document.createElement("li");
+  item.className = "nav-empty";
+  item.setAttribute("role", "none");
+  const noun = listEl === screenListEl ? "screens" : "mockups";
+  item.textContent = total === 0 ? `No ${noun} yet. They show up here as soon as the agent writes one.` : `No ${noun} match “${screenFilter.trim()}”.`;
+  listEl.appendChild(item);
 }
 
 // CHR-624/ADR-005: the sidebar (and, via refreshSidebar's renderBoardStatus,
@@ -1661,16 +2095,46 @@ screenFilterInput.addEventListener("input", () => {
   }, BOARD_FILTER_WRITE_DEBOUNCE_MS);
 });
 
-notesPanelHeader.addEventListener("click", () => {
-  notesExpanded = !notesExpanded;
-  notesPanelHeader.setAttribute("aria-expanded", String(notesExpanded));
+screenFilterClear.addEventListener("click", () => {
+  screenFilterInput.value = "";
+  screenFilterInput.dispatchEvent(new Event("input", { bubbles: true }));
+  screenFilterInput.focus();
 });
+
+// The nav tree's desktop / mobile icons (CHR-1267) come from get_project, which reads every screen: one read at a time, a change that lands meanwhile asks for one more afterwards.
+let viewportsInFlight = false;
+let viewportsAgain = false;
+
+async function refreshViewports() {
+  if (viewportsInFlight) {
+    viewportsAgain = true;
+    return;
+  }
+  viewportsInFlight = true;
+  const project = activeProjectRoot;
+  try {
+    const sizes = await fetchScreenViewports(project);
+    if (project === activeProjectRoot) {
+      screenViewports = sizes;
+      board.setViewports(screenViewports);
+      refreshSidebar();
+    }
+  } finally {
+    viewportsInFlight = false;
+  }
+  if (viewportsAgain) {
+    viewportsAgain = false;
+    void refreshViewports();
+  }
+}
 
 async function loadScreens() {
   // A failed flows read only leaves the variant UI without "also reached from".
-  [screens, screenFlows] = await Promise.all([fetchScreens(activeProjectRoot), fetchFlows(activeProjectRoot).catch(() => [])]);
+  const project = activeProjectRoot;
+  [screens, screenFlows] = await Promise.all([fetchScreens(project), fetchFlows(project).catch(() => [])]);
   compare.reconcile(); // a deleted member leaves the selection, a deleted reference ends compare
   refreshSidebar();
+  void refreshViewports(); // the tree's desktop / mobile icons follow a moment later, never holding the list back
   const empty = screens.length === 0;
   emptyGuideEl.hidden = !empty;
   screenHolderEl.hidden = empty; // no white frame while the guide shows on the bare canvas
@@ -1692,29 +2156,24 @@ function syncGuidePrompt() {
   emptyGuidePromptEl.textContent = `Design a login screen in my artisign project ${projectPickerName.textContent}`;
 }
 
-let guideCopyTimer;
-emptyGuideCopyBtn.addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(emptyGuidePromptEl.textContent);
-  } catch {
-    return; // clipboard denied — the prompt stays selectable text
-  }
-  emptyGuideCopyBtn.textContent = "Copied";
-  clearTimeout(guideCopyTimer);
-  guideCopyTimer = setTimeout(() => {
-    emptyGuideCopyBtn.textContent = "Copy";
-  }, 1500);
-});
+const emptyGuideCopyLabel = document.getElementById("empty-guide-copy-label");
+// Copy: "Copied" on success, "Copy failed" (and the prompt stays selectable text) when the clipboard refuses (clipboard.js).
+emptyGuideCopyBtn.addEventListener("click", () => void copyWithLabel(emptyGuidePromptEl.textContent, emptyGuideCopyLabel));
 
 async function selectScreen(screen) {
   if (compare.isOn() && !compare.inFamily(screen)) compare.leave(); // compare belongs to one variant family (CHR-738)
   // Node ids are only unique within one screen: the previous screen's pins and popover must not survive onto this one, even where a same-named id exists here too.
-  commentCanvas.setData({ screen, comments: [], threads: [] });
+  commentCanvas.setHost(screenHost);
+  commentCanvas.setData({ scope: `screen:${screen}`, comments: [], threads: [] });
+  latestComments = { comments: [], threads: [] }; // the previous screen's list must not show under this screen's name
+  renderCommentsList();
   clearActivityHighlights(); // CHR-631 — an old highlight must never linger over a screen it no longer describes; navigateToActivity schedules THIS screen's own highlight only after this call returns (see its own comment)
   pendingActivityHighlight = null;
   clearTimeout(activityHighlightGraceTimer);
   currentScreen = screen;
   currentMockup = null; // screens and mockups are never selected at the same time
+  currentMockupVariant = null;
+  navTab = "screens";
   if (activeProjectRoot) writeStringPref(prefsStorage, lastScreenKey(activeProjectRoot), screen);
   revealScreenInSidebar(screen);
   refreshSidebar();
@@ -1723,49 +2182,34 @@ async function selectScreen(screen) {
   updateScreenUseCases();
 }
 
-let screenUseCasesRequest = 0;
-
-/** Reverse entry (Use Cases): the use cases whose steps map to the screen shown. One read per screen, independent of the Use Cases tab; hidden when nothing maps to it or the project has no usecases/ folder. */
-async function updateScreenUseCases() {
-  const request = ++screenUseCasesRequest;
-  screenUseCasesEl.hidden = true;
-  if (!currentScreen || currentMockup !== null) return; // no screen shown (a mockup, another project): nothing to list
-  const screen = currentScreen;
-  const { total, items } = await useCases.forScreen(screen);
-  if (request !== screenUseCasesRequest || screen !== currentScreen) return;
-  renderScreenUseCases(screenUseCasesEl, {
-    total,
-    items,
-    screen,
-    onOpen: (id) => {
-      pauseFollow();
-      setView("usecases");
-      useCases.showCase(id);
-    },
-    onShowAll: () => {
-      pauseFollow();
-      setView("usecases");
-      useCases.showScreen(screen);
-    },
-  });
-}
-
 /**
  * Selects a mockup: mutually exclusive with selectScreen (see currentMockup)
  * — turns off any active flow/comment/inspect mode (none of them apply to
  * the mockup view) via the same toggle-off path their own buttons use, and
  * clears the screen selection highlight.
  * @param {string} name
+ * @param {string} [variantId] the variant to select; without one, the same mockup keeps its selection and another mockup starts on its first variant
  */
-async function selectMockup(name) {
+async function selectMockup(name, variantId) {
   compare.leave();
-  setMode(activeMode); // passing the CURRENT mode always resolves to "none" — see setMode
+  if (activeMode !== "none" && activeMode !== "comment") setMode(activeMode); // flow and inspect have no mockup counterpart; comment mode carries over (CHR-1263). Passing the CURRENT mode always resolves to "none" — see setMode
   clearInspectFocus();
   clearActivityHighlights(); // CHR-631 — no screen highlight applies to the mockup view
   pendingActivityHighlight = null;
   clearTimeout(activityHighlightGraceTimer);
   currentScreen = null;
+  const variants = mockups.find((m) => m.name === name)?.variants ?? [];
+  const wanted = variantId ?? (name === currentMockup ? currentMockupVariant : null);
+  currentMockupVariant = variants.some((v) => v.id === wanted) ? wanted : (variants[0]?.id ?? null);
   currentMockup = name;
+  navTab = "mockups";
+  revealMockupInSidebar(name);
+  commentCanvas.setHost(mockupHost);
+  commentCanvas.setData({ scope: `mockup:${name}`, comments: [], threads: [] });
+  latestComments = { comments: [], threads: [] };
+  renderCommentsList();
+  mockupThreads = [];
+  mockupColumns = [];
   if (activeProjectRoot) writeStringPref(prefsStorage, lastScreenKey(activeProjectRoot), `mockup:${name}`);
   // Discards whatever the PREVIOUS screen's loadCurrentScreen()/loadInspectorEntries()
   // may still have in flight — neither is re-run here (there's no screen to
@@ -1802,33 +2246,122 @@ async function loadCurrentScreen() {
 async function loadComments() {
   const requestId = ++commentsRequestId;
   const screen = currentScreen;
-  const result = screen ? await fetchComments(screen, activeProjectRoot) : { comments: [], threads: [] };
+  const mockup = currentMockup;
+  const result = screen
+    ? await fetchComments(screen, activeProjectRoot)
+    : mockup
+      ? await fetchMockupComments(mockup, activeProjectRoot)
+      : { comments: [], threads: [] };
   if (requestId !== commentsRequestId) return; // a newer request has since started — drop this stale result
-  commentCanvas.setData({ screen, comments: result.comments, threads: result.threads });
-  renderCommentsRow(result.threads);
+  commentCanvas.setData({ scope: screen ? `screen:${screen}` : mockup ? `mockup:${mockup}` : null, comments: result.comments, threads: result.threads });
+  latestComments = { comments: result.comments, threads: result.threads };
+  renderCommentCount(result.threads);
+  renderCommentsList();
+  if (mockup) {
+    mockupThreads = result.threads;
+    renderMockupChips();
+  }
+  syncPanelContext();
 }
 
-/** CHR-1253 — the Context sidebar's one-line summary of the screen's threads. */
-function renderCommentsRow(threads) {
-  const row = countRow(threads);
-  commentsRowLabel.textContent = row.label;
-  commentsRowHint.hidden = row.open === 0;
-  commentsRowHint.textContent = row.detached > 0 ? `${row.detached} detached · shown on canvas` : "shown on canvas";
-  commentsRowBtn.dataset.empty = String(row.open === 0);
+/** The count chips of every column header, from the mockup's current threads (CHR-1263). */
+function renderMockupChips() {
+  if (mockupColumns.length === 0) return;
+  const { showResolved } = commentCanvas.prefs();
+  const activeId = commentCanvas.activeThread();
+  const active = mockupThreads.find((t) => t.id === activeId) ?? null;
+  for (const column of mockupColumns) {
+    // A thread whose variant is gone sits in the first column's detached stack.
+    const mine = mockupThreads.filter((t) => (mockupColumns.some((c) => c.variantId === t.variant) ? t.variant : mockupColumns[0].variantId) === column.variantId);
+    const count = (kind) => mine.filter((t) => threadKind(t) === kind).length;
+    renderColumnChips(column.countsEl, { open: count("open"), detached: count("detached"), resolved: count("resolved") }, {
+      showResolved,
+      activeKind: active && mine.includes(active) ? threadKind(active) : null,
+      onOpen: (kind) => {
+        if (activeMode !== "comment") setMode("comment");
+        commentCanvas.openFirst(column.variantId, kind);
+      },
+    });
+  }
+  commentCanvas.layout(); // a chip row can change the header's height
+}
+
+/** CHR-1268 — the open-thread count: the badge on the Comments tool and its accessible name. */
+function renderCommentCount(threads) {
+  openCommentCount = countRow(threads).open;
+  resolvedThreadCount = threads.filter((t) => t.status === "resolved").length;
+  syncToolStates(); // the badge and the tool's name follow
+}
+
+/** Marks the open thread's row in place — rebuilding the list on every open or close would remove the very row a press is on before its click lands. */
+function markActiveCommentRow() {
+  const active = (currentView === "board" ? boardCanvas : commentCanvas).activeThread();
+  for (const row of document.querySelectorAll("#comments-list .comment-row")) {
+    const on = row.dataset.thread === active;
+    row.classList.toggle("is-active", on);
+    row.setAttribute("aria-current", String(on));
+  }
+}
+
+/** A row of the Comments panel on the Board: the thread's tile comes into view (at a zoom where writing works) and its popover opens; a screen with no tile here opens in the Screens view. @param {string} id */
+function openBoardThread(id) {
+  const screen = boardComments.screenOf(id);
+  if (screen === null) return;
+  if (!board.revealTile(screen, TOOL_MIN_ZOOM)) {
+    void openScreenThread(screen, id);
+    return;
+  }
+  boardCanvas.openThread(id);
+  boardComments.layout();
+}
+
+/** The Comments panel's list: the shown scope's threads, the tab's half of them; a row opens its pin's popover. */
+function renderCommentsList() {
+  const onBoard = currentView === "board";
+  commentsPinsRowEl.hidden = !onBoard;
+  commentsPinsToggleEl.checked = boardCommentsOn;
+  renderCommentsPanel(
+    {
+      tabOpenEl: document.getElementById("comments-tab-open"),
+      tabResolvedEl: document.getElementById("comments-tab-resolved"),
+      countOpenEl: document.getElementById("comments-count-open"),
+      countResolvedEl: document.getElementById("comments-count-resolved"),
+      listEl: document.getElementById("comments-list"),
+      emptyEl: document.getElementById("comments-empty"),
+      footEl: document.getElementById("comments-foot"),
+    },
+    {
+      threads: onBoard ? latestBoardComments.threads : latestComments.threads,
+      comments: onBoard ? latestBoardComments.comments : latestComments.comments,
+      tab: commentsTab,
+      activeId: (onBoard ? boardCanvas : commentCanvas).activeThread(),
+      variantLabel: currentMockup === null || onBoard ? undefined : (variant) => mockupColumns.find((c) => c.variantId === variant)?.letter ?? variant,
+      perScreen: onBoard,
+      onOpen: onBoard ? openBoardThread : (id) => commentCanvas.openThread(id),
+    },
+  );
 }
 
 /** Rebuilds the Elements panel's list from the current screen's nodes (see fetchScreenNodes/buildEntries). */
 async function loadInspectorEntries() {
   const requestId = ++inspectorRequestId;
-  if (!currentScreen) {
+  const screen = inspectedScreen();
+  if (!screen) {
     inspectorPanel.setEntries([], null);
+    inspectorCountEl.textContent = "";
     syncInspectOverlay();
     return;
   }
-  const result = await fetchScreenNodes(currentScreen, activeProjectRoot);
+  const result = await fetchScreenNodes(screen, activeProjectRoot);
   if (requestId !== inspectorRequestId) return; // a newer request has since started — drop this stale result
-  if (result.ok) inspectorPanel.setEntries(buildEntries(result.nodes), currentScreen);
-  else inspectorPanel.setError(result.message);
+  if (result.ok) {
+    const entries = buildEntries(result.nodes);
+    inspectorPanel.setEntries(entries, screen);
+    inspectorCountEl.textContent = `${entries.length} node${entries.length === 1 ? "" : "s"}`;
+  } else {
+    inspectorPanel.setError(result.message);
+    inspectorCountEl.textContent = "";
+  }
   syncInspectOverlay();
 }
 
@@ -1836,10 +2369,15 @@ async function loadInspectorEntries() {
 function clearInspectFocus() {
   inspectorPanel.clearFocus();
   updateInspectOverlay(inspectOverlayEl, null, null);
+  syncBoardInspectOverlay();
 }
 
 /** Keeps the canvas overlay in agreement with whatever the panel currently has focused (or hides it when nothing is) — called after anything that can change either side: a click, a list rebuild, or an iframe reload. */
 function syncInspectOverlay() {
+  if (currentView === "board") {
+    syncBoardInspectOverlay();
+    return;
+  }
   const domId = inspectorPanel.getFocusedDomId();
   updateInspectOverlay(inspectOverlayEl, domId ? getRenderedDocForScreen(currentScreen) : null, domId, inspectorPanel.getFocusedLabel());
 }
@@ -1856,26 +2394,45 @@ async function commentAction(input) {
 }
 
 /** The canvas comment layer (CHR-1248): pins, popover, comment mode's hover/click, the floating toolbar. */
-const commentCanvas = createCommentCanvas({
+const screenHost = createScreenHost({
   canvasEl,
   holderEl: screenHolderEl,
   layerEl: commentLayerEl,
-  toolbarEl: commentToolbarEl,
-  bannerEl: commentBannerEl,
+  stageEl: screensStageEl,
   getDoc: () => (iframeRenderedScreen === currentScreen ? screenFrame.contentDocument : null),
-  prefs: {
-    showResolved: readBoolPref(prefsStorage, "artisign.comments.showResolved", false),
-    hidePins: readBoolPref(prefsStorage, "artisign.comments.hidePins", false),
+});
+/** The mockup columns' host: its frames are the rendered columns (CHR-1263). */
+const mockupHost = createMockupHost({
+  layerEl: mockupCommentLayerEl,
+  stageEl: mainEl,
+  getColumns: () => mockupColumns,
+});
+/** @type {{ variantId: string, letter: string, iframe: HTMLIFrameElement, countsEl: HTMLElement }[]} */
+let mockupColumns = [];
+let mockupThreads = [];
+const commentCanvas = createCommentCanvas({
+  host: screenHost,
+  bannerEl: commentBannerEl,
+  onActiveChange: () => {
+    renderMockupChips();
+    markActiveCommentRow();
   },
-  onPrefsChange: ({ showResolved, hidePins }) => {
-    writeBoolPref(prefsStorage, "artisign.comments.showResolved", showResolved);
-    writeBoolPref(prefsStorage, "artisign.comments.hidePins", hidePins);
+  // Resolved pins show while the Comments panel's Resolved tab is open (CHR-1268), never otherwise: nothing is persisted.
+  onPrefsChange: () => {
+    if (currentMockup !== null) renderMockupChips(); // the resolved chip comes and goes with the tab
+  },
+  // A resolve or delete takes its pin with it: focus goes to the row the thread was opened from, else the Comments tool while its panel is open, else the Comment tool.
+  fallbackFocus: (threadId) => {
+    const row = threadId ? document.querySelector(`#comments-list .comment-row[data-thread="${CSS.escape(threadId)}"]`) : null;
+    if (row) return row;
+    return toolPanels.opened() === "comments" ? commentsToolToggle : commentModeToggle;
   },
   actions: {
     setMode: (on) => {
       if (on !== (activeMode === "comment")) setMode("comment");
     },
-    create: (nodeId, text) => {
+    create: (nodeId, text, variant) => {
+      if (currentMockup !== null && variant !== null) return commentAction({ mockup: currentMockup, variant, node_id: nodeId, text });
       if (!currentScreen) return Promise.resolve({ ok: false, message: "No screen is open." });
       return commentAction({ screen: currentScreen, node_id: nodeId, text });
     },
@@ -1883,12 +2440,200 @@ const commentCanvas = createCommentCanvas({
     resolve: (rootId) => commentAction({ parent_id: rootId, text: "", resolved: true }),
     reopen: (rootId) => commentAction({ action: "reopen", comment_id: rootId }),
     remove: (rootId) => commentAction({ action: "delete", comment_id: rootId }),
-    reanchor: (rootId, domId) => commentAction({ action: "reanchor", comment_id: rootId, screen: currentScreen ?? "", node_id: domId }),
+    reanchor: (rootId, domId, variant) =>
+      currentMockup !== null && variant !== null
+        ? commentAction({ action: "reanchor", comment_id: rootId, mockup: currentMockup, variant, node_id: domId })
+        : commentAction({ action: "reanchor", comment_id: rootId, screen: currentScreen ?? "", node_id: domId }),
     copy: (text) => {
       void navigator.clipboard?.writeText(text).catch(() => {});
     },
   },
 });
+
+// --- CHR-1268: the side tool bar and the right column's panel ---------------------------------
+
+const toolBar = createToolBar({
+  barEl: document.getElementById("tool-bar"),
+  toolsEl: document.getElementById("tool-bar-tools"),
+  foldEl: document.getElementById("tool-bar-fold"),
+  gripEl: document.getElementById("tool-bar-grip"),
+  liveEl: document.getElementById("tool-bar-live"),
+  storage: prefsStorage,
+  mac: macPlatform,
+  dock: { pillEl: document.getElementById("canvas-controls"), wrapEl: document.getElementById("zoom-pill-wrap"), panelEls: () => [sidebarScreensEl, document.getElementById("agent-bar"), document.getElementById("tool-panel")] },
+});
+
+/** The tool button that opens each panel. */
+const PANEL_TOOLS = { inspect: inspectModeToggle, notes: notesToolToggle, comments: commentsToolToggle };
+
+// CHR-1269 — the Agent bar. It folds above whichever tool panel takes the right column (the panel's onChange below).
+const agentBar = createAgentBar({
+  barEl: document.getElementById("agent-bar"),
+  topbarEl: document.getElementById("topbar-agent"),
+  storage: prefsStorage,
+  onFollow: (on) => applyFollowToggleAction(on ? "toggle-on" : "toggle-off"),
+  onResume: () => applyFollowToggleAction("resume"),
+  onSelect: handleActivityFeedSelect,
+});
+// The status goes idle on its own, and the feed's relative times move on.
+setInterval(() => {
+  if (activityFeed.length > 0) renderAgentBar();
+}, Math.min(IDLE_AFTER_MS, 15_000));
+
+const toolPanels = createToolPanels({
+  panelEl: toolPanelEl,
+  titleEl: document.getElementById("tool-panel-title"),
+  contextEl: document.getElementById("tool-panel-context"),
+  closeEl: document.getElementById("tool-panel-close"),
+  gripEl: document.getElementById("tool-panel-grip"),
+  liveEl: document.getElementById("tool-panel-live"),
+  sections: {
+    inspect: document.getElementById("inspect-panel"),
+    notes: document.getElementById("notes-panel"),
+    comments: document.getElementById("comments-panel"),
+    compare: comparePanelEl,
+  },
+  storage: prefsStorage,
+  onClose: (id, returnFocus) => {
+    // Inspect's panel is inspect mode's: closing it leaves the mode (setMode has already moved on when the mode itself closed the panel).
+    if (id === "inspect" && activeMode === "inspect") setMode("inspect");
+    if (returnFocus) PANEL_TOOLS[id].focus();
+  },
+  onLeaveCompare: () => leaveCompare(),
+  onChange: (shown) => {
+    appEl.dataset.panelOpen = String(shown !== null);
+    syncPanelContext();
+    if (shown === "notes") updateNotesPanel();
+    if (shown === "comments") renderCommentsList();
+    syncResolvedPins();
+    syncToolStates();
+    refitActivePane(); // the column takes width from the canvas
+  },
+});
+
+createRightColumn({ appEl, agentEl: document.getElementById("agent-bar"), panelEl: toolPanelEl });
+
+/** Whether a native popover is open (false where the browser has no Popover API). @param {HTMLElement} el */
+function isPopoverOpen(el) {
+  try {
+    return el.matches(":popover-open");
+  } catch {
+    return false;
+  }
+}
+
+/** "home, default": the screen a panel is about, the way the frame label names it. */
+function screenContext(name) {
+  const chain = [];
+  for (let n = buildScreenTree(screens).nodes.get(name); n; n = n.parent) chain.unshift(n);
+  if (chain.length === 0) return name;
+  return [chain[0].name, ...chain.slice(1).map((n) => displayName(n))].join(", ");
+}
+
+/** The right-hand side of the panel's title line. */
+function syncPanelContext() {
+  const shown = toolPanels.shown();
+  if (shown === null) return;
+  if (shown === "compare") {
+    const { reference, selected } = compare.state();
+    toolPanels.setContext(reference ? `${selected.join(", ")} vs. ${reference}` : "");
+  } else if (currentView === "board") {
+    toolPanels.setContext(shown === "inspect" && boardInspectScreen !== null ? screenContext(boardInspectScreen) : ""); // the Inspect panel names the inspected tile's screen
+  } else if (currentMockup !== null) {
+    toolPanels.setContext(`${mockupColumns.length} variant${mockupColumns.length === 1 ? "" : "s"}`); // design: the card's scope reads "3 variants"
+  } else if (currentScreen !== null) {
+    toolPanels.setContext(shown === "notes" ? currentScreen : screenContext(currentScreen));
+  } else toolPanels.setContext("");
+}
+
+/** The tools' names outside the Board (the Board names its own, in the design's words). */
+const TOOL_NAMES = { comment: "Comment", inspect: "Inspect", notes: "Notes", flow: "Flow" };
+
+/** The tool bar's buttons by tool key (tool-states.js, TOOLS). */
+const TOOL_BUTTONS = { comment: commentModeToggle, inspect: inspectModeToggle, flow: flowModeToggle, clusters: boardClustersToggleBtn, collapseAll: boardCollapseAllBtn, notes: notesToolToggle, comments: commentsToolToggle, showResolved: resolvedToggleBtn };
+
+/** Every tool's pressed state, availability and name, from the current view and modes. A panel whose tool no longer applies closes. */
+function syncToolStates() {
+  const onBoard = currentView === "board";
+  const showMockup = currentView === "screens" && currentMockup !== null;
+  const comparing = compare.isOn() && currentView === "screens" && !showMockup;
+  const boardNow = onBoard ? computeBoardVisibility(screens, screenFilter, pinnedScreens) : null;
+  const states = toolStates({
+    view: currentView,
+    showMockup,
+    comparing,
+    hasScreen: currentScreen !== null,
+    board: boardNow
+      ? { commentsOn: boardCommentsOn, tileCount: boardNow.shownCount, openCount: boardComments.summary(boardNow.visibleNames).open, edgesOn: boardEdgesVisible, clustersOn: boardClustersOn, anyExpanded: expandedClusters.length > 0 }
+      : undefined,
+  });
+  document.getElementById("tool-bar").setAttribute("aria-label", onBoard ? "Board tools" : showMockup ? "Mockup tools" : "Screen tools"); // design: the bar is named for what it works on
+  // CHR-1283: a tool without a function in this view is hidden, not greyed (tool-states.js, TOOLS); the bar shrinks with it and the roving tab stop follows what shows. The divider stays only between two groups that both have a tool.
+  for (const [key, el] of Object.entries(TOOL_BUTTONS)) el.hidden = !toolShown(key, currentView);
+  toolGroupSepEl.hidden = !["canvas", "panel"].every((group) => TOOLS.some((t) => t.group === group && toolShown(t.key, currentView)));
+  const named = (key, extra = {}) => ({ ...states[key], name: states[key].name ?? TOOL_NAMES[key], ...extra });
+  toolBar.setState(commentModeToggle, { ...named("comment"), pressed: activeMode === "comment" });
+  toolBar.setState(inspectModeToggle, { ...named("inspect"), pressed: activeMode === "inspect" });
+  toolBar.setState(notesToolToggle, { ...named("notes"), pressed: toolPanels.opened() === "notes" });
+  const boardCommentCount = boardNow ? boardComments.summary(boardNow.visibleNames).open : 0;
+  toolBar.setState(commentsToolToggle, {
+    ...states.comments,
+    pressed: toolPanels.opened() === "comments",
+    name: states.comments.name ?? (openCommentCount === 0 ? "Comments" : `Comments, ${openCommentCount} open`),
+  });
+  // The badge counts open threads; on the Board it shows while the pins are off (design: the pressed tool has none).
+  const badgeCount = onBoard ? (boardCommentsOn ? 0 : boardCommentCount) : openCommentCount;
+  commentCountBadge.hidden = badgeCount === 0;
+  commentCountBadge.textContent = String(badgeCount);
+  // The Flow tool is the flow mode of a screen, and the flow arrows on the Board (E there, F elsewhere).
+  toolBar.setState(flowModeToggle, onBoard ? { ...named("flow"), pressed: boardEdgesVisible, shortcut: "board-edges" } : { ...named("flow"), pressed: activeMode === "flow", shortcut: "flow" });
+  // CHR-1292: the switch is `showResolvedOn`, whatever the data; the tooltip names the state and the count.
+  if (toolShown("showResolved", currentView)) {
+    const count = resolvedCommentCount();
+    toolBar.setState(resolvedToggleBtn, { ...states.showResolved, name: "Show resolved comments", pressed: showResolvedOn, ...(states.showResolved.disabled ? {} : { hint: `${showResolvedOn ? "Hide" : "Show"} resolved comments (${count})` }) });
+  }
+  if (onBoard) {
+    toolBar.setState(boardClustersToggleBtn, { ...states.clusters, pressed: boardClustersOn });
+    toolBar.setState(boardCollapseAllBtn, { ...states.collapseAll });
+  }
+  toolBar.syncRoving();
+  for (const id of ["notes", "comments"]) if (states[id].disabled && toolPanels.opened() === id) toolPanels.close(false);
+  renderAgentBar();
+}
+
+for (const [id, button] of [["notes", notesToolToggle], ["comments", commentsToolToggle]]) {
+  button.addEventListener("click", () => {
+    // ADR-005 pause rule 1 — opening a panel is the human working on the screen; the same as opening a mode.
+    pauseFollow();
+    toolPanels.toggle(id);
+  });
+}
+
+// Comments panel: Open | Resolved (a tablist: arrows and Home/End move between the tabs, like the left card's). Resolved also shows the check pins — only while this panel is open.
+const commentTabEls = { open: document.getElementById("comments-tab-open"), resolved: document.getElementById("comments-tab-resolved") };
+function setCommentsTab(tab, focus = false) {
+  commentsTab = tab;
+  syncResolvedPins();
+  renderCommentsList();
+  if (focus) commentTabEls[tab].focus();
+}
+function syncResolvedPins() {
+  // The Resolved tab shows the pins while it is open; the tool bar's switch shows them whatever tab is up (CHR-1292).
+  const on = showResolvedOn || (toolPanels.shown() === "comments" && commentsTab === "resolved");
+  commentCanvas.setShowResolved(on);
+  boardComments.setShowResolved(on);
+}
+for (const tab of ["open", "resolved"]) commentTabEls[tab].addEventListener("click", () => setCommentsTab(tab));
+document.getElementById("comments-tabs").addEventListener("keydown", (evt) => {
+  const next = { ArrowLeft: "open", ArrowRight: "resolved", Home: "open", End: "resolved" }[evt.key];
+  if (!next) return;
+  evt.preventDefault();
+  setCommentsTab(next, true);
+});
+commentsPinsToggleEl.addEventListener("change", () => toggleBoardComments());
+syncResolvedPins(); // a stored Show resolved choice reaches the Screens view
+syncToolStates(); // the initial state: nothing is open yet
+
 
 // The iframe document is replaced wholesale on every srcdoc assignment, so
 // flow/comment-mode listeners and outlines have to be reapplied after each
@@ -1899,7 +2644,7 @@ function applyActiveMode() {
   if (!doc) {
     modeCleanup = () => {};
   } else if (activeMode === "flow") {
-    modeCleanup = applyFlowMode(doc, true, selectScreenHuman); // a flow click-through is human navigation too (ADR-005 pause rule 1)
+    modeCleanup = applyFlowMode(doc, true, selectScreenHuman, { onHover: (el, target) => updateFlowOverlay(flowOverlayEl, el, target) }); // a flow click-through is human navigation too (ADR-005 pause rule 1)
   } else if (activeMode === "comment") {
     modeCleanup = () => {}; // comment-canvas.js listens on the document itself (attachDoc) and gates on its own mode flag
   } else if (activeMode === "inspect") {
@@ -1922,16 +2667,153 @@ function handleInspectSelect(modelId, clickedDomId) {
 }
 
 const FRAME_CAPTION_BAND = 28;
+const VARIANT_BAR_BAND = 52; // the breadcrumb pill takes the label's place and a little more room (CHR-1267)
+
+/** The label above the frame (design `frame-label`): the viewport icon, the screen's name and — for a variant — its path under the main screen, then the frame size. */
+function renderFrameLabel(width, height) {
+  const name = iframeRenderedScreen;
+  const node = buildScreenTree(screens).nodes.get(name);
+  const chain = [];
+  for (let n = node; n; n = n.parent) chain.unshift(n);
+  const root = chain[0]?.name ?? name;
+  const detail = chain.slice(1).map((n) => displayName(n)).join(", ");
+  const nameEl = document.createElement("span");
+  nameEl.className = "frame-label-name";
+  nameEl.textContent = root;
+  const detailEl = document.createElement("span");
+  detailEl.className = "frame-label-detail";
+  detailEl.textContent = `${detail ? `${detail} · ` : ""}${width} × ${height}`;
+  frameCaptionEl.replaceChildren(icon(viewportIconName(screenViewports.get(name) ?? { width }), "frame-label-icon"), nameEl, detailEl);
+}
+
+/** The gap kept between a card and the content (`--space-xl`). */
+const CARD_GAP = 16;
+
+/** What the floating cards cover of the window right now (canvas-insets.js). A folded Screens card covers only its head, which sits where the tool bar slides to, so it counts only while open. */
+function measureCanvasInsets() {
+  const cards = [];
+  let dockedTop = null; // CHR-1287: a bar docked at the bottom takes from the bottom inset, not from a side
+  for (const el of [sidebarScreensEl.dataset.collapsed === "true" ? null : sidebarScreensEl, document.getElementById("tool-bar"), document.getElementById("agent-bar"), toolPanelEl]) {
+    if (!el || el.hidden) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) continue;
+    if (el.id === "tool-bar" && toolBar.orientation() === "horizontal") dockedTop = rect.top;
+    else cards.push({ left: rect.left, right: rect.right });
+  }
+  const style = getComputedStyle(appEl);
+  const insets = computeCanvasInsets(appEl.clientWidth, cards, { top: parseFloat(style.getPropertyValue("--shell-top")) || 0, bottom: parseFloat(style.getPropertyValue("--shell-bottom")) || 0, gap: CARD_GAP });
+  if (dockedTop !== null) insets.bottom = Math.max(insets.bottom, appEl.getBoundingClientRect().bottom - dockedTop + CARD_GAP);
+  return insets;
+}
+
+// CHR-1299 — the insets the Screens canvas fits and centres in. A snapshot, taken when a fit is asked for (first fit, a view or project switch, a window resize, the Fit control) and kept otherwise: folding or opening a card never moves the frame.
+let canvasInsets = null;
+let canvasTopInset = 0; // the band above the frame (caption or breadcrumb) the last updateCanvas reserved
+
+/** The variant breadcrumb is centred over the displayed screen (the compare area while comparing) and kept inside the constant area the open cards leave free (CHR-1280); folding a card never moves it. */
+function syncVariantBar() {
+  if (variantBarEl.hidden) return;
+  const viewRect = screensViewEl.getBoundingClientRect();
+  // The constant open-card area (#screens-view's padding), not the snapshot or a live card: the bar is never under an open card and never moves on fold or unfold.
+  const style = getComputedStyle(screensViewEl);
+  // A panel dragged wider than its default reaches into that area: the bar keeps out of the extra too (CHR-1281). The extra is only read here, and syncVariantBar runs when a resize is done, so a drag never moves the bar.
+  const extra = (name) => Math.max(0, parseFloat(appEl.style.getPropertyValue(name)) || 0);
+  const freeLeft = (parseFloat(style.paddingLeft) || 0) + extra("--panel-left-extra");
+  const freeWidth = Math.max(0, viewRect.width - freeLeft - (parseFloat(style.paddingRight) || 0) - extra("--panel-right-extra"));
+  variantBarEl.style.setProperty("--bar-max", `${freeWidth}px`);
+  const target = compare.isOn() ? compareViewEl.getBoundingClientRect() : screenHolderEl.getBoundingClientRect();
+  const center = target.left + target.width / 2 - viewRect.left;
+  variantBarEl.style.setProperty("--bar-center", `${clampBarCenter(center, variantBarEl.offsetWidth, freeLeft, freeLeft + freeWidth)}px`);
+}
 
 function updateCanvas() {
-  // CHR-912 — "<screen> · <w> × <h>" above the frame, in a reserved band; not while the how-to-start guide replaces the frame.
+  canvasInsets ??= measureCanvasInsets();
+  // "<screen> <variant> · <w> × <h>" above the frame, in a reserved band; not while the how-to-start guide replaces the frame, and the variant breadcrumb takes its place on a variant family.
   // Name and size come from the same rendered document: while a newly selected screen is still loading, the frame (and so its size) is the previous one, and a failed render shows an error note, not a screen.
-  const showCaption = iframeRenderedScreen !== null && iframeRenderOk && !screenHolderEl.hidden;
-  const { width, height } = applyCanvas({ canvasEl, holderEl: screenHolderEl, iframeEl: screenFrame, zoom, topInset: showCaption ? FRAME_CAPTION_BAND : 0 });
+  const rendered = iframeRenderedScreen !== null && iframeRenderOk && !screenHolderEl.hidden;
+  const showBar = variantLayoutShown && !screenHolderEl.hidden;
+  const showCaption = rendered && !showBar;
+  canvasTopInset = showBar ? VARIANT_BAR_BAND : showCaption ? FRAME_CAPTION_BAND : 0;
+  const { width, height, pan } = applyCanvas({ canvasEl, holderEl: screenHolderEl, iframeEl: screenFrame, zoom, topInset: canvasTopInset, insets: canvasInsets, pan: canvasPan });
+  canvasPan = pan;
   frameCaptionEl.hidden = !showCaption;
-  if (showCaption) frameCaptionEl.textContent = `${iframeRenderedScreen} · ${width} × ${height}`;
+  if (showCaption) renderFrameLabel(width, height);
+  // The label sits above the frame's top-left corner.
+  frameCaptionEl.style.left = screenHolderEl.style.left || "0px";
+  frameCaptionEl.style.top = `${Math.max(0, parseFloat(screenHolderEl.style.top || "0") - FRAME_CAPTION_BAND + 4)}px`;
+  syncVariantBar();
   commentCanvas.layout(); // pins follow zoom, resize and every re-render
+  syncZoomUI();
 }
+
+/** Takes a hand-moved canvas back to its centred place (Fit, a different screen). */
+function resetCanvasMove() {
+  canvasPan = { x: 0, y: 0 };
+  canvasEl.scrollLeft = 0;
+  canvasEl.scrollTop = 0;
+}
+
+/** Whether the frame overflows the pane on an axis (then that axis scrolls) or fits it (then it is moved by `canvasPan`). */
+function frameOverflows(axis) {
+  const scale = parseFloat(screenHolderEl.style.getPropertyValue("--zoom")) || 1;
+  return axis === "x" ? (parseFloat(screenHolderEl.style.width) || 0) * scale > canvasEl.clientWidth - canvasInsets.left - canvasInsets.right : (parseFloat(screenHolderEl.style.height) || 0) * scale > canvasEl.clientHeight - canvasInsets.top - canvasInsets.bottom - canvasTopInset;
+}
+
+/** Pans by the pointer's delta (a drag, or a trackpad two-finger scroll): per axis the canvas scrolls the other way where the frame overflows, and the frame moves with the pointer where it fits. */
+function moveCanvasFrame(dx, dy) {
+  if (screenHolderEl.hidden) return;
+  if (frameOverflows("x")) canvasEl.scrollLeft -= dx;
+  else canvasPan = { ...canvasPan, x: canvasPan.x + dx };
+  if (frameOverflows("y")) canvasEl.scrollTop -= dy;
+  else canvasPan = { ...canvasPan, y: canvasPan.y + dy };
+  updateCanvas();
+}
+
+let canvasZoomPrefTimer = null;
+/** Wheel zoom: scales the frame by `factor` (5-200 %) and keeps the point under the pointer where it is. */
+function zoomCanvasAt(factor, clientX, clientY) {
+  if (screenHolderEl.hidden) return;
+  const oldScale = effectiveZoomScale();
+  const nextScale = Math.min(MAX_ZOOM_PERCENT, Math.max(MIN_ZOOM_PERCENT, oldScale * factor * 100)) / 100;
+  if (nextScale === oldScale) return;
+  const rect = canvasEl.getBoundingClientRect();
+  const pointerX = clientX - rect.left;
+  const pointerY = clientY - rect.top;
+  // The frame's edge in pane coordinates (scroll taken off), before the zoom; where it must sit after.
+  const oldLeft = (parseFloat(screenHolderEl.style.left) || 0) - canvasEl.scrollLeft;
+  const oldTop = (parseFloat(screenHolderEl.style.top) || 0) - canvasEl.scrollTop;
+  const wantedLeft = anchoredPosition({ pointer: pointerX, position: oldLeft, oldScale, newScale: nextScale });
+  const wantedTop = anchoredPosition({ pointer: pointerY, position: oldTop, oldScale, newScale: nextScale });
+  zoom = nextScale;
+  updateCanvas(); // the new scale, its centring and its scroll range
+  // Per axis: a frame that still fits is placed by the pan offset, an overflowing one by the scroll position.
+  const left = parseFloat(screenHolderEl.style.left) || 0;
+  const top = parseFloat(screenHolderEl.style.top) || 0;
+  const overflowX = frameOverflows("x");
+  const overflowY = frameOverflows("y");
+  if (!overflowX) canvasPan = { ...canvasPan, x: canvasPan.x + wantedLeft - left };
+  if (!overflowY) canvasPan = { ...canvasPan, y: canvasPan.y + wantedTop - top };
+  if (!overflowX || !overflowY) updateCanvas();
+  if (overflowX) canvasEl.scrollLeft = left - wantedLeft;
+  if (overflowY) canvasEl.scrollTop = top - wantedTop;
+  commentCanvas.layout();
+  clearTimeout(canvasZoomPrefTimer);
+  canvasZoomPrefTimer = setTimeout(() => writeStringPref(prefsStorage, "artisign.zoom", String(zoom)), 200);
+}
+
+// CHR-1290/CHR-1291 — left-drag pan, wheel zoom at the pointer, pinch and trackpad scroll on the Screens canvas. The screen's own document forwards through attachDoc (re-attached after every load).
+const canvasInput = createCanvasInput({
+  surfaceEl: canvasEl,
+  isToolActive: () => activeMode !== "none",
+  ignoreSelector: "#comment-layer *",
+  onManual: () => pauseFollow(),
+  onPan: moveCanvasFrame,
+  onWheelPan: moveCanvasFrame,
+  onZoom: zoomCanvasAt,
+  canHandle: () => !screenHolderEl.hidden, // the empty guide scrolls with the wheel
+});
+canvasInput.mount();
+let canvasInputDocCleanup = () => {};
 
 /** Whether the zoom buttons currently control the mockup row instead of the screen canvas — see applyMainVisibility. */
 function isMockupZoomActive() {
@@ -1946,63 +2828,95 @@ function isMockupZoomActive() {
 function updateMockupZoom() {
   const columnsEl = mockupViewEl.querySelector(".mockup-columns");
   if (columnsEl) applyMockupZoom({ paneEl: mockupViewEl, columnsEl, zoom: mockupZoom });
+  if (currentMockup !== null) commentCanvas.layout(); // pins follow the zoomed and re-fitted columns
+  syncZoomUI();
 }
 
 /** Re-fits whichever of the screen canvas / mockup row is actually showing — shared by every trigger whose available space can change without a view/selection switch of its own (pane resize, side-panel collapse). */
 function refitActivePane() {
-  if (compare.isOn()) compare.relayout();
-  else if (isMockupZoomActive()) updateMockupZoom();
+  if (compare.isOn()) {
+    compare.relayout();
+    syncVariantBar();
+  } else if (isMockupZoomActive()) updateMockupZoom();
   else updateCanvas();
 }
 
 /**
- * Wires a collapsible side panel: applies the persisted collapse state up
- * front, then toggles + persists + re-fits the canvas on every click. The
- * DOM (`panelEl.dataset.collapsed`) is the single source of truth — no
- * parallel module-level boolean to keep in sync. `defaultCollapsed` applies
- * only while nothing is stored (CHR-888: Context and Elements start collapsed).
- * Returns `expand`, for a mode whose output lives in this panel — it opens
- * the panel the same way a click on the chevron would.
+ * Wires the left card's fold control: applies the persisted state up front, then toggles + persists + re-fits the canvas on every click. The DOM (`panelEl.dataset.collapsed`) is the single source of truth — no parallel module-level boolean to keep in sync. The Screens canvas and the Board fill the window and the card floats over them (CHR-1299): folding does not touch them. Only the mockup row still takes its left reserve from the card's state, so it re-fits.
  */
-function setupSidePanel(panelEl, collapseBtn, prefKey, defaultCollapsed = false) {
+function setupCardFold(panelEl, collapseBtn, prefKey) {
   const iconEl = collapseBtn.querySelector(".side-panel-collapse-icon");
-  const openIcon = iconEl.textContent; // left_panel_close / right_panel_close; the rail shows a chevron pointing back at the content
-  const railIcon = panelEl.classList.contains("side-panel-right") ? "chevron_left" : "chevron_right";
   function apply(collapsed) {
     panelEl.dataset.collapsed = String(collapsed);
+    appEl.dataset.cardFolded = String(collapsed);
     collapseBtn.setAttribute("aria-expanded", String(!collapsed));
     applyPanelLabel(panelEl, collapseBtn);
-    iconEl.textContent = collapsed ? railIcon : openIcon;
+    iconEl.textContent = collapsed ? "expand_more" : "expand_less";
   }
-  apply(readBoolPref(prefsStorage, prefKey, defaultCollapsed));
-  function set(collapsed) {
+  apply(readBoolPref(prefsStorage, prefKey, false));
+  collapseBtn.addEventListener("click", () => {
+    const collapsed = panelEl.dataset.collapsed !== "true";
     apply(collapsed);
     writeBoolPref(prefsStorage, prefKey, collapsed);
-    // The Screens/Context panels stay visible over the mockup view too
-    // (only the Elements/inspector panel doesn't) — collapsing either
-    // changes #mockup-view's available width just as much as the canvas's,
-    // so this must re-fit whichever is active.
-    refitActivePane();
-  }
-  collapseBtn.addEventListener("click", () => set(panelEl.dataset.collapsed !== "true"));
-  return function expand() {
-    if (panelEl.dataset.collapsed === "true") set(false);
-  };
+    if (isMockupZoomActive()) updateMockupZoom();
+    revealPendingTreeGroup();
+  });
 }
 
-setupSidePanel(sidebarScreensEl, sidebarScreensCollapseBtn, "artisign.sidebar-screens.collapsed");
-setupSidePanel(sidebarContextEl, sidebarContextCollapseBtn, "artisign.sidebar-context.collapsed", true);
-const expandInspectorPanel = setupSidePanel(inspectorEl, inspectorCollapseBtn, "artisign.inspector.collapsed", true);
+setupCardFold(sidebarScreensEl, sidebarScreensCollapseBtn, "artisign.sidebar-screens.collapsed");
+// The grip moves the card; where it was left is remembered per viewer.
+makeCardDraggable({ cardEl: sidebarScreensEl, gripEl: sidebarScreensGripEl, storage: prefsStorage, key: "artisign.sidebar-screens.position", label: "Screens card", liveEl: document.getElementById("sidebar-screens-live") });
+
+// CHR-1281 — the panels' widths. The width is a CSS variable on #app; only the cards, the tool bar beside the left card and the mockup row's reserve follow it. The Screens and Board canvases keep their constant pad (style.css `--canvas-pad-left`), so a resize never moves them or the breadcrumb: a wider panel simply floats over more of the canvas until the next Fit, which measures the cards as they are.
+const setPanelVar = (name, value) => (value === null ? appEl.style.removeProperty(name) : appEl.style.setProperty(name, `${value}px`));
+const afterPanelResize = () => {
+  syncVariantBar();
+  if (isMockupZoomActive()) updateMockupZoom();
+};
+let leftPanel = null;
+let rightPanel = null;
+/** What a panel may take: the window minus the other panel and the room the canvas keeps. Unlimited before the first layout. */
+const panelRoom = (other, otherDefault) => (appEl.clientWidth > 0 ? appEl.clientWidth - (other?.getWidth() ?? otherDefault) - MIN_CANVAS_SPACE : Infinity);
+rightPanel = makePanelResizable({
+  handleEls: [document.getElementById("agent-bar-resize"), document.getElementById("tool-panel-resize")],
+  cardEls: [document.getElementById("agent-bar"), toolPanelEl],
+  edge: "left",
+  ...RIGHT_PANEL,
+  storage: prefsStorage,
+  key: "artisign.panel.right.width",
+  label: "Right panels",
+  liveEl: document.getElementById("agent-bar-live"),
+  availableMax: () => panelRoom(leftPanel, LEFT_PANEL.defaultWidth),
+  apply: (width) => {
+    setPanelVar("--panel-right-w", width === RIGHT_PANEL.defaultWidth ? null : width);
+    setPanelVar("--panel-right-extra", width > RIGHT_PANEL.defaultWidth ? width - RIGHT_PANEL.defaultWidth : null);
+  },
+  onCommit: afterPanelResize,
+});
+leftPanel = makePanelResizable({
+  handleEls: [document.getElementById("sidebar-screens-resize")],
+  cardEls: [sidebarScreensEl],
+  edge: "right",
+  ...LEFT_PANEL,
+  storage: prefsStorage,
+  key: "artisign.panel.left.width",
+  label: "Screens panel",
+  liveEl: document.getElementById("sidebar-screens-live"),
+  availableMax: () => panelRoom(rightPanel, RIGHT_PANEL.defaultWidth),
+  apply: (width) => {
+    setPanelVar("--size-nav-card", width === LEFT_PANEL.defaultWidth ? null : width);
+    setPanelVar("--panel-left-extra", width > LEFT_PANEL.defaultWidth ? width - LEFT_PANEL.defaultWidth : null);
+  },
+  onCommit: afterPanelResize,
+});
 
 zoom = parseZoomPref(readStringPref(prefsStorage, "artisign.zoom", null), zoom);
 mockupZoom = parseZoomPref(readStringPref(prefsStorage, "artisign.mockupZoom", null), mockupZoom);
-syncZoomButtons(zoom);
 
 // CHR-631 — follow's `enabled` bit is the one per-browser preference here
 // (off by default); `paused` never persists — see the module-level doc.
 followState = { enabled: readBoolPref(prefsStorage, "artisign.followEnabled", false), paused: false };
 renderFollowUI();
-renderActivityFeedPanel(); // shows the empty state before boot() ever loads a project
 updateCanvas();
 
 screenFrame.addEventListener("load", () => {
@@ -2015,6 +2929,8 @@ screenFrame.addEventListener("load", () => {
   // createInspectorPanel.setEntries' same-screen carry-over (see its own
   // comment) — nothing to redo for it here.
   const doc = screenFrame.contentDocument;
+  canvasInputDocCleanup();
+  canvasInputDocCleanup = canvasInput.attachDoc(doc, screenFrame); // drag, wheel and Space inside the screen's own document (CHR-1290/CHR-1291)
   // The screen document is same-origin (srcdoc) and replaced on every load: forward its keys into the same shortcut path (the typing guard looks at the frame's own target, so inputs inside a user screen keep their keys).
   doc?.addEventListener("keydown", onShortcutKeydown);
   doc?.addEventListener("pointerdown", closeOverlaysOnFramePress, true);
@@ -2023,13 +2939,14 @@ screenFrame.addEventListener("load", () => {
   // iframeRenderedScreen. Setting it before refreshExpanded()/
   // syncInspectOverlay() below lets both correctly read this (now current)
   // document instead of treating it as still-loading.
+  if (pendingRenderScreen !== iframeRenderedScreen) resetCanvasMove(); // another screen opens centred; a reload of the same one keeps the view
   iframeRenderedScreen = pendingRenderScreen;
   iframeRenderOk = pendingRenderOk;
   inspectorPanel.refreshExpanded(); // re-reads computed values for whatever's still expanded against the fresh document
   syncInspectOverlay(); // repositions the overlay if something's still focused on this same screen, hides it otherwise
   applyPendingActivityHighlight(); // CHR-631 — the re-render a pending write/navigate highlight was waiting for has now landed
   applyActiveMode();
-  commentCanvas.attachDoc(iframeRenderOk ? doc : null);
+  commentCanvas.attachDoc(null, iframeRenderOk ? doc : null);
   updateCanvas();
   warningBadgeCleanup();
   const badgeUpdate = updateWarningBadge(warningBadge, screenFrame.contentDocument);
@@ -2047,7 +2964,14 @@ screenFrame.addEventListener("load", () => {
 
 // Only "fit" needs to react to the pane resizing — a fixed zoom level keeps
 // its scale regardless of the available space.
+canvasEl.addEventListener("scroll", () => syncVariantBar(), { passive: true }); // the bar follows the screen when the canvas is panned
+// The bar's own width (its content changes) and the compare area (shown, hidden, resized) move its centre too.
+const variantBarObserver = new ResizeObserver(() => syncVariantBar());
+variantBarObserver.observe(variantBarEl);
+variantBarObserver.observe(compareViewEl);
+mockupViewEl.addEventListener("scroll", () => commentCanvas.layout(), { passive: true }); // the layer is not part of the scrolled content: pins are re-placed per scroll
 window.addEventListener("resize", () => {
+  canvasInsets = null; // a new window size is a new fit: measure the free area again
   if (compare.isOn()) {
     if (compare.getZoom() === "fit") compare.relayout();
     return;
@@ -2055,69 +2979,74 @@ window.addEventListener("resize", () => {
   if (isMockupZoomActive() ? mockupZoom === "fit" : zoom === "fit") refitActivePane();
 });
 
-function syncZoomButtons(value) {
-  let currentLabel = value === "fit" ? "Fit" : `${Math.round(value * 100)}%`;
-  for (const button of zoomButtons) {
-    const current = button.dataset.zoom === (value === "fit" ? "fit" : String(value));
-    button.setAttribute("aria-checked", String(current));
-    button.classList.toggle("is-current", current);
-    button.querySelector(".chrome-menu-check").textContent = current ? "check" : "";
-    // The label is the button's own text, not the check icon's ligature or the shortcut hint.
-    if (current) currentLabel = [...button.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join("").trim();
-  }
-  zoomLabel.textContent = currentLabel;
+/** The scale the zoom controls' target is drawn at right now, with "fit" resolved to its number. */
+function effectiveZoomScale() {
+  if (currentView === "board") return boardZoom / 100;
+  const current = isMockupZoomActive() ? mockupZoom : zoom;
+  if (current !== "fit") return current;
+  const drawn = isMockupZoomActive() ? mockupViewEl.querySelector(".mockup-columns") : screenHolderEl;
+  return parseFloat(drawn?.style.getPropertyValue("--zoom") ?? "") || 1;
 }
 
-const zoomMenuRows = () => /** @type {HTMLElement[]} */ ([...zoomMenu.querySelectorAll("button")]);
-
-/** An ARIA menu like the project menu (CHR-920): opening focuses the current level, arrows move, Escape (below) and Tab out close it. */
-function setZoomMenuOpen(open) {
-  zoomMenu.hidden = !open;
-  zoomTrigger.setAttribute("aria-expanded", String(open));
-  if (!open) return;
-  const rows = zoomMenuRows();
-  const start = rows.find((row) => row.classList.contains("is-current")) ?? rows[0];
-  setRovingTabindex(rows, start);
-  start?.focus();
+/** The pill's % value, the slider and the presets follow the zoom the controls currently target (the screen canvas or the mockup row). */
+function syncZoomUI() {
+  const onBoard = currentView === "board";
+  // On the Board "fit" is a one-off value: the pill reads Fit only while the zoom is exactly what Fit all computed.
+  const current = onBoard ? (lastFitAllZoom !== null && boardZoom === lastFitAllZoom ? "fit" : boardZoom / 100) : isMockupZoomActive() ? mockupZoom : zoom;
+  zoomPill?.sync({ zoom: current, scale: effectiveZoomScale() });
+  const fitLabel = onBoard ? "Fit all" : "Fit";
+  if (zoomFitLabel.textContent !== fitLabel) zoomFitLabel.textContent = fitLabel; // the pill's own button; the presets in the menu keep "Fit"
+  const hint = onBoard ? "Drag, or Ctrl + scroll" : "Drag the slider";
+  if (zoomPopHint.textContent !== hint) zoomPopHint.textContent = hint;
 }
-wireMenu(zoomMenu, zoomMenuRows, {
-  onTabOut: () => {
-    if (!zoomMenu.hidden) setZoomMenuOpen(false);
-  },
+
+// The zoom pill (CHR-1267): − / % / + / Fit; the % opens the slider popover.
+zoomPill = createZoomPill({
+  pillEl: canvasControlsEl,
+  triggerEl: zoomTrigger,
+  menuEl: zoomMenu,
+  labelEl: zoomLabel,
+  rangeEl: zoomRange,
+  presetEls: [...zoomButtons],
+  onZoom: (value) => setZoom(value),
 });
 
-zoomTrigger.addEventListener("click", () => setZoomMenuOpen(zoomMenu.hidden));
-// Capture on pointerdown, not a bubbling click: the project menu's trigger and the compare "add" chip stop propagation, so a click handler would never hear that another menu was opened.
-document.addEventListener(
-  "pointerdown",
-  (evt) => {
-    if (!zoomMenu.hidden && !zoomControlsEl.contains(evt.target)) setZoomMenuOpen(false);
-  },
-  true,
-);
-// Capture + stopImmediatePropagation: this Escape only closes the menu, so inspect mode's Escape (clears its focus) must not also fire.
+// A press inside a Board tile's document never reaches this one (no listener goes into a tile): the focus moving into the iframe is how it shows up here, and a native popover's light dismiss does not see it.
+window.addEventListener("blur", () => {
+  if (document.activeElement?.tagName !== "IFRAME") return;
+  if (zoomPill?.isOpen()) zoomPill.close();
+  settingsMenu.close();
+});
+
+// Capture + stopImmediatePropagation: this Escape only closes the popover, so inspect mode's Escape (clears its focus) must not also fire.
 document.addEventListener(
   "keydown",
   (evt) => {
-    if (evt.key === "Escape" && !zoomMenu.hidden) {
+    if (evt.key === "Escape" && zoomPill?.isOpen()) {
       evt.stopImmediatePropagation();
-      setZoomMenuOpen(false);
+      zoomPill.close();
       zoomTrigger.focus();
     }
   },
   true,
 );
 
-/** Sets the zoom level for whichever the buttons currently target — the mockup row or the screen canvas (see isMockupZoomActive) — each remembered under its own pref key. */
+/** Sets the zoom level for whichever the buttons currently target — the Board, the mockup row or the screen canvas (see isMockupZoomActive) — each remembered under its own pref key. */
 function setZoom(next) {
-  syncZoomButtons(next);
-  if (isMockupZoomActive()) {
+  pauseFollow(); // the zoom controls are human navigation (ADR-005 pause rule 1)
+  if (currentView === "board") {
+    // The Board keeps its zoom in percent; Fit all is the board's own computation.
+    if (next === "fit") board.fitAll();
+    else board.setZoom(Math.round(next * 100));
+  } else if (isMockupZoomActive()) {
     mockupZoom = next;
     writeStringPref(prefsStorage, "artisign.mockupZoom", String(next));
     updateMockupZoom();
   } else {
     zoom = next;
+    if (next === "fit") resetCanvasMove();
     writeStringPref(prefsStorage, "artisign.zoom", String(next));
+    if (next === "fit") canvasInsets = null; // Fit fits the area the cards leave free right now
     updateCanvas();
   }
 }
@@ -2126,39 +3055,25 @@ for (const button of zoomButtons) {
   button.addEventListener("click", () => {
     const value = button.dataset.zoom;
     setZoom(value === "fit" ? "fit" : Number(value));
-    setZoomMenuOpen(false);
-    zoomTrigger.focus();
   });
 }
 
-/** The zoom levels the preset buttons offer, ascending ("fit" is not a level). The +/- steps walk this ladder. */
-function zoomLadder() {
-  return [...zoomButtons].map((b) => b.dataset.zoom).filter((v) => v !== "fit").map(Number).sort((x, y) => x - y);
-}
-
-/** The scale the zoom controls' target is drawn at right now, with "fit" resolved to its number. */
-function effectiveZoomScale() {
-  const current = isMockupZoomActive() ? mockupZoom : zoom;
-  if (current !== "fit") return current;
-  const drawn = isMockupZoomActive() ? mockupViewEl.querySelector(".mockup-columns") : screenHolderEl;
-  return parseFloat(drawn?.style.getPropertyValue("--zoom") ?? "") || 1;
-}
+/** The levels the − / + buttons and the +/- keys walk, ascending ("fit" is not a level). The slider reaches every value between 5 % and 200 %; the steps skip through them in useful strides. */
+const ZOOM_STEPS = [0.05, 0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2];
 
 /** One step along the ladder from the effective scale (also from Fit); out of Fit never zooms in, nor in out. */
 function stepZoom(direction) {
-  const target = nextZoomLevel(effectiveZoomScale(), direction, zoomLadder());
+  if (currentView === "board") {
+    pauseFollow();
+    return board.setZoom(direction > 0 ? stepZoomUp(boardZoom) : stepZoomDown(boardZoom));
+  }
+  const target = nextZoomLevel(effectiveZoomScale(), direction, ZOOM_STEPS);
   if (target !== undefined) setZoom(target);
 }
 
 for (const button of document.querySelectorAll(".zoom-step-button")) {
   button.addEventListener("click", () => stepZoom(button.dataset.zoomStep === "in" ? 1 : -1));
 }
-
-statusBarToggle.addEventListener("click", () => {
-  const isOn = statusBarToggle.getAttribute("aria-pressed") === "true";
-  statusBarToggle.setAttribute("aria-pressed", String(!isOn));
-  statusBarOverlayEl.hidden = isOn;
-});
 
 /** Flow/comment/inspect modes are mutually exclusive — picking one turns whichever other was active off. Clicking the active mode's button turns it off. */
 function setMode(next) {
@@ -2170,28 +3085,23 @@ function setMode(next) {
   if (activeMode === "inspect" && resulting !== "inspect") clearInspectFocus();
   // ADR-005 pause rule 1 — an open comment or inspect mode pauses follow.
   if (resulting === "comment" || resulting === "inspect") pauseFollow();
-  // CHR-888 — both panels start collapsed; a mode whose output lands in one opens it. Comment mode's output is on the canvas (CHR-1248).
-  if (resulting === "inspect") expandInspectorPanel();
   activeMode = resulting;
-  flowModeToggle.setAttribute("aria-pressed", String(activeMode === "flow"));
-  commentModeToggle.setAttribute("aria-pressed", String(activeMode === "comment"));
-  inspectModeToggle.setAttribute("aria-pressed", String(activeMode === "inspect"));
-  commentCanvas.setMode(activeMode === "comment");
+  // Inspect mode and the Inspect panel are one thing: the panel is the mode's list.
+  if (activeMode === "inspect") toolPanels.open("inspect");
+  else if (toolPanels.opened() === "inspect") toolPanels.close(false);
+  syncToolStates();
+  syncCommentModes();
   applyActiveMode();
   board.setFlowMode(activeMode === "flow");
 }
 
 flowModeToggle.addEventListener("click", () => {
+  // On the Board the Flow tool is the flow arrows, not the flow mode.
+  if (currentView === "board") return setBoardEdges(!boardEdgesVisible);
   if (compare.isOn()) leaveCompare(); // flow mode navigates, and only Single navigates (CHR-738)
   setMode("flow");
 });
 commentModeToggle.addEventListener("click", () => setMode("comment"));
-// CHR-1253 — the sidebar row: comment mode on, then the first pin focused.
-commentsRowBtn.addEventListener("click", () => {
-  if (!currentScreen) return;
-  if (activeMode !== "comment") setMode("comment");
-  commentCanvas.focusFirstPin();
-});
 inspectModeToggle.addEventListener("click", () => setMode("inspect"));
 
 /**
@@ -2220,13 +3130,22 @@ async function loadCurrentMockup() {
   if (!mockup) return; // vanished — the SSE mockup handler/resync fall back themselves
   const mockupName = currentMockup;
   const projectRoot = activeProjectRoot;
-  renderMockupView(mockupViewEl, mockup, {
+  mockupColumns = renderMockupView(mockupViewEl, mockup, {
     fetchRenderFor: async (variantId) => {
       const result = await fetchMockupRender(mockupName, variantId, projectRoot);
       return requestId === mockupRequestId ? result : { ok: false, message: "stale mockup selection" };
     },
     onColumnMeasured: updateMockupZoom,
+    onFrameLoad: (variantId, iframe) => {
+      commentCanvas.attachDoc(variantId, iframe.contentDocument);
+      commentCanvas.layout();
+    },
   });
+  // A rewrite may have dropped the selected variant: fall back to the first one.
+  if (!mockup.variants.some((v) => v.id === currentMockupVariant)) currentMockupVariant = mockup.variants[0]?.id ?? null;
+  markSelectedColumn(mockupColumns, currentMockupVariant);
+  refreshSidebar();
+  renderMockupChips(); // the new header's chips, from the threads already loaded
   updateMockupZoom(); // initial pass — columns start at their CSS default width, before any iframe has measured its variant
 }
 
@@ -2263,6 +3182,7 @@ async function loadBoard() {
   // visibility, but board.setScreens also needs the pin/outside-filter
   // classification per tile, not just the counts renderBoardStatus keeps.
   const visibility = computeBoardVisibility(screens, screenFilter, pinnedScreens);
+  const commentsLoaded = loadBoardComments(); // one request, in parallel with the tiles' renders
   await board.setScreens(visibility.visibleNames, flows, project, {
     pinned: visibility.pinnedNames,
     outsideFilter: visibility.outsideFilterNames,
@@ -2270,8 +3190,11 @@ async function loadBoard() {
     screens,
     expanded: expandedClusters,
     clusters: boardClustersOn,
+    viewports: screenViewports,
   });
   boardBuilt = true;
+  await commentsLoaded;
+  boardComments.layout(); // the tiles' documents are loading: measure what is there now
 }
 
 // Whether the previous applyMainVisibility() showed compare — leaving it re-fits the screen canvas, which was measured while hidden.
@@ -2296,40 +3219,23 @@ function applyMainVisibility() {
   designSystemViewEl.hidden = currentView !== "design-system";
   boardViewEl.hidden = currentView !== "board";
   usecasesViewEl.hidden = currentView !== "usecases";
-  // The Use Cases tab brings its own list panel: the Screens and Context sidebars make way for it.
+  // The Use Cases tab brings its own list panel: the Screens card makes way for it.
   sidebarScreensEl.hidden = currentView === "usecases";
-  sidebarContextEl.hidden = currentView === "usecases";
+  // The shell lays the canvas and the full-height views out per view and per compare state (style.css).
+  appEl.dataset.shellView = currentView;
+  appEl.dataset.comparing = String(comparing);
   // The zoom group stays visible over the mockup view too — it
-  // scales the whole comparison row instead of the screen canvas. Only the
-  // Status bar toggle, which has no mockup-view counterpart, hides with it.
-  canvasControlsEl.hidden = currentView !== "screens" || comparing; // compare has its own zoom in its chip row
-  statusBarToggle.hidden = currentView !== "screens" || showMockup || comparing;
+  // scales the whole comparison row instead of the screen canvas.
+  canvasControlsEl.hidden = (currentView !== "screens" && currentView !== "board") || comparing; // compare has its own zoom in its chip row
   warningBadge.hidden = currentView !== "screens" || showMockup || warningCount === 0;
-  // The Elements panel only makes sense next to the single-screen canvas.
-  inspectorEl.hidden = currentView !== "screens" || showMockup;
-  // Comment/inspect mode have no board counterpart (see board-view.js), and
-  // none of the three apply to the mockup view.
-  const toggles = modeToggleStates({ view: currentView, showMockup, comparing });
-  flowModeToggle.disabled = toggles.flow.disabled;
-  commentModeToggle.disabled = toggles.comment.disabled;
-  commentsRowBtn.disabled = toggles.comment.disabled || !currentScreen;
-  // The comment layer and its toolbar belong to the single-screen canvas only.
-  commentCanvas.setToolbarHidden(currentView !== "screens" || showMockup || comparing || !currentScreen);
-  inspectModeToggle.disabled = toggles.inspect.disabled;
-  // The disabled reason (or the label) is the shared tooltip, not a native title.
-  flowModeToggle.dataset.tooltip = toggles.flow.title || "Flow mode";
-  commentModeToggle.dataset.tooltip = toggles.comment.title || "Comment mode";
-  inspectModeToggle.dataset.tooltip = toggles.inspect.title || "Inspect mode";
-  if (comparing || currentView !== "screens") setZoomMenuOpen(false);
-  // The compare panel replaces the Elements/Activity panel while comparing.
-  const activityTab = panelTabActivityEl.getAttribute("aria-pressed") === "true";
-  panelTabsEl.hidden = comparing;
-  comparePanelTitleEl.hidden = !comparing;
-  comparePanelEl.hidden = !comparing;
-  syncInspectorPanelName();
-  panelBodyElementsEl.hidden = comparing || activityTab;
-  panelBodyActivityEl.hidden = comparing || !activityTab;
-  syncZoomButtons(showMockup ? mockupZoom : zoom);
+  // The side tool bar: which tools apply here (comment/inspect have no board counterpart, none of the modes a mockup's, Compare its own set).
+  toolPanels.setComparing(comparing); // Compare's Differences show in the right column until a tool panel takes its place
+  syncToolStates();
+  syncPanelContext();
+  // The comment layer and its banner belong to the single-screen canvas and the mockup columns.
+  commentCanvas.setLayerHidden(currentView !== "screens" || comparing || (showMockup ? false : !currentScreen));
+  if (comparing || (currentView !== "screens" && currentView !== "board")) zoomPill?.close();
+  syncZoomUI();
   if (showMockup) updateMockupZoom();
   if (comparing) {
     compare.show(); // renders held back while another tab was showing
@@ -2341,26 +3247,44 @@ function applyMainVisibility() {
 }
 
 function setView(view) {
+  if (view !== currentView) zoomPill?.close(); // the menu belongs to the zoom it was opened for
+  const wasBoard = currentView === "board";
   currentView = view;
   writeStringPref(prefsStorage, "artisign.view", view);
   for (const tab of viewTabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
   const showMockup = applyMainVisibility();
+  refreshSidebar(); // the Board's card lists and counts the screens its own way
   // Flow mode has no mockup-view counterpart either, but (unlike comment/
   // inspect) it's still armable from the Board tab — entering the mockup
   // state with it already on would otherwise leave it stuck active behind
   // a now-disabled toggle. Same self-toggle-off path as its own button.
   if (showMockup && activeMode === "flow") setMode("flow");
-  // Comment/inspect mode have no board counterpart (see board-view.js) —
-  // picking the board while either is active turns it off, same as
-  // clicking its own toggle.
-  if (view === "board" && activeMode === "comment") setMode("comment");
-  if (view === "board" && activeMode === "inspect") setMode("inspect");
-  // None of the three modes has a Use Cases counterpart either.
-  if (view === "usecases" && activeMode !== "none") setMode(activeMode);
+  // Comment and inspect mode carry over to the Board (CHR-1295, CHR-1296); the Design System has no counterpart to either.
+  if (view === "design-system" && activeMode === "comment") setMode("comment");
+  // The Inspect panel lists the Screens view's open screen or, on the Board, the inspected tile's screen: nothing carries over either way.
+  if (wasBoard !== (view === "board")) {
+    boardInspectScreen = null;
+    clearInspectFocus();
+    void loadInspectorEntries();
+    refreshInspectorVariant();
+    syncPanelContext();
+  }
+  syncCommentModes();
+  if (toolPanels.shown() === "comments") renderCommentsList();
+  // The Flow tool is the flow arrows on the Board: the flow mode does not come along.
+  if (view === "board" && activeMode === "flow") setMode("flow");
+  // None of the three modes has a Use Cases or Design System counterpart either (their tools are greyed out there): leaving them also closes inspect's panel.
+  if ((view === "usecases" || view === "design-system") && activeMode !== "none") setMode(activeMode);
   if (view === "design-system") loadDesignSystem();
   if (view === "usecases") useCases.show();
   else useCases.hide();
   if (view === "screens") updateScreenUseCases(); // the reverse entry may have use cases to show now
+  if (view === "board") commentCanvas.dismiss(); // the Screens popover must not stay open (and take Esc) behind the Board
+  if (view !== "board") {
+    // A list or popover must not outlive the board (its Esc handling is the board's).
+    boardComments.close();
+    boardCanvas.dismiss();
+  }
   if (view === "board" && !boardBuilt) loadBoard();
   // CHR-623 review finding 5: an already-built board was `hidden` (clientWidth
   // 0) while another tab showed, so any relayout that ran while hidden used
@@ -2371,6 +3295,7 @@ function setView(view) {
   // A sidebar toggle while another view was active runs against a
   // display:none canvas (clientWidth 0) — re-fit now that it's visible
   // again, in case its available width changed while we were away.
+  canvasInsets = null;
   if (view === "screens" && currentMockup === null) updateCanvas();
 }
 
@@ -2384,16 +3309,15 @@ for (const tab of viewTabs) {
 // --- Keyboard shortcuts (CHR-916) -------------------------------------------
 // One keydown handler. shortcuts.js decides WHAT a key means (mapping, modifier / typing / IME / overlay guards); this only runs the matching action, through the control the click would use, so a disabled or hidden control makes the key a no-op. The handler listens on the top document and on each screen frame's document (same-origin srcdoc, re-attached on every load), so keys keep working once focus is inside the screen; the typing guard then looks at the frame's own target, so inputs in a user screen keep their keys. Inspect mode's own in-frame Escape (deselect) runs first (capture) and marks the event handled.
 
-const macPlatform = isMacPlatform(navigator);
 const shortcutsDialog = createShortcutsDialog({
-  scrimEl: document.getElementById("shortcuts-scrim"),
-  columnsEl: document.getElementById("shortcuts-columns"),
+  dialogEl: document.getElementById("shortcuts-dialog"),
+  gridEl: document.getElementById("shortcuts-columns"),
   closeEl: document.getElementById("shortcuts-close"),
   mac: macPlatform,
   fallbackFocusEl: projectPickerTrigger,
 });
 const mcpDialog = createMcpDialog({
-  scrimEl: document.getElementById("mcp-scrim"),
+  dialogEl: document.getElementById("mcp-dialog"),
   commandEl: document.getElementById("mcp-command"),
   clientsEl: document.getElementById("mcp-clients"),
   summaryEl: document.getElementById("mcp-summary"),
@@ -2402,7 +3326,7 @@ const mcpDialog = createMcpDialog({
   fallbackFocusEl: projectPickerTrigger,
 });
 const whatsNewDialog = createWhatsNewDialog({
-  scrimEl: document.getElementById("whats-new-scrim"),
+  dialogEl: document.getElementById("whats-new-dialog"),
   bodyEl: document.getElementById("whats-new-body"),
   summaryEl: document.getElementById("whats-new-summary"),
   closeEl: document.getElementById("whats-new-close"),
@@ -2413,7 +3337,7 @@ const whatsNewDialog = createWhatsNewDialog({
 /** Every released section, from the settings menu (CHR-928). */
 async function openWhatsNew() {
   const notes = await fetchWhatsNew();
-  if (notes) whatsNewDialog.show(notes.releases);
+  if (notes) whatsNewDialog.show(notes.releases, { running: notes.version });
 }
 
 /** Once after an update: the releases since the last seen version; closing records the running one. Nothing stored yet → only record it (CHR-928). */
@@ -2435,7 +3359,7 @@ async function showWhatsNewAfterUpdate() {
     record();
     return;
   }
-  whatsNewDialog.show(notes.releases, record);
+  whatsNewDialog.show(notes.releases, { running: notes.version, onClose: record });
 }
 
 const settingsMenu = createSettingsMenu({
@@ -2449,18 +3373,11 @@ const settingsMenu = createSettingsMenu({
     follow: {
       get: () => followState.enabled,
       set: (on) => {
-        if (on !== followState.enabled) applyFollowToggleAction(followToggleClickAction(followState, false));
+        if (on !== followState.enabled) applyFollowToggleAction(followToggleClickAction(followState));
       },
     },
     clusters: { get: () => boardClustersOn, set: setBoardClusters },
     edges: { get: () => boardEdgesVisible, set: setBoardEdges },
-    "variant-map": {
-      get: () => variantMapVisible,
-      set: (on) => {
-        setVariantMap(on);
-        refreshVariantUI();
-      },
-    },
     "sidebar-tags": { get: () => showSidebarTags, set: setSidebarTags },
   },
   onOpenMcp: () => mcpDialog.show(),
@@ -2474,7 +3391,9 @@ const updateNotice = createUpdateNotice({
   titleEl: document.getElementById("update-toast-title"),
   commandEl: document.getElementById("update-toast-command"),
   closeEl: document.getElementById("update-toast-close"),
+  liveEl: document.getElementById("update-live"),
   storage: prefsStorage,
+  fallbackFocusEl: document.getElementById("settings-trigger"),
 });
 const ABOUT_REFRESH_MS = 60 * 60 * 1000;
 
@@ -2490,7 +3409,6 @@ async function refreshAbout() {
 void refreshAbout();
 setInterval(refreshAbout, ABOUT_REFRESH_MS);
 const topbarEl = document.getElementById("topbar");
-const dialogScrimEl = document.getElementById("dialog-scrim");
 const projectMenuEl = document.getElementById("project-menu");
 
 /** Clicks `el` unless it is disabled or sits inside a hidden container; true when it acted. */
@@ -2502,10 +3420,14 @@ function pressControl(el) {
 
 /** The open menu / dialog / popover, if any — while one is open only its own keys act. */
 function openOverlay() {
-  if (!dialogScrimEl.hidden || shortcutsDialog.isOpen() || mcpDialog.isOpen() || whatsNewDialog.isOpen() || document.querySelector("dialog.uc-dialog[open]")) return "other";
+  // Any open modal: the shortcut list, the MCP and What's New dialogs, the project dialogs, the Use Cases forms.
+  if (document.querySelector("dialog.float-dialog[open], dialog.uc-dialog[open]")) return "other";
   if (!projectMenuEl.hidden) return "project-menu";
-  if (!zoomMenu.hidden) return "zoom-menu";
-  return document.querySelector(".chrome-menu:not([hidden])") ? "other" : null;
+  if (zoomPill?.isOpen()) return "zoom-menu";
+  // A native popover menu (the Use Cases filter and sort menus) is open or not by :popover-open, never by `hidden`.
+  if (settingsMenu.isOpen()) return "other";
+  const menus = [...document.querySelectorAll(".chrome-menu")];
+  return menus.some((menu) => (menu.hasAttribute("popover") ? isPopoverOpen(menu) : !menu.hidden)) ? "other" : null;
 }
 
 /** The control a shortcut id belongs to: the element carrying `data-shortcut-id`, or the button a menu hint sits in. */
@@ -2518,6 +3440,11 @@ function controlFor(id) {
 /** Still available with no project open: the picker, its menu, the theme and the reference. */
 const NO_PROJECT_SHORTCUTS = new Set(["project-menu", "menu-open", "menu-new", "theme", "help"]);
 
+/** The Agent bar shows in the Screens and Board views; the other two carry Follow and the Live chip in the top bar. */
+function agentBarShown() {
+  return currentView === "screens" || currentView === "board";
+}
+
 /** @param {string} id a SHORTCUTS id (shortcuts.js) */
 function runShortcut(id) {
   const def = shortcutById(id);
@@ -2525,9 +3452,9 @@ function runShortcut(id) {
   if (def?.zoom !== undefined) {
     // The zoom controls themselves must be showing; the level goes straight to the setter (the preset button's click would also move focus to the trigger).
     if (canvasControlsEl.hidden) return false;
-    const menuWasOpen = !zoomMenu.hidden;
+    const menuWasOpen = zoomPill.isOpen();
     setZoom(def.zoom);
-    setZoomMenuOpen(false);
+    zoomPill.close();
     if (menuWasOpen) zoomTrigger.focus(); // as the preset button's click does; a key with the menu closed leaves focus alone
     return true;
   }
@@ -2536,10 +3463,15 @@ function runShortcut(id) {
       setThemePref(nextThemePref(themePref));
       settingsMenu.sync();
       return true;
-    case "follow-resume": return followState.paused && pressControl(controlFor(id));
+    case "follow":
+      // A paused follow has no switch on screen (Resume stands in its place): the key still turns follow off.
+      if (followState.paused) applyFollowToggleAction(followToggleClickAction(followState));
+      else if (!pressControl(document.getElementById(agentBarShown() ? "follow-label" : "topbar-follow-label"))) return false;
+      return true;
+    case "follow-resume": return followState.paused && pressControl(document.getElementById(agentBarShown() ? "follow-resume" : "topbar-follow-resume"));
+    case "panel-agent": return agentBarShown() && pressControl(document.getElementById("agent-bar-fold")); // no Agent bar in the Design System view and Use Cases: nothing to fold, nothing to store
     case "zoom-in":
     case "zoom-out":
-      if (currentView === "board") return pressControl(id === "zoom-in" ? boardZoomPlusBtn : boardZoomMinusBtn);
       if (canvasControlsEl.hidden) return false;
       stepZoom(id === "zoom-in" ? 1 : -1);
       return true;
@@ -2554,11 +3486,11 @@ function runShortcut(id) {
       return true;
     case "leave":
       // The comment layer's Escape first cancels a re-anchor pick or closes the popover; the next one leaves comment mode.
-      if (commentCanvas.handleEscape()) return true;
+      if ((currentView === "board" ? boardCanvas : commentCanvas).handleEscape()) return true;
       // Inspect mode's Escape first clears the focused element, the next one leaves the mode.
       if (activeMode === "inspect" && inspectorPanel.getFocusedDomId()) clearInspectFocus();
       else if (activeMode !== "none") setMode(activeMode);
-      else return false;
+      else if (!toolPanels.close(true)) return false; // then the Notes or Comments panel
       return true;
     default:
       // Everything else is "click its control": modes, status bar, follow, panels, project menu and its items, the Board toolbar.
@@ -2576,7 +3508,7 @@ function onShortcutKeydown(evt) {
     return;
   }
   // Escape pressed inside the screen frame while a top-document overlay is open: the overlay's own Escape handlers listen on the top document, so hand the key over to them. It closes that overlay and nothing else.
-  if (evt.key === "Escape" && overlay && evt.target?.ownerDocument !== document) {
+  if (evt.key === "Escape" && overlay && evt.target?.ownerDocument && evt.target.ownerDocument !== document) {
     evt.preventDefault();
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     return;
@@ -2592,7 +3524,10 @@ document.addEventListener("keydown", onShortcutKeydown);
 /** A press inside the screen frame never reaches the top document, where the open menus and popovers listen for "outside" clicks: replay it on the body so they close like for any outside click. Dialogs are modal and stay. */
 function closeOverlaysOnFramePress(evt) {
   const overlay = openOverlay();
-  if (!overlay || !dialogScrimEl.hidden || shortcutsDialog.isOpen() || mcpDialog.isOpen() || whatsNewDialog.isOpen()) return;
+  if (!overlay || document.querySelector("dialog.float-dialog[open]")) return; // dialogs are modal and stay
+  // A native popover's light dismiss never sees a press inside the frame's document.
+  if (overlay === "zoom-menu") zoomPill.close();
+  settingsMenu.close();
   document.body.dispatchEvent(new (evt.type === "click" ? MouseEvent : Event)(evt.type, { bubbles: true }));
 }
 

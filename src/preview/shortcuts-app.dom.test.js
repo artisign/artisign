@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import html from "./index.html?raw";
 import { fakeSettings } from "./fake-settings.test-helper.js";
+import { installDialogStubs, pressEscape } from "./dialog-stub.test-helper.js";
 
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
 
@@ -54,12 +55,17 @@ function stubDaemon() {
 // jsdom has no HTMLDialogElement.show()/close(); the comment popover is a non-modal <dialog>.
 HTMLDialogElement.prototype.show ??= function () { this.setAttribute("open", ""); };
 HTMLDialogElement.prototype.close ??= function () { this.removeAttribute("open"); };
+Element.prototype.scrollIntoView ??= () => {}; // jsdom has none; the inspector model scrolls its (detached) row
 
 const flush = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 };
 const $ = (sel) => document.querySelector(sel);
 const pressed = (id) => document.getElementById(id).getAttribute("aria-pressed");
+const modalOpen = (id) => /** @type {HTMLDialogElement} */ (document.getElementById(id)).open;
+const zoomOpen = () => $("#zoom-menu").hasAttribute("data-open"); // jsdom has no Popover API, so the fallback toggles data-open
+/** Inspect mode's selection shows as the outline over the canvas (the Elements list is gone, CHR-1267). */
+const inspectFocused = () => !$("#inspect-overlay").hidden;
 
 /** Dispatches a keydown on `target` and returns whether it was left un-prevented. */
 function key(k, init = {}, target = document.body) {
@@ -80,6 +86,7 @@ let documentListeners = [];
 const nativeAddEventListener = document.addEventListener.bind(document);
 
 beforeEach(() => {
+  installDialogStubs();
   memoryStorage.clear();
   vi.resetModules();
   document.body.innerHTML = bodyHtml;
@@ -100,10 +107,13 @@ describe("hints", () => {
   it("fills the tooltip key slots and the menu hints from the mapping (non-mac strings)", async () => {
     await boot();
     expect($("#flow-mode-toggle").dataset.shortcut).toBe("F");
-    expect($("#sidebar-context-collapse").dataset.shortcut).toBe("\\");
-    expect($("#follow-toggle-toggle").dataset.shortcut).toBe("W");
-    expect($('.zoom-button[data-zoom="fit"] .chrome-menu-hint').textContent).toBe("Shift+1");
-    expect($('.zoom-step-button[data-zoom-step="out"] .chrome-menu-hint').textContent).toBe("−");
+    expect($("#sidebar-screens-collapse").dataset.shortcut).toBe("[");
+    expect($("#follow-label").dataset.shortcut).toBe("W");
+    expect($("#follow-resume").dataset.shortcut).toBe("R");
+    expect($("#agent-bar-fold").dataset.shortcut).toBe("]");
+    expect($('#zoom-menu .zoom-button[data-zoom="fit"] .zoom-preset-hint').textContent).toBe("Shift+1");
+    expect($("#zoom-out").dataset.shortcut).toBe("−");
+    expect($("#zoom-in").dataset.shortcut).toBe("+");
     expect($("#menu-action-open .chrome-menu-hint").textContent).toBe("O");
     expect($("#menu-label-open .chrome-menu-hint").textContent).toBe("P");
   });
@@ -116,10 +126,8 @@ describe("modes", () => {
     expect(pressed("flow-mode-toggle")).toBe("true");
     key("c");
     expect([pressed("flow-mode-toggle"), pressed("comment-mode-toggle")]).toEqual(["false", "true"]);
-    expect($("#sidebar-context").dataset.collapsed).toBe("true"); // CHR-1248: comment mode works on the canvas, Context stays as it was
     key("i");
     expect([pressed("comment-mode-toggle"), pressed("inspect-mode-toggle")]).toEqual(["false", "true"]);
-    expect($("#inspector").dataset.collapsed).toBe("false"); // inspect opens Elements
     key("Escape");
     expect(pressed("inspect-mode-toggle")).toBe("false");
     key("f");
@@ -127,16 +135,16 @@ describe("modes", () => {
     expect(pressed("flow-mode-toggle")).toBe("false");
   });
 
-  it("S toggles the status bar, W the follow toggle", async () => {
+  it("W toggles follow; S does nothing (no status bar any more)", async () => {
     await boot();
-    key("s");
-    expect(pressed("status-bar-toggle")).toBe("true");
+    expect(key("s")).toBe(true); // not handled: the key is left alone
+    expect($("#status-bar-overlay")).toBeNull();
     key("w");
-    expect($("#follow-toggle").dataset.state).toBe("following");
+    expect($("#follow-switch").checked).toBe(true);
     key("r"); // not paused: nothing to resume
-    expect($("#follow-toggle").dataset.state).toBe("following");
+    expect($("#follow-switch").checked).toBe(true);
     key("w");
-    expect($("#follow-toggle").dataset.state).toBe("off");
+    expect($("#follow-switch").checked).toBe(false);
   });
 });
 
@@ -168,12 +176,30 @@ describe("guards", () => {
 
   it("does nothing while a dialog is open, except its own keys", async () => {
     await boot();
-    $("#dialog-scrim").hidden = false;
-    $("#open-project-dialog").hidden = false;
+    $("#open-project-dialog").showModal();
     key("f");
-    key("3");
+    key("2");
     expect(pressed("flow-mode-toggle")).toBe("false");
     expect($('[data-view="board"]').getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("an open native popover menu (the Use Cases filter and sort menus) holds the keys, like any open menu", async () => {
+    await boot();
+    const menu = document.createElement("div");
+    menu.className = "chrome-menu";
+    menu.setAttribute("popover", "manual"); // closed popovers carry no `hidden`
+    document.body.append(menu);
+    let open = false;
+    const matches = menu.matches.bind(menu);
+    menu.matches = (selector) => (selector === ":popover-open" ? open : matches(selector)); // jsdom has no :popover-open
+    key("f");
+    expect(pressed("flow-mode-toggle")).toBe("true"); // closed: the key acts
+    open = true;
+    key("f");
+    expect(pressed("flow-mode-toggle")).toBe("true"); // open: the key is the menu's, F does not turn the mode off
+    open = false;
+    key("f");
+    expect(pressed("flow-mode-toggle")).toBe("false");
   });
 
   it("while the zoom menu is open only the zoom keys act", async () => {
@@ -187,27 +213,30 @@ describe("guards", () => {
 });
 
 describe("views, panels, filter, theme", () => {
-  it("1 / 2 / 3 switch the view like the tabs", async () => {
+  it("1 / 2 / 3 / 4 switch the view like the tabs, in the view bar's order", async () => {
     await boot();
-    key("3");
+    key("2");
     expect($('[data-view="board"]').getAttribute("aria-pressed")).toBe("true");
     expect($("#board-view").hidden).toBe(false);
-    key("2");
+    key("3");
     expect($('[data-view="design-system"]').getAttribute("aria-pressed")).toBe("true");
+    key("4");
+    expect($('[data-view="usecases"]').getAttribute("aria-pressed")).toBe("true");
     key("1");
     expect($('[data-view="screens"]').getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("[ \\ ] toggle the three panels (and persist like the buttons)", async () => {
+  it("[ folds the left card (and persists like the button)", async () => {
     await boot();
     key("[");
     expect($("#sidebar-screens").dataset.collapsed).toBe("true");
     await flush();
     expect(settings.prefs["artisign.sidebar-screens.collapsed"]).toBe("true");
+    key("[");
+    expect($("#sidebar-screens").dataset.collapsed).toBe("false");
+    key("]"); // the Elements panel is gone: nothing to toggle
     key("\\");
-    expect($("#sidebar-context").dataset.collapsed).toBe("false");
-    key("]");
-    expect($("#inspector").dataset.collapsed).toBe("false");
+    expect($("#sidebar-screens").dataset.collapsed).toBe("false");
   });
 
   it("/ focuses the screen filter (opening a collapsed Screens panel) without typing the slash", async () => {
@@ -237,21 +266,27 @@ describe("views, panels, filter, theme", () => {
 });
 
 describe("zoom", () => {
-  it("Screens: Shift+digits pick the presets, + / - step along them", async () => {
+  const fitPressed = () => $("#zoom-fit").getAttribute("aria-pressed");
+  it("Screens: Shift+digits pick the presets, + / - step along the ladder", async () => {
     await boot();
-    expect($("#zoom-label").textContent).toBe("Fit");
+    expect(fitPressed()).toBe("true");
     shift("%", "Digit5");
     expect($("#zoom-label").textContent).toBe("50%");
+    expect(fitPressed()).toBe("false");
     key("+", { shiftKey: true });
+    expect($("#zoom-label").textContent).toBe("75%");
+    key("=");
     expect($("#zoom-label").textContent).toBe("100%");
+    key("=");
+    key("=");
     key("=");
     expect($("#zoom-label").textContent).toBe("200%");
     key("+", { shiftKey: true }); // already the largest
     expect($("#zoom-label").textContent).toBe("200%");
     key("-");
-    expect($("#zoom-label").textContent).toBe("100%");
+    expect($("#zoom-label").textContent).toBe("150%");
     shift("!", "Digit1");
-    expect($("#zoom-label").textContent).toBe("Fit");
+    expect(fitPressed()).toBe("true");
     shift(")", "Digit0");
     expect($("#zoom-label").textContent).toBe("100%");
     shift("@", "Digit2");
@@ -260,39 +295,46 @@ describe("zoom", () => {
 
   it("is a no-op where there is no zoom control (Design System)", async () => {
     await boot();
-    key("2");
+    key("3");
     shift("%", "Digit5");
     key("1");
-    expect($("#zoom-label").textContent).toBe("Fit");
+    expect($("#zoom-fit").getAttribute("aria-pressed")).toBe("true");
+    expect($("#zoom-label").textContent).toBe("100%");
   });
 
-  it("Board: E / G toggle edges and clusters, +/- drive the slider, Shift+1 is Fit all", async () => {
+  it("Board: E is the Flow tool (flow arrows), G toggles clusters, Shift+G collapses all, +/- and the presets drive the Board's zoom, Shift+1 is Fit all", async () => {
     await boot();
-    key("3");
+    key("2");
     await flush();
-    expect(pressed("board-edges-toggle")).toBe("true");
+    expect(pressed("flow-mode-toggle")).toBe("true"); // the arrows are on
     key("e");
-    expect(pressed("board-edges-toggle")).toBe("false");
+    expect(pressed("flow-mode-toggle")).toBe("false");
+    key("e");
+    expect(pressed("flow-mode-toggle")).toBe("true");
+    key("f"); // F is the Flow tool of the Screens view: nothing here
+    expect(pressed("flow-mode-toggle")).toBe("true");
     expect(pressed("board-clusters-toggle")).toBe("true");
     key("g");
     expect(pressed("board-clusters-toggle")).toBe("false");
-    const before = Number($("#board-zoom-range").value);
+    key("g");
+    const before = Number($("#zoom-range").value);
     key("-");
-    expect(Number($("#board-zoom-range").value)).toBeLessThan(before);
-    const fitAll = vi.fn();
-    const hundred = vi.fn();
-    $("#board-fitall-btn").addEventListener("click", fitAll);
-    $("#board-100-btn").addEventListener("click", hundred);
-    shift("!", "Digit1");
-    expect(fitAll).toHaveBeenCalledTimes(1);
+    expect(Number($("#zoom-range").value)).toBeLessThan(before);
+    shift("@", "Digit2");
+    expect($("#zoom-label").textContent).toBe("200%");
+    shift("%", "Digit5");
+    expect($("#zoom-label").textContent).toBe("50%");
     shift(")", "Digit0");
-    expect(hundred).toHaveBeenCalledTimes(1);
+    expect($("#zoom-label").textContent).toBe("100%");
+    shift("!", "Digit1"); // Fit all computes its own value; the pill's Fit button reads it
+    expect($("#zoom-fit-label").textContent).toBe("Fit all");
     // Board keys do nothing in Screens.
     key("1");
-    shift("!", "Digit1"); // in Screens that is the zoom preset, not Fit all
-    expect(fitAll).toHaveBeenCalledTimes(1);
+    expect($("#zoom-fit-label").textContent).toBe("Fit");
     key("e");
-    expect(pressed("board-edges-toggle")).toBe("false");
+    expect(pressed("flow-mode-toggle")).toBe("false"); // E is not the Flow tool here, and nothing else took it
+    key("f");
+    expect(pressed("flow-mode-toggle")).toBe("true"); // F is
   });
 });
 
@@ -306,33 +348,45 @@ describe("project menu", () => {
     key("Escape");
     expect($("#project-menu").hidden).toBe(true);
     key("o"); // outside the menu O is nothing
-    expect($("#dialog-scrim").hidden).toBe(true);
+    expect(modalOpen("open-project-dialog")).toBe(false);
     key("p");
     key("n");
     expect($("#project-menu").hidden).toBe(true);
-    expect($("#dialog-scrim").hidden).toBe(false);
-    expect($("#init-project-dialog").hidden).toBe(false);
+    expect(modalOpen("init-project-dialog")).toBe(true);
+    expect(modalOpen("open-project-dialog")).toBe(false);
   });
 });
 
 describe("reference dialog", () => {
   it("? opens the list built from the mapping, ? or Esc closes it, and no other key acts meanwhile", async () => {
     await boot();
-    expect($("#shortcuts-scrim").hidden).toBe(true);
+    expect(modalOpen("shortcuts-dialog")).toBe(false);
     key("?", { shiftKey: true });
-    expect($("#shortcuts-scrim").hidden).toBe(false);
-    const rows = [...document.querySelectorAll("#shortcuts-dialog .shortcuts-row")].map((r) => [r.firstChild.textContent, r.lastChild.textContent]);
-    expect(rows).toContainEqual(["Flow mode", "F"]);
+    expect(modalOpen("shortcuts-dialog")).toBe(true);
+    // One `kbd` per key: "Shift+1" is two caps, shown here joined.
+    const rows = [...document.querySelectorAll("#shortcuts-dialog .shortcut-row")].map((r) => [r.querySelector("dt").textContent, [...r.querySelectorAll("kbd")].map((k) => k.textContent).join("+")]);
+    for (const row of [["Comment", "C"], ["Inspect", "I"], ["Notes", "N"], ["Comments", "M"], ["Tool bar", "\\"]]) expect(rows).toContainEqual(row);
+    // CHR-1283 / CHR-1284 / CHR-1288: the view a key belongs to is named in its row, and the Design system row is gone.
+    expect(rows).toContainEqual(["Flow · Screens", "F"]);
+    expect(rows.map((r) => r[0])).not.toContain("Design system");
     expect(rows).toContainEqual(["Fit", "Shift+1"]);
-    expect(rows).toContainEqual(["Collapse all", "Shift+G"]);
-    expect(rows).toContainEqual(["Close, leave mode", "Esc"]);
+    expect(rows).toContainEqual(["Collapse all · Board", "Shift+G"]);
+    expect(rows).toContainEqual(["Zoom in, out", "+ + −".replace(/ /g, "")]); // the two zoom keys are one row, as designed
+    expect(rows).toContainEqual(["Find a screen", "/"]);
+    // The groups are in the design's order, General spanning two columns.
+    expect([...document.querySelectorAll("#shortcuts-dialog .shortcuts-group-title")].map((t) => t.textContent)).toEqual(["Canvas tools", "Panel tools", "Zoom", "Views", "Agent", "Fold cards", "Project", "General"]); // CHR-1288: canvas tools first, then panel tools
+    expect(document.querySelector("#shortcuts-dialog .shortcuts-group--wide .shortcuts-group-title").textContent).toBe("General");
+    expect(rows).toContainEqual(["Open project, in the menu", "O"]);
+    expect(rows).toContainEqual(["Flow arrows · Board", "E"]);
+    expect(rows).toContainEqual(["Show resolved comments", "Shift+M"]);
+    expect(rows).toContainEqual(["Close, leave a tool", "Esc"]);
     key("f");
     expect(pressed("flow-mode-toggle")).toBe("false");
-    key("Escape");
-    expect($("#shortcuts-scrim").hidden).toBe(true);
+    expect(pressEscape($("#shortcuts-dialog"))).toBe(true);
+    expect(modalOpen("shortcuts-dialog")).toBe(false);
     key("?", { shiftKey: true });
     key("?", { shiftKey: true });
-    expect($("#shortcuts-scrim").hidden).toBe(true);
+    expect(modalOpen("shortcuts-dialog")).toBe(false);
   });
 });
 
@@ -354,9 +408,9 @@ describe("Escape consumed by an overlay does not also leave the mode", () => {
     key("c");
     key("p");
     key("o");
-    expect($("#dialog-scrim").hidden).toBe(false);
-    key("Escape");
-    expect($("#dialog-scrim").hidden).toBe(true);
+    expect(modalOpen("open-project-dialog")).toBe(true);
+    pressEscape($("#open-project-dialog")); // the browser closes a modal dialog on Escape; the mode must stay
+    expect(modalOpen("open-project-dialog")).toBe(false);
     expect(pressed("comment-mode-toggle")).toBe("true");
   });
 
@@ -364,7 +418,8 @@ describe("Escape consumed by an overlay does not also leave the mode", () => {
     await boot();
     $("#flow-mode-toggle").click();
     // Chrome focuses a clicked toggle, so its tooltip is up while the mode is on.
-    $("#flow-mode-toggle").dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    $("#zoom-out").dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 450)); // the open delay
     expect($("#chrome-tooltip").hidden).toBe(false);
     key("Escape");
     expect($("#chrome-tooltip").hidden).toBe(true);
@@ -376,7 +431,7 @@ describe("Escape consumed by an overlay does not also leave the mode", () => {
     key("i");
     $("#zoom-trigger").click();
     key("Escape");
-    expect($("#zoom-menu").hidden).toBe(true);
+    expect(zoomOpen()).toBe(false);
     expect(pressed("inspect-mode-toggle")).toBe("true");
   });
 });
@@ -414,9 +469,9 @@ describe("keys pressed inside the screen frame", () => {
     await flush(); // entries
     key("i");
     doc.getElementById("child").click();
-    expect($(".inspector-entry-focused")).not.toBeNull();
+    expect(inspectFocused()).toBe(true);
     frameKey(doc, "Escape");
-    expect($(".inspector-entry-focused")).toBeNull();
+    expect(inspectFocused()).toBe(false);
     expect(pressed("inspect-mode-toggle")).toBe("true");
     frameKey(doc, "Escape");
     expect(pressed("inspect-mode-toggle")).toBe("false");
@@ -430,11 +485,11 @@ describe("Escape in a text field", () => {
     await flush();
     key("i");
     doc.getElementById("child").click();
-    expect($(".inspector-entry-focused")).not.toBeNull();
+    expect(inspectFocused()).toBe(true);
     const filter = $("#screen-filter-input");
     filter.focus();
     key("Escape", {}, filter);
-    expect($(".inspector-entry-focused")).toBeNull();
+    expect(inspectFocused()).toBe(false);
     expect(pressed("inspect-mode-toggle")).toBe("true");
   });
 
@@ -455,18 +510,18 @@ describe("zoom steps", () => {
   it("step from the effective Fit scale and never zoom the wrong way", async () => {
     await boot();
     const holder = $("#screen-holder");
-    holder.style.setProperty("--zoom", "0.35");
+    holder.style.setProperty("--zoom", "0.04");
     key("-");
-    expect($("#zoom-label").textContent).toBe("Fit"); // already below 50%: out does nothing
+    expect($("#zoom-fit").getAttribute("aria-pressed")).toBe("true"); // already below the smallest step: out does nothing
     key("+", { shiftKey: true });
-    expect($("#zoom-label").textContent).toBe("50%");
+    expect($("#zoom-label").textContent).toBe("5%");
     shift("!", "Digit1");
     holder.style.setProperty("--zoom", "0.8");
     key("-");
-    expect($("#zoom-label").textContent).toBe("50%");
+    expect($("#zoom-label").textContent).toBe("75%");
     shift("!", "Digit1");
     holder.style.setProperty("--zoom", "0.8");
-    $('.zoom-step-button[data-zoom-step="in"]').click(); // the menu item takes the same path
+    $("#zoom-in").click(); // the pill button takes the same path
     expect($("#zoom-label").textContent).toBe("100%");
   });
 
@@ -488,7 +543,7 @@ describe("reference dialog focus", () => {
     key("?", { shiftKey: true });
     expect(document.activeElement).toBe($("#shortcuts-dialog"));
     expect($("#chrome-tooltip").hidden).toBe(true);
-    key("Escape");
+    pressEscape($("#shortcuts-dialog"));
   });
 });
 
@@ -496,10 +551,10 @@ describe("zoom preset keys and the zoom menu", () => {
   it("close an open zoom menu like the button click (focus to the trigger), but leave focus alone when it was closed", async () => {
     await boot();
     $("#zoom-trigger").click();
-    expect($("#zoom-menu").hidden).toBe(false);
+    expect(zoomOpen()).toBe(true);
     shift("@", "Digit2");
     expect($("#zoom-label").textContent).toBe("200%");
-    expect($("#zoom-menu").hidden).toBe(true);
+    expect(zoomOpen()).toBe(false);
     expect(document.activeElement).toBe($("#zoom-trigger"));
     const flow = $("#flow-mode-toggle");
     flow.focus();
@@ -519,9 +574,9 @@ describe("IME in a text field", () => {
     filter.focus();
     key("Escape", { isComposing: true }, filter);
     key("Escape", { keyCode: 229 }, filter);
-    expect($(".inspector-entry-focused")).not.toBeNull();
+    expect(inspectFocused()).toBe(true);
     key("Escape", {}, filter);
-    expect($(".inspector-entry-focused")).toBeNull();
+    expect(inspectFocused()).toBe(false);
   });
 });
 
@@ -535,9 +590,32 @@ describe("a top-document overlay and the screen frame", () => {
     doc.getElementById("child").click();
     expect($("#project-menu").hidden).toBe(true);
     $("#zoom-trigger").click();
-    expect($("#zoom-menu").hidden).toBe(false);
+    expect(zoomOpen()).toBe(true);
     doc.getElementById("child").dispatchEvent(new doc.defaultView.Event("pointerdown", { bubbles: true }));
-    expect($("#zoom-menu").hidden).toBe(true);
+    expect(zoomOpen()).toBe(false);
+  });
+
+  it("a press inside the frame closes the zoom popover on the native path too", async () => {
+    const menu = $("#zoom-menu");
+    let open = false;
+    menu.showPopover = () => {
+      open = true;
+      menu.dispatchEvent(new Event("toggle"));
+    };
+    menu.hidePopover = () => {
+      open = false;
+      menu.dispatchEvent(new Event("toggle"));
+    };
+    const matches = menu.matches.bind(menu);
+    menu.matches = (selector) => (selector === ":popover-open" ? open : matches(selector));
+    await boot();
+    const doc = frameDoc();
+    $("#zoom-trigger").dispatchEvent(new Event("click", { bubbles: true })); // the browser's invoker opens it
+    menu.showPopover();
+    expect(open).toBe(true);
+    doc.getElementById("child").dispatchEvent(new doc.defaultView.Event("pointerdown", { bubbles: true }));
+    expect(open).toBe(false);
+    expect($("#zoom-trigger").getAttribute("aria-expanded")).toBe("false");
   });
 
   it("Escape from the frame closes the open overlay and nothing else", async () => {
@@ -550,7 +628,7 @@ describe("a top-document overlay and the screen frame", () => {
     expect(pressed("flow-mode-toggle")).toBe("true");
     $("#zoom-trigger").click();
     frameKey(doc, "Escape");
-    expect($("#zoom-menu").hidden).toBe(true);
+    expect(zoomOpen()).toBe(false);
     expect(pressed("flow-mode-toggle")).toBe("true");
     frameKey(doc, "Escape"); // nothing open: leaves the mode
     expect(pressed("flow-mode-toggle")).toBe("false");
@@ -562,6 +640,6 @@ describe("a top-document overlay and the screen frame", () => {
     key("p");
     frameKey(doc, "n");
     expect($("#project-menu").hidden).toBe(true);
-    expect($("#dialog-scrim").hidden).toBe(false);
+    expect(modalOpen("init-project-dialog")).toBe(true);
   });
 });

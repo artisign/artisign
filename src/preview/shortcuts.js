@@ -24,46 +24,47 @@
  * }} ShortcutDef
  */
 
-export const SHORTCUT_GROUPS = ["Modes", "Views", "Zoom", "Board", "Panels", "Project", "General"];
+export const SHORTCUT_GROUPS = ["Canvas tools", "Panel tools", "Views", "Zoom", "Agent", "Fold cards", "Project", "General"];
 
 /** @type {ShortcutDef[]} */
 export const SHORTCUTS = [
-  { id: "flow", group: "Modes", label: "Flow mode", key: "f", display: "F" },
-  { id: "comment", group: "Modes", label: "Comment mode", key: "c", display: "C" },
-  { id: "inspect", group: "Modes", label: "Inspect mode", key: "i", display: "I" },
-  { id: "status-bar", group: "Modes", label: "Status bar", key: "s", display: "S" },
-  { id: "follow", group: "Modes", label: "Follow", key: "w", display: "W" },
-  { id: "follow-resume", group: "Modes", label: "Resume follow", key: "r", display: "R" },
+  // The side tool bar (CHR-1268), in its order and its two groups (CHR-1288): the tools that act on the canvas, then the tools that open a panel. `view` marks a key that only the named view has (CHR-1283): the Flow tool is F in the Screens view and E on the Board; Clusters and Collapse all belong to the Board.
+  { id: "comment", group: "Canvas tools", label: "Comment", key: "c", display: "C" },
+  { id: "inspect", group: "Canvas tools", label: "Inspect", key: "i", display: "I" },
+  { id: "flow", group: "Canvas tools", label: "Flow", key: "f", display: "F", view: "screens" },
+  { id: "board-edges", group: "Canvas tools", label: "Flow arrows", key: "e", display: "E", view: "board" },
+  { id: "board-clusters", group: "Canvas tools", label: "Clusters", key: "g", display: "G", view: "board" },
+  { id: "board-collapse-all", group: "Canvas tools", label: "Collapse all", key: "g", shift: true, display: "G", view: "board" },
+  { id: "notes", group: "Panel tools", label: "Notes", key: "n", display: "N" },
+  { id: "comments", group: "Panel tools", label: "Comments", key: "m", display: "M" },
+  { id: "show-resolved", group: "Panel tools", label: "Show resolved comments", key: "m", shift: true, display: "M" }, // Screens and Board; the tool is hidden in the other views, so the key does nothing there
 
   { id: "view-screens", group: "Views", label: "Screens", key: "1", display: "1", target: "screens" },
-  { id: "view-design-system", group: "Views", label: "Design System", key: "2", display: "2", target: "design-system" },
-  { id: "view-board", group: "Views", label: "Board", key: "3", display: "3", target: "board" },
+  { id: "view-board", group: "Views", label: "Board", key: "2", display: "2", target: "board" },
+  { id: "view-design-system", group: "Views", label: "Design System", key: "3", display: "3", target: "design-system" },
+  { id: "view-usecases", group: "Views", label: "Use Cases", key: "4", display: "4", target: "usecases" },
 
-  { id: "zoom-fit", group: "Zoom", label: "Fit", code: "Digit1", shift: true, display: "1", zoom: "fit", view: "screens" },
-  { id: "zoom-50", group: "Zoom", label: "50%", code: "Digit5", shift: true, display: "5", zoom: 0.5, view: "screens" },
-  { id: "zoom-100", group: "Zoom", label: "100%", code: "Digit0", shift: true, display: "0", zoom: 1, view: "screens" },
-  { id: "zoom-200", group: "Zoom", label: "200%", code: "Digit2", shift: true, display: "2", zoom: 2, view: "screens" },
+  { id: "zoom-fit", group: "Zoom", label: "Fit", code: "Digit1", shift: true, display: "1", zoom: "fit" },
+  { id: "zoom-50", group: "Zoom", label: "50%", code: "Digit5", shift: true, display: "5", zoom: 0.5 },
+  { id: "zoom-100", group: "Zoom", label: "100%", code: "Digit0", shift: true, display: "0", zoom: 1 },
+  { id: "zoom-200", group: "Zoom", label: "200%", code: "Digit2", shift: true, display: "2", zoom: 2 },
   { id: "zoom-in", group: "Zoom", label: "Zoom in", key: "+", alt: ["="], char: true, display: "+", aria: "Plus" },
   { id: "zoom-out", group: "Zoom", label: "Zoom out", key: "-", alt: ["_"], char: true, display: "−", aria: "-" },
 
-  // Same keys as the Screens zoom presets; the active view picks which one applies.
-  { id: "board-fit-all", group: "Board", label: "Fit all", code: "Digit1", shift: true, display: "1", view: "board" },
-  { id: "board-100", group: "Board", label: "100%", code: "Digit0", shift: true, display: "0", view: "board" },
-  { id: "board-edges", group: "Board", label: "Edges", key: "e", display: "E", view: "board" },
-  { id: "board-clusters", group: "Board", label: "Clusters", key: "g", display: "G", view: "board" },
-  { id: "board-collapse-all", group: "Board", label: "Collapse all", key: "g", shift: true, display: "G", view: "board" },
+  { id: "follow", group: "Agent", label: "Follow the agent", key: "w", display: "W" },
+  { id: "follow-resume", group: "Agent", label: "Resume following", key: "r", display: "R" },
 
-  { id: "panel-screens", group: "Panels", label: "Screens panel", key: "[", char: true, display: "[" },
-  { id: "panel-context", group: "Panels", label: "Context panel", key: "\\", char: true, display: "\\" },
-  { id: "panel-elements", group: "Panels", label: "Elements panel", key: "]", char: true, display: "]" },
+  { id: "panel-screens", group: "Fold cards", label: "Project card", key: "[", char: true, display: "[" },
+  { id: "tool-bar-fold", group: "Fold cards", label: "Tool bar", key: "\\", char: true, display: "\\" },
+  { id: "panel-agent", group: "Fold cards", label: "Agent bar", key: "]", char: true, display: "]" },
 
   { id: "project-menu", group: "Project", label: "Project menu", key: "p", display: "P" },
-  { id: "menu-open", group: "Project", label: "Open project (in menu)", key: "o", display: "O", overlay: "project-menu" },
-  { id: "menu-new", group: "Project", label: "New project (in menu)", key: "n", display: "N", overlay: "project-menu" },
+  { id: "menu-open", group: "Project", label: "Open project, in the menu", key: "o", display: "O", overlay: "project-menu" },
+  { id: "menu-new", group: "Project", label: "New project, in the menu", key: "n", display: "N", overlay: "project-menu" },
 
-  { id: "filter", group: "General", label: "Filter screens", key: "/", char: true, display: "/" },
+  { id: "filter", group: "General", label: "Find a screen", key: "/", char: true, display: "/" },
   { id: "theme", group: "General", label: "Cycle theme", key: "t", display: "T" },
-  { id: "leave", group: "General", label: "Close, leave mode", key: "Escape", display: "Esc", aria: "Escape" },
+  { id: "leave", group: "General", label: "Close, leave a tool", key: "Escape", display: "Esc", aria: "Escape" },
   { id: "help", group: "General", label: "This list", key: "?", char: true, display: "?" },
 ];
 
@@ -147,10 +148,17 @@ export function resolveShortcut(event, { view, overlay, mac }) {
     if (def.view === "board" && view !== "board") continue;
     if (def.view === "screens" && view === "board") continue;
     if (event.repeat && def.id !== "zoom-in" && def.id !== "zoom-out") return null;
-    if (def.overlay) return overlay === def.overlay ? def.id : null;
+    // An overlay-only key (N in the project menu) shares its letter with a tool: keep looking when this entry is not the one that applies.
+    if (def.overlay) {
+      if (overlay === def.overlay) return def.id;
+      continue;
+    }
     // While a menu or dialog is open only its own keys act: the zoom presets and +/- belong to the zoom menu.
-    if (overlay === "zoom-menu") return def.group === "Zoom" ? def.id : null;
-    if (overlay) return null;
+    if (overlay === "zoom-menu") {
+      if (def.group === "Zoom") return def.id;
+      continue;
+    }
+    if (overlay) continue;
     return def.id;
   }
   return null;

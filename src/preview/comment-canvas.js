@@ -1,7 +1,8 @@
 // CHR-1248 — comments on the canvas: one numbered pin per thread on its
 // anchored element, a popover with the thread next to it, comment mode's
-// hover outline and new-thread flow, re-anchoring, and the floating canvas
-// toolbar (Select, Comment, Show resolved, Hide pins).
+// hover outline and new-thread flow, and re-anchoring. The tools that drive it
+// (Comment, the thread list with its Open | Resolved tabs) live in the side tool
+// bar and the right column (CHR-1268); app.js calls setMode and setShowResolved.
 //
 // Everything here is an editor overlay in the PARENT document (#comment-layer
 // inside #canvas, in the canvas's scrolled content coordinates). The screen
@@ -9,9 +10,19 @@
 // render determinism: no pin, outline or popover can leak into stored screen
 // HTML or a get_screen response.
 //
-// The module owns no data fetching: app.js hands it the screen's comments
-// (GET /api/comments, events already applied server-side) and the actions
-// that post to the daemon.
+// One controller serves one or several documents (CHR-1263): a screen has one
+// frame, a mockup one per variant. The host (comment-hosts.js) says where the
+// layer, the scroll pane and the frames are; a thread belongs to the frame
+// whose key is its `variant` (a screen's thread has none: key null).
+//
+// The Board is a host too (CHR-1295): one frame per tile, keyed by screen (the
+// `keyOf` option), its pins drawn by board-comments.js (`host.pins: false`) and
+// its pointer caught in a parent layer (board-pick.js), which hands the hit it
+// found to `hover` and `pick` instead of this module listening in the tile.
+//
+// The module owns no data fetching: app.js hands it the shown scope's
+// comments (GET /api/comments, events already applied server-side) and the
+// actions that post to the daemon.
 
 import { icon } from "./icons.js";
 
@@ -36,14 +47,13 @@ export function numberThreads(threads) {
 
 /**
  * The threads that get a pin: open ones, plus resolved ones when "Show
- * resolved" is on; none at all while "Hide pins" is on.
+ * resolved" is on.
  * @template {{ status: "open" | "resolved" }} T
  * @param {T[]} threads
- * @param {{ showResolved: boolean, hidePins: boolean }} opts
+ * @param {{ showResolved: boolean }} opts
  * @returns {T[]}
  */
-export function pinnedThreads(threads, { showResolved, hidePins }) {
-  if (hidePins) return [];
+export function pinnedThreads(threads, { showResolved }) {
   return threads.filter((t) => t.status === "open" || showResolved);
 }
 
@@ -141,38 +151,61 @@ export function commentTarget(doc, target) {
 }
 
 /**
- * Roving-tabindex fallback for a horizontal toolbar where `focusgroup` is
- * unsupported: one item in the tab order, arrow keys (reversed in RTL),
- * Home/End, wrapping at the ends.
- * @param {HTMLElement} toolbar
- * @param {HTMLElement[]} items
+ * The element a comment-mode click or hover anchors to in a mockup variant
+ * (ADR-012): the nearest element with an authored id, or the whole variant
+ * (`el: null`, `id: null`) when there is none. A mockup has no screen root.
+ * @param {EventTarget | null} target
+ * @returns {{ el: Element | null, id: string | null }}
  */
-function installRovingTabindex(toolbar, items) {
-  items.forEach((b, i) => (b.tabIndex = i ? -1 : 0));
-  toolbar.addEventListener("focusin", (evt) => {
-    const target = /** @type {HTMLElement} */ (evt.target);
-    if (items.includes(target)) items.forEach((b) => (b.tabIndex = b === target ? 0 : -1));
-  });
-  toolbar.addEventListener("keydown", (evt) => {
-    const rtl = getComputedStyle(toolbar).direction === "rtl";
-    const steps = { ArrowRight: rtl ? -1 : 1, ArrowLeft: rtl ? 1 : -1 };
-    const current = items.indexOf(/** @type {HTMLElement} */ (evt.target));
-    if (current === -1) return;
-    let next;
-    if (evt.key === "Home") next = 0;
-    else if (evt.key === "End") next = items.length - 1;
-    else if (evt.key in steps) next = (current + steps[/** @type {"ArrowRight" | "ArrowLeft"} */ (evt.key)] + items.length) % items.length;
-    else return;
-    evt.preventDefault();
-    items[next].focus();
-  });
+export function mockupCommentTarget(target) {
+  const start = /** @type {Element | null} */ (target && typeof (/** @type {Element} */ (target).closest) === "function" ? target : null);
+  const el = start?.closest("[id]") ?? null;
+  return { el, id: el ? el.id : null };
 }
 
 /** @param {string | null} ref `<screen>.<node-id>` or null */
-function bareId(ref) {
+export function bareId(ref) {
   if (ref === null) return null;
   const dot = ref.indexOf(".");
   return dot === -1 ? ref : ref.slice(dot + 1);
+}
+
+/**
+ * One message of a thread: avatar, author, badge, age, text. Shared with the
+ * board's read-only preview (CHR-1264).
+ * @param {{ author: "human" | "agent", agent?: string, ts: string, text: string }} record
+ * @returns {HTMLLIElement}
+ */
+export function renderCommentMessage(record) {
+  const li = document.createElement("li");
+  li.className = "comment-message";
+  const meta = divEl("comment-message-meta");
+  const avatar = document.createElement("span");
+  avatar.className = "comment-avatar";
+  avatar.dataset.kind = record.author;
+  avatar.setAttribute("aria-hidden", "true");
+  const name = authorLabel(record);
+  avatar.textContent = name.slice(0, 2).toUpperCase();
+  const who = document.createElement("b");
+  who.textContent = name;
+  const badge = document.createElement("span");
+  badge.className = `comment-badge comment-badge--${record.author}`;
+  badge.textContent = record.author === "agent" ? "Agent" : "Human";
+  const time = document.createElement("time");
+  time.dateTime = record.ts;
+  time.dataset.tooltip = record.ts;
+  time.textContent = relativeTime(record.ts);
+  meta.append(avatar, who, badge, time);
+  const body = divEl("comment-message-body");
+  body.textContent = record.text;
+  li.append(meta, body);
+  return li;
+}
+
+function divEl(className) {
+  const el = document.createElement("div");
+  el.className = className;
+  return el;
 }
 
 // ---------------------------------------------------------------------------
@@ -180,71 +213,78 @@ function bareId(ref) {
 // ---------------------------------------------------------------------------
 
 /**
- * @typedef {{ id: string, node_id: string | null, author: "human" | "agent", agent?: string, status: "open" | "resolved", detached: boolean, reply_count: number }} ThreadInfo
- * @typedef {{ id: string, node_id: string | null, text: string, author: "human" | "agent", agent?: string, parent_id: string | null, resolved: boolean, ts: string }} CommentRecord
+ * @typedef {{ id: string, variant?: string, node_id: string | null, author: "human" | "agent", agent?: string, status: "open" | "resolved", detached: boolean, reply_count: number }} ThreadInfo
+ * @typedef {{ id: string, variant?: string, node_id: string | null, text: string, author: "human" | "agent", agent?: string, parent_id: string | null, resolved: boolean, ts: string }} CommentRecord
  * @typedef {{ ok: true } | { ok: false, message: string }} ActionResult
  * @typedef {{
  *   setMode: (on: boolean) => void,
- *   create: (nodeId: string | null, text: string) => Promise<ActionResult>,
+ *   create: (nodeId: string | null, text: string, variant: string | null) => Promise<ActionResult>,
  *   reply: (rootId: string, text: string) => Promise<ActionResult>,
  *   resolve: (rootId: string) => Promise<ActionResult>,
  *   reopen: (rootId: string) => Promise<ActionResult>,
  *   remove: (rootId: string) => Promise<ActionResult>,
- *   reanchor: (rootId: string, domId: string) => Promise<ActionResult>,
+ *   reanchor: (rootId: string, domId: string, variant: string | null) => Promise<ActionResult>,
  *   copy?: (text: string) => void,
+ *   openInScreens?: (rootId: string) => void,
  * }} CanvasActions
+ * @typedef {import("./comment-hosts.js").CommentHost} CommentHost
+ * @typedef {import("./comment-hosts.js").CommentFrame} CommentFrame
+ * @typedef {{ el: Element | null, id: string | null }} Hit
  */
 
 /**
  * @param {{
- *   canvasEl: HTMLElement,
- *   holderEl: HTMLElement,
- *   layerEl: HTMLElement,
- *   toolbarEl: HTMLElement,
+ *   host: CommentHost,
  *   bannerEl: HTMLElement,
- *   getDoc: () => Document | null,
  *   actions: CanvasActions,
- *   prefs?: { showResolved: boolean, hidePins: boolean },
- *   onPrefsChange?: (prefs: { showResolved: boolean, hidePins: boolean }) => void,
+ *   fallbackFocus?: (threadId: string | null) => HTMLElement | null,
+ *   keyOf?: (thread: ThreadInfo) => string | null,
+ *   canWrite?: () => boolean,
+ *   prefs?: { showResolved: boolean },
+ *   onPrefsChange?: (prefs: { showResolved: boolean }) => void,
+ *   onActiveChange?: () => void,
  * }} opts
  */
-export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, bannerEl, getDoc, actions, prefs, onPrefsChange }) {
-  /** @type {string | null} */
-  let screen = null;
+export function createCommentCanvas({ host: initialHost, bannerEl, actions, prefs, onPrefsChange, onActiveChange, fallbackFocus, keyOf: keyOfThread = (t) => t.variant ?? null, canWrite = () => true }) {
+  let host = initialHost;
+  /** @type {string | null} what the data belongs to ("screen:<name>" / "mockup:<name>"); a change closes the popover */
+  let scope = null;
   /** @type {CommentRecord[]} */
   let comments = [];
   /** @type {ThreadInfo[]} */
   let threads = [];
   let modeOn = false;
   let showResolved = prefs?.showResolved ?? false;
-  let hidePins = prefs?.hidePins ?? false;
   /** @type {string | null} the open thread's id, or "new" for a new thread */
   let activeId = null;
-  /** @type {string | null | undefined} the new thread's DOM id (null = screen level) */
+  /** @type {string | null | undefined} the new thread's DOM id (null = whole screen / whole variant) */
   let newTarget;
+  /** @type {string | null} the frame the new thread is being started in */
+  let newKey = null;
   /** @type {string | null} thread waiting for the element to re-anchor to */
   let reanchorFor = null;
-  /** @type {Element | null} */
-  let hoverEl = null;
+  /** @type {{ key: string | null, hit: Hit } | null} */
+  let hover = null;
   let busy = false;
   let errorText = "";
   let menuOpen = false;
   let confirmDelete = false;
-  /** @type {Document | null} */
-  let attachedDoc = null;
-  let detachDoc = () => {};
+  /** Whether the last render knew writing as allowed: a zoom across the Board's limit re-renders the popover and the banner. */
+  let wasWritable = true;
+  /** The attached documents, one per frame key, each with its listener cleanup. @type {Map<string | null, () => void>} */
+  const attached = new Map();
 
   // Layer parts. The popover is kept across re-renders so a reply being typed survives an SSE refresh.
-  layerEl.replaceChildren();
   const outlineEl = div("comment-target-outline");
   const hoverOutlineEl = div("comment-hover-outline");
   const pinsEl = div("comment-pins");
+  const dimsEl = div("comment-dims");
   // A native non-modal <dialog>, opened with show(): it must stay out of the top layer to scroll with the canvas next to its element.
   const popoverEl = document.createElement("dialog");
   popoverEl.className = "comment-popover";
   outlineEl.hidden = true;
   hoverOutlineEl.hidden = true;
-  layerEl.append(outlineEl, hoverOutlineEl, pinsEl, popoverEl);
+  mount();
 
   const popHeader = div("comment-popover-header");
   const popAlert = div("comment-popover-alert");
@@ -281,41 +321,15 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
   const popFoot = div("comment-popover-foot");
   popFoot.append(popHint, cancelBtn);
   popComposer.append(composerRow, mentionList, popError, popFoot);
+  // Where writing is off (the Board below its zoom limit) the composer gives way to this line.
+  const popLocked = document.createElement("p");
+  popLocked.className = "comment-popover-hint comment-popover-locked";
+  popLocked.hidden = true;
   const menuEl = document.createElement("div");
   menuEl.className = "chrome-menu comment-popover-menu";
   menuEl.setAttribute("role", "menu");
   menuEl.hidden = true;
-  popoverEl.append(popHeader, popAlert, popMessages, popComposer, menuEl);
-
-  // Toolbar.
-  toolbarEl.replaceChildren();
-  toolbarEl.setAttribute("role", "toolbar");
-  toolbarEl.setAttribute("aria-label", "Canvas tools");
-  const selectBtn = toolBtn("arrow_selector_tool", "Select", "comment-tool-select");
-  const commentBtn = toolBtn("chat_bubble", "Comment (C)", "comment-tool-comment");
-  const divider = document.createElement("span");
-  divider.className = "comment-toolbar-divider";
-  divider.setAttribute("role", "separator");
-  divider.setAttribute("aria-orientation", "vertical");
-  const resolvedBtn = textBtn("Show resolved", "comment-tool-resolved");
-  const hideBtn = textBtn("Hide pins", "comment-tool-hide");
-  toolbarEl.append(selectBtn, commentBtn, divider, resolvedBtn, hideBtn);
-  // One tab stop: the browser's focusgroup where supported, else a roving tabindex with the arrow keys.
-  toolbarEl.setAttribute("focusgroup", "toolbar wrap");
-  if (!("focusGroup" in HTMLElement.prototype)) installRovingTabindex(toolbarEl, [selectBtn, commentBtn, resolvedBtn, hideBtn]);
-  selectBtn.addEventListener("click", () => actions.setMode(false));
-  commentBtn.addEventListener("click", () => actions.setMode(true));
-  resolvedBtn.addEventListener("click", () => {
-    showResolved = !showResolved;
-    onPrefsChange?.({ showResolved, hidePins });
-    render();
-  });
-  hideBtn.addEventListener("click", () => {
-    hidePins = !hidePins;
-    if (hidePins && activeId !== null && activeId !== "new") close(false);
-    onPrefsChange?.({ showResolved, hidePins });
-    render();
-  });
+  popoverEl.append(popHeader, popAlert, popMessages, popComposer, popLocked, menuEl);
 
   // Popover wiring.
   popComposer.addEventListener("submit", (evt) => {
@@ -346,7 +360,9 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
   const onOutsidePress = (evt) => {
     if (activeId === null) return;
     const target = /** @type {Node} */ (evt.target);
-    if (popoverEl.contains(target) || pinsEl.contains(target) || toolbarEl.contains(target)) return;
+    if (popoverEl.contains(target) || pinsEl.contains(target)) return;
+    // A column header's count chip, a row of the Comments panel and a pin the Board draws open a thread themselves: closing first would rebuild them away from under the press.
+    if (typeof (/** @type {Element} */ (target).closest) === "function" && /** @type {Element} */ (target).closest(".comment-count-chip, .comment-row, .board-comment-pin")) return;
     close(false);
   };
   document.addEventListener("pointerdown", onOutsidePress, true);
@@ -359,52 +375,51 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
     return el;
   }
 
-  function toolBtn(iconName, label, id) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.id = id;
-    b.className = "chrome-icon-btn comment-toolbar-btn";
-    b.setAttribute("aria-label", label);
-    b.dataset.tooltip = label;
-    b.setAttribute("aria-pressed", "false");
-    b.append(icon(iconName));
-    return b;
+  /** Puts the layer parts, the toolbar and the banner where the host says (the host's layer, its stage). */
+  function mount() {
+    host.layerEl.replaceChildren(dimsEl, outlineEl, hoverOutlineEl, pinsEl, popoverEl);
+    host.stageEl.append(bannerEl);
+    bannerEl.dataset.placement = host.placement ?? "top";
   }
 
-  function textBtn(label, id) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.id = id;
-    b.className = "comment-toolbar-text";
-    b.setAttribute("aria-pressed", "false");
-    b.append(icon("check", "comment-toolbar-check"), label);
-    return b;
+  /** @param {string | null} key @returns {CommentFrame | null} */
+  function frameOf(key) {
+    return host.frames().find((f) => f.key === key) ?? null;
   }
 
-  /** The screen frame's placement inside #canvas's content box: left/top offset and zoom. */
-  function metrics() {
-    const scale = Number.parseFloat(holderEl.style.getPropertyValue("--zoom")) || 1;
-    return {
-      left: Number.parseFloat(holderEl.style.left) || 0,
-      top: Number.parseFloat(holderEl.style.top) || 0,
-      width: (Number.parseFloat(holderEl.style.width) || holderEl.offsetWidth) * scale,
-      height: (Number.parseFloat(holderEl.style.height) || holderEl.offsetHeight) * scale,
-      scale,
-    };
+  /** A thread's frame key: its variant for a mockup thread, null on a screen. */
+  const keyOf = keyOfThread;
+
+  /** A thread's number: among all threads of the scope, or — where the host draws its pins per frame (the Board) — among those of its own frame. */
+  function numberOf(t) {
+    const same = host.numberPerFrame ? threads.filter((x) => keyOf(x) === keyOf(t)) : threads;
+    return numberThreads(same).get(t.id);
   }
 
-  /** @param {string | null} domId @returns {{ left: number, top: number, right: number, bottom: number } | null} */
-  function boxFor(domId) {
-    const m = metrics();
-    if (domId === null) return { left: m.left, top: m.top, right: m.left + m.width, bottom: m.top + m.height };
-    const el = getDoc()?.getElementById(domId);
-    if (!el) return null;
-    return boxOfElement(el);
+  /** The frame a thread's pin sits in: its own, or — when its variant no longer exists — the first one, in the detached stack. @returns {CommentFrame | null} */
+  function homeFrame(t) {
+    return frameOf(keyOf(t)) ?? (keyOf(t) === null ? null : (host.frames()[0] ?? null));
   }
 
-  /** @param {Element} el */
-  function boxOfElement(el) {
-    const m = metrics();
+  /** @param {CommentFrame} frame @returns {{ left: number, top: number, right: number, bottom: number } | null} the whole frame's box in layer coordinates */
+  function wholeBox(frame) {
+    const m = frame.box();
+    return m ? { left: m.left, top: m.top, right: m.left + m.width, bottom: m.top + m.height } : null;
+  }
+
+  /** @param {string | null} key @param {string | null} domId @returns {{ left: number, top: number, right: number, bottom: number } | null} */
+  function boxFor(key, domId) {
+    const frame = frameOf(key);
+    if (!frame) return null;
+    if (domId === null) return wholeBox(frame);
+    const el = frame.getDoc()?.getElementById(domId);
+    return el ? boxOfElement(frame, el) : null;
+  }
+
+  /** @param {CommentFrame} frame @param {Element} el */
+  function boxOfElement(frame, el) {
+    const m = frame.box();
+    if (!m) return null;
     const r = el.getBoundingClientRect();
     return { left: m.left + r.left * m.scale, top: m.top + r.top * m.scale, right: m.left + r.right * m.scale, bottom: m.top + r.bottom * m.scale };
   }
@@ -413,9 +428,16 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
     return threads.find((t) => t.id === id) ?? null;
   }
 
+  /** What a frame is called in a label: the variant's letter on a mockup, nothing on a screen. */
+  function frameName(key) {
+    return key === null ? null : (frameOf(key)?.label ?? key);
+  }
+
   function threadLabel(t) {
-    const number = numberThreads(threads).get(t.id);
-    const target = bareId(t.node_id) ?? "screen";
+    const number = numberOf(t);
+    const name = frameName(keyOf(t));
+    const node = bareId(t.node_id);
+    const target = name === null ? (node ?? "screen") : `${name}${node ? `, ${node}` : ""}`;
     return `Comment ${number} on ${target}${t.detached ? ", detached" : ""}${t.status === "resolved" ? ", resolved" : ""}`;
   }
 
@@ -423,29 +445,40 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
   // Rendering
 
   function render() {
-    renderToolbar();
     renderBanner();
     renderPins();
+    renderDims();
     renderOutline();
     renderPopover();
     renderHover();
   }
 
-  function renderToolbar() {
-    selectBtn.setAttribute("aria-pressed", String(!modeOn));
-    commentBtn.setAttribute("aria-pressed", String(modeOn));
-    resolvedBtn.setAttribute("aria-pressed", String(showResolved));
-    hideBtn.setAttribute("aria-pressed", String(hidePins));
+  /** While a re-anchor pick waits, the frames it may not pick from dim fully. */
+  function renderDims() {
+    dimsEl.replaceChildren();
+    if (reanchorFor === null) return;
+    for (const frame of host.frames()) {
+      if (pickable(frame.key)) continue;
+      const box = wholeBox(frame);
+      if (!box) continue;
+      const dim = div("comment-dim");
+      dim.style.left = `${box.left}px`;
+      dim.style.top = `${box.top}px`;
+      dim.style.width = `${box.right - box.left}px`;
+      dim.style.height = `${box.bottom - box.top}px`;
+      dimsEl.append(dim);
+    }
   }
 
   function renderBanner() {
     bannerEl.replaceChildren();
     if (reanchorFor !== null) {
-      const number = numberThreads(threads).get(reanchorFor);
+      const reanchored = thread(reanchorFor);
+      const number = reanchored ? numberOf(reanchored) : undefined;
       bannerEl.append(icon("my_location"), `Click the element to move #${number} to`, kbd("Esc"), muted("cancels"));
       bannerEl.hidden = false;
     } else if (modeOn) {
-      bannerEl.append(icon("chat_bubble"), "Comment mode — click an element to start a thread", kbd("Esc"), muted("to exit"));
+      bannerEl.append(icon("chat_bubble"), host.modeText ?? "Comment mode: click an element to start a thread", kbd("Esc"), muted("to exit"));
       bannerEl.hidden = false;
     } else {
       bannerEl.hidden = true;
@@ -466,34 +499,43 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
   }
 
   function renderPins() {
+    if (host.pins === false) return; // the host draws its own pins (the Board's)
     const focusedId = pinsEl.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.thread : undefined;
     pinsEl.replaceChildren();
     const numbers = numberThreads(threads);
-    const m = metrics();
     const perElement = new Map();
-    let detachedIndex = 0;
-    for (const t of pinnedThreads(threads, { showResolved, hidePins })) {
+    const pinned = pinnedThreads(threads, { showResolved });
+    // DOM order follows the frames (a mockup's columns A, B, C), then the log.
+    const ordered = host.frames().flatMap((frame) => pinned.filter((t) => homeFrame(t)?.key === frame.key));
+    for (const t of ordered) {
       let x;
       let y;
-      if (!t.detached) {
+      const frame = /** @type {CommentFrame} */ (homeFrame(t));
+      if (!t.detached && frameOf(keyOf(t)) !== null) {
         const domId = bareId(t.node_id);
-        const box = boxFor(domId);
+        const box = boxFor(keyOf(t), domId);
         if (!box) continue; // not in this document (yet): the next layout() places it
-        const key = domId ?? "";
-        const index = perElement.get(key) ?? 0;
-        perElement.set(key, index + 1);
+        const slot = `${keyOf(t) ?? ""}/${domId ?? ""}`;
+        const index = perElement.get(slot) ?? 0;
+        perElement.set(slot, index + 1);
         x = box.right - index * (PIN_SIZE - 4);
         y = box.top;
       } else {
-        x = m.left;
-        y = m.top + detachedIndex * DETACHED_STEP;
-        detachedIndex += 1;
+        // Detached pins stack at the frame's top-left.
+        const box = wholeBox(frame);
+        if (!box) continue;
+        const slot = `${frame.key ?? ""}/detached`;
+        const index = perElement.get(slot) ?? 0;
+        perElement.set(slot, index + 1);
+        x = box.left;
+        y = box.top + index * DETACHED_STEP;
       }
       const pin = document.createElement("button");
       pin.type = "button";
       pin.className = "comment-pin";
       pin.dataset.thread = t.id;
       pin.dataset.kind = t.author;
+      if (t.variant !== undefined) pin.dataset.variant = t.variant;
       pin.dataset.state = t.status === "resolved" ? "resolved" : t.detached ? "detached" : "open";
       if (t.id === activeId) pin.dataset.active = "true";
       pin.setAttribute("aria-label", threadLabel(t));
@@ -514,10 +556,10 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
 
   function renderOutline() {
     let box = null;
-    if (activeId === "new" && newTarget !== undefined) box = boxFor(newTarget);
+    if (activeId === "new" && newTarget !== undefined) box = boxFor(newKey, newTarget);
     else if (activeId !== null && activeId !== "new") {
       const t = thread(activeId);
-      if (t && !t.detached && !hidePins) box = boxFor(bareId(t.node_id));
+      if (t && !t.detached) box = boxFor(keyOf(t), bareId(t.node_id));
       if (t) outlineEl.dataset.kind = t.author;
     }
     if (activeId === "new") outlineEl.dataset.kind = "human";
@@ -550,17 +592,27 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
       return;
     }
     if (!popoverEl.open) popoverEl.show();
+    const writable = canWrite();
+    wasWritable = writable;
     popoverEl.dataset.mode = isNew ? "new" : "thread";
-    popoverEl.setAttribute("aria-label", isNew ? `New comment on ${newTarget ?? "screen"}` : threadLabel(/** @type {ThreadInfo} */ (t)));
+    const popKey = isNew ? newKey : keyOf(/** @type {ThreadInfo} */ (t));
+    const popFrame = popKey === null ? null : frameName(popKey);
+    popoverEl.setAttribute("aria-label", isNew ? `New comment on ${popFrame === null ? (newTarget ?? "screen") : `${popFrame}${newTarget ? `, ${newTarget}` : ""}`}` : threadLabel(/** @type {ThreadInfo} */ (t)));
 
     // Header.
     popHeader.replaceChildren();
     const title = document.createElement("b");
-    title.textContent = isNew ? "New thread" : `#${numberThreads(threads).get(/** @type {ThreadInfo} */ (t).id)}`;
+    title.textContent = isNew ? "New thread" : `#${numberOf(/** @type {ThreadInfo} */ (t))}`;
     const node = document.createElement("code");
     node.className = "comment-popover-node";
-    node.textContent = isNew ? (newTarget ?? "screen") : (bareId(/** @type {ThreadInfo} */ (t).node_id) ?? "screen");
-    popHeader.append(title, node);
+    node.textContent = (isNew ? newTarget : bareId(/** @type {ThreadInfo} */ (t).node_id)) ?? (popKey === null ? "screen" : "variant");
+    // A mockup thread names its variant after the number, so it reads without looking at the column.
+    if (popFrame !== null) {
+      const badge = document.createElement("span");
+      badge.className = "comment-variant-badge";
+      badge.textContent = popFrame;
+      popHeader.append(title, badge, node);
+    } else popHeader.append(title, node);
     if (t?.detached) {
       node.classList.add("is-detached");
       const badge = document.createElement("span");
@@ -580,13 +632,14 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
       const resolved = t.status === "resolved";
       const statusBtn = headerBtn(resolved ? "undo" : "check", resolved ? "Reopen" : "Resolve");
       statusBtn.addEventListener("click", () => void run(() => (resolved ? actions.reopen(t.id) : actions.resolve(t.id)), !resolved));
+      if (writable) popHeader.append(statusBtn);
       const moreBtn = headerBtn("more_horiz", "More actions");
       moreBtn.setAttribute("aria-haspopup", "menu");
       moreBtn.setAttribute("aria-expanded", String(menuOpen));
       moreBtn.addEventListener("click", () => setMenu(!menuOpen));
       const closeBtn = headerBtn("close", "Close");
       closeBtn.addEventListener("click", () => close(true));
-      popHeader.append(statusBtn, moreBtn, closeBtn);
+      popHeader.append(moreBtn, closeBtn);
     } else {
       const discard = headerBtn("close", "Discard");
       discard.addEventListener("click", () => close(true));
@@ -598,13 +651,18 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
     popAlert.hidden = !t?.detached;
     if (t?.detached) {
       const text = document.createElement("p");
-      text.textContent = `${bareId(t.node_id)} no longer exists on this screen. Move the thread to the element that replaced it, or resolve it.`;
-      const pick = document.createElement("button");
-      pick.type = "button";
-      pick.className = "chrome-btn chrome-btn--primary chrome-btn--compact";
-      pick.textContent = "Pick element";
-      pick.addEventListener("click", () => startReanchor(t.id));
-      popAlert.append(icon("warning"), text, pick);
+      const where = popKey === null ? "on this screen" : `in ${host.noun ?? "variant"} ${popFrame}`;
+      const canMove = host.reanchor !== false && writable;
+      text.textContent = `${bareId(t.node_id)} no longer exists ${where}. ${canMove ? "Move the thread to the element that replaced it, or resolve it." : "Open the screen to move the thread to another element."}`;
+      popAlert.append(icon("warning"), text);
+      if (canMove) {
+        const pick = document.createElement("button");
+        pick.type = "button";
+        pick.className = "chrome-btn chrome-btn--primary chrome-btn--compact";
+        pick.textContent = "Pick element";
+        pick.addEventListener("click", () => startReanchor(t.id));
+        popAlert.append(pick);
+      }
     }
 
     // Messages.
@@ -612,10 +670,13 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
     popMessages.hidden = isNew;
     if (t) {
       const records = comments.filter((c) => c.id === t.id || c.parent_id === t.id);
-      for (const record of records) popMessages.append(renderMessage(record));
+      for (const record of records) popMessages.append(renderCommentMessage(record));
     }
 
     // Composer.
+    popComposer.hidden = !writable;
+    popLocked.hidden = writable;
+    popLocked.textContent = host.lockedHint ?? "";
     textarea.placeholder = isNew ? "Write a comment, @ to mention an agent" : "Reply, @ to mention an agent";
     textarea.setAttribute("aria-label", isNew ? "Comment" : "Reply");
     sendBtn.hidden = isNew;
@@ -660,33 +721,6 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
     return b;
   }
 
-  /** @param {CommentRecord} record */
-  function renderMessage(record) {
-    const li = document.createElement("li");
-    li.className = "comment-message";
-    const meta = div("comment-message-meta");
-    const avatar = document.createElement("span");
-    avatar.className = "comment-avatar";
-    avatar.dataset.kind = record.author;
-    avatar.setAttribute("aria-hidden", "true");
-    const name = authorLabel(record);
-    avatar.textContent = name.slice(0, 2).toUpperCase();
-    const who = document.createElement("b");
-    who.textContent = name;
-    const badge = document.createElement("span");
-    badge.className = `comment-badge comment-badge--${record.author}`;
-    badge.textContent = record.author === "agent" ? "Agent" : "Human";
-    const time = document.createElement("time");
-    time.dateTime = record.ts;
-    time.title = record.ts;
-    time.textContent = relativeTime(record.ts);
-    meta.append(avatar, who, badge, time);
-    const body = div("comment-message-body");
-    body.textContent = record.text;
-    li.append(meta, body);
-    return li;
-  }
-
   /** @param {ThreadInfo | null} t */
   function renderMenu(t) {
     menuEl.replaceChildren();
@@ -702,21 +736,30 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
       menuEl.append(b);
       return b;
     };
-    item("my_location", "Re-anchor to element…", () => startReanchor(t.id));
+    const writable = canWrite();
+    if (actions.openInScreens) {
+      item("open_in_new", "Open in Screens", () => {
+        setMenu(false);
+        actions.openInScreens?.(t.id);
+      });
+    }
+    if (host.reanchor !== false && writable) item("my_location", "Re-anchor to element…", () => startReanchor(t.id));
     if (t.node_id) {
       item("content_copy", "Copy node ref", () => {
         actions.copy?.(/** @type {string} */ (t.node_id));
         setMenu(false);
       });
     }
-    item("delete", confirmDelete ? "Click again to delete" : "Delete thread", () => {
-      if (!confirmDelete) {
-        confirmDelete = true;
-        renderMenu(t);
-        return;
-      }
-      void run(() => actions.remove(t.id), true);
-    }, true);
+    if (writable) {
+      item("delete", confirmDelete ? "Click again to delete" : "Delete thread", () => {
+        if (!confirmDelete) {
+          confirmDelete = true;
+          renderMenu(t);
+          return;
+        }
+        void run(() => actions.remove(t.id), true);
+      }, true);
+    }
   }
 
   function setMenu(on) {
@@ -730,10 +773,15 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
   function placeNow() {
     if (!popoverEl.open) return;
     let anchor = null;
-    if (activeId === "new") anchor = newTarget === undefined ? null : boxFor(newTarget);
+    if (activeId === "new") anchor = newTarget === undefined ? null : boxFor(newKey, newTarget);
     else {
       const t = thread(/** @type {string} */ (activeId));
-      if (t && !t.detached) anchor = boxFor(bareId(t.node_id));
+      if (t && !t.detached) anchor = boxFor(keyOf(t), bareId(t.node_id));
+      // Where the host draws no pins, a detached thread hangs off its frame's top-left corner.
+      if (!anchor && t && host.pins === false) {
+        const box = frameOf(keyOf(t)) ? boxFor(keyOf(t), null) : null;
+        if (box) anchor = { left: box.left, top: box.top, right: box.left, bottom: box.top };
+      }
       if (!anchor) {
         const pin = pinFor(/** @type {string} */ (activeId));
         if (pin) {
@@ -743,16 +791,8 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
         }
       }
     }
-    if (!anchor) {
-      const m = metrics();
-      anchor = { left: m.left, top: m.top, right: m.left, bottom: m.top };
-    }
-    const view = {
-      left: canvasEl.scrollLeft,
-      top: canvasEl.scrollTop,
-      right: canvasEl.scrollLeft + canvasEl.clientWidth,
-      bottom: canvasEl.scrollTop + canvasEl.clientHeight,
-    };
+    const view = host.view();
+    if (!anchor) anchor = { left: view.left, top: view.top, right: view.left, bottom: view.top };
     const size = { width: popoverEl.offsetWidth || 320, height: popoverEl.offsetHeight || 200 };
     const place = placePopover(anchor, size, view);
     popoverEl.style.left = `${place.left}px`;
@@ -844,7 +884,7 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
   async function submit() {
     const text = textarea.value.trim();
     if (!text || busy || activeId === null) return;
-    const result = await run(() => (activeId === "new" ? actions.create(newTarget ?? null, text) : actions.reply(/** @type {string} */ (activeId), text)), activeId === "new");
+    const result = await run(() => (activeId === "new" ? actions.create(newTarget ?? null, text, newKey) : actions.reply(/** @type {string} */ (activeId), text)), activeId === "new");
     if (result.ok) {
       textarea.value = "";
       autosize();
@@ -897,17 +937,20 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
     confirmDelete = false;
     reanchorFor = null;
     render();
+    onActiveChange?.();
     textarea.focus();
   }
 
-  /** @param {string | null} domId */
-  function startNew(domId) {
+  /** @param {string | null} key the frame @param {string | null} domId */
+  function startNew(key, domId) {
     activeId = "new";
+    newKey = key;
     newTarget = domId;
     textarea.value = "";
     errorText = "";
     menuOpen = false;
     render();
+    onActiveChange?.();
     textarea.focus();
   }
 
@@ -921,122 +964,178 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
     errorText = "";
     mentionList.hidden = true;
     render();
+    onActiveChange?.();
     if (!returnFocus) return;
-    // Back to the thread's pin; after a resolve or delete that pin is gone, so the first pin (or the Comment tool) takes focus instead.
-    const target = (was && was !== "new" ? pinFor(was) : null) ?? /** @type {HTMLElement | null} */ (pinsEl.querySelector(".comment-pin")) ?? commentBtn;
-    target.focus();
+    // Back to the thread's pin; after a resolve or delete that pin is gone, so the first pin takes focus, else what the owner names (the Comments row or tool it was opened from, the Comment tool).
+    const target = (was && was !== "new" ? pinFor(was) : null) ?? /** @type {HTMLElement | null} */ (pinsEl.querySelector(".comment-pin")) ?? fallbackFocus?.(was && was !== "new" ? was : null) ?? null;
+    target?.focus();
   }
 
   // ---------------------------------------------------------------------------
-  // The screen document: hover outline, new-thread and re-anchor clicks
+  // The documents: hover outline, new-thread and re-anchor clicks
 
-  /** @param {Document | null} doc the freshly loaded screen document */
-  function attachDoc(doc) {
-    detachDoc();
-    attachedDoc = doc;
-    hoverEl = null;
-    if (!doc) {
-      detachDoc = () => {};
-      return;
-    }
-    const onMove = (evt) => {
-      if (!modeOn && reanchorFor === null) return;
-      const hit = commentTarget(doc, evt.target);
-      hoverEl = hit?.el ?? null;
-      renderHover();
-    };
+  /** The frame a click or hover may pick in right now: any frame, or — while re-anchoring — the thread's own (any, if its variant is gone). */
+  function pickable(key) {
+    if (reanchorFor === null) return true;
+    const own = keyOf(thread(reanchorFor) ?? {});
+    return frameOf(own) === null || key === own; // a thread whose variant is gone may move to any frame
+  }
+
+  /**
+   * Listens on one frame's freshly loaded document (nothing is written into
+   * it). Called again for the same key when the frame reloads: the previous
+   * document's listeners go first.
+   * @param {string | null} key the frame's key (null: the screen)
+   * @param {Document | null} doc
+   */
+  function attachDoc(key, doc) {
+    attached.get(key)?.();
+    attached.delete(key);
+    if (hover?.key === key) hover = null;
+    if (!doc) return;
+    const picks = (target) => frameOf(key)?.pick(target, doc) ?? null;
+    const onMove = (evt) => hoverHit(key, picks(evt.target));
     const onLeave = () => {
-      hoverEl = null;
+      if (hover?.key === key) hover = null;
       renderHover();
     };
     const onClick = (evt) => {
       if (!modeOn && reanchorFor === null) return;
-      const hit = commentTarget(doc, evt.target);
       evt.preventDefault();
       evt.stopPropagation();
-      if (!hit) return;
-      if (reanchorFor !== null) {
-        if (hit.id === null) return; // a thread re-anchors to an element, never back to the screen
-        const id = reanchorFor;
-        reanchorFor = null;
-        hoverEl = null;
-        render();
-        void actions.reanchor(id, hit.id).then((result) => {
-          if (result.ok) open(id);
-          else {
-            open(id);
-            errorText = result.message;
-            renderPopover();
-          }
-        });
-        return;
-      }
-      startNew(hit.id);
+      pickHit(key, picks(evt.target));
     };
     const onPress = (evt) => {
       if (modeOn || reanchorFor !== null) return;
       onOutsidePress(evt);
     };
-    // Fonts and images settle after load: re-measure when the screen's own layout moves.
+    // Fonts and images settle after load: re-measure when the document's own layout moves.
     const resizeObserver = typeof ResizeObserver === "function" ? new ResizeObserver(() => api.layout()) : null;
     if (resizeObserver && doc.body) resizeObserver.observe(doc.body);
     doc.addEventListener("pointermove", onMove, true);
     doc.addEventListener("pointerleave", onLeave);
     doc.addEventListener("click", onClick, true);
     doc.addEventListener("pointerdown", onPress, true);
-    detachDoc = () => {
+    attached.set(key, () => {
       resizeObserver?.disconnect();
       doc.removeEventListener("pointermove", onMove, true);
       doc.removeEventListener("pointerleave", onLeave);
       doc.removeEventListener("click", onClick, true);
       doc.removeEventListener("pointerdown", onPress, true);
-    };
+    });
+  }
+
+  /** The pointer is over `hit` in frame `key` (null: over nothing there): comment mode's hover outline. */
+  function hoverHit(key, hit) {
+    if ((!modeOn && reanchorFor === null) || !pickable(key)) return;
+    hover = hit ? { key, hit } : null;
+    renderHover();
+  }
+
+  /** A click on `hit` in frame `key`: starts a new thread there, or — while a re-anchor pick waits — moves the thread. Nothing where writing is off. */
+  function pickHit(key, hit) {
+    if ((!modeOn && reanchorFor === null) || !pickable(key) || !hit || !canWrite()) return;
+    if (reanchorFor !== null) {
+      if (hit.id === null) return; // a thread re-anchors to an element, never back to the whole screen or variant
+      const id = reanchorFor;
+      reanchorFor = null;
+      hover = null;
+      render();
+      void actions.reanchor(id, hit.id, key).then((result) => {
+        if (result.ok) open(id);
+        else {
+          open(id);
+          errorText = result.message;
+          renderPopover();
+        }
+      });
+      return;
+    }
+    startNew(key, hit.id);
+  }
+
+  function detachAll() {
+    for (const cleanup of attached.values()) cleanup();
+    attached.clear();
+    hover = null;
   }
 
   function renderHover() {
-    if ((!modeOn && reanchorFor === null) || !hoverEl || !attachedDoc) {
+    const frame = hover ? frameOf(hover.key) : null;
+    if ((!modeOn && reanchorFor === null) || !hover || !frame) {
       hoverOutlineEl.hidden = true;
       return;
     }
-    const root = attachedDoc.body.firstElementChild;
-    setBox(hoverOutlineEl, boxOfElement(hoverEl), hoverEl === root ? "screen" : hoverEl.id);
+    const box = hover.hit.el ? boxOfElement(frame, hover.hit.el) : wholeBox(frame);
+    setBox(hoverOutlineEl, box, frame.hoverLabel(hover.hit));
   }
 
   render();
 
   const api = {
     /**
-     * New data for the shown screen. A screen switch closes the popover; a
-     * refresh of the same screen keeps it (and the text being typed).
-     * @param {{ screen: string | null, comments: CommentRecord[], threads: ThreadInfo[] }} data
+     * New data for the shown scope. A scope switch closes the popover; a
+     * refresh of the same scope keeps it (and the text being typed).
+     * @param {{ scope: string | null, comments: CommentRecord[], threads: ThreadInfo[] }} data
      */
     setData(data) {
-      if (data.screen !== screen) {
+      if (data.scope !== scope) {
         activeId = null;
         newTarget = undefined;
         reanchorFor = null;
         textarea.value = "";
       }
-      screen = data.screen;
+      scope = data.scope;
       comments = data.comments;
       threads = data.threads;
       render();
+    },
+    /**
+     * Moves the controller to another host (the screen canvas, the mockup
+     * columns): the layer parts, toolbar and banner follow, and everything
+     * tied to the old documents goes. The next setData and attachDoc calls
+     * fill the new one.
+     * @param {CommentHost} next
+     */
+    setHost(next) {
+      if (next === host) return;
+      detachAll();
+      host = next;
+      activeId = null;
+      newTarget = undefined;
+      reanchorFor = null;
+      scope = null;
+      threads = [];
+      comments = [];
+      mount();
+      render();
+      onActiveChange?.();
     },
     /** Comment mode on/off (the top-bar toggle, C, the toolbar). Leaving it cancels a new thread and a re-anchor pick. */
     setMode(on) {
       modeOn = on;
       if (!on) {
         reanchorFor = null;
-        hoverEl = null;
+        hover = null;
         if (activeId === "new") activeId = null;
       }
       render();
       renderHover();
     },
     attachDoc,
-    /** Re-measures pins, outline and popover — after a frame load, zoom or resize. */
+    /** The Board's pointer layer found `hit` under the pointer in frame `key` (null: nothing): comment mode's hover outline. @param {string | null} key @param {Hit | null} hit */
+    hover: hoverHit,
+    /** The Board's pointer layer saw a click on `hit` in frame `key`. @param {string | null} key @param {Hit | null} hit */
+    pick: pickHit,
+    /** Re-measures pins, outline and popover — after a frame load, zoom, scroll or resize. */
     layout() {
+      if (canWrite() !== wasWritable) {
+        wasWritable = canWrite();
+        renderBanner();
+        renderPopover();
+      }
       renderPins();
+      renderDims();
       renderOutline();
       placeNow();
       renderHover();
@@ -1059,23 +1158,53 @@ export function createCommentCanvas({ canvasEl, holderEl, layerEl, toolbarEl, ba
       }
       return false;
     },
-    /** Focuses the first pin (the sidebar count row). */
-    focusFirstPin() {
-      if (hidePins) {
-        hidePins = false;
-        onPrefsChange?.({ showResolved, hidePins });
-        render();
-      }
-      /** @type {HTMLElement | null} */ (pinsEl.querySelector(".comment-pin"))?.focus();
+    /**
+     * Opens the first thread of one kind in one frame (a column header's
+     * count chip): "open" (not detached), "detached" or "resolved".
+     * @param {string | null} key
+     * @param {"open" | "detached" | "resolved"} kind
+     */
+    openFirst(key, kind) {
+      const match = threads.find((t) => homeFrame(t)?.key === key && threadKind(t) === kind);
+      if (!match) return;
+      open(match.id);
     },
     open,
+    /** Opens one thread by id — the Board's "Open in Screens" (CHR-1264); @param {string} id */
+    openThread(id) {
+      if (!threads.some((t) => t.id === id)) return;
+      open(id);
+    },
+    /** Closes the popover (or a new thread) without moving the focus — a view change. */
+    dismiss: () => close(false),
     isOpen: () => activeId !== null,
-    setToolbarHidden(hidden) {
-      toolbarEl.hidden = hidden;
-      layerEl.hidden = hidden;
+    /** The open thread's id, or null (also for a new thread). */
+    activeThread: () => (activeId === "new" ? null : activeId),
+    prefs: () => ({ showResolved }),
+    /** Resolved threads get a pin too (the Comments panel's Resolved tab). @param {boolean} on */
+    setShowResolved(on) {
+      if (on === showResolved) return;
+      showResolved = on;
+      onPrefsChange?.({ showResolved });
+      render();
+    },
+    /** Hides the whole comment layer and the banner (no screen to comment on, Compare, another view). @param {boolean} hidden */
+    setLayerHidden(hidden) {
+      host.layerEl.hidden = hidden;
       if (hidden) bannerEl.hidden = true;
       else renderBanner();
     },
   };
+
   return api;
+}
+
+/**
+ * Which count a thread belongs to: "resolved", else "detached", else "open".
+ * @param {{ status: "open" | "resolved", detached: boolean }} t
+ * @returns {"open" | "detached" | "resolved"}
+ */
+export function threadKind(t) {
+  if (t.status === "resolved") return "resolved";
+  return t.detached ? "detached" : "open";
 }

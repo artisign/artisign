@@ -5,14 +5,6 @@
 
 import { icon } from "./icons.js";
 
-// The `$pin-button` design-system component's inline map-pin glyph (CHR-624)
-// — a static SVG, not an emoji (poor contrast on the accent fill, and
-// inconsistent rendering across OSes, per the component's own usage note).
-// Exported so board-view.js's board-tile pin buttons render the identical
-// glyph without a second copy of this markup.
-export const PIN_ICON_SVG =
-  '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6a2.5 2.5 0 0 1 0 5.5z"></path></svg>';
-
 /**
  * Case-insensitive substring match over a screen's name and its tags.
  * @param {{ name: string, tags: string[] }[]} screens
@@ -76,15 +68,17 @@ export function buildScreenTree(screens) {
 
 /**
  * The name shown for a row. Below the root, a name that starts with its
- * parent's name shows only the suffix behind an ellipsis; anything else
- * shows in full. Display only — the screen's real name is never changed.
+ * parent's name shows only what follows it (the parent's name and the
+ * separator are dropped, no ellipsis); anything else shows in full. Display
+ * only — the screen's real name is never changed (the row's title keeps it).
  * @param {TreeNode} node
  * @returns {string}
  */
 export function displayName(node) {
   const parent = node.parent;
   if (parent && node.name.length > parent.name.length && node.name.startsWith(parent.name)) {
-    return `…${node.name.slice(parent.name.length)}`;
+    const rest = node.name.slice(parent.name.length).replace(/^[\s\-_./:]+/, "");
+    if (rest !== "") return rest;
   }
   return node.name;
 }
@@ -182,12 +176,11 @@ function matchesFilter(screen, needle) {
   );
 }
 
-// Material Symbols per screen kind; "main" is a screen without a `variant_kind` (a root of the tree).
+// Material Symbols per screen kind; "main" is a screen without a `variant_kind` (a root of the tree). The screen view's breadcrumb and its popover use these.
 const KIND_ICONS = { main: "phone_iphone", state: "description", overlay: "web_asset", step: "subdirectory_arrow_right" };
 
 /**
- * The kind icon (main / state / overlay / step) shared by the sidebar tree
- * and the screen view's breadcrumb, popover and tree map.
+ * The kind icon (main / state / overlay / step) shared by the screen view's breadcrumb and its popover.
  * @param {string | undefined} kind
  * @returns {HTMLSpanElement | null} null for an unknown or absent kind
  */
@@ -198,7 +191,66 @@ export function createKindIcon(kind) {
   return node;
 }
 
+/** Frames at least this wide (a tablet and up) read as desktop in the nav tree (CHR-1267); a phone frame is about 390 wide. */
+export const DESKTOP_MIN_WIDTH = 700;
+
 /**
+ * The icon name for a screen's viewport: a monitor for a wide frame, a phone otherwise — also when the size is unknown (the default frame is a phone).
+ * @param {{ width: number } | undefined} viewport
+ * @returns {"desktop_windows" | "smartphone"}
+ */
+export function viewportIconName(viewport) {
+  return viewport && viewport.width >= DESKTOP_MIN_WIDTH ? "desktop_windows" : "smartphone";
+}
+
+/**
+ * The leading icon of a nav tree row: an overlay and a step variant keep their own glyph, everything else shows the viewport.
+ * @param {{ variant_kind?: string } | undefined} screen
+ * @param {boolean} isVariant
+ * @param {{ width: number } | undefined} viewport
+ * @returns {HTMLSpanElement}
+ */
+function rowIcon(screen, isVariant, viewport) {
+  const kind = isVariant ? screen?.variant_kind : undefined;
+  if (kind === "overlay" || kind === "step") return icon(KIND_ICONS[kind], "kind-icon");
+  const node = icon(viewportIconName(viewport), "kind-icon");
+  node.dataset.viewport = viewportIconName(viewport) === "desktop_windows" ? "desktop" : "mobile";
+  return node;
+}
+
+/**
+ * Appends the tag chips of one row: matching ones first while filtering, the overflow folded into a "+N" chip.
+ * @param {HTMLElement} parent
+ * @param {string[]} tags
+ * @param {string} needle lower-cased filter
+ */
+function appendTagRow(parent, tags, needle) {
+  const tagRow = document.createElement("div");
+  tagRow.className = "tag-row";
+  const tagMatches = (tag) => needle !== "" && tag.toLowerCase().includes(needle);
+  const ordered = [...tags].sort((a, b) => Number(tagMatches(b)) - Number(tagMatches(a)));
+  const rest = ordered.length > MAX_VISIBLE_TAGS ? ordered.length - MAX_VISIBLE_TAGS : 0;
+  for (const tag of ordered.slice(0, ordered.length - rest)) {
+    const chip = document.createElement("span");
+    chip.className = "tag-chip";
+    if (tagMatches(tag)) chip.classList.add("match");
+    chip.textContent = tag;
+    chip.dataset.tooltip = tag;
+    tagRow.appendChild(chip);
+  }
+  if (rest > 0) {
+    const more = document.createElement("span");
+    more.className = "tag-chip tag-more";
+    if (ordered.slice(MAX_VISIBLE_TAGS).some(tagMatches)) more.classList.add("match");
+    more.textContent = `+${rest}`;
+    more.dataset.tooltip = ordered.join(", ");
+    tagRow.appendChild(more);
+  }
+  parent.appendChild(tagRow);
+}
+
+/**
+ * The nav tree (CHR-1267): a flat `role="tree"` list whose rows carry `aria-level`; screens that name a `variant_of` parent nest under it, a chevron collapses them. Each row has the viewport icon, the name, its tag chips and the variant count; the open screen is the teal row. Filter and expand state live in app.js — this module only filters/renders what it's given.
  * @param {HTMLElement} listEl
  * @param {{ name: string, tags: string[], variant_of?: string, variant_kind?: "state" | "overlay" | "step" }[]} screens
  * @param {string | null} activeScreen
@@ -210,51 +262,110 @@ export function createKindIcon(kind) {
  *   expanded?: Set<string>,
  *   onToggleExpand?: (screen: string) => void,
  *   showTags?: boolean,
+ *   viewports?: Map<string, { width: number, height: number }>,
  *   compare?: { reference: string, family: string[], selected: string[], cap: number, onToggle: (screen: string) => void },
  * }} [opts]
- *   CHR-624 — omitting `onTogglePin` (the default) renders no pin button at
- *   all, so every OTHER caller of this widely-used function (and its
- *   existing tests) is unaffected. `pinned` only needs to cover screens
- *   actually rendered here — the sidebar only ever shows filter MATCHES
- *   (plus their ancestor path as context), never a pinned-but-non-matching
- *   screen; that distinction is the board's own `outside-filter` tile
- *   treatment.
+ *   CHR-624 — omitting `onTogglePin` (the default) renders no pin button at all. `onTogglePin` receives the screen plus its whole subtree (just `[screen]` on a leaf); a group row counts as pinned only once every member is.
  *
- *   CHR-731 — `onTogglePin` receives the screen plus its whole subtree
- *   (just `[screen]` on a leaf); a group row counts as pinned only once
- *   every member is. A project without any `variant_of` renders the flat
- *   list: no disclosure, no depth guides, no kind icons.
- *
- *   CHR-738 — while compare is on, `compare` puts a checkbox on every row of
- *   the reference's family: the reference's is ticked and locked, the others
- *   toggle their membership until `cap` members are ticked, then the unticked
- *   ones are disabled. Rows outside the family get none.
+ *   CHR-738 — while compare is on, `compare` puts a checkbox on every row of the reference's family: the reference's is ticked and locked, the others toggle their membership until `cap` members are ticked, then the unticked ones are disabled. Rows outside the family get none.
  */
-export function renderScreenList(
-  listEl,
-  screens,
-  activeScreen,
-  onSelect,
-  filter = "",
-  { pinned, onTogglePin, expanded = new Set(), onToggleExpand, showTags = true, compare } = {},
-) {
+export function renderScreenList(listEl, screens, activeScreen, onSelect, filter = "", opts = {}) {
   listEl.innerHTML = "";
   const tree = buildScreenTree(screens);
-  const treeMode = tree.roots.length !== screens.length;
-  const needle = filter.trim().toLowerCase();
-  const { rows } = flattenTree(tree, { expanded, filter });
+  const { rows } = flattenTree(tree, { expanded: opts.expanded ?? new Set(), filter });
+  appendScreenRows(listEl, rows, { tree, filter, activeScreen, onSelect, ...opts });
+}
 
+/**
+ * The Board's list (CHR-1271): the same rows, grouped under headings. With a filter: "Matches" (what the filter finds) and "Pinned" (pinned screens it does not find — they stay on the board). Without one: "Pinned" and "All screens". A group is a set of top-level screens with their variants; its count is that number of rows. A pin toggle on every row, always visible.
+ * @param {HTMLElement} listEl
+ * @param {{ name: string, tags: string[], variant_of?: string, variant_kind?: string }[]} screens
+ * @param {string | null} activeScreen
+ * @param {(screen: string) => void} onSelect
+ * @param {string} filter
+ * @param {Parameters<typeof renderScreenList>[5]} opts as renderScreenList; `onTogglePin` and `pinned` are what the toggles use
+ * @returns {{ title: string, count: number }[]} the groups drawn (heading and number of rows)
+ */
+export function renderBoardScreenList(listEl, screens, activeScreen, onSelect, filter, opts = {}) {
+  listEl.innerHTML = "";
+  const tree = buildScreenTree(screens);
+  const expanded = opts.expanded ?? new Set();
+  const pinned = opts.pinned ?? new Set();
+  const rowCount = (rows) => rows.filter((r) => r.type === "screen" && r.node.parent === null).length;
+  const needle = filter.trim();
+  const found = needle ? flattenTree(tree, { expanded, filter }) : { rows: [] };
+  const foundNames = new Set(found.rows.filter((r) => r.type === "screen").map((r) => r.node.name));
+  // A pinned screen the Matches rows do not show is listed under Pinned with its toggle: its tree is opened down to it, unless a fully pinned ancestor's row stands for it.
+  const hiddenPins = [...pinned].filter((name) => tree.nodes.has(name) && !foundNames.has(name));
+  const openForPins = new Set(expanded);
+  for (const name of hiddenPins) {
+    const ancestors = [];
+    for (let p = tree.nodes.get(name).parent; p; p = p.parent) ancestors.push(p);
+    if (ancestors.some((a) => subtreeNames(a).every((n) => pinned.has(n)))) continue;
+    for (const a of ancestors) openForPins.add(a.name);
+  }
+  const pinnedRoots = tree.roots.filter((root) => subtreeNames(root).some((n) => hiddenPins.includes(n)));
+  /** @type {{ title: string, rows: SidebarRow[], emptyText?: string }[]} */
+  const groups = [];
+  if (needle) {
+    groups.push({ title: "Matches", rows: found.rows, emptyText: `No screen or tag matches \u201c${needle}\u201d.` });
+    if (pinnedRoots.length > 0) groups.push({ title: "Pinned", rows: flattenTree({ roots: pinnedRoots }, { expanded: openForPins }).rows });
+  } else {
+    const rest = tree.roots.filter((root) => !pinnedRoots.includes(root));
+    if (pinnedRoots.length > 0) groups.push({ title: "Pinned", rows: flattenTree({ roots: pinnedRoots }, { expanded: openForPins }).rows });
+    groups.push({ title: "All screens", rows: flattenTree({ roots: rest }, { expanded }).rows });
+  }
+  const drawn = [];
+  for (const group of groups) {
+    const count = rowCount(group.rows);
+    if (count === 0 && !group.emptyText) continue; // an empty "All screens" (everything is pinned) has nothing to say
+    // With nothing at all to show (no match, no pin) the line stands alone, under the status.
+    if (count === 0 && groups.length === 1) {
+      const none = document.createElement("li");
+      none.className = "nav-empty";
+      none.setAttribute("role", "presentation");
+      none.textContent = group.emptyText ?? "";
+      listEl.appendChild(none);
+      drawn.push({ title: group.title, count });
+      continue;
+    }
+    const head = document.createElement("li");
+    head.className = "screen-section";
+    head.setAttribute("role", "presentation");
+    const title = document.createElement("span");
+    title.className = "screen-section-title";
+    title.textContent = group.title;
+    const meta = document.createElement("span");
+    meta.className = "screen-section-count";
+    meta.textContent = String(count);
+    head.append(title, meta);
+    listEl.appendChild(head);
+    if (count === 0) {
+      const none = document.createElement("li");
+      none.className = "nav-empty";
+      none.setAttribute("role", "presentation");
+      none.textContent = group.emptyText ?? "";
+      listEl.appendChild(none);
+    } else appendScreenRows(listEl, group.rows, { tree, filter: needle, activeScreen, onSelect, ...opts, alwaysPins: true });
+    drawn.push({ title: group.title, count });
+  }
+  return drawn;
+}
+
+/** @param {HTMLElement} listEl @param {SidebarRow[]} rows @param {object} ctx the options of renderScreenList plus `tree`, `activeScreen`, `onSelect`, `filter`; `alwaysPins` marks the Board's list */
+function appendScreenRows(listEl, rows, ctx) {
+  const { tree, activeScreen, onSelect, pinned, onTogglePin, showTags = true, viewports = new Map(), compare, onToggleExpand, alwaysPins = false } = ctx;
+  const needle = (ctx.filter ?? "").trim().toLowerCase();
   for (const row of rows) {
     const li = document.createElement("li");
     li.className = "screen-item-row";
-    if (treeMode) {
-      li.dataset.depth = String(row.depth);
-      li.style.setProperty("--depth", String(row.depth));
-    }
+    li.setAttribute("role", "none");
+    li.dataset.depth = String(row.depth);
+    li.style.setProperty("--depth", String(row.depth));
 
     if (row.type === "hidden") {
       li.classList.add("screen-hidden-row");
-      li.textContent = `${row.count} hidden`;
+      li.textContent = `${row.count} hidden by the filter`;
       listEl.appendChild(li);
       continue;
     }
@@ -268,22 +379,22 @@ export function renderScreenList(
     const button = document.createElement("button");
     button.type = "button";
     button.className = "screen-item";
-    button.setAttribute("aria-current", String(screen.name === activeScreen));
+    button.setAttribute("role", "treeitem");
+    button.setAttribute("aria-level", String(row.depth + 1));
+    const isActive = screen.name === activeScreen;
+    button.setAttribute("aria-current", String(isActive));
+    button.setAttribute("aria-selected", String(isActive));
+    if (node.children.length > 0) button.setAttribute("aria-expanded", String(row.expanded));
 
     const shown = displayName(node);
-    if (treeMode) {
-      button.classList.add("in-tree");
-      if (shown !== node.name) {
-        button.title = `${node.name}\n${[...ancestorNames(tree, node.name), node.name].join(" › ")}`;
-      }
-    }
+    if (shown !== node.name) button.dataset.tooltip = `${node.name}\n${[...ancestorNames(tree, node.name), node.name].join(" › ")}`;
 
+    button.appendChild(rowIcon(screen, node.parent !== null, viewports.get(screen.name)));
+
+    const mainEl = document.createElement("div");
+    mainEl.className = "screen-item-main";
     const nameEl = document.createElement("div");
     nameEl.className = "screen-item-name";
-    if (treeMode) {
-      const kindIcon = createKindIcon(node.parent ? screen.variant_kind : "main");
-      if (kindIcon) nameEl.appendChild(kindIcon);
-    }
     const textEl = document.createElement("span");
     textEl.className = "screen-item-text";
     for (const part of highlightParts(shown, state === "match" ? needle : "")) {
@@ -296,65 +407,36 @@ export function renderScreenList(
       }
     }
     nameEl.appendChild(textEl);
+    mainEl.appendChild(nameEl);
+    if (showTags && screen.tags.length > 0) appendTagRow(mainEl, screen.tags, needle);
+    button.appendChild(mainEl);
+
     if (node.children.length > 0) {
       const total = document.createElement("span");
       total.className = "screen-item-total";
       total.textContent = String(node.total);
-      total.title = `${node.total} variant${node.total === 1 ? "" : "s"}`;
-      nameEl.appendChild(total);
-    }
-    button.appendChild(nameEl);
-
-    if (showTags && screen.tags.length > 0) {
-      const tagRow = document.createElement("div");
-      tagRow.className = "tag-row";
-      // While filtering, the chips that match come first so the reason for
-      // the row is visible without opening the "+N".
-      const tagMatches = (tag) => needle !== "" && tag.toLowerCase().includes(needle);
-      const ordered = [...screen.tags].sort(
-        (a, b) => Number(tagMatches(b)) - Number(tagMatches(a)),
-      );
-      const rest = ordered.length > MAX_VISIBLE_TAGS ? ordered.length - MAX_VISIBLE_TAGS : 0;
-      for (const tag of ordered.slice(0, ordered.length - rest)) {
-        const chip = document.createElement("span");
-        chip.className = "tag-chip";
-        if (tagMatches(tag)) chip.classList.add("match");
-        chip.textContent = tag;
-        chip.title = tag;
-        tagRow.appendChild(chip);
-      }
-      if (rest > 0) {
-        const more = document.createElement("span");
-        more.className = "tag-chip tag-more";
-        if (ordered.slice(MAX_VISIBLE_TAGS).some(tagMatches)) more.classList.add("match");
-        more.textContent = `+${rest}`;
-        more.title = ordered.join(", ");
-        tagRow.appendChild(more);
-      }
-      button.appendChild(tagRow);
+      total.dataset.tooltip = `${node.total} variant${node.total === 1 ? "" : "s"}`;
+      button.appendChild(total);
     }
 
     button.addEventListener("click", () => onSelect(screen.name));
     li.appendChild(button);
 
     if (node.children.length > 0) {
-      // Sibling of the select button for the same reason as the pin button
-      // below — nested interactive elements are invalid HTML.
+      // Sibling of the select button for the same reason as the pin button below — nested interactive elements are invalid HTML.
       const toggle = document.createElement("button");
       toggle.type = "button";
       toggle.className = "screen-item-toggle";
       toggle.setAttribute("aria-expanded", String(row.expanded));
       toggle.setAttribute("aria-label", `${row.expanded ? "Collapse" : "Expand"} ${screen.name}`);
       toggle.appendChild(icon(row.expanded ? "expand_more" : "chevron_right", "icon-xs"));
-      // Disabled while the filter holds the row open — a click would change
-      // the saved expand state without any visible effect.
+      // Disabled while the filter holds the row open — a click would change the saved expand state without any visible effect.
       if (row.forcedOpen) toggle.disabled = true;
       toggle.addEventListener("click", (evt) => {
         evt.stopPropagation();
         onToggleExpand?.(screen.name);
       });
-      // Before the select button in DOM order so Tab follows the visual
-      // order (the toggle is positioned at the row's left edge).
+      // Before the select button in DOM order so Tab follows the visual order (the toggle sits at the row's left edge).
       li.insertBefore(toggle, button);
     }
 
@@ -368,7 +450,7 @@ export function renderScreenList(
       box.checked = ticked;
       box.disabled = isReference || (!ticked && compare.selected.length >= compare.cap);
       box.setAttribute("aria-label", isReference ? `${screen.name} is the compare reference` : `Compare ${screen.name}`);
-      if (isReference) box.title = "The main screen is the locked reference";
+      if (isReference) box.dataset.tooltip = "The main screen is the locked reference";
       box.addEventListener("change", () => compare.onToggle(screen.name));
       li.classList.add("has-compare");
       li.appendChild(box);
@@ -377,26 +459,17 @@ export function renderScreenList(
     if (onTogglePin) {
       const subtree = subtreeNames(node);
       const isPinned = subtree.every((name) => pinned?.has(name));
-      const label =
-        node.children.length > 0
-          ? `${screen.name} and its ${node.total} variant${node.total === 1 ? "" : "s"}`
-          : screen.name;
-      // A sibling of `button.screen-item`, not a child — two nested
-      // interactive elements would be invalid HTML (and unfocusable via
-      // keyboard for the inner one in most browsers).
+      const label = node.children.length > 0 ? `${screen.name} and its ${node.total} variant${node.total === 1 ? "" : "s"}` : screen.name;
+      // A sibling of `button.screen-item`, not a child — two nested interactive elements would be invalid HTML (and unfocusable via keyboard for the inner one in most browsers).
       const pinButton = document.createElement("button");
       pinButton.type = "button";
-      pinButton.className = "screen-item-pin pin-button";
+      pinButton.className = "screen-item-pin pin-toggle";
       pinButton.classList.toggle("pinned", isPinned);
-      pinButton.setAttribute("aria-label", `${isPinned ? "Unpin" : "Pin"} ${label}`);
+      pinButton.classList.toggle("always", alwaysPins);
+      pinButton.setAttribute("aria-label", isPinned ? `Unpin ${label} from the board` : `Pin ${label} to the board`);
       pinButton.setAttribute("aria-pressed", String(isPinned));
-      pinButton.innerHTML = PIN_ICON_SVG;
+      pinButton.appendChild(icon("keep", "icon-xs"));
       pinButton.addEventListener("click", (evt) => {
-        // NOT guarding `button.screen-item`'s own select handler — it's a
-        // SIBLING of this button, not an ancestor, so bubbling from here
-        // could never reach it regardless. This stops the click at `li`
-        // instead, in case a delegated click handler is ever added on the
-        // row or the list (review fix 7).
         evt.stopPropagation();
         onTogglePin(screen.name, subtree);
       });

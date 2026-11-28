@@ -1,0 +1,215 @@
+<div id="uc-root" class="uc">
+<style>
+.uc{width:1440px;height:900px;position:relative;overflow:hidden;background:#f3f3f1;color:#1d1c1a;font:13px/1.4 system-ui,-apple-system,'Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}
+.uc *{box-sizing:border-box}
+.uc .row{display:flex;align-items:center}
+.uc .float{position:absolute;background:#fff;border-radius:20px;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 8px 30px rgba(40,30,20,.10)}
+.uc .mono{font-family:ui-monospace,Menlo,monospace}
+.uc .icon{font-size:18px;line-height:1;color:inherit}
+.uc .tb-l{left:16px;top:16px;padding:4px 6px 4px 16px;gap:10px;border-radius:999px}
+.uc .views{left:50%;transform:translateX(-50%);top:16px;padding:4px;gap:2px;border-radius:999px}
+.uc .vbtn{display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:999px;color:#4a4844;font-weight:500}
+.uc .vbtn.on{background:#1f1f1d;color:#fff}
+.uc .settings{right:16px;top:16px;padding:4px;border-radius:999px}
+.uc .ib34{width:34px;height:34px;border-radius:999px;display:flex;align-items:center;justify-content:center;color:#55524d}
+.uc .tools{display:flex;flex-direction:column;align-items:center;gap:2px;padding:4px 6px 6px;width:52px}
+.uc .tools-hd{display:flex;align-items:center;justify-content:space-between;width:40px;height:24px;padding-left:2px;color:#b3afa8}
+.uc .tool{display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:12px;color:#4a4844}
+.uc .tool.off{color:#cbc7c0}
+.uc .tool .icon{font-size:19px}
+.uc .tsep{width:28px;border-top:1px solid #e3e0db;margin:4px 0}
+.uc .ahd{display:flex;align-items:center;gap:6px;padding:8px 8px 8px 10px}
+.uc .grip{color:#b3afa8}
+.uc .pulse{width:7px;height:7px;border-radius:50%;background:#6a4bd6;box-shadow:0 0 0 4px rgba(106,75,214,.18);flex:none}
+.uc .find{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:10px;background:#f5f4f1;color:#9a968f;font-size:12.5px;flex:1}
+.uc .tgl{width:32px;height:32px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#6b6862;background:#f5f4f1;flex:none}
+.uc .chip{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;background:#efede9;color:#6b6863;font-size:11.5px;font-weight:500;white-space:nowrap}
+.uc .chip.mono{font-size:11px}
+.uc .chip.ok{background:#dcf0ed;color:#0b6b62;font-weight:600}
+.uc .chip.ok::before{content:"";width:6px;height:6px;border-radius:50%;background:#0f8a7e}
+.uc .chip.draft{background:#fdf1e0;color:#8a5a00;font-weight:600}
+.uc .chip.draft::before{content:"";width:6px;height:6px;border-radius:50%;background:#d97706}
+.uc .chip.after{background:#dcf0ed;color:#0b6b62;font-weight:600}
+.uc .chip.br{background:#fdf1e0;color:#8a5a00;font-weight:600}
+.uc .chip .icon{font-size:14px}
+.uc .fchip{display:inline-flex;align-items:center;gap:5px;height:28px;padding:0 10px;border-radius:999px;box-shadow:inset 0 0 0 1px #e3e0db;color:#3b3935;font-size:12px;font-weight:500}
+.uc .fchip .icon{font-size:15px;color:#6b6862}
+.uc .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:30px;padding:0 11px;border-radius:999px;color:#1d1c1a;font-weight:500;box-shadow:inset 0 0 0 1px #e3e0db;background:#fff;white-space:nowrap}
+.uc .btn .icon{font-size:16px}
+.uc .ib{width:30px;height:30px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:#6b6863}
+.uc .av{width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none;box-shadow:0 0 0 2px #fff}
+.uc .av.sys{background:#efede9;color:#6b6863}
+.uc .av.sys .icon{font-size:14px}
+.uc .toc{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:10px;color:#3b3935;font-weight:500}
+.uc .toc .icon{font-size:16px;color:#9a968f}
+.uc .toc .n{margin-left:auto;color:#9a968f;font-size:11.5px;font-weight:400}
+.uc .toc.on{background:#e3f2ef;color:#0b6b62}
+.uc .toc.on .icon,.uc .toc.on .n{color:#0b6b62}
+.uc .glbl{position:absolute;display:flex;align-items:center;gap:6px;font-weight:600;font-size:13px}
+.uc .glbl .icon{font-size:17px;color:#9a968f}
+.uc .glbl .n{color:#9a968f;font-weight:500}
+.uc .ucard{position:absolute;width:290px;height:184px;background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 0 0 1px #ebe9e5}
+.uc .ucard.sel{box-shadow:0 0 0 2px #0f8a7e,0 0 0 6px rgba(15,138,126,.12)}
+.uc .ucard .t{font-weight:600;font-size:13px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uc .ucard .ppl{display:flex;align-items:center;margin-top:8px;color:#9a968f;font-size:12px}
+.uc .ucard .ppl .av+.av{margin-left:-5px}
+.uc .ucard .goal{display:flex;gap:6px;margin-top:7px;font-size:12px;color:#55524d;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.uc .ucard .goal .icon{font-size:15px;color:#9a968f;flex:none}
+.uc .ucard .goal span:last-child{overflow:hidden;text-overflow:ellipsis}
+.uc .thumbs{display:flex;gap:8px;margin-top:10px}
+.uc .shot{position:relative;overflow:hidden;border-radius:7px;background:#e8e6e2;flex:none}
+.uc .shot iframe{position:absolute;left:0;top:0;width:1440px;height:900px;border:0;transform-origin:0 0;pointer-events:none;background:#fff}
+.uc .shot::after{content:"";position:absolute;inset:0;border-radius:7px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);pointer-events:none}
+.uc .thumbs .shot{width:78px;height:49px}
+.uc .thumbs .shot iframe{transform:scale(.05417)}
+.uc .more{width:40px;height:49px;border-radius:7px;background:#f6f5f2;color:#9a968f;font-size:12px;display:flex;align-items:center;justify-content:center}
+.uc .ufoot{display:flex;align-items:center;gap:8px;position:absolute;left:16px;bottom:14px;color:#9a968f;font-size:12px}
+.uc .prop{display:grid;grid-template-columns:78px 1fr;gap:8px;padding:4px 0;align-items:start;font-size:12.5px}
+.uc .prop .k{display:flex;align-items:center;gap:6px;color:#9a968f;padding-top:1px}
+.uc .prop .k .icon{font-size:15px}
+.uc .pstep{display:flex;align-items:center;gap:9px;padding:5px 0;font-size:12.5px}
+.uc .pstep .tx{flex:1;min-width:0;line-height:1.35}
+.uc .pstep .shot{width:64px;height:40px}
+.uc .pstep .shot iframe{transform:scale(.04444)}
+.uc .n2{width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1px #e3e0db;color:#55524d;font-size:11px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.uc .fold{display:flex;align-items:center;gap:9px;height:38px;padding:0 12px;border-radius:13px;background:#f6f5f2;margin-top:6px;font-size:12.5px}
+.uc .fold .icon{font-size:17px;color:#6b6863}
+</style>
+
+<div class="float row tb-l" id="topbar-left"><b id="topbar-brand" style="font-size:14px;letter-spacing:-.01em">artisign</b><div class="vbtn" id="project-switcher" style="background:#f1f0ed"><span class="icon" style="font-size:15px">folder</span>artisign-ui<span class="icon" style="font-size:15px">expand_more</span></div></div>
+<div class="float row views" id="views"><div class="vbtn" id="views-tab-screens">Screens</div><div class="vbtn" id="views-tab-board">Board</div><div class="vbtn" id="views-tab-design-system">Design System</div><div class="vbtn on" id="views-tab-use-cases">Use Cases</div></div>
+<div class="float row settings" id="topbar-right"><span class="ib34" id="settings-button" aria-label="Settings"><span class="icon" style="font-size:17px">settings</span></span></div>
+
+<!-- left card: search, filters, groups as table of contents -->
+<div class="float" id="uc-nav" style="left:16px;top:78px;bottom:18px;width:256px;display:flex;flex-direction:column;overflow:hidden">
+  <div class="row" id="uc-nav-header" style="gap:6px;padding:10px 8px 6px 10px"><span class="icon grip" style="font-size:15px">drag_indicator</span><b style="font-weight:600">Use cases</b><span style="color:#9a968f;font-size:12px">41</span><span style="flex:1"></span><span class="ib" id="uc-nav-fold" style="width:28px;height:28px"><span class="icon" style="font-size:17px">expand_less</span></span></div>
+  <div class="row" id="nav-find-row" style="gap:6px;margin:2px 8px 8px"><div class="find" id="nav-search"><span class="icon" style="font-size:16px">search</span>Search title, trigger, steps</div><span class="tgl" id="nav-filter-toggle" aria-label="Filters"><span class="icon" style="font-size:16px">filter_list</span></span></div>
+  <div class="row" id="nav-filters" style="gap:6px;margin:0 8px 8px"><span class="fchip" id="filter-persona"><span class="icon">person</span>Persona</span><span class="fchip" id="filter-screen"><span class="icon">desktop_windows</span>Screen</span><span class="fchip" id="filter-status">Status</span></div>
+  <div style="padding:6px 12px 4px;font-size:11.5px;font-weight:600;color:#6b6862">Groups</div>
+  <div id="nav-toc" style="padding:0 8px">
+    <div class="toc on" id="toc-board"><span class="icon">folder_open</span>board<span class="n">4</span></div>
+    <div class="toc" id="toc-design"><span class="icon">folder</span>design<span class="n">4</span></div>
+    <div class="toc" id="toc-follow"><span class="icon">folder</span>follow<span class="n">1</span></div>
+    <div class="toc" id="toc-handoff"><span class="icon">folder</span>handoff<span class="n">2</span></div>
+    <div class="toc" id="toc-mockups"><span class="icon">folder</span>mockups<span class="n">5</span></div>
+    <div class="toc" id="toc-review"><span class="icon">folder</span>review<span class="n">3</span></div>
+    <div class="toc" id="toc-settings"><span class="icon">folder</span>settings<span class="n">2</span></div>
+    <div class="toc" id="toc-setup"><span class="icon">folder</span>setup<span class="n">5</span></div>
+    <div class="toc" id="toc-use-cases"><span class="icon">folder</span>use-cases<span class="n">5</span></div>
+    <div class="toc" id="toc-use-cases-world"><span class="icon">folder</span>use-cases / world<span class="n">8</span></div>
+    <div class="toc" id="toc-variants"><span class="icon">folder</span>variants<span class="n">2</span></div>
+  </div>
+</div>
+
+<div class="float tools" id="tool-bar" role="toolbar" aria-label="Use case tools" style="left:288px;top:78px">
+  <div class="tools-hd" id="tool-bar-header"><span class="icon" style="font-size:14px">drag_handle</span><span class="icon" style="font-size:14px">expand_less</span></div>
+  <span class="tool off" id="toolbar-side-comment" aria-disabled="true" aria-label="Comment, not available on Use Cases"><span class="icon">add_comment</span></span>
+  <span class="tool off" id="toolbar-side-inspect" aria-disabled="true" aria-label="Inspect, not available on Use Cases"><span class="icon">frame_inspect</span></span>
+  <span class="tsep"></span>
+  <span class="tool off" id="toolbar-side-notes" aria-disabled="true" aria-label="Notes, not available on Use Cases"><span class="icon">description</span></span>
+  <span class="tool off" id="toolbar-side-comments" aria-disabled="true" aria-label="Comments, not available on Use Cases"><span class="icon">chat_bubble</span></span>
+  <span class="tool off" id="toolbar-side-flow" aria-disabled="true" aria-label="Flow arrows, not available on Use Cases"><span class="icon">flowchart</span></span>
+  <span class="tool off" id="toolbar-side-design-system" aria-disabled="true" aria-label="Design system, not available on Use Cases"><span class="icon">palette</span></span>
+  <span class="tsep"></span>
+  <span class="tool" id="toolbar-side-personas" aria-label="Personas"><span class="icon">group</span></span>
+  <span class="tool" id="toolbar-side-world" aria-label="World"><span class="icon">public</span></span>
+  <span class="tool" id="toolbar-side-data" aria-label="Data objects"><span class="icon">database</span></span>
+</div>
+
+<!-- middle: cards sheet -->
+<div class="float" id="uc-cards" style="left:356px;top:78px;bottom:18px;width:632px;overflow:hidden;-webkit-mask-image:linear-gradient(#000 calc(100% - 60px),transparent);mask-image:linear-gradient(#000 calc(100% - 60px),transparent)">
+  <div class="row" id="cards-head" style="position:absolute;left:20px;right:14px;top:14px;gap:8px">
+    <span style="color:#6b6862">41 use cases in 11 groups</span><span style="flex:1"></span>
+    <div class="row" id="view-toggle" style="gap:2px;padding:3px;border-radius:999px;background:#efede9"><span class="ib" style="width:28px;height:26px;border-radius:999px;background:#fff;color:#1d1c1a;box-shadow:0 1px 2px rgba(0,0,0,.08)"><span class="icon" style="font-size:16px">grid_view</span></span><span class="ib" style="width:28px;height:26px"><span class="icon" style="font-size:16px">view_list</span></span></div>
+  </div>
+
+  <div class="glbl" id="grp-board" style="left:20px;top:58px"><span class="icon">folder</span>board<span class="n">4</span></div>
+  <div class="ucard" id="card-open-thread-from-board" style="left:20px;top:86px">
+    <div class="t">Jump from a Board tile to a thread on the canvas</div>
+    <div class="ppl"><span class="av" style="background:#8E6BB122">🎨</span><span style="margin-left:8px">Dana</span></div>
+    <div class="goal"><span class="icon">flag</span><span>The thread opens on the full-size screen without searching for it.</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="board-comments" src="http://127.0.0.1:4711/api/render/board-comments" tabindex="-1"></iframe></div><div class="shot"><iframe title="board-comments-preview" src="http://127.0.0.1:4711/api/render/board-comments-preview" tabindex="-1"></iframe></div><div class="shot"><iframe title="comments-panel" src="http://127.0.0.1:4711/api/render/comments-panel" tabindex="-1"></iframe></div></div>
+    <div class="ufoot"><span class="chip draft">Draft</span>4 steps, 3 screens</div>
+  </div>
+  <div class="ucard sel" id="card-present-ticket-on-board" style="left:322px;top:86px">
+    <div class="t">Present a ticket's screens on the Board</div>
+    <div class="ppl"><span class="av" style="background:#C8553D22">✨</span><span class="av" style="background:#8E6BB122">🎨</span><span style="margin-left:8px">Dex, Dana</span></div>
+    <div class="goal"><span class="icon">flag</span><span>Dana's open browser shows exactly the ticket's screens.</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="board-view-presented" src="http://127.0.0.1:4711/api/render/board-view-presented" tabindex="-1"></iframe></div><div class="shot"><iframe title="board-view-clusters-expanded" src="http://127.0.0.1:4711/api/render/board-view-clusters-expanded" tabindex="-1"></iframe></div><div class="shot"><iframe title="board-view-empty" src="http://127.0.0.1:4711/api/render/board-view-empty" tabindex="-1"></iframe></div></div>
+    <div class="ufoot"><span class="chip ok">Ready</span>3 steps, 1 branch, 3 screens</div>
+  </div>
+  <div class="ucard" id="card-review-comments-on-board" style="left:20px;top:282px">
+    <div class="t">Read comment threads on the Board and answer them in Screens</div>
+    <div class="ppl"><span class="av" style="background:#8E6BB122">🎨</span><span class="av" style="background:#C8553D22">✨</span><span style="margin-left:8px">Dana, Dex</span></div>
+    <div class="goal"><span class="icon">flag</span><span>Dana sees which screens still have open threads and reads them on the Board…</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="board-comments" src="http://127.0.0.1:4711/api/render/board-comments" tabindex="-1"></iframe></div><div class="shot"><iframe title="board-comments-preview" src="http://127.0.0.1:4711/api/render/board-comments-preview" tabindex="-1"></iframe></div><div class="more">+4</div></div>
+    <div class="ufoot"><span class="chip draft">Draft</span>6 steps, 2 branches, 6 screens</div>
+  </div>
+  <div class="ucard" id="card-wire-flows" style="left:322px;top:282px">
+    <div class="t">Wire click flows between screens</div>
+    <div class="ppl"><span class="av" style="background:#C8553D22">✨</span><span class="av" style="background:#8E6BB122">🎨</span><span style="margin-left:8px">Dex, Dana</span></div>
+    <div class="goal"><span class="icon">flag</span><span>Every interactive element leads to its target.</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="board-view" src="http://127.0.0.1:4711/api/render/board-view" tabindex="-1"></iframe></div><div class="shot"><iframe title="flow-mode" src="http://127.0.0.1:4711/api/render/flow-mode" tabindex="-1"></iframe></div></div>
+    <div class="ufoot"><span class="chip ok">Ready</span>3 steps, 2 screens</div>
+  </div>
+
+  <div class="glbl" id="grp-design" style="left:20px;top:486px"><span class="icon">folder</span>design<span class="n">4</span></div>
+  <div class="ucard" id="card-build-design-system" style="left:20px;top:514px">
+    <div class="t">Build tokens and components before screens</div>
+    <div class="ppl"><span class="av" style="background:#C8553D22">✨</span><span class="av" style="background:#8E6BB122">🎨</span><span style="margin-left:8px">Dex, Dana</span></div>
+    <div class="goal"><span class="icon">flag</span><span>Screens can be composed of refs only.</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="design-system-view" src="http://127.0.0.1:4711/api/render/design-system-view" tabindex="-1"></iframe></div></div>
+    <div class="ufoot"><span class="chip ok">Ready</span>4 steps, 1 screen</div>
+  </div>
+  <div class="ucard" id="card-compose-screen-from-refs" style="left:322px;top:514px">
+    <div class="t">Compose a screen from refs and review it</div>
+    <div class="ppl"><span class="av" style="background:#C8553D22">✨</span><span style="margin-left:8px">Dex</span></div>
+    <div class="goal"><span class="icon">flag</span><span>The screen uses tokens and components only and renders without unresolved refs.</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="app-shell" src="http://127.0.0.1:4711/api/render/app-shell" tabindex="-1"></iframe></div></div>
+    <div class="ufoot"><span class="chip ok">Ready</span>4 steps, 1 screen</div>
+  </div>
+  <div class="ucard" id="card-promote-repeated-value" style="left:20px;top:710px">
+    <div class="t">Promote a repeated value into the system</div>
+    <div class="ppl"><span class="av" style="background:#C8553D22">✨</span><span style="margin-left:8px">Dex</span></div>
+    <div class="goal"><span class="icon">flag</span><span>The second occurrence becomes a token or component ref.</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="design-system-view" src="http://127.0.0.1:4711/api/render/design-system-view" tabindex="-1"></iframe></div></div>
+    <div class="ufoot"><span class="chip ok">Ready</span>3 steps, 1 screen</div>
+  </div>
+  <div class="ucard" id="card-restyle-via-tokens" style="left:322px;top:710px">
+    <div class="t">Restyle the whole product through tokens</div>
+    <div class="ppl"><span class="av" style="background:#8E6BB122">🎨</span><span class="av" style="background:#C8553D22">✨</span><span style="margin-left:8px">Dana, Dex</span></div>
+    <div class="goal"><span class="icon">flag</span><span>Every screen, component and pattern follows the new value.</span></div>
+    <div class="thumbs"><div class="shot"><iframe title="design-system-view" src="http://127.0.0.1:4711/api/render/design-system-view" tabindex="-1"></iframe></div><div class="shot"><iframe title="board-view" src="http://127.0.0.1:4711/api/render/board-view" tabindex="-1"></iframe></div></div>
+    <div class="ufoot"><span class="chip ok">Ready</span>3 steps, 2 screens</div>
+  </div>
+</div>
+
+<!-- right slot: Agent bar folded, side peek below -->
+<aside class="float" id="agent-bar" aria-label="Agent" style="right:16px;top:78px;width:248px;border-radius:16px">
+  <div class="ahd" id="agent-bar-header"><span class="icon grip" style="font-size:16px">drag_indicator</span><b style="font-weight:600;flex:1">Agent</b><span class="pulse" style="margin-right:4px" title="Mapping present-ticket-on-board"></span><span class="row" id="agent-bar-live" style="gap:5px;color:#16a34a;font-weight:600;font-size:11.5px"><span style="width:7px;height:7px;border-radius:50%;background:#16a34a"></span>Live</span><span class="ib" id="agent-bar-fold" style="width:28px;height:28px" aria-expanded="false" aria-label="Unfold Agent bar"><span class="icon">expand_more</span></span></div>
+</aside>
+<div class="float" id="uc-peek" style="right:16px;top:134px;bottom:18px;width:420px;padding:14px 18px;overflow:hidden">
+  <div class="row" style="gap:6px">
+    <span class="row" style="gap:5px;color:#9a968f"><span class="icon" style="font-size:16px">folder</span>board</span><span style="flex:1"></span>
+    <span class="btn" id="peek-show-on-screens"><span class="icon">visibility</span>Show on screens</span><span class="ib" id="peek-expand"><span class="icon" style="font-size:17px">open_in_full</span></span><span class="ib" id="peek-close"><span class="icon">close</span></span>
+  </div>
+  <div id="peek-title" style="margin-top:8px;font-size:17px;font-weight:600;letter-spacing:-.012em">Present a ticket's screens on the Board</div>
+  <div class="row" style="gap:6px;margin-top:8px"><span class="chip ok">Ready</span><span class="chip mono">chr-1120</span><span class="chip mono">chr-1160</span><span class="chip"><span class="icon">stacks</span>Base</span></div>
+  <div id="peek-props" style="margin-top:10px">
+    <div class="prop"><span class="k"><span class="icon">group</span>Who</span><span class="row" style="gap:12px;flex-wrap:wrap"><span class="row" style="gap:6px"><span class="av" style="background:#C8553D22">✨</span><b style="font-weight:600">Dex</b><span style="color:#9a968f">Design agent</span></span><span class="row" style="gap:6px"><span class="av" style="background:#8E6BB122">🎨</span><b style="font-weight:600">Dana</b><span style="color:#9a968f">Designer</span></span></span></div>
+    <div class="prop"><span class="k"><span class="icon">bolt</span>When</span><span>The agent finished the screens of a ticket and wants Dana to review them. <span style="color:#9a968f">via MCP</span></span></div>
+    <div class="prop"><span class="k"><span class="icon">flag</span>Goal</span><span>Dana's open browser shows exactly the ticket's screens.</span></div>
+    <div class="prop"><span class="k"><span class="icon">check_circle</span>Outcome</span><span>The Board is filtered to the ticket tag with the key screens pinned.</span></div>
+  </div>
+  <div id="peek-flow" style="margin-top:8px;background:#f6f5f2;border-radius:16px;padding:9px 12px">
+    <div class="row" style="gap:8px"><span class="icon" style="font-size:17px;color:#6b6863">expand_more</span><b style="font-weight:600">Flow</b><span style="color:#9a968f">3 steps, 1 branch</span></div>
+    <div class="pstep" id="peek-step-1"><span class="n2">1</span><span class="av" style="background:#C8553D22;box-shadow:none">✨</span><div class="tx">Calls set_board_state with filter, pins and expanded clusters<div class="row" style="gap:5px;margin-top:4px"><span class="chip mono" style="height:19px;font-size:10.5px">filter: ""</span><span class="icon" style="font-size:13px;color:#9a968f">arrow_forward</span><span class="chip mono after" style="height:19px;font-size:10.5px">filter: chr-123</span></div></div><div style="width:64px;height:40px;border-radius:7px;border:1.5px dashed #d1cec8;flex:none"></div></div>
+    <div class="pstep" id="peek-step-1a" style="padding-left:29px"><span class="chip br" style="height:20px"><span class="icon">call_split</span>1A</span><div class="tx" style="font-size:12px">No tagged screen: shows the empty Board, ends</div><div class="shot"><iframe title="board-view-empty" src="http://127.0.0.1:4711/api/render/board-view-empty" tabindex="-1"></iframe></div></div>
+    <div class="pstep" id="peek-step-2"><span class="n2">2</span><span class="av sys" style="box-shadow:none"><span class="icon">settings</span></span><div class="tx">Switches the open browser to the Board without a reload</div><div class="shot"><iframe title="board-view-presented" src="http://127.0.0.1:4711/api/render/board-view-presented" tabindex="-1"></iframe></div></div>
+    <div class="pstep" id="peek-step-3"><span class="n2">3</span><span class="av" style="background:#8E6BB122;box-shadow:none">🎨</span><div class="tx">Reviews the screens and their flow edges</div><div class="shot"><iframe title="board-view-clusters-expanded" src="http://127.0.0.1:4711/api/render/board-view-clusters-expanded" tabindex="-1"></iframe></div></div>
+  </div>
+  <div class="fold" id="peek-world"><span class="icon">chevron_right</span><b style="font-weight:600">World</b><span style="color:#9a968f">1 constellation, Large project</span></div>
+  <div class="fold" id="peek-io"><span class="icon">chevron_right</span><b style="font-weight:600">Inputs and outputs</b><span style="color:#9a968f">Screen to Board state</span></div>
+  <div class="fold" id="peek-variants"><span class="icon">chevron_right</span><b style="font-weight:600">Variants</b><span style="color:#9a968f">Base only</span><span style="margin-left:auto;color:#a35a00;font-size:11.5px;font-weight:500">7 trait values not covered</span></div>
+</div>
+</div>

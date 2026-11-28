@@ -1,19 +1,15 @@
-# CHR-1266: Use-Case-Darstellung — Mockups
+# CHR-1266: Use-Case-Darstellung
 
 Ticket: [CHR-1266](https://linear.app/christiankoerbs/issue/CHR-1266/artisign-app-use-case-darstellung-modernisieren-mockups-3-varianten)
 
-Drei Varianten für die Use-Case-Ansicht in artisign, plus Ist-Stand der aktuellen Ansicht (2.3.0). Nur Mockups und Doku, kein Produktcode.
+Die Mockups liegen im Artisign-Projekt `artisign-ui` als Mockup `use-case-view` (Tag `chr-1266`, `design/mockups/use-case-view/`). Die früheren PNG-Mockups sind dadurch ersetzt.
 
-## Varianten
+## Entscheidung
 
-1. **V1 Brief + Inspector** — Master-Detail in drei Spalten. Siehe `mockups/v1-brief-inspector.png`.
-2. **V2 Storyboard** — Flow als Bildergeschichte, Detail im Drawer. Siehe `mockups/v2-storyboard.png` und `mockups/v2-storyboard-detail.png`.
-3. **V3 Karten + Side Peek** — Sammlung zuerst, Peek rechts. Siehe `mockups/v3-cards-peek.png`.
+Christian hat **V2 Storyboard** im Stitch-Chrome gewählt (28.11.2026). Die Entscheidungen stehen in CHR-1266; die Umsetzung läuft im Epic CHR-1300. V1 und V3 bleiben im Mockup als Verlauf.
 
-Je Variante liegt eine 1440×900-Datei und eine @2x-Datei in `mockups/`. Der Ist-Stand liegt in `ist/`, beschrieben in `ist/ist-stand.md`.
+## Inhalt dieses Ordners
 
-## Empfehlung und Entscheidung
-
-UX Design empfiehlt **V2 Storyboard**. Begründung und offene Bau-Punkte stehen in `empfehlung.md`. Die Recherche zu ähnlichen Produkten steht in `recherche.md`.
-
-Die Variantenwahl durch Christian ist noch offen. Dieser Ordner ist die Übergabe der Mockups, keine Abnahme und keine Produktänderung.
+- `ist/` — Ist-Stand der Ansicht in 2.3.0, beschrieben in `ist/ist-stand.md`.
+- `empfehlung.md` — Varianten und Empfehlung von UX Design.
+- `recherche.md` — Recherche zu ähnlichen Produkten.

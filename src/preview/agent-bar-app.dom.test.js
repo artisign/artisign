@@ -302,14 +302,12 @@ describe("the Design System view and Use Cases (no Agent bar there)", () => {
     expect(topFollow()).toBe("off");
   });
 
-  it("] folds nothing there and stores nothing: back in Screens the bar is as it was", async () => {
+  it("] folds nothing in the Design System view and stores nothing: back in Screens the bar is as it was", async () => {
     await boot();
-    for (const view of ["design-system", "usecases"]) {
-      tab(view).click();
-      await flush();
-      key("]");
-      expect(collapsed()).toBe(false);
-    }
+    tab("design-system").click();
+    await flush();
+    key("]");
+    expect(collapsed()).toBe(false);
     tab("screens").click();
     await flush();
     expect(collapsed()).toBe(false);
@@ -330,12 +328,25 @@ describe("no note field (CHR-1293)", () => {
 });
 
 describe("where it shows", () => {
-  it("the Design System view and Use Cases have no right column: the shell says so for the stylesheet", async () => {
+  it("the shell names the view for the stylesheet, which gives the Design System view no right column", async () => {
     await boot();
     for (const view of ["design-system", "usecases", "board", "screens"]) {
       tab(view).click();
       await flush();
       expect($("#app").dataset.shellView).toBe(view);
+    }
+  });
+
+  it("the Agent bar shows on Use Cases like on Screens and the Board and folds with the key (CHR-1304)", async () => {
+    await boot();
+    for (const view of ["screens", "board", "usecases"]) {
+      tab(view).click();
+      await flush();
+      expect($("#agent-bar").hidden).toBe(false);
+      key("]"); // the fold key works wherever the bar shows
+      expect(collapsed()).toBe(true);
+      key("]");
+      expect(collapsed()).toBe(false);
     }
   });
 });

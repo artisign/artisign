@@ -1038,7 +1038,7 @@ describe("pool sub-nav and the tool bar (CHR-1312)", () => {
     expect(pressed()).toEqual([]);
     expect($("#uc-personas-nav").hidden).toBe(true);
     expect($(".uc-root").dataset.shell).toBe("");
-    expect($(".uc-title")).not.toBeNull(); // the open case is back
+    expect($(".sb-title")).not.toBeNull(); // the open case is back
   });
 
   it("the nav card follows the tab: hidden with the Use Cases tab", async () => {

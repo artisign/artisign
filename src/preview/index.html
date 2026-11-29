@@ -162,6 +162,11 @@
             </button>
             <!-- CHR-1292: a switch on its own (Screens view and Board): on or off whatever the number of resolved comments. -->
             <button type="button" id="resolved-toggle" class="tool-btn" aria-pressed="false" aria-label="Show resolved comments" data-tool-hint="Show resolved comments" data-shortcut-id="show-resolved"><span class="icon" aria-hidden="true">task_alt</span></button>
+            <!-- CHR-1304: the Use Cases pools (Use Cases view only): pressed while the pool is open, pressing again returns to the case list. -->
+            <span id="tool-pool-sep" class="tool-sep" role="separator" aria-orientation="horizontal" hidden></span>
+            <button type="button" id="personas-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Personas" data-tool-hint="Personas" hidden><span class="icon" aria-hidden="true">group</span></button>
+            <button type="button" id="world-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="World" data-tool-hint="World" hidden><span class="icon" aria-hidden="true">public</span></button>
+            <button type="button" id="objects-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Data objects" data-tool-hint="Data objects" hidden><span class="icon" aria-hidden="true">database</span></button>
           </div>
         </div>
         <!-- CHR-1292: a short, non-blocking hint beside the tool bar (e.g. "No resolved comments on this screen"). -->

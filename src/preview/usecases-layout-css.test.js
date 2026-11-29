@@ -16,17 +16,33 @@ function rule(selector) {
   return match[1];
 }
 
-describe("Use Cases sidebar sub-tab row", () => {
+describe("Use Cases sidebar head (CHR-1304: the sections are tools of the tool bar)", () => {
   it("keeps the add button at its full size, never squeezed out of the row", () => {
-    expect(rule(".uc-subnav .chrome-icon-btn")).toMatch(/flex:\s*none/);
+    expect(rule(".uc-side-head .chrome-icon-btn")).toMatch(/flex:\s*none/);
   });
 
-  it("lets the four tabs give way with tight padding instead of pushing the button out", () => {
-    const tab = rule(".uc-subtab");
-    expect(tab).toMatch(/padding:\s*0 var\(--space-xs\)/);
-    expect(tab).toMatch(/min-width:\s*0/);
-    expect(tab).toMatch(/white-space:\s*nowrap/);
-    expect(rule(".uc-subnav")).toMatch(/gap:\s*0/);
+  it("lets the section's name give way (clipped) instead of pushing the button out", () => {
+    const title = rule(".uc-side-title");
+    expect(title).toMatch(/min-width:\s*0/);
+    expect(title).toMatch(/white-space:\s*nowrap/);
+  });
+
+  it("has no section sub-nav any more", () => {
+    expect(css).not.toMatch(/\.uc-subnav|\.uc-subtab/);
+  });
+});
+
+describe("Use Cases in the Stitch chrome (CHR-1304)", () => {
+  it("keeps the Agent bar and the tool bar: only the Design System view hides the bar and hands Follow and Live to the top bar", () => {
+    expect(css).not.toMatch(/data-shell-view="usecases"\]\s*#agent-bar/);
+    expect(css).not.toMatch(/data-shell-view="usecases"\]\s*#topbar-agent/);
+    expect(css).not.toMatch(/data-shell-view="usecases"\]\s*#tool-bar\s*,\s*#app\[data-shell-view="design-system"\]\s*#tool-bar\s*\{\s*display:\s*none/);
+    expect(rule('#app[data-shell-view="design-system"] #agent-bar')).toMatch(/display:\s*none/);
+  });
+
+  it("makes room for the right column and the tool bar's gutter", () => {
+    expect(rule('#app[data-shell-view="usecases"] #usecases-view')).toMatch(/right:\s*calc\(var\(--reserve-right\)/);
+    expect(rule('#app[data-shell-view="usecases"]')).toMatch(/--reserve-left:\s*calc\(var\(--size-toolbar\)/);
   });
 });
 

@@ -50,7 +50,7 @@ import { icon } from "./icons.js";
 import { createVariantUI, variantContext } from "./variants.js";
 import { renderVariantInspector } from "./variant-inspector.js";
 import { createCompareView } from "./compare.js";
-import { TOOLS, toolShown, toolStates } from "./tool-states.js";
+import { POOL_TOOLS, TOOLS, toolShown, toolStates } from "./tool-states.js";
 import { writingScreen, createAgentBar, IDLE_AFTER_MS } from "./agent-bar.js";
 import { renderMockupList, filterMockups, mockupExpandKey } from "./mockups.js";
 import { renderMockupView, renderColumnChips, markSelectedColumn } from "./mockup-view.js";
@@ -200,6 +200,7 @@ const boardClearPinsBtn = document.getElementById("board-clear-pins-btn");
 const boardClustersToggleBtn = document.getElementById("board-clusters-toggle");
 const boardCollapseAllBtn = document.getElementById("board-collapse-all-btn");
 const toolGroupSepEl = document.getElementById("tool-group-sep");
+const toolPoolSepEl = document.getElementById("tool-pool-sep");
 const resolvedToggleBtn = document.getElementById("resolved-toggle");
 const toolToastEl = document.getElementById("tool-toast");
 const boardCommentLayerEl = document.getElementById("board-comment-layer");
@@ -739,6 +740,7 @@ const useCases = createUseCasesView({
   getProjectName: () => projectPickerName.textContent ?? "",
   getScreens: () => screens,
   onDataChanged: () => updateScreenUseCases(), // the reverse entry follows `usecases` events
+  onSectionChange: () => syncToolStates(), // the pool tools of the tool bar are pressed while their pool is open
   fetchRender,
   fetchScreenNodes,
   openScreen: async (screen, node) => {
@@ -2550,7 +2552,7 @@ function syncPanelContext() {
 const TOOL_NAMES = { comment: "Comment", inspect: "Inspect", notes: "Notes", flow: "Flow" };
 
 /** The tool bar's buttons by tool key (tool-states.js, TOOLS). */
-const TOOL_BUTTONS = { comment: commentModeToggle, inspect: inspectModeToggle, flow: flowModeToggle, clusters: boardClustersToggleBtn, collapseAll: boardCollapseAllBtn, notes: notesToolToggle, comments: commentsToolToggle, showResolved: resolvedToggleBtn };
+const TOOL_BUTTONS = { comment: commentModeToggle, inspect: inspectModeToggle, flow: flowModeToggle, clusters: boardClustersToggleBtn, collapseAll: boardCollapseAllBtn, notes: notesToolToggle, comments: commentsToolToggle, showResolved: resolvedToggleBtn, personas: document.getElementById("personas-tool-toggle"), world: document.getElementById("world-tool-toggle"), objects: document.getElementById("objects-tool-toggle") };
 
 /** Every tool's pressed state, availability and name, from the current view and modes. A panel whose tool no longer applies closes. */
 function syncToolStates() {
@@ -2567,10 +2569,13 @@ function syncToolStates() {
       ? { commentsOn: boardCommentsOn, tileCount: boardNow.shownCount, openCount: boardComments.summary(boardNow.visibleNames).open, edgesOn: boardEdgesVisible, clustersOn: boardClustersOn, anyExpanded: expandedClusters.length > 0 }
       : undefined,
   });
-  document.getElementById("tool-bar").setAttribute("aria-label", onBoard ? "Board tools" : showMockup ? "Mockup tools" : "Screen tools"); // design: the bar is named for what it works on
+  document.getElementById("tool-bar").setAttribute("aria-label", onBoard ? "Board tools" : showMockup ? "Mockup tools" : currentView === "usecases" ? "Use case tools" : "Screen tools"); // design: the bar is named for what it works on
   // CHR-1283: a tool without a function in this view is hidden, not greyed (tool-states.js, TOOLS); the bar shrinks with it and the roving tab stop follows what shows. The divider stays only between two groups that both have a tool.
   for (const [key, el] of Object.entries(TOOL_BUTTONS)) el.hidden = !toolShown(key, currentView);
-  toolGroupSepEl.hidden = !["canvas", "panel"].every((group) => TOOLS.some((t) => t.group === group && toolShown(t.key, currentView)));
+  // A divider sits in front of a group that shows, when an earlier group shows too (CHR-1304: the pools are the third group).
+  const groupShown = (group) => TOOLS.some((t) => t.group === group && toolShown(t.key, currentView));
+  toolGroupSepEl.hidden = !(groupShown("canvas") && groupShown("panel"));
+  toolPoolSepEl.hidden = !(groupShown("pool") && (groupShown("canvas") || groupShown("panel")));
   const named = (key, extra = {}) => ({ ...states[key], name: states[key].name ?? TOOL_NAMES[key], ...extra });
   toolBar.setState(commentModeToggle, { ...named("comment"), pressed: activeMode === "comment" });
   toolBar.setState(inspectModeToggle, { ...named("inspect"), pressed: activeMode === "inspect" });
@@ -2592,6 +2597,8 @@ function syncToolStates() {
     const count = resolvedCommentCount();
     toolBar.setState(resolvedToggleBtn, { ...states.showResolved, name: "Show resolved comments", pressed: showResolvedOn, ...(states.showResolved.disabled ? {} : { hint: `${showResolvedOn ? "Hide" : "Show"} resolved comments (${count})` }) });
   }
+  // CHR-1304: a pool tool is pressed while its pool is open.
+  if (currentView === "usecases") for (const { key, label } of POOL_TOOLS) toolBar.setState(TOOL_BUTTONS[key], { ...states[key], name: label, pressed: useCases.section() === key });
   if (onBoard) {
     toolBar.setState(boardClustersToggleBtn, { ...states.clusters, pressed: boardClustersOn });
     toolBar.setState(boardCollapseAllBtn, { ...states.collapseAll });
@@ -2600,6 +2607,9 @@ function syncToolStates() {
   for (const id of ["notes", "comments"]) if (states[id].disabled && toolPanels.opened() === id) toolPanels.close(false);
   renderAgentBar();
 }
+
+// CHR-1304: pressing a pool tool opens that pool, pressing it again returns to the case list.
+for (const { key } of POOL_TOOLS) TOOL_BUTTONS[key].addEventListener("click", () => useCases.setSection(useCases.section() === key ? "cases" : key));
 
 for (const [id, button] of [["notes", notesToolToggle], ["comments", commentsToolToggle]]) {
   button.addEventListener("click", () => {
@@ -3440,9 +3450,9 @@ function controlFor(id) {
 /** Still available with no project open: the picker, its menu, the theme and the reference. */
 const NO_PROJECT_SHORTCUTS = new Set(["project-menu", "menu-open", "menu-new", "theme", "help"]);
 
-/** The Agent bar shows in the Screens and Board views; the other two carry Follow and the Live chip in the top bar. */
+/** The Agent bar shows in every view but the Design System, which carries Follow and the Live chip in the top bar. */
 function agentBarShown() {
-  return currentView === "screens" || currentView === "board";
+  return currentView !== "design-system";
 }
 
 /** @param {string} id a SHORTCUTS id (shortcuts.js) */
@@ -3469,7 +3479,7 @@ function runShortcut(id) {
       else if (!pressControl(document.getElementById(agentBarShown() ? "follow-label" : "topbar-follow-label"))) return false;
       return true;
     case "follow-resume": return followState.paused && pressControl(document.getElementById(agentBarShown() ? "follow-resume" : "topbar-follow-resume"));
-    case "panel-agent": return agentBarShown() && pressControl(document.getElementById("agent-bar-fold")); // no Agent bar in the Design System view and Use Cases: nothing to fold, nothing to store
+    case "panel-agent": return agentBarShown() && pressControl(document.getElementById("agent-bar-fold")); // no Agent bar in the Design System view: nothing to fold, nothing to store
     case "zoom-in":
     case "zoom-out":
       if (canvasControlsEl.hidden) return false;

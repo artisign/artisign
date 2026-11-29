@@ -169,6 +169,15 @@ describe("stale and unstable mappings", () => {
     expect($('[data-sd="pick"]')).not.toBeNull();
   });
 
+  it("a generated node id puts the warning variant on the drawer's ring", () => {
+    const bundle = bundleOf({ ...flowCase, steps: [{ id: "tap", actor: "dana", action: "Taps", target: { screen: "editor", node: "n-3" } }] }, [{ screen: "editor", exists: true, mappings: [{ step: "tap", scope: "element", unstable: true }] }]);
+    drawer.show(ctxOf(bundle), "tap");
+    expect($(".sd-media .sb-ring").dataset.stale).toBe("true");
+    expect($(".sd-media .sb-ring").getAttribute("aria-label")).toBe("n-3 (generated id)");
+    expect(text(".sd-element")).toContain("n-3"); // the element's name, not "Whole screen"
+    expect($("#sd-scope")).toBeNull();
+  });
+
   it("a healthy mapping has no warning", () => {
     drawer.show(ctxOf(), "tap");
     expect($("#sd-attention")).toBeNull();

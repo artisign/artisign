@@ -677,6 +677,33 @@
   background: color-mix(in srgb, var(--chrome-warning) 10%, transparent);
 }
 
+.sb-ring[data-stale="true"]:not([data-missing]) {
+  box-shadow: none;
+}
+
+.sb-ring[data-stale="true"]:not([data-missing]) .sb-ring-dot {
+  background: var(--chrome-warning);
+}
+
+/* uc-element-ring, variant large: the ring on the drawer's render. */
+.sb-shot[data-size="drawer"] .sb-ring:not([data-missing]) {
+  border-width: calc(2px * var(--inv));
+  border-radius: calc(var(--radius-xs) * var(--inv));
+  box-shadow: 0 0 0 calc(4px * var(--inv)) color-mix(in srgb, var(--chrome-accent) 20%, transparent);
+}
+
+.sb-shot[data-size="drawer"] .sb-ring[data-stale="true"]:not([data-missing]) {
+  box-shadow: none;
+}
+
+.sb-shot[data-size="drawer"] .sb-ring:not([data-missing]) .sb-ring-dot {
+  top: calc(-6px * var(--inv));
+  left: calc(-6px * var(--inv));
+  width: calc(11px * var(--inv));
+  height: calc(11px * var(--inv));
+  box-shadow: 0 0 0 calc(2px * var(--inv)) var(--chrome-raised);
+}
+
 .sb-no-shot {
   display: flex;
   flex-direction: column;

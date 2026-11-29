@@ -5,7 +5,7 @@
 // the step runs, the data change, the inputs and outputs of the case) and Previous / Next at the foot. Read only: the controller owns
 // the writes (Pick new target, Leave unmapped) and the selection.
 //
-// Element markers on the render and in the sections belong to CHR-1306: the shot already draws the ring of an element target.
+// The render carries the element marker (CHR-1306): the ring of an element target, in the design's `large` size here.
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { targetChip } from "./usecases-parts.js";
@@ -187,7 +187,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
       empty.dataset.size = "drawer";
       return empty;
     }
-    return loader.build({ screen: step.target.screen, node: step.target.node, scope, exists: found?.screen.exists !== false, size: "drawer", dims, label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` });
+    return loader.build({ screen: step.target.screen, node: step.target.node, scope, unstable: Boolean(found?.mapping?.unstable), exists: found?.screen.exists !== false, size: "drawer", dims, label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` });
   }
 
   /** Target chips: the screen, the element (or "Whole screen") and Open screen. */

@@ -362,18 +362,18 @@ describe("with use cases", () => {
     await openTab();
     goTo("personas");
     await flush();
-    expect($(".uc-plist").textContent).not.toBe("");
+    expect($(".uc-pool-nav-list").textContent).not.toBe("");
     store.failInclude = true;
     store.world = { entities: [{ id: "leo", name: "Leo", traits: {} }], relationship_types: [], constellations: [] };
     emit({ type: "change", kind: "usecases", name: "personas" });
     await new Promise((r) => setTimeout(r, 300));
     await flush();
-    expect($(".uc-plist").textContent).toBe("Personas could not be loaded.");
+    expect($(".uc-pool-nav-list").textContent).toBe("Personas could not be loaded.");
     expect($("#uc-add").getAttribute("aria-disabled")).toBe("true");
     expect($("#uc-add").dataset.tooltip).toBe("Saving is paused until usecases/personas.json is fixed.");
     goTo("objects");
     await flush();
-    expect($$(".uc-plist")[1].textContent).toBe("Data objects could not be loaded.");
+    expect($(".uc-plist").textContent).toBe("Data objects could not be loaded.");
     goTo("world");
     await flush();
     expect($(".uc-world-page tr[data-id=leo]")).not.toBeNull(); // the world read applies although the pool read failed
@@ -453,7 +453,7 @@ describe("with use cases", () => {
 
     it("Personas: New persona, Generate, + Dimension, persona and dimension edit", async () => {
       await visit("personas");
-      await checkPaused([".uc-persona-open", ".uc-dim-name", ".uc-h2-action", ".uc-persona-new", ".uc-page-head .uc-actions .chrome-btn--primary"]);
+      await checkPaused([".uc-persona-open", ".uc-dim-name", ".uc-persona-new", ".uc-pool-action"]);
     });
 
     it("a world.json that cannot be read pauses saving too, on every page", async () => {
@@ -500,7 +500,7 @@ describe("with use cases", () => {
     goTo("cases");
     await flush();
     expect($(".uc-problem")).toBe(first);
-    expect($(".uc-side-panel[data-section=personas] .uc-result").hidden).toBe(true);
+    expect($(".uc-pool-result").hidden).toBe(true);
   });
 
   it("a world with skipped entries is named in the same notice", async () => {
@@ -887,6 +887,58 @@ describe("world pool", () => {
     await flush();
     expect($(".uc-guide-title").textContent).toBe("Describe the world your use cases start in");
     expect($(".uc-world-page")).toBeNull();
+  });
+});
+
+describe("pool sub-nav and the tool bar (CHR-1312)", () => {
+  beforeEach(() => {
+    store = { personas, dimensions, objects, cases: [caseOf(1, "mapping/elements")] };
+  });
+  const pressed = () => ["personas", "world", "objects"].filter((key) => $(`#${key}-tool-toggle`).getAttribute("aria-pressed") === "true");
+
+  it("a link of the sub-nav presses the matching tool, and the other way round", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    goTo("personas");
+    await flush();
+    expect(pressed()).toEqual(["personas"]);
+    expect($('nav[aria-label="Pools"] a[aria-current="page"]').dataset.pool).toBe("personas");
+    $('nav[aria-label="Pools"] a[data-pool="objects"]').click();
+    await flush();
+    expect(pressed()).toEqual(["objects"]);
+    goTo("personas");
+    await flush();
+    expect($('nav[aria-label="Pools"] a[aria-current="page"]').dataset.pool).toBe("personas");
+    expect($("#uc-personas-nav").hidden).toBe(false);
+  });
+
+  it("pressing the pressed tool again returns to the storyboard (the case), and the pool shell goes away", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    goTo("personas");
+    await flush();
+    $("#personas-tool-toggle").click();
+    await flush();
+    expect(pressed()).toEqual([]);
+    expect($("#uc-personas-nav").hidden).toBe(true);
+    expect($(".uc-root").dataset.shell).toBe("");
+    expect($(".uc-title")).not.toBeNull(); // the open case is back
+  });
+
+  it("the nav card follows the tab: hidden with the Use Cases tab", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    goTo("personas");
+    await flush();
+    expect($("#uc-personas-nav").hidden).toBe(false);
+    $('[data-view="screens"]').click();
+    await flush();
+    expect($("#uc-personas-nav").hidden).toBe(true);
+    await openTab();
+    expect($("#uc-personas-nav").hidden).toBe(false);
   });
 });
 

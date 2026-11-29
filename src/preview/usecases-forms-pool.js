@@ -93,9 +93,9 @@ export function buildObjectPayload({ id, draft, source }) {
 // --- Shared bits ------------------------------------------------------------------------------------------------------
 
 export function footer(dialog, { saveLabel, onSave, onDelete, deleteLabel, note }) {
-  const save = h("button", { type: "button", class: "chrome-btn chrome-btn--primary", onClick: onSave }, saveLabel);
+  const save = h("button", { type: "button", class: dialog.buttonClass({ primary: true }), onClick: onSave }, saveLabel);
   const list = [{ label: "Cancel", onClick: () => dialog.requestClose() }, save];
-  if (onDelete) list.unshift(h("button", { type: "button", class: "chrome-btn uc-btn-danger uc-btn-start", onClick: onDelete }, deleteLabel), ...(note ? [note] : []));
+  if (onDelete) list.unshift(h("button", { type: "button", class: `${dialog.buttonClass({ danger: true, start: true })} uc-btn-start`, onClick: onDelete }, deleteLabel), ...(note ? [note] : []));
   dialog.setActions(list);
   return save;
 }
@@ -184,7 +184,7 @@ export async function openPersonaDialog(options) {
     goals: (source?.goals ?? []).join("\n"),
     generated: Boolean(source?.generated),
   };
-  const dialog = createDialog({ title: mode === "new" ? "New persona" : "Edit persona", chip: source?.id, marker: source?.generated ? "Generated" : undefined });
+  const dialog = createDialog({ title: mode === "new" ? "New persona" : "Edit persona", float: true, sub: "Someone or something that acts in your use cases.", idle: source?.generated ? "Generated from dimensions" : mode === "new" ? "Joins Written by people" : "Written by people", marker: source?.generated ? "Generated" : undefined });
   let id = source?.id ?? "";
   let idTouched = mode === "edit";
   let result = null;
@@ -221,8 +221,15 @@ export async function openPersonaDialog(options) {
     .filter((dimension) => (dimension.scope ?? "personas") === "personas" || draft.traits[dimension.id] !== undefined)
     .map((dimension) => {
       const select = selectInput({ options: [{ value: "", label: "Any" }, ...dimension.values.map((v) => ({ value: v.id, label: v.label }))], value: draft.traits[dimension.id] ?? "", ariaLabel: dimension.name, onChange: (value) => { draft.traits[dimension.id] = value; touch(); } });
-      return h("div", { class: "uc-trait-row" }, h("span", { class: "uc-trait-label" }, dimension.name, (dimension.scope ?? "personas") === "personas" ? null : h("span", { class: "uc-label-hint" }, " · constellations")), select);
+      select.id = nextId("uc-trait");
+      return h("div", { class: "uc-trait-row" }, h("label", { class: "uc-trait-label", for: select.id }, dimension.name, (dimension.scope ?? "personas") === "personas" ? null : h("span", { class: "uc-label-hint" }, " · constellations")), select);
     });
+  // A dimension of the other scope is never offered to a persona: the dialog says where it is set.
+  const otherScope = pool.dimensions.filter((dimension) => (dimension.scope ?? "personas") !== "personas");
+  const worldLink = options.onOpenWorld
+    ? h("button", { type: "button", class: "uc-link-btn", onClick: () => { dialog.requestClose(); if (!dialog.el.isConnected) options.onOpenWorld(); } }, "World")
+    : "World";
+  const traitsNote = h("p", { class: "uc-traits-note" }, "Any stands for every value of a dimension.", otherScope.length > 0 ? [` ${otherScope.map((d) => d.name).join(", ")} ${otherScope.length === 1 ? "describes" : "describe"} constellations, so you set ${otherScope.length === 1 ? "it" : "them"} in `, worldLink, "."] : null);
   const goalsArea = textArea({ value: draft.goals, rows: 4, placeholder: "Find a book to borrow", onInput: (value) => { draft.goals = value; touch(); } });
   const descArea = textArea({ value: draft.description, rows: 2, placeholder: "Borrows books and returns them on time.", onInput: (value) => { draft.description = value; touch(); } });
   const generatedBox = source?.generated ? h("label", { class: "uc-check" }, h("input", { type: "checkbox", checked: true, onChange: (e) => { draft.generated = e.target.checked; touch(); } }), "Mark as generated from dimensions") : null;
@@ -259,11 +266,11 @@ export async function openPersonaDialog(options) {
     h(
       "div",
       { class: "uc-form" },
-      h("div", { class: "uc-persona-form-top" }, h("div", { class: "uc-avatar-edit" }, avatarButton, swatches), h("div", { class: "uc-persona-form-fields" }, h("div", { class: "uc-form-row" }, field("Name", nameInput), field("Role", roleInput), h("datalist", { id: roleListId }, roles.map((r) => h("option", { value: r })))), h("div", { class: "uc-kind-row" }, field("Kind", kindSelect, { hint: "optional, shown as an icon next to the name" }), kindIcon), field("ID", idInput, { hint: mode === "edit" ? "fixed once used" : "from the name, stable once used" }))),
+      h("div", { class: "uc-persona-form-top" }, h("div", { class: "uc-avatar-edit" }, avatarButton, swatches), h("div", { class: "uc-persona-form-fields" }, field("Name", nameInput), field("Role", roleInput, { hint: "Suggests the roles already in the pool", below: true }), h("datalist", { id: roleListId }, roles.map((r) => h("option", { value: r }))), h("div", { class: "uc-kind-row" }, field("Kind", kindSelect, { hint: "Shown as this icon after the name", below: true }), kindIcon), field("ID", idInput, { hint: mode === "edit" ? "Fixed once a use case uses it" : "Derived from the name. Fixed once a use case uses it", below: true }))),
       picker,
-      h("div", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Traits", h("span", { class: "uc-label-hint" }, " · leave a dimension on Any to stand for all its values")), traitRows.length === 0 ? h("p", { class: "uc-muted" }, "No dimensions yet. Add some in the Personas view to give personas traits.") : traitRows, hint),
       field("Description", descArea),
-      field("Goals", goalsArea, { hint: "one per line" }),
+      h("fieldset", { class: "uc-form-section uc-traits" }, h("legend", { class: "uc-form-h" }, "Traits"), traitRows.length === 0 ? h("p", { class: "uc-muted" }, "No persona dimensions yet. Add one with Dimension to give personas traits.") : h("div", { class: "uc-trait-grid" }, traitRows), traitsNote, hint),
+      field("Goals", goalsArea, { hint: "One goal per line", below: true }),
       generatedBox,
     ),
   );
@@ -284,10 +291,21 @@ export async function openPersonaDialog(options) {
 
 // --- Dimension --------------------------------------------------------------------------------------------------------
 
+/** "Used by 3 personas." / "Used by 1 constellation." — what a dimension is set on, by the scope it describes (the dimension dialog's status line). */
+export function dimensionUsage(pool, dimension) {
+  const constellations = (dimension.scope ?? "personas") === "constellations";
+  const holders = constellations ? (pool.world?.constellations ?? []) : (pool.personas ?? []);
+  const n = holders.filter((holder) => holder.traits?.[dimension.id] !== undefined).length;
+  return `Used by ${plural(n, constellations ? "constellation" : "persona")}.`;
+}
+
+/**
+ * @param {{ mode: "new" | "edit", source: Record<string, any> | null, scope?: "personas" | "constellations", pool?: () => any, takenIds: () => Set<string>, save: (payload: Record<string, any>) => Promise<any>, remove: (id: string, force?: boolean) => Promise<any> }} options `scope`: what a new dimension describes at first (the pool the dialog was opened from); `pool`: for the "Used by" line
+ */
 export async function openDimensionDialog(options) {
   const { mode, source } = options;
-  const draft = { name: source?.name ?? "", description: source?.description ?? "", scope: source?.scope ?? "personas", values: (source?.values ?? [{ id: "", label: "" }, { id: "", label: "" }]).map((v) => ({ id: v.id, label: v.label, fixed: Boolean(v.id) })) };
-  const dialog = createDialog({ title: mode === "new" ? "New dimension" : "Edit dimension", chip: source?.id });
+  const draft = { name: source?.name ?? "", description: source?.description ?? "", scope: source?.scope ?? options.scope ?? "personas", values: (source?.values ?? [{ id: "", label: "" }, { id: "", label: "" }]).map((v) => ({ id: v.id, label: v.label, fixed: Boolean(v.id) })) };
+  const dialog = createDialog({ title: mode === "new" ? "New dimension" : "Edit dimension", float: true, sub: "One way your personas or starting worlds differ.", idle: source && options.pool ? dimensionUsage(options.pool(), source) : "" });
   let id = source?.id ?? "";
   let idTouched = mode === "edit";
   let result = null;
@@ -336,7 +354,7 @@ export async function openDimensionDialog(options) {
     dialog.setDirty(false);
     dialog.close(result);
   }
-  dialog.body.append(h("div", { class: "uc-form" }, h("div", { class: "uc-form-row" }, field("Name", nameInput), field("ID", idInput, { hint: mode === "edit" ? "fixed once used" : undefined })), field("Description", descInput), field("Describes", scopeControl, { hint: "personas are people and actors, constellations are starting worlds" }), h("div", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Values", h("span", { class: "uc-label-hint" }, " · the ways users differ along this dimension")), valuesBox)));
+  dialog.body.append(h("div", { class: "uc-form" }, h("div", { class: "uc-form-row" }, field("Label", nameInput), field("ID", idInput, { hint: mode === "edit" ? "Fixed once a use case uses it" : "Derived from the label. Fixed once a use case uses it", below: true })), field("Description", descInput), field("Describes", scopeControl, { hint: "Personas are people and actors. Constellations are starting worlds and are set in World.", below: true }), h("fieldset", { class: "uc-form-section" }, h("legend", { class: "uc-form-h" }, "Values"), valuesBox)));
   const saveButton = footer(dialog, {
     saveLabel: mode === "new" ? "Create dimension" : "Save dimension",
     onSave: save,
@@ -449,12 +467,13 @@ export async function openGenerateDialog(options) {
   const scoped = (target) => full.dimensions.filter((d) => (d.scope ?? "personas") === target);
   const state = { target: options.target ?? "personas", strategy: "pairwise", dimensions: new Set(), limit: "100", preview: null };
   state.dimensions = new Set(scoped(state.target).map((d) => d.id));
-  const dialog = createDialog({ title: "Generate from dimensions" });
+  const dialog = createDialog({ title: "Generate from dimensions", float: true, sub: TARGETS[state.target].lede, idle: "Nothing is written until you create" });
   let result = null;
   const previewBox = h("div", { class: "uc-preview", "aria-live": "polite" });
   const text = () => TARGETS[state.target];
   const invalidate = () => {
     state.preview = null;
+    previewButton.replaceChildren(icon("visibility"), "Preview");
     previewBox.replaceChildren();
     createButton.disabled = true;
     createButton.textContent = `Create ${text().plural}`;
@@ -469,7 +488,6 @@ export async function openGenerateDialog(options) {
   });
 
   const targetControl = segmented({ label: "Generate", name: "target", value: state.target, options: [{ value: "personas", label: "Personas" }, { value: "constellations", label: "Constellations" }], onChange: (value) => { state.target = value; state.dimensions = new Set(scoped(value).map((d) => d.id)); drawDimensions(); invalidate(); } });
-  const lede = h("p", { class: "uc-page-lede" });
   const strategy = segmented({ label: "Strategy", name: "strategy", value: state.strategy, options: [{ value: "pairwise", label: "Pairwise (recommended)" }, { value: "all", label: "All combinations" }], onChange: (value) => { state.strategy = value; invalidate(); } });
   const limit = textInput({ value: state.limit, ariaLabel: "Limit", onInput: (value) => { state.limit = value; invalidate(); } });
   limit.type = "number";
@@ -487,11 +505,11 @@ export async function openGenerateDialog(options) {
       other.length > 0 ? h("p", { class: "uc-form-note" }, `${other.map((d) => d.name).join(", ")} ${other.length === 1 ? "has" : "have"} the scope ${state.target === "personas" ? "Constellations" : "Personas"} and ${other.length === 1 ? "is" : "are"} not offered here.`) : null,
     );
     fill(dimsField, h("span", { class: "uc-label" }, "Dimensions", h("span", { class: "uc-label-hint" }, ` · ${text().scopeText}`)), dims);
-    lede.textContent = text().lede;
+    dialog.setSub(text().lede);
     previewButton.disabled = state.dimensions.size === 0;
   };
-  const previewButton = h("button", { type: "button", class: "chrome-btn", onClick: runPreview }, icon("visibility"), "Preview");
-  const createButton = h("button", { type: "button", class: "chrome-btn chrome-btn--primary", disabled: true, onClick: create }, "Create personas");
+  const previewButton = h("button", { type: "button", class: "dialog-btn dialog-btn--ghost", autofocus: true, onClick: runPreview }, icon("visibility"), "Preview");
+  const createButton = h("button", { type: "button", class: dialog.buttonClass({ primary: true }), disabled: true, onClick: create }, "Create personas");
 
   async function runPreview() {
     previewButton.disabled = true;
@@ -501,6 +519,7 @@ export async function openGenerateDialog(options) {
     if (!response.ok) return dialog.setMessage(saveErrorText(response.message), "error");
     const data = response.data;
     state.preview = data;
+    previewButton.replaceChildren(icon("refresh"), "Preview again");
     dialog.setMessage("");
     const list = data.constellations ?? data.personas ?? [];
     const noun = text();
@@ -526,7 +545,7 @@ export async function openGenerateDialog(options) {
     dialog.close(result);
   }
 
-  dialog.body.append(h("div", { class: "uc-form" }, field("Generate", targetControl), lede, field("Strategy", strategy), dimsField, field("Limit", limit, { hint: "at most 5,000" }), h("div", { class: "uc-gen-preview-row" }, previewButton), previewBox));
+  dialog.body.append(h("div", { class: "uc-form" }, h("div", { class: "uc-gen-row" }, field("Generate", targetControl), field("Strategy", strategy)), h("div", { class: "uc-gen-row is-dims" }, dimsField, field("Limit", limit, { hint: "At most 5,000", below: true })), h("div", { class: "uc-gen-preview-row" }, previewButton), previewBox));
   dialog.setActions([{ label: "Close", onClick: () => dialog.close(null) }, createButton]);
   drawDimensions();
   invalidate();

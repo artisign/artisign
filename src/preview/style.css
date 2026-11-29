@@ -12990,3 +12990,1078 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 .comment-popover-locked {
   padding: var(--space-md);
 }
+
+/* ==========================================================================================================
+   CHR-1312 — the pool shell (design `usecases-personas`, components `uc-pool-tabs`, `uc-case-header` pool / pool-bare,
+   `uc-dimension-cell`, `uc-persona-row`, `uc-persona-card`) and the pool dialogs in the float language (pattern `float-dialog`,
+   components `text-field`, `uc-select float`). The shell is shared: World and Data objects plug into the same nav card, header and
+   main column. The nav card and the main column are placed in window coordinates, so the view takes the whole width while a pool shows.
+   ========================================================================================================== */
+
+#app[data-shell-view="usecases"] #usecases-view:has(.uc-root[data-shell="pool"]) {
+  left: 0;
+  background: transparent;
+}
+
+/* The tool bar sits right of the nav card (design: 12px between them). */
+#app[data-shell-view="usecases"]:has(.uc-root[data-shell="pool"]) #tool-bar {
+  top: var(--shell-top);
+  left: calc(var(--space-xl) + var(--size-nav-card) + var(--space-lg));
+}
+
+.uc-root[data-shell="pool"] .uc-side {
+  display: none;
+}
+
+/* The main column: right of the tool bar, down to the window's bottom pad; the page inside it scrolls its content, not the header. */
+.uc-root[data-shell="pool"] .uc-main {
+  display: flex;
+  flex-direction: column;
+  margin-left: calc(var(--space-xl) + var(--size-nav-card) + var(--space-lg) + var(--size-toolbar) + var(--space-xl));
+  padding-bottom: var(--space-xl);
+  overflow: hidden;
+}
+
+.uc-root[data-shell="pool"] .uc-content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.uc-pool-spacer {
+  flex: 1;
+}
+
+/* ---- Nav card ---- */
+
+.uc-pool-nav {
+  position: absolute;
+  z-index: 20;
+  top: var(--shell-top);
+  bottom: var(--space-xl);
+  left: var(--space-xl);
+  width: var(--size-nav-card);
+}
+
+.uc-pool-nav-count {
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-nav .float-card-head {
+  padding-left: var(--space-xl);
+}
+
+.uc-pool-nav [data-nav-add][aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+.uc-pool-find-row {
+  flex: none;
+  display: flex;
+  margin: var(--space-2xs) var(--space-md) var(--space-md);
+}
+
+.uc-pool-find {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  height: var(--size-field-lg);
+  padding: 0 var(--space-pad);
+  border-radius: var(--radius-md);
+  background: var(--chrome-field);
+  color: var(--chrome-text-tertiary);
+  font-size: var(--ui-sm);
+}
+
+.uc-pool-find .icon {
+  flex: none;
+  font-size: var(--size-icon-sm);
+}
+
+.uc-pool-find-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--chrome-text);
+  font: inherit;
+}
+
+.uc-pool-find-input::placeholder {
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-find-input:focus {
+  outline: none;
+}
+
+.uc-pool-find:focus-within {
+  background: var(--chrome-raised);
+  box-shadow:
+    0 0 0 1px var(--chrome-accent),
+    0 0 0 4px var(--chrome-focus-ring);
+}
+
+.uc-pool-result {
+  flex: none;
+  margin: 0 var(--space-pad) var(--space-xs) var(--space-lg);
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-pool-result[hidden] {
+  display: none;
+}
+
+.uc-pool-nav-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-md) var(--space-pad);
+}
+
+.uc-pool-nav-list > .uc-list-status {
+  margin: var(--space-md) var(--space-md);
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+/* `section-head`: a bold title, a quiet count, the amber warning count before it. */
+.uc-pool-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-pad) var(--space-md) var(--space-xs);
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-pool-section-title {
+  font-weight: 600;
+}
+
+.uc-pool-section-meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  font-weight: 500;
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-warn-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--chrome-warning);
+}
+
+.uc-pool-warn-count .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.uc-pool-group-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* `uc-persona-row` */
+.uc-persona-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  min-height: var(--size-row-menu);
+  padding: var(--space-xs) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: var(--ui-base);
+  text-align: left;
+  cursor: pointer;
+}
+
+.uc-persona-row:hover {
+  background: var(--chrome-hover);
+}
+
+.uc-persona-row:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: -2px;
+}
+
+.uc-persona-row.has-warning {
+  box-shadow: inset 0 0 0 1px var(--chrome-warning);
+}
+
+.uc-persona-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uc-persona-row-role {
+  flex: none;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+  white-space: nowrap;
+}
+
+.uc-persona-row[aria-disabled="true"],
+.uc-pool-page [aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+.uc-pool-more {
+  margin: var(--space-xs) var(--space-md);
+}
+
+/* ---- Header (`uc-case-header` pool / pool-bare) ---- */
+
+.uc-pool-page {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-height: 0;
+}
+
+.uc-pool-header {
+  flex: none;
+  padding: var(--space-xl);
+  border-radius: var(--radius-card);
+  background: var(--chrome-float);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.uc-pool-header-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-pad);
+  min-width: 0;
+}
+
+/* The page's h1 is visually hidden: the current tab names the page. */
+.uc-pool-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.uc-pool-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex: none;
+}
+
+.uc-pool-sub {
+  margin: var(--space-md) 0 0 var(--space-sm);
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: var(--space-pad);
+  margin-top: var(--space-lg);
+}
+
+/* `uc-pool-tabs` */
+.uc-pool-tabs {
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+  height: var(--size-float-control);
+  padding: var(--space-2xs);
+  gap: var(--space-2xs);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+}
+
+.uc-pool-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0 var(--space-lg);
+  border-radius: var(--radius-pill);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-md, 14px);
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.uc-pool-tab:hover {
+  color: var(--chrome-text);
+}
+
+.uc-pool-tab[aria-current="page"] {
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-raised);
+  color: var(--chrome-text);
+  font-weight: 600;
+}
+
+.uc-pool-tab:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 1px;
+}
+
+.uc-pool-tab-count {
+  font-size: var(--ui-2xs);
+  font-weight: 500;
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-action .icon {
+  font-size: var(--size-icon-sm);
+}
+
+.uc-pool-action:disabled {
+  cursor: not-allowed;
+}
+
+/* `uc-dimension-cell` (`other-scope`) */
+.uc-dimension-cell {
+  flex: 1 1 150px;
+  min-width: 0;
+  padding: var(--space-lg);
+  border-radius: var(--radius-inset);
+  background: var(--chrome-sidebar);
+}
+
+.uc-dimension-cell.is-other-scope {
+  border: 1px dashed var(--chrome-border-strong);
+  background: none;
+}
+
+.uc-dim-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-dim-icon {
+  font-size: 15px;
+}
+
+.uc-dim-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ui-xs);
+  font-weight: 500;
+  color: var(--chrome-text-secondary);
+}
+
+.uc-dim-edit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--chrome-text-tertiary);
+  cursor: pointer;
+}
+
+.uc-dim-edit:hover {
+  color: var(--chrome-text);
+}
+
+.uc-dim-edit .icon {
+  font-size: var(--size-icon-sm);
+}
+
+.uc-dim-edit:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 1px;
+}
+
+.uc-dim-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-md);
+}
+
+/* `uc-value-chip` sm / sm-gap */
+.uc-value-chip-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex: none;
+  height: var(--size-icon);
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
+  font-size: var(--ui-2xs);
+  white-space: nowrap;
+}
+
+.uc-value-chip-sm {
+  max-width: 100%;
+}
+
+.uc-value-chip-sm > :first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.uc-value-chip-sm .uc-value-count {
+  color: var(--chrome-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+.uc-dimension-cell.is-other-scope .uc-value-chip-sm {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--chrome-border);
+}
+
+.uc-value-chip-sm.is-gap {
+  padding: 0 6px;
+  background: none;
+  border: 1px dashed var(--chrome-warning);
+  color: var(--chrome-warning);
+}
+
+.uc-value-chip-sm.is-gap .uc-value-count {
+  color: inherit;
+}
+
+.uc-dim-note,
+.uc-dim-empty {
+  margin: var(--space-sm) 0 0;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-dim-note .uc-link-btn {
+  padding: 0;
+  color: var(--chrome-accent);
+  font-size: inherit;
+}
+
+.uc-dim-empty {
+  margin: 0;
+  font-size: var(--ui-sm);
+}
+
+/* ---- The pool: the grid and the cards (`uc-persona-card`) ---- */
+
+.uc-pool-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-2xs) calc(2 * var(--space-3xl));
+  mask-image: linear-gradient(#000 calc(100% - 2 * var(--space-3xl)), transparent); /* the cards fade out under the window's edge; the padding keeps the last row clear at the end of the scroll */
+}
+
+.uc-pool-grid-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-pad);
+  padding-left: var(--space-sm);
+  white-space: nowrap;
+}
+
+.uc-pool-grid-title {
+  margin: 0;
+  font-size: var(--ui-md, 14px);
+  font-weight: 600;
+}
+
+.uc-pool-grid-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-lg);
+  margin-top: var(--space-md);
+}
+
+.uc-pool-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+  padding: var(--space-lg);
+  border-radius: var(--radius-frame);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.uc-pool-card.is-generated {
+  border: 1px dashed var(--chrome-border-strong);
+  background: var(--chrome-float);
+  box-shadow: none;
+}
+
+.uc-pool-card.has-warning {
+  box-shadow: 0 0 0 2px var(--chrome-warning);
+}
+
+.uc-pool-card:hover {
+  background: var(--chrome-hover);
+}
+
+.uc-pool-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.uc-pool-card-head .uc-avatar {
+  width: 36px;
+  height: 36px;
+  font-size: 19px;
+}
+
+.uc-pool-card-id {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.uc-pool-card-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  margin: 0;
+  font-size: var(--ui-md, 14px);
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+/* The name is the card's one button; its box stretches over the whole card, so a click anywhere opens the persona. */
+.uc-persona-open {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uc-pool-card.is-generated .uc-persona-open {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+}
+
+.uc-persona-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-frame);
+}
+
+.uc-persona-open:focus-visible {
+  outline: none;
+}
+
+.uc-persona-open:focus-visible::after {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 2px;
+}
+
+.uc-pool-card-name .uc-kind {
+  flex: none;
+  font-size: var(--size-icon-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-card-role {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-traits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+}
+
+/* `uc-trait-chip` (`any`, `changed` as the warning) */
+.uc-pool-trait {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  flex: none;
+  height: var(--size-icon);
+  padding: 0 7px;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  color: var(--chrome-text);
+  font-size: var(--ui-chip);
+  white-space: nowrap;
+}
+
+.uc-pool-trait-dim {
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-trait.is-any {
+  padding: 0 6px;
+  background: none;
+  border: 1px dashed var(--chrome-border-strong);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-trait.is-warning {
+  background: var(--chrome-warning-subtle);
+  color: var(--chrome-warning);
+}
+
+.uc-pool-card-goals {
+  flex: 1;
+  margin: 0;
+  font-size: var(--ui-sm);
+  line-height: 1.45;
+  color: var(--chrome-text-secondary);
+}
+
+.uc-pool-card.is-generated .uc-pool-card-goals {
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-card-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  margin: 0;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-warning);
+}
+
+.uc-pool-card-warning .icon {
+  flex: none;
+  font-size: var(--size-icon-xs);
+}
+
+.uc-pool-card-usage {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-pool-card-usage .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.uc-pool-card-usage-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.uc-pool-generated {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 20px;
+  padding: 0 var(--space-md) 0 var(--space-sm);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-pool-generated .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.uc-pool-new-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 180px;
+  border: 1px dashed var(--chrome-border-strong);
+  border-radius: var(--radius-frame);
+  background: none;
+  color: var(--chrome-text-tertiary);
+  font: inherit;
+  font-size: var(--ui-sm);
+  cursor: pointer;
+}
+
+.uc-pool-new-tile:hover {
+  background: var(--chrome-hover);
+  color: var(--chrome-text);
+}
+
+.uc-pool-new-tile:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 2px;
+}
+
+.uc-pool-more-btn {
+  margin-top: var(--space-lg);
+}
+
+/* ---- Pool dialogs in the float language (CHR-1312) ---- */
+
+.uc-float-title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+dialog.uc-float-dialog {
+  --fd-width: 600px;
+  --fd-top: 48px;
+  overflow: hidden;
+}
+
+.uc-float-dialog .uc-form {
+  gap: var(--space-lg);
+}
+
+.uc-float-dialog .uc-form-row {
+  gap: var(--space-lg);
+}
+
+.uc-float-dialog .uc-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.uc-float-dialog .uc-label,
+.uc-float-dialog .uc-form-h {
+  margin: 0;
+  padding: 0;
+  font-size: var(--ui-xs);
+  font-weight: 600;
+  color: var(--chrome-text-secondary);
+}
+
+.uc-float-dialog .uc-form-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.uc-float-dialog legend.uc-form-h {
+  margin-bottom: var(--space-sm);
+}
+
+.uc-field-hint {
+  margin: 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+/* `text-field`: a 32px field on the field fill; focus lifts it to raised with the accent ring. */
+.uc-float-dialog .chrome-field {
+  height: var(--size-field-lg);
+  padding: 0 var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--chrome-field);
+  font-size: var(--ui-base);
+}
+
+.uc-float-dialog .chrome-field:focus {
+  background: var(--chrome-raised);
+  box-shadow:
+    0 0 0 1px var(--chrome-accent),
+    0 0 0 4px var(--chrome-focus-ring);
+}
+
+.uc-float-dialog .chrome-field.uc-mono {
+  color: var(--chrome-text-secondary);
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: var(--ui-sm);
+}
+
+.uc-float-dialog textarea.chrome-field {
+  height: auto;
+  min-height: 60px;
+  padding: var(--space-md) var(--space-lg);
+  line-height: 1.5;
+  resize: vertical;
+}
+
+/* `uc-select float`: the native select dressed as the design's field with an up-down chevron. */
+.uc-float-dialog select.chrome-field {
+  appearance: none;
+  padding-right: var(--space-3xl);
+  background: var(--chrome-field) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%239a968f' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 6.5 8 3.5l3 3M5 9.5l3 3 3-3'/%3E%3C/svg%3E") no-repeat right var(--space-md) center;
+  cursor: pointer;
+}
+
+.uc-float-dialog select.chrome-field:focus {
+  background-color: var(--chrome-raised);
+}
+
+.uc-float-dialog .chrome-field.is-warning {
+  background-color: var(--chrome-warning-subtle);
+  box-shadow: inset 0 0 0 1px var(--chrome-warning);
+}
+
+/* The segmented controls and the link buttons in the dialog's own tray look. */
+.uc-float-dialog .uc-segmented {
+  align-self: flex-start;
+  height: var(--size-field-lg);
+  padding: var(--space-2xs);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--chrome-field);
+}
+
+.uc-float-dialog .uc-segmented button {
+  border-radius: var(--radius-sm);
+}
+
+.uc-float-dialog .uc-segmented button[aria-checked="true"] {
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-raised);
+}
+
+.uc-float-dialog .uc-link-btn {
+  align-self: flex-start;
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-pill);
+}
+
+.uc-float-dialog .uc-link-btn:hover {
+  background: var(--chrome-hover);
+  color: var(--chrome-text);
+}
+
+.uc-float-dialog .uc-traits-note .uc-link-btn {
+  display: inline;
+  padding: 0;
+  color: var(--chrome-accent);
+}
+
+.uc-float-dialog .uc-traits-note .uc-link-btn:hover {
+  background: none;
+}
+
+/* The footer: Delete at the start, the status line, then Cancel and the confirm button. */
+.uc-float-foot .uc-foot-actions {
+  display: contents;
+}
+
+.uc-float-foot .uc-foot-msg {
+  order: 2;
+  min-width: 0;
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-float-foot .uc-foot-msg[data-tone="warning"] {
+  color: var(--chrome-warning);
+}
+
+.uc-float-foot .uc-foot-msg[data-tone="error"] {
+  color: var(--chrome-danger);
+}
+
+.uc-float-foot .uc-foot-actions > * {
+  order: 3;
+}
+
+.uc-float-foot .uc-foot-actions > .uc-btn-start {
+  order: 0;
+  margin-right: 0;
+}
+
+.uc-float-foot .uc-foot-actions > .uc-foot-note {
+  order: 1;
+}
+
+.uc-float-foot .dialog-btn.uc-btn-danger,
+.uc-float-foot .dialog-btn.uc-btn-danger:hover:not(:disabled) {
+  color: var(--chrome-danger);
+}
+
+/* Persona dialog: the avatar and its colours at the left, Name · Role / Kind · ID in a two-column grid. */
+.uc-float-dialog .uc-persona-form-top {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xl);
+}
+
+.uc-float-dialog .uc-avatar-edit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  flex: none;
+}
+
+.uc-float-dialog .uc-persona-form-fields {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-lg);
+}
+
+.uc-float-dialog .uc-kind-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-md);
+  align-items: start;
+}
+
+.uc-float-dialog .uc-kind-preview {
+  margin-top: 27px;
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-float-dialog .uc-kind-preview .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.uc-float-dialog .uc-swatches {
+  display: grid;
+  grid-template-columns: repeat(3, 14px);
+  gap: var(--space-sm);
+}
+
+.uc-float-dialog .uc-trait-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-xs) var(--space-md);
+}
+
+.uc-float-dialog .uc-trait-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.uc-float-dialog .uc-trait-label {
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+  text-align: left;
+}
+
+.uc-float-dialog .uc-traits-note {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-float-dialog .uc-hint {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  margin: 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-ok);
+}
+
+.uc-float-dialog .uc-hint::before {
+  content: "check_circle";
+  content: "check_circle" / "";
+  font-family: "Material Symbols Rounded";
+  font-size: var(--size-icon-xs);
+  line-height: 1;
+}
+
+.uc-float-dialog .uc-hint[hidden] {
+  display: none;
+}
+
+/* Dimension dialog: a value is a field, its id and a remove button. */
+.uc-float-dialog .uc-values-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.uc-float-dialog .uc-value-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px auto;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.uc-float-dialog .uc-value-id {
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+/* Generate dialog */
+.uc-float-dialog .uc-gen-row {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: var(--space-xl);
+}
+
+.uc-float-dialog .uc-gen-row.is-dims {
+  grid-template-columns: 1fr 140px;
+}
+
+.uc-float-dialog .uc-gen-dims {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.uc-float-dialog .uc-preview {
+  border-radius: var(--radius-inset);
+  background: var(--chrome-field);
+}
+
+.uc-float-dialog .uc-preview:empty {
+  display: none;
+}

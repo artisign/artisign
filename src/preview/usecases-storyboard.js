@@ -1,0 +1,327 @@
+// Use Cases tab — the storyboard (design chr-1301: usecases-storyboard, -world, -more). A case opens as a header with its brief
+// band, then the flow left to right as step cards with the mapped screen live in each card, branch lanes under their fork step,
+// and the outcome card closing the main flow. Clicking a card (or Enter on it) selects it; the drawer for the selected step is
+// CHR-1303. Read only: the controller owns every tool call (usecases-api.js, ADR-010).
+//
+// Layout: one CSS grid. The main steps sit in one row (a column each, the outcome card in the last), the branch lanes of a fork in a
+// row of their own under it, starting at the fork step's column. The DOM order is the reading order (a fork's lanes follow their
+// step, a branch without `from` comes first); the rows are placed explicitly. Later forks take the upper rows, so the dashed
+// connector from a fork card never crosses the lanes of another fork.
+
+import { h, icon, fill } from "./usecases-dom.js";
+import { targetChip } from "./usecases-parts.js";
+import { branchEndChip, warnLine, mappingNote } from "./usecases-world-parts.js";
+import { actorMissing, orphansOf, hiddenNote } from "./usecases-orphans.js";
+import { constellationMembers, participant, numberBranches, lanesAtStep, branchStepNumber, branchEnd, warningsByTarget } from "./usecases-world-data.js";
+import { participantAvatar, whenLine } from "./usecases-world-view.js";
+import { mappingFor, stepScope, formatValue, plural } from "./usecases-data.js";
+import { createShotLoader, noShot } from "./usecases-shot.js";
+import { buildHeader, buildWorldPanel, worldFacts, WORLD_PANEL_ID } from "./usecases-storyboard-head.js";
+
+/**
+ * @param {{
+ *   root: HTMLElement,
+ *   fetchRender: (screen: string, project: string) => Promise<any>,
+ *   handlers?: { onSelect?: (stepId: string | null) => void },
+ * }} options
+ */
+export function createStoryboard({ root, fetchRender, handlers = {} }) {
+  let loader = null;
+  let selected = null; // the selected step id: survives a reload of the same case while the step still exists
+  let worldOpen = false;
+  let shownKey = null; // use case + variant on screen: another one starts without selection and with the world panel closed
+  let renderBundle = null; // renders are fetched once per bundle; a reload (a new bundle) fetches them again
+  let renders = new Map();
+
+  const cachedRender = (screen, project) => {
+    if (!renders.has(screen)) renders.set(screen, Promise.resolve(fetchRender(screen, project)));
+    return renders.get(screen);
+  };
+
+  /** @param {Record<string, any>} ctx the detail context of the controller plus `project` */
+  function show(ctx) {
+    const { bundle, base, variantId } = ctx;
+    const useCase = bundle.use_case;
+    const key = `${useCase.id}#${variantId ?? ""}`;
+    const focusedStep = root.contains(document.activeElement) ? document.activeElement?.closest?.("[data-step]")?.dataset.step : null;
+    const scroller = root.querySelector(".sb-flow-scroll");
+    const scrollLeft = key === shownKey ? (scroller?.scrollLeft ?? 0) : 0;
+    if (key !== shownKey) {
+      selected = null;
+      worldOpen = false;
+      shownKey = key;
+    }
+    if (bundle !== renderBundle) {
+      renders = new Map();
+      renderBundle = bundle;
+    }
+    loader?.dispose();
+    loader = createShotLoader({ project: ctx.project, fetchRender: cachedRender });
+
+    // Warnings of the case: the bundle's own, plus the base's and every variant's (what the case names but the pools lack).
+    const w = warningsByTarget(bundle.warnings, useCase.id, variantId);
+    const seen = new Set();
+    const caseWarnings = [...(base.warnings ?? []), ...(bundle.warnings ?? [])].filter((x) => !seen.has(`${x.kind}|${x.target}|${x.message}`) && seen.add(`${x.kind}|${x.target}|${x.message}`));
+    const baseCase = base.use_case;
+    ctx.orphans = orphansOf(caseWarnings, baseCase.id, [...new Set([...(baseCase.constellations ?? []), ...(useCase.constellations ?? []), ...(ctx.source?.variants ?? []).flatMap((v) => v.constellations ?? [])])], [...new Set([...(bundle.constellations ?? []), ...(base.constellations ?? [])].flatMap(constellationMembers))]);
+    const facts = worldFacts(ctx, w);
+
+    const flow = buildFlow(ctx, w, loader);
+    const stepIds = new Set(flow.stepIds);
+    if (selected !== null && !stepIds.has(selected)) selected = null;
+
+    const head = h("div", { class: "sb-head-wrap" });
+    const panel = buildWorldPanel(ctx, w, facts, { onClose: () => setWorld(false, { restoreFocus: true }) });
+    panel.hidden = true;
+    panel.tabIndex = -1;
+    const draw = () => {
+      head.replaceChildren(buildHeader(ctx, w, { worldOpen, facts, onToggleWorld: () => setWorld(!worldOpen) }), panel);
+      panel.hidden = !worldOpen;
+    };
+    function setWorld(open, { restoreFocus = false } = {}) {
+      worldOpen = open;
+      for (const trigger of head.querySelectorAll(`[aria-controls="${WORLD_PANEL_ID}"]`)) trigger.setAttribute("aria-expanded", String(open));
+      const chevron = head.querySelector("#sb-cell-world .icon:last-child");
+      if (chevron) chevron.textContent = open ? "expand_less" : "expand_more";
+      head.querySelector("#sb-cell-world")?.classList.toggle("is-open", open);
+      panel.hidden = !open;
+      if (open) panel.focus({ preventScroll: true });
+      else if (restoreFocus) head.querySelector("#sb-cell-world")?.focus();
+    }
+    draw();
+    if (worldOpen) head.querySelector("#sb-cell-world")?.classList.add("is-open");
+
+    const board = h("section", { class: "sb", dataset: { case: useCase.id }, "aria-label": `Use case ${useCase.id}` }, head, flow.el);
+    board.addEventListener("click", (event) => {
+      const card = event.target.closest?.("[data-step]");
+      if (card && board.contains(card)) select(card.dataset.step);
+    });
+    board.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && event.target.matches?.("[data-step]")) {
+        event.preventDefault();
+        select(event.target.dataset.step);
+      }
+    });
+
+    function select(stepId) {
+      selected = stepId;
+      for (const card of board.querySelectorAll("[data-step]")) {
+        const on = card.dataset.step === stepId;
+        card.classList.toggle("is-selected", on);
+        if (on) card.setAttribute("aria-current", "step");
+        else card.removeAttribute("aria-current");
+      }
+      handlers.onSelect?.(stepId);
+    }
+
+    fill(root, board);
+    if (selected !== null) {
+      const card = [...board.querySelectorAll("[data-step]")].find((el) => el.dataset.step === selected);
+      card?.classList.add("is-selected");
+      card?.setAttribute("aria-current", "step");
+    }
+    if (scrollLeft > 0) board.querySelector(".sb-flow-scroll").scrollLeft = scrollLeft;
+    if (focusedStep) [...board.querySelectorAll("[data-step]")].find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
+  }
+
+  return {
+    show,
+    /** Selected step id, or null. */
+    get selected() {
+      return selected;
+    },
+    hide() {
+      loader?.dispose();
+      loader = null;
+      root.replaceChildren();
+    },
+  };
+}
+
+// --- The flow -----------------------------------------------------------------------------------------------------
+
+/** The step ids of a flow in reading order, for tests and the controller. */
+function buildFlow(ctx, w, loader) {
+  const { bundle } = ctx;
+  const useCase = bundle.use_case;
+  const steps = useCase.steps ?? [];
+  const numbered = numberBranches(useCase);
+  const stepIds = [];
+  const screens = new Set();
+  let missing = 0;
+  for (const step of [...steps, ...numbered.flatMap((e) => e.branch.steps ?? [])]) {
+    if (!step.target) continue;
+    if (!screens.has(step.target.screen) && mappingFor(bundle, step.id)?.screen.exists === false) missing++;
+    screens.add(step.target.screen);
+  }
+  const screenText = missing > 0 ? `${plural(screens.size, "screen")} (${missing} missing)` : plural(screens.size, "screen");
+  const meta = [plural(steps.length, "step"), numbered.length > 0 ? plural(numbered.length, "branch", "branches") : null, screenText].filter(Boolean).join(", ");
+  const head = h("div", { class: "sb-flow-head" }, h("h2", { class: "sb-flow-title" }, "Flow"), h("span", { class: "sb-flow-meta" }, meta));
+  if (steps.length === 0 && numbered.length === 0) return { el: h("section", { class: "sb-flow-section" }, head, h("p", { class: "uc-muted sb-flow-empty" }, "No steps yet.")), stepIds };
+
+  const pre = lanesAtStep(numbered, null);
+  const forks = steps.map((step, index) => ({ step, index, lanes: lanesAtStep(numbered, step.id) })).filter((f) => f.lanes.length > 0);
+  const mainRow = pre.length > 0 ? 2 : 1;
+  const list = h("ol", { class: "sb-flow", style: { "--sb-steps": String(steps.length) } });
+  const place = (el, column, row) => {
+    el.style.gridColumn = String(column);
+    el.style.gridRow = String(row);
+    return el;
+  };
+  const laneGroup = (entries, column, row, kind, note) => {
+    const group = h("li", { class: "sb-fork", dataset: { fork: kind } }, note ? h("p", { class: "sb-fork-note" }, icon("call_split"), note) : null, h("div", { class: "sb-lanes" }, entries.map((entry) => lane(ctx, entry, w, loader))));
+    return place(group, column, row);
+  };
+
+  if (pre.length > 0) list.append(laneGroup(pre, 1, 1, "start", `${plural(pre.length, "branch", "branches")} start${pre.length === 1 ? "s" : ""} before the first step`));
+  steps.forEach((step, index) => {
+    const forking = lanesAtStep(numbered, step.id);
+    const rejoining = numbered.filter((e) => e.branch.rejoin === step.id);
+    list.append(place(h("li", { class: "sb-step-item" }, mainCard(ctx, step, index + 1, { forking, rejoining }, w, loader)), index + 1, mainRow));
+    // Later forks take the upper rows: the dashed connector of a fork then never crosses the lanes of an earlier one.
+    const at = forks.findIndex((f) => f.index === index);
+    if (at >= 0) {
+      const row = mainRow + forks.length - at;
+      list.append(laneGroup(forks[at].lanes, index + 1, row, "step"));
+      // The connector passes the rows of the later forks above this one.
+      if (row > mainRow + 1) {
+        const drop = h("li", { class: "sb-drop", "aria-hidden": "true" });
+        drop.style.gridColumn = String(index + 1);
+        drop.style.gridRow = `${mainRow + 1} / ${row}`;
+        list.append(drop);
+      }
+    }
+  });
+  list.append(place(h("li", { class: "sb-outcome-item" }, outcomeCard(ctx)), steps.length + 1, mainRow));
+  // every step card, main and lane, in reading order (the DOM order)
+  stepIds.push(...[...list.querySelectorAll("[data-step]")].map((el) => el.dataset.step));
+  return { el: h("section", { class: "sb-flow-section" }, head, h("div", { class: "sb-flow-scroll" }, list)), stepIds };
+}
+
+/** One card of the main flow (design uc-step-card). */
+function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
+  const { bundle, pool } = ctx;
+  const p = participant(step.actor, ctx);
+  const found = mappingFor(bundle, step.id);
+  const scope = stepScope(step, found?.mapping);
+  const missingActor = actorMissing(ctx, step.actor);
+  const warnings = stepWarnings(ctx, step, w);
+  const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, exists: found?.screen.exists !== false, label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById);
+  const note = mappingNote(step, found?.mapping, found?.screen);
+  const attention = scope === "stale" || warnings.length > 0 || Boolean(note);
+  return h(
+    "article",
+    { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: step.change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}` },
+    h(
+      "div",
+      { class: "sb-step-head" },
+      h("span", { class: "sb-n" }, String(number)),
+      participantAvatar(p, "md"),
+      h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null),
+      step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null,
+      h("span", { class: "sb-spacer" }),
+      attention ? attentionMark(scope, found, step, warnings) : null,
+    ),
+    h("p", { class: "sb-action" }, step.action),
+    h("div", { class: "sb-media" }, media),
+    h(
+      "div",
+      { class: "sb-foot" },
+      step.target ? targetChip(scope, step.target.screen, step.target.node) : null,
+      forking.length > 0 ? h("span", { class: "sb-fork-hint" }, icon("call_split"), `${plural(forking.length, "branch", "branches")} fork${forking.length === 1 ? "s" : ""} here`) : null,
+      rejoining.map((e) => h("span", { class: "sb-rejoin-hint" }, icon("u_turn_left"), `${e.label} rejoins`)),
+    ),
+  );
+}
+
+/** The warnings that belong to a step, minus the ones its own marks already say in human words (the mapping state, a missing actor). */
+function stepWarnings(ctx, step, w) {
+  const stepObjects = new Set((step.data ?? []).map((d) => d.object));
+  return (w.step.get(step.id) ?? []).filter((x) => !x.kind.startsWith("mapping_") && !(x.kind === "unknown_persona" && actorMissing(ctx, step.actor) && x.message.includes(`"${step.actor}"`)) && !(x.kind === "unknown_data_object" && [...stepObjects].some((id) => ctx.orphans?.dataObjects.has(id) && x.message.includes(`"${id}"`))));
+}
+
+/** The warning icon of a card: the mapping that needs attention (stale screen or element, generated node id) or a world warning of the step. */
+function attentionMark(scope, found, step, warnings) {
+  const texts = [];
+  const note = mappingNote(step, found?.mapping, found?.screen);
+  if (note) texts.push(note.textContent);
+  for (const x of warnings) texts.push(x.message);
+  const text = texts.join(" ") || "Mapping needs attention";
+  return h("span", { class: "sb-attention", role: "img", "aria-label": text, title: text }, icon("warning"));
+}
+
+// --- Branch lanes -------------------------------------------------------------------------------------------------
+
+/** One lane (design uc-lane): letter, title, condition chips, the steps as cards, and where the branch goes on. */
+function lane(ctx, entry, w, loader) {
+  const { bundle } = ctx;
+  const steps = bundle.use_case.steps ?? [];
+  const { branch } = entry;
+  const end = branchEnd(branch, steps);
+  const branchSteps = branch.steps ?? [];
+  const wide = branchSteps.length === 1;
+  const warnings = w.branch.get(branch.id) ?? [];
+  return h(
+    "section",
+    { class: "sb-lane", dataset: { branch: branch.id, label: entry.label }, "aria-label": `Branch ${entry.label}, ${branch.title}` },
+    h(
+      "div",
+      { class: "sb-lane-info" },
+      h("div", { class: "sb-lane-head" }, h("span", { class: "sb-branch-chip" }, icon("call_split"), entry.label), h("h3", { class: "sb-lane-title" }, branch.title)),
+      whenLine(branch, w, null),
+      warnings.map((x) => warnLine(x.message)),
+    ),
+    branchSteps.length === 0 ? h("p", { class: "uc-muted sb-lane-empty" }, "No steps yet.") : h("div", { class: "sb-lane-steps" }, branchSteps.map((step, i) => laneStep(ctx, entry, step, i + 1, w, loader, wide))),
+    h("div", { class: "sb-lane-end" }, branchEndChip(end.kind, end.text), wide && branchSteps[0].target ? laneTarget(ctx, branchSteps[0]) : null),
+  );
+}
+
+function laneTarget(ctx, step) {
+  const found = mappingFor(ctx.bundle, step.id);
+  return h("span", { class: "sb-lane-target" }, targetChip(stepScope(step, found?.mapping), step.target.screen, step.target.node));
+}
+
+/** One step of a lane (design uc-lane-step; `wide`: the lane's only step, shot beside its text). */
+function laneStep(ctx, entry, step, position, w, loader, wide) {
+  const { bundle, pool } = ctx;
+  const p = participant(step.actor, ctx);
+  const found = mappingFor(bundle, step.id);
+  const scope = stepScope(step, found?.mapping);
+  const warnings = stepWarnings(ctx, step, w);
+  const note = mappingNote(step, found?.mapping, found?.screen);
+  const attention = scope === "stale" || warnings.length > 0 || Boolean(note);
+  const number = branchStepNumber(entry.label, position);
+  const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, exists: found?.screen.exists !== false, size: "mini", label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById, { size: "mini" });
+  const head = h("div", { class: "sb-step-head" }, h("span", { class: "sb-n is-branch" }, String(position)), participantAvatar(p, "sm"), h("b", { class: "sb-actor" }, p.name), wide && step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null, h("span", { class: "sb-spacer" }), attention ? attentionMark(scope, found, step, warnings) : null);
+  const action = h("p", { class: "sb-action" }, step.action);
+  return h(
+    "article",
+    { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: step.change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}` },
+    wide ? [h("div", { class: "sb-media" }, media), h("div", { class: "sb-lane-step-text" }, head, action)] : [head, action, h("div", { class: "sb-media" }, media)],
+  );
+}
+
+// --- The outcome --------------------------------------------------------------------------------------------------
+
+/** `uc-outcome-card`: what the case ends in and what it produces (the outputs' example values). */
+function outcomeCard(ctx) {
+  const { bundle, pool } = ctx;
+  const useCase = bundle.use_case;
+  const produces = (useCase.outputs ?? []).map((output) => {
+    const entries = Object.entries(output.example ?? {});
+    return { name: pool.objectsById.get(output.object)?.name ?? output.object, chips: entries.slice(0, 3).map(([key, value]) => `${key}: ${formatValue(value)}`), more: Math.max(0, entries.length - 3) };
+  });
+  return h(
+    "section",
+    { class: "sb-outcome", "aria-labelledby": "sb-outcome-title" },
+    h("h3", { class: "sb-outcome-title", id: "sb-outcome-title" }, icon("check_circle"), "Outcome"),
+    h("p", { class: "sb-outcome-text" }, useCase.outcome || h("span", { class: "uc-muted" }, "No outcome stated")),
+    produces.length > 0
+      ? [
+          h("div", { class: "sb-outcome-rule" }),
+          h("div", { class: "sb-outcome-label" }, "Produces"),
+          produces.map((item) => h("div", { class: "sb-produces" }, h("span", { class: "sb-produces-name" }, icon("output"), item.name), item.chips.map((chip) => h("span", { class: "sb-hit" }, chip)), item.more > 0 ? h("span", { class: "uc-muted" }, `+${item.more} more`) : null)),
+        ]
+      : null,
+  );
+}

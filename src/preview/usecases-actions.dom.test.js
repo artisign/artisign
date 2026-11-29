@@ -61,7 +61,8 @@ async function openView(variantId = null, { toMapping = true } = {}) {
   await view.openCase("map-step", variantId);
   await flush();
   if (toMapping) {
-    $$(".uc-actions button").find((b) => b.textContent.includes("Show on screens")).click();
+    // The storyboard has no entry to the mapping view (the stale-mapping actions move to the step drawer, CHR-1303): the controller opens it directly.
+    view.showMapping(null);
     await flush();
   }
   return view;
@@ -149,6 +150,6 @@ describe("a variant that no longer exists", () => {
     await openView("gone", { toMapping: false });
     expect(calls.filter((c) => c.tool === "get_use_case" && c.body.variant === "gone")).toHaveLength(1);
     expect(toast()).toBe("That variant no longer exists. Showing the base flow.");
-    expect($(".uc-title").textContent).toBe("Map a step to an element");
+    expect($(".sb-title").textContent).toBe("Map a step to an element");
   });
 });

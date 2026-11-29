@@ -228,6 +228,7 @@ const zoomMenu = document.getElementById("zoom-menu");
 const zoomLabel = document.getElementById("zoom-label");
 const zoomRange = document.getElementById("zoom-range");
 const zoomFitLabel = document.getElementById("zoom-fit-label");
+const zoomHintEl = document.getElementById("zoom-hint");
 const zoomPopHint = document.getElementById("zoom-pop-hint");
 const commentCountBadge = document.getElementById("comment-count-badge");
 const warningBadge = document.getElementById("warning-badge");
@@ -740,7 +741,11 @@ const useCases = createUseCasesView({
   getProjectName: () => projectPickerName.textContent ?? "",
   getScreens: () => screens,
   onDataChanged: () => updateScreenUseCases(), // the reverse entry follows `usecases` events
-  onSectionChange: () => syncToolStates(), // the pool tools of the tool bar are pressed while their pool is open
+  onSectionChange: () => {
+    syncToolStates(); // the pool tools of the tool bar are pressed while their pool is open
+    syncZoomUI(); // the zoom pill is there for a case's flow only
+  },
+  onZoomChange: () => syncZoomUI(), // the storyboard's flow zoomed, or appeared or went (CHR-1307)
   onCaseChange: () => {
     // CHR-1311: the Coverage tool applies while a case is open in the storyboard; its panel names that case.
     syncToolStates();
@@ -3030,6 +3035,7 @@ window.addEventListener("resize", () => {
 /** The scale the zoom controls' target is drawn at right now, with "fit" resolved to its number. */
 function effectiveZoomScale() {
   if (currentView === "board") return boardZoom / 100;
+  if (currentView === "usecases") return useCases.zoom.state()?.scale ?? 1;
   const current = isMockupZoomActive() ? mockupZoom : zoom;
   if (current !== "fit") return current;
   const drawn = isMockupZoomActive() ? mockupViewEl.querySelector(".mockup-columns") : screenHolderEl;
@@ -3038,6 +3044,18 @@ function effectiveZoomScale() {
 
 /** The pill's % value, the slider and the presets follow the zoom the controls currently target (the screen canvas or the mockup row). */
 function syncZoomUI() {
+  // Use Cases: the pill zooms the storyboard's flow, and is only there while a case shows one (CHR-1307).
+  const flow = currentView === "usecases" ? useCases.zoom.state() : null;
+  if (currentView === "usecases") {
+    canvasControlsEl.hidden = flow === null;
+    if (flow === null) zoomPill?.close();
+    zoomHintEl.hidden = flow === null;
+    zoomHintEl.textContent = flow?.zoom === "fit" ? "Whole flow in view" : "Click a step for details";
+    if (flow !== null) zoomPill?.sync({ zoom: flow.zoom, scale: flow.scale });
+    if (zoomFitLabel.textContent !== "Fit") zoomFitLabel.textContent = "Fit";
+    return;
+  }
+  zoomHintEl.hidden = true;
   const onBoard = currentView === "board";
   // On the Board "fit" is a one-off value: the pill reads Fit only while the zoom is exactly what Fit all computed.
   const current = onBoard ? (lastFitAllZoom !== null && boardZoom === lastFitAllZoom ? "fit" : boardZoom / 100) : isMockupZoomActive() ? mockupZoom : zoom;
@@ -3082,7 +3100,8 @@ document.addEventListener(
 /** Sets the zoom level for whichever the buttons currently target — the Board, the mockup row or the screen canvas (see isMockupZoomActive) — each remembered under its own pref key. */
 function setZoom(next) {
   pauseFollow(); // the zoom controls are human navigation (ADR-005 pause rule 1)
-  if (currentView === "board") {
+  if (currentView === "usecases") useCases.zoom.set(next);
+  else if (currentView === "board") {
     // The Board keeps its zoom in percent; Fit all is the board's own computation.
     if (next === "fit") board.fitAll();
     else board.setZoom(Math.round(next * 100));
@@ -3274,7 +3293,7 @@ function applyMainVisibility() {
   appEl.dataset.comparing = String(comparing);
   // The zoom group stays visible over the mockup view too — it
   // scales the whole comparison row instead of the screen canvas.
-  canvasControlsEl.hidden = (currentView !== "screens" && currentView !== "board") || comparing; // compare has its own zoom in its chip row
+  canvasControlsEl.hidden = (currentView !== "screens" && currentView !== "board" && currentView !== "usecases") || comparing; // compare has its own zoom in its chip row; Use Cases hides it again in syncZoomUI while no flow shows
   warningBadge.hidden = currentView !== "screens" || showMockup || warningCount === 0;
   // The side tool bar: which tools apply here (comment/inspect have no board counterpart, none of the modes a mockup's, Compare its own set).
   toolPanels.setComparing(comparing); // Compare's Differences show in the right column until a tool panel takes its place
@@ -3282,7 +3301,7 @@ function applyMainVisibility() {
   syncPanelContext();
   // The comment layer and its banner belong to the single-screen canvas and the mockup columns.
   commentCanvas.setLayerHidden(currentView !== "screens" || comparing || (showMockup ? false : !currentScreen));
-  if (comparing || (currentView !== "screens" && currentView !== "board")) zoomPill?.close();
+  if (comparing || (currentView !== "screens" && currentView !== "board" && currentView !== "usecases")) zoomPill?.close();
   syncZoomUI();
   if (showMockup) updateMockupZoom();
   if (comparing) {

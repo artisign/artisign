@@ -65,12 +65,12 @@ describe("marks on the steps", () => {
     expect(changed.dataset.change).toBe("changed");
     expect(text($(".sb-badge", changed))).toBe("Changed");
     expect($(".sb-badge", changed).dataset.kind).toBe("changed");
-    expect(changed.getAttribute("aria-label")).toBe("Step 2, Dex, changed in this variant");
+    expect(changed.getAttribute("aria-label")).toBe("Step 2, Dex, changed in this variant: Picks the agent");
     const added = $(".sb-step[data-step=time]");
     expect(added.dataset.change).toBe("added");
     expect(text($(".sb-badge", added))).toBe("New");
     expect($(".sb-badge", added).dataset.kind).toBe("new");
-    expect(added.getAttribute("aria-label")).toBe("Step 3, Dex, new in this variant");
+    expect(added.getAttribute("aria-label")).toBe("Step 3, Dex, new in this variant: Sets the time");
     expect($(".sb-badge", $(".sb-step[data-step=tap]"))).toBeNull();
   });
 

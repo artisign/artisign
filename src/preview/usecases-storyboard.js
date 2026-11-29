@@ -19,16 +19,20 @@ import { mappingFor, stepScope, formatValue, plural } from "./usecases-data.js";
 import { createShotLoader, noShot } from "./usecases-shot.js";
 import { buildHeader, buildWorldPanel, worldFacts, WORLD_PANEL_ID } from "./usecases-storyboard-head.js";
 import { diffOf, diffSummary, changeBadge, badgeKind, changeWords, branchChange, branchEmptied, ghostStep, ghostLane } from "./usecases-storyboard-diff.js";
+import { createFlowZoom } from "./usecases-storyboard-zoom.js";
 
 /**
  * @param {{
  *   root: HTMLElement,
  *   fetchRender: (screen: string, project: string) => Promise<any>,
  *   handlers?: { onSelect?: (stepId: string | null) => void },
- * }} options
+ *   onZoomChange?: () => void,
+ * }} options `onZoomChange` fires when the flow's zoom state, or whether there is a flow to zoom, changes (the shell's zoom pill follows it).
  */
-export function createStoryboard({ root, fetchRender, handlers = {} }) {
+export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChange }) {
   let loader = null;
+  let flowZoom = null; // the zoom of the flow on screen (usecases-storyboard-zoom.js), null without one
+  let manualZoom = null; // what the human chose for this case + variant: survives a reload and a resize, not another case
   let selected = null; // the selected step id: survives a reload of the same case while the step still exists
   let worldOpen = false;
   let shownKey = null; // use case + variant on screen: another one starts without selection and with the world panel closed
@@ -73,8 +77,11 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
     if (key !== shownKey) {
       selected = null;
       worldOpen = false;
+      manualZoom = null;
       shownKey = key;
     }
+    flowZoom?.destroy();
+    flowZoom = null;
     if (bundle !== renderBundle) {
       renders = new Map();
       renderBundle = bundle;
@@ -137,7 +144,13 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
       card?.classList.add("is-selected");
       card?.setAttribute("aria-current", "step");
     }
-    if (scrollLeft > 0) board.querySelector(".sb-flow-scroll").scrollLeft = scrollLeft;
+    const scrollEl = board.querySelector(".sb-flow-scroll");
+    if (scrollEl) {
+      flowZoom = createFlowZoom({ sectionEl: scrollEl.closest(".sb-flow-section"), scrollEl, zoomEl: scrollEl.firstElementChild, listEl: scrollEl.querySelector(".sb-flow"), manual: manualZoom, onChange: (next) => ((manualZoom = next.manual), onZoomChange?.()) });
+      flowZoom.refit();
+      if (scrollLeft > 0) scrollEl.scrollLeft = scrollLeft;
+    }
+    onZoomChange?.();
     if (focusedStep) cards().find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
     else if (variantFocus) board.querySelector("#sb-variant-trigger")?.focus({ preventScroll: true });
   }
@@ -157,11 +170,19 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
     get selected() {
       return selected;
     },
+    /** The flow's zoom for the shell's zoom pill: null while no flow is on screen. */
+    zoom: {
+      state: () => (flowZoom && root.querySelector(".sb-flow") ? flowZoom.state() : null),
+      set: (zoom) => flowZoom?.set(zoom),
+    },
     hide() {
       loader?.dispose();
       loader = null;
+      flowZoom?.destroy();
+      flowZoom = null;
       board = null;
       root.replaceChildren();
+      onZoomChange?.();
     },
   };
 }
@@ -251,7 +272,7 @@ function buildFlow(ctx, w, loader) {
   list.append(place(h("li", { class: "sb-outcome-item" }, outcomeCard(ctx)), columns.length + 1, mainRow));
   // every step card, main and lane, in reading order (the DOM order)
   stepIds.push(...[...list.querySelectorAll("[data-step]")].map((el) => el.dataset.step));
-  return { el: h("section", { class: "sb-flow-section" }, head, h("div", { class: "sb-flow-scroll" }, list)), stepIds };
+  return { el: h("section", { class: "sb-flow-section" }, head, h("div", { class: "sb-flow-scroll" }, h("div", { class: "sb-flow-zoom" }, list))), stepIds };
 }
 
 /** One card of the main flow (design uc-step-card). */
@@ -269,7 +290,7 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
   const change = ctx.diff ? step.change : undefined; // the base flow carries no diff marks
   return h(
     "article",
-    { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}` },
+    { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}: ${step.action}`, title: step.action },
     h(
       "div",
       { class: "sb-step-head" },
@@ -381,7 +402,7 @@ function laneStep(ctx, entry, step, position, w, loader, wide) {
   const marks = [missingActor ? h("span", { class: "sb-orphan-note", dataset: { orphan: "actor" } }, icon("warning"), "Missing from the persona pool") : null, objectMark(lostObjects)];
   return h(
     "article",
-    { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}` },
+    { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}: ${step.action}`, title: step.action },
     wide ? [h("div", { class: "sb-media" }, media), h("div", { class: "sb-lane-step-text" }, head, action, marks)] : [head, action, h("div", { class: "sb-media" }, media), marks],
   );
 }

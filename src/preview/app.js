@@ -752,6 +752,14 @@ const useCases = createUseCasesView({
     syncPanelContext();
   },
   coverageEl: document.getElementById("coverage-panel"),
+  // CHR-1303: the step drawer shares the right slot with the Coverage panel (tool-panels.js id `drawer`).
+  drawerEl: document.getElementById("step-drawer-panel"),
+  onDrawerChange: (open) => {
+    if (open) {
+      pauseFollow(); // picking a step is the human working on the case
+      toolPanels.open("drawer");
+    } else if (toolPanels.opened() === "drawer") toolPanels.close(true);
+  },
   fetchRender,
   fetchScreenNodes,
   openScreen: async (screen, node) => {
@@ -2487,6 +2495,12 @@ const agentBar = createAgentBar({
   onFollow: (on) => applyFollowToggleAction(on ? "toggle-on" : "toggle-off"),
   onResume: () => applyFollowToggleAction("resume"),
   onSelect: handleActivityFeedSelect,
+  // CHR-1303: unfolding the Agent bar closes the step drawer that folded it.
+  onUnfoldWhileAutoFolded: () => {
+    if (toolPanels.opened() !== "drawer") return false;
+    toolPanels.close(false);
+    return true;
+  },
 });
 // The status goes idle on its own, and the feed's relative times move on.
 setInterval(() => {
@@ -2505,13 +2519,16 @@ const toolPanels = createToolPanels({
     notes: document.getElementById("notes-panel"),
     comments: document.getElementById("comments-panel"),
     coverage: document.getElementById("coverage-panel"),
+    drawer: document.getElementById("step-drawer-panel"),
     compare: comparePanelEl,
   },
   storage: prefsStorage,
   onClose: (id, returnFocus) => {
     // Inspect's panel is inspect mode's: closing it leaves the mode (setMode has already moved on when the mode itself closed the panel).
     if (id === "inspect" && activeMode === "inspect") setMode("inspect");
-    if (returnFocus) PANEL_TOOLS[id].focus();
+    // The step drawer is the use-case view's: it clears the selection and hands the focus back to the step card.
+    if (id === "drawer") useCases.closeDrawer({ restoreFocus: returnFocus });
+    else if (returnFocus) PANEL_TOOLS[id].focus();
   },
   onLeaveCompare: () => leaveCompare(),
   onChange: (shown) => {
@@ -2519,7 +2536,8 @@ const toolPanels = createToolPanels({
     appEl.dataset.panel = shown ?? ""; // CHR-1311: the wide Coverage panel changes what the Use Cases view reserves
     syncPanelContext();
     useCases.setCoverageShown(shown === "coverage"); // CHR-1311: the use-case view draws the matrix into its section
-    agentBar.setAutoFolded(shown === "coverage"); // the Agent bar folds to its head while the wide panel takes the column
+    useCases.setDrawerShown(shown === "drawer"); // CHR-1303: and the step drawer into its own
+    agentBar.setAutoFolded(shown === "coverage" || shown === "drawer"); // the Agent bar folds to its head while the wide panel takes the column
     if (shown === "notes") updateNotesPanel();
     if (shown === "comments") renderCommentsList();
     syncResolvedPins();

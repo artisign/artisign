@@ -79,11 +79,12 @@ export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, o
 
   const FOLD_KEY = "artisign.agent-bar.collapsed";
   let userFolded = readBoolPref(storage, FOLD_KEY, false);
+  let autoFolded = false; // CHR-1311: a wide panel (Coverage) takes the column: the bar is its head alone, without touching the stored choice
 
   makeCardDraggable({ cardEl: barEl, gripEl: $("agent-bar-grip"), storage, key: "artisign.agent-bar.position", label: "Agent bar", liveEl });
 
   function applyFold() {
-    const folded = userFolded;
+    const folded = userFolded || autoFolded;
     barEl.dataset.collapsed = String(folded);
     foldedStatusEl.hidden = !folded;
     foldEl.setAttribute("aria-expanded", String(!folded));
@@ -95,6 +96,7 @@ export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, o
     if (folded && bodyEl.contains(document.activeElement)) foldEl.focus();
   }
   foldEl.addEventListener("click", () => {
+    if (autoFolded) return; // the panel holds it folded; unfolding would only flip the stored choice unseen
     userFolded = !userFolded;
     writeBoolPref(storage, FOLD_KEY, userFolded);
     applyFold();
@@ -123,6 +125,12 @@ export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, o
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncFade).observe(feedEl); // the card's height changes with the window and the fold
 
   return {
+    /** Folds the bar to its head while a panel needs the column; the user's own fold choice is kept and comes back. @param {boolean} on */
+    setAutoFolded(on) {
+      if (autoFolded === on) return;
+      autoFolded = on;
+      applyFold();
+    },
     /**
      * Draws the whole bar from the current state.
      * @param {{ feed: object[], follow: { enabled: boolean, paused: boolean }, connected: boolean, now?: number, exists: (event: object) => boolean }} state

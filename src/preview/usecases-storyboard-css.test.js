@@ -42,6 +42,12 @@ describe("storyboard sizes", () => {
   });
 });
 
+describe("the right slot", () => {
+  it(":root --size-uc-drawer mirrors size.uc-drawer", () => {
+    expect(declarations(":root").get("--size-uc-drawer")).toBe(tokens.size["uc-drawer"]);
+  });
+});
+
 describe("connector colour", () => {
   it.each([
     [":root", "chrome-light"],

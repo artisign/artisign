@@ -2,7 +2,7 @@
 
 /**
  * The tool bar's config (CHR-1283, CHR-1288), in display order. `group: "canvas"` is for tools that act on the elements of the canvas (the top section), `group: "panel"` for tools that open a panel or switch what a panel shows, `group: "pool"` for the Use Cases view's pools (CHR-1304: they switch which section the view shows); a divider sits between the groups. `views` lists the views a tool shows in; without it the tool shows everywhere (greyed where it cannot act). A new tool goes into one of the two groups by the same rule.
- * @typedef {"comment" | "inspect" | "flow" | "clusters" | "collapseAll" | "notes" | "comments" | "showResolved" | "personas" | "world" | "objects"} ToolKey
+ * @typedef {"comment" | "inspect" | "flow" | "clusters" | "collapseAll" | "notes" | "comments" | "showResolved" | "coverage" | "personas" | "world" | "objects"} ToolKey
  * @type {readonly { key: ToolKey, group: "canvas" | "panel" | "pool", views?: readonly string[] }[]}
  */
 export const TOOLS = [
@@ -14,6 +14,7 @@ export const TOOLS = [
   { key: "notes", group: "panel" },
   { key: "comments", group: "panel" },
   { key: "showResolved", group: "panel", views: ["screens", "board"] },
+  { key: "coverage", group: "panel" },
   { key: "personas", group: "pool", views: ["usecases"] },
   { key: "world", group: "pool", views: ["usecases"] },
   { key: "objects", group: "pool", views: ["usecases"] },
@@ -72,10 +73,24 @@ function boardToolStates({ tileCount, openCount, clustersOn, anyExpanded }) {
 }
 
 /**
- * @param {{ view: string, showMockup: boolean, comparing: boolean, hasScreen: boolean, board?: BoardToolView }} where `showMockup`: a mockup shows in the Screens view; `comparing`: Compare is on; `hasScreen`: a screen is open; `board`: the Board's state (only read there)
- * @returns {Record<"comment" | "inspect" | "notes" | "comments" | "flow", ToolState> & Partial<Record<"showResolved" | "clusters" | "collapseAll" | "personas" | "world" | "objects", ToolState>>}
+ * CHR-1311: Coverage is the Use Cases view's panel (the matrix of the open case); everywhere else it is greyed out with the design's words.
+ * @param {{ view: string, coverageAvailable?: boolean }} where `coverageAvailable`: a use case is open in the storyboard
+ * @returns {ToolState}
  */
-export function toolStates({ view, showMockup, comparing, hasScreen, board }) {
+function coverageToolState({ view, coverageAvailable = false }) {
+  if (view !== "usecases") return no("Coverage, only on Use Cases", "Coverage, only on Use Cases");
+  return coverageAvailable ? OK : no("Coverage, open a use case first", "Coverage, open a use case first");
+}
+
+/**
+ * @param {{ view: string, showMockup: boolean, comparing: boolean, hasScreen: boolean, board?: BoardToolView, coverageAvailable?: boolean }} where `showMockup`: a mockup shows in the Screens view; `comparing`: Compare is on; `hasScreen`: a screen is open; `board`: the Board's state (only read there); `coverageAvailable`: a use case is open in the storyboard (only read in Use Cases)
+ * @returns {Record<"comment" | "inspect" | "notes" | "comments" | "flow" | "coverage", ToolState> & Partial<Record<"showResolved" | "clusters" | "collapseAll" | "personas" | "world" | "objects", ToolState>>}
+ */
+export function toolStates(where) {
+  return { ...viewToolStates(where), coverage: coverageToolState(where) };
+}
+
+function viewToolStates({ view, showMockup, comparing, hasScreen, board }) {
   if (view === "usecases" || view === "design-system") {
     const reason = "Not available in this view";
     const greyed = { comment: no(reason), inspect: no(reason), notes: no(reason), comments: no(reason), flow: no(reason) };

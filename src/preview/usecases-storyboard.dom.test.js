@@ -389,11 +389,11 @@ describe("the More menu", () => {
     mount();
     $("#sb-more-trigger").click(); // jsdom has no popover: the fallback toggles it
     expect($("#sb-more-trigger").getAttribute("aria-expanded")).toBe("true");
-    $$(".sb-menu-item")[0].click();
+    $$(".sb-menu-item", $("#sb-more-menu"))[0].click();
     expect(handlers.onCopyId).toHaveBeenCalledTimes(1);
     expect($("#sb-more-trigger").getAttribute("aria-expanded")).toBe("false");
     $("#sb-more-trigger").click();
-    $$(".sb-menu-item")[1].click();
+    $$(".sb-menu-item", $("#sb-more-menu"))[1].click();
     expect(handlers.onDelete).toHaveBeenCalledTimes(1);
   });
 });

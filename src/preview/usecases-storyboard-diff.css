@@ -1,0 +1,312 @@
+/* Use Cases tab — a variant against the base on the storyboard (CHR-1308, design chr-1301: usecases-storyboard-variant-diff and
+   -variant-menu). The variant pill and its menu, the change badges, the summary line, the diff outlines of cards, lanes and brief
+   cells, the ghosts of removed steps and branches. Everything is scoped to .sb. Changed is --chrome-info (blue), New --chrome-ok
+   (green); never the amber of branches and warnings or the teal of the selection. */
+
+/* --- Change badge (uc-change-badge) ------------------------------------------------------------------------------ */
+
+.sb-badge {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 18px;
+  padding: 0 7px 0 5px;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-info-subtle);
+  color: var(--chrome-info);
+  font-size: var(--ui-chip);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sb-badge .icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.sb-badge[data-kind="new"] {
+  background: color-mix(in srgb, var(--chrome-ok) 14%, transparent);
+  color: var(--chrome-ok);
+}
+
+.sb-badge[data-kind="removed"] {
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+}
+
+.sb-badge.is-count {
+  padding: 0 7px;
+}
+
+/* --- Summary line in the flow head ------------------------------------------------------------------------------- */
+
+.sb-flow-head {
+  flex-wrap: wrap;
+  row-gap: var(--space-sm);
+}
+
+.sb-diff-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.sb-diff-sep {
+  color: var(--chrome-border-strong);
+}
+
+.sb-diff-base {
+  color: var(--chrome-text-secondary);
+}
+
+/* --- Outlines ---------------------------------------------------------------------------------------------------- */
+
+/* A mapping that needs attention (amber) and the selection (teal ring) keep their outline: the diff outline only fills the rest. */
+.sb-step[data-change="changed"]:not([data-attention="true"], .is-selected),
+.sb-lane[data-change="changed"] {
+  box-shadow:
+    0 0 0 1.5px var(--chrome-info),
+    var(--chrome-shadow-card);
+}
+
+.sb-step[data-change="added"]:not([data-attention="true"], .is-selected),
+.sb-lane[data-change="added"] {
+  box-shadow:
+    0 0 0 1.5px var(--chrome-ok),
+    var(--chrome-shadow-card);
+}
+
+.sb-lane-step[data-change]:not([data-attention="true"], .is-selected) {
+  background: var(--chrome-raised);
+}
+
+.sb-lane-step[data-change="changed"]:not([data-attention="true"], .is-selected) {
+  box-shadow: 0 0 0 1.5px var(--chrome-info);
+}
+
+.sb-lane-step[data-change="added"]:not([data-attention="true"], .is-selected) {
+  box-shadow: 0 0 0 1.5px var(--chrome-ok);
+}
+
+/* A lone changed or new lane step keeps its wide layout, now as a raised card. */
+.sb-lane-step.is-wide[data-change] {
+  padding: var(--space-md);
+  margin: 0;
+}
+
+/* A stacked lane step is 150px wide: the badge wraps below the actor rather than squeezing its name away. */
+.sb-lane-step:not(.is-wide) .sb-step-head {
+  flex-wrap: wrap;
+  row-gap: var(--space-xs);
+}
+
+.sb-lane-step .sb-actor {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sb-cell[data-change="changed"] {
+  box-shadow: inset 0 0 0 1.5px var(--chrome-info);
+}
+
+.sb-lane[data-emptied="true"] .sb-lane-empty {
+  margin: 0;
+}
+
+/* --- Ghosts (uc-ghost-step, uc-lane ghost) ----------------------------------------------------------------------- */
+
+.sb-ghost-item {
+  display: flex;
+  align-self: stretch;
+}
+
+.sb-ghost {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 0;
+  padding: var(--space-lg) 0;
+  border: 1.5px dashed var(--chrome-border-strong);
+  border-radius: var(--radius-item);
+  background: color-mix(in srgb, var(--chrome-raised) 50%, transparent);
+  color: var(--chrome-text-tertiary);
+}
+
+.sb-ghost .icon {
+  font-size: var(--size-icon-sm);
+}
+
+.sb-ghost-label {
+  max-height: 100%;
+  overflow: hidden;
+  font-size: var(--ui-xs);
+  text-decoration: line-through;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+.sb-lane-steps > .sb-ghost {
+  flex: none;
+  align-self: stretch;
+  width: var(--sb-ghost);
+  min-height: 120px;
+}
+
+.sb-lane.is-ghost {
+  border: 1.5px dashed var(--chrome-border-strong);
+  background: color-mix(in srgb, var(--chrome-raised) 50%, transparent);
+  box-shadow: none;
+  color: var(--chrome-text-tertiary);
+}
+
+.sb-lane.is-ghost .sb-lane-title,
+.sb-lane.is-ghost .uc-lane-when {
+  text-decoration: line-through;
+}
+
+.sb-lane.is-ghost .sb-branch-chip {
+  background: var(--chrome-field);
+  color: var(--chrome-text-tertiary);
+}
+
+.sb-lane.is-ghost .uc-lane-when {
+  margin-left: 28px;
+}
+
+/* --- The variant pill and its menu ------------------------------------------------------------------------------- */
+
+.sb-variant-pill {
+  gap: var(--space-sm);
+}
+
+.sb-variant-pill[aria-expanded="true"] {
+  background: var(--chrome-active);
+}
+
+.sb-variant-pill .icon {
+  font-size: var(--size-icon-sm);
+  line-height: 1;
+}
+
+.sb-variant-icon.is-variant {
+  color: var(--chrome-info);
+}
+
+.sb-variant-chevron {
+  color: var(--chrome-text-tertiary);
+}
+
+.sb-variant-title {
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* size.popover */
+.sb-variant-menu {
+  width: 320px;
+}
+
+.sb-vm-label {
+  padding: 6px var(--space-md) 3px;
+  color: var(--chrome-text-tertiary);
+  font-size: var(--ui-2xs);
+}
+
+.sb-vopts {
+  display: flex;
+  flex-direction: column;
+}
+
+.sb-vopt {
+  display: flex;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--chrome-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sb-vopt:hover,
+.sb-vopt:focus-visible {
+  background: var(--chrome-hover);
+}
+
+.sb-vopt[aria-checked="true"] {
+  background: var(--chrome-active);
+}
+
+.sb-vopt-check {
+  flex: none;
+  width: var(--size-icon-sm);
+  font-size: var(--size-icon-sm);
+  line-height: 1;
+  color: transparent;
+}
+
+.sb-vopt[aria-checked="true"] .sb-vopt-check {
+  color: var(--chrome-accent);
+}
+
+.sb-vopt-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.sb-vopt-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+
+.sb-vopt-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--ui-sm);
+  font-weight: 500;
+}
+
+.sb-vopt-meta {
+  flex: none;
+  color: var(--chrome-text-tertiary);
+  font-size: var(--ui-2xs);
+  white-space: nowrap;
+}
+
+.sb-vopt-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--chrome-text-tertiary);
+  font-size: var(--ui-2xs);
+}
+
+.sb-variant-menu .sb-menu-hint {
+  max-width: none;
+  font-family: inherit;
+}
+
+.sb-variant-menu .sb-menu-hint.is-gap {
+  color: var(--chrome-warning);
+}
+
+.sb-menu-action[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

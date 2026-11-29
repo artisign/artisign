@@ -23,6 +23,7 @@
   --sb-lane-step: 150px;
   --sb-mini-w: 130px;
   --sb-mini-h: 81px;
+  --sb-ghost: 64px;
   display: flex;
   flex-direction: column;
   gap: var(--space-2xl);

@@ -71,6 +71,7 @@ const RELOAD_DEBOUNCE_MS = 120;
  *   onSectionChange?: (section: "cases" | "personas" | "world" | "objects") => void,
  *   onCaseChange?: () => void,
  *   coverageEl?: HTMLElement,
+ *   onShowCoverage?: () => void,
  * }} options
  */
 export function createUseCasesView(options) {
@@ -728,6 +729,7 @@ export function createUseCasesView(options) {
         onCopyId: () => copy(detail.id, "Id copied."),
         onCopy: (text) => copy(text),
         onAddVariant: () => editUseCase(detail.id, { variants: true, addVariant: true }),
+        onShowCoverage: options.onShowCoverage, // CHR-1308: the variant menu's "Show coverage" opens the shell's Coverage panel
         onOpenPersonas: () => setSection("personas"),
         onDelete: () => deleteUseCase(detail.id),
       },

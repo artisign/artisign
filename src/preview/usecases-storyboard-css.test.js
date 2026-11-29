@@ -30,6 +30,7 @@ describe("storyboard sizes", () => {
     ["--sb-lane-step", "uc-lane-step-w"],
     ["--sb-mini-w", "uc-shot-mini-w"],
     ["--sb-mini-h", "uc-shot-mini-h"],
+    ["--sb-ghost", "uc-ghost-w"],
   ])("%s mirrors size.%s", (name, role) => {
     expect(vars.get(name)).toBe(tokens.size[role]);
   });

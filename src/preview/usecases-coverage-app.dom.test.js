@@ -207,4 +207,30 @@ describe("the Coverage panel", () => {
     await flush();
     expect($("#tool-panel").hidden).toBe(false);
   });
+
+  it("a flow picked there is named by the variant pill in the header (CHR-1308)", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    expect($("#sb-variant-trigger").textContent).toContain("Base");
+    tool().click();
+    await flush();
+    $$("#coverage-panel .cov-flow")[1].click();
+    await flush();
+    expect($("#sb-variant-trigger").textContent).toContain("No human");
+    expect($("#sb-variant-trigger").getAttribute("aria-label")).toBe("Variant: No human");
+  });
+
+  it("Show coverage in the variant menu opens the panel (CHR-1308)", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    expect($("#tool-panel").hidden).toBe(true);
+    $("#sb-variant-trigger").click();
+    $("#sb-variant-coverage").click();
+    await flush();
+    expect($("#tool-panel").hidden).toBe(false);
+    expect($("#tool-panel").dataset.panel).toBe("coverage");
+    expect($("#coverage-panel table.cov-table")).not.toBeNull();
+  });
 });

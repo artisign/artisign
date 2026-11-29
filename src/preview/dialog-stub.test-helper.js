@@ -10,6 +10,12 @@ export function installDialogStubs() {
     const target = this.matches("[autofocus]") ? this : (this.querySelector("[autofocus]") ?? this.querySelector("button, input, [tabindex]"));
     /** @type {HTMLElement | null} */ (target)?.focus();
   };
+  // A non-modal dialog (show()): open, no `data-modal`, no focus move, Escape is not its business.
+  HTMLDialogElement.prototype.show = function show() {
+    if (this.hasAttribute("open") && !this.hasAttribute("data-modal")) return;
+    if (this.hasAttribute("data-modal")) throw new DOMException("The dialog is already open as a modal.", "InvalidStateError");
+    this.setAttribute("open", "");
+  };
   HTMLDialogElement.prototype.close = function close() {
     if (!this.hasAttribute("open")) return;
     this.removeAttribute("open");

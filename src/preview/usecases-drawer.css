@@ -1,0 +1,273 @@
+/* Use Cases — the step drawer (CHR-1303, design chr-1301: usecases-storyboard-drawer, `uc-step-drawer`, `uc-drawer-section`).
+   A non-modal <dialog> in the tool panel's `#step-drawer-panel` section (tool-panels.js id `drawer`), size.uc-drawer wide like the
+   Coverage panel it shares the slot with; expanded it takes the window's width (up to EXPANDED_MAX of usecases-drawer.js). */
+
+/* The slot: the card is the drawer's own (raised, framed); its head, grip and resize handle are not used. */
+#tool-panel[data-panel="drawer"] {
+  width: var(--size-uc-drawer);
+  background: var(--chrome-raised);
+  backdrop-filter: none;
+  box-shadow: var(--chrome-shadow-frame);
+}
+
+#tool-panel[data-panel="drawer"]:has(.sd[data-expanded="true"]) {
+  width: min(1000px, calc(100vw - 100px));
+}
+
+#tool-panel[data-panel="drawer"] > .float-card-head,
+#tool-panel[data-panel="drawer"] > .panel-resize {
+  display: none;
+}
+
+/* The case and its canvas end where the drawer starts, so the selected step stays clear of it. */
+#app[data-shell-view="usecases"][data-panel="drawer"] #usecases-view {
+  right: calc(var(--size-uc-drawer) + 2 * var(--space-xl));
+}
+
+#step-drawer-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+
+#step-drawer-panel[hidden] {
+  display: none;
+}
+
+.sd {
+  display: none;
+  position: static;
+  flex: 1;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+  margin: 0;
+  padding: var(--space-xl) var(--space-3xl);
+  border: 0;
+  background: transparent;
+  color: var(--chrome-text);
+  font-size: var(--ui-base);
+  overflow: hidden;
+}
+
+.sd[open] {
+  display: flex;
+}
+
+.sd-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.sd-pos {
+  flex: 1;
+  font-weight: 500;
+  color: var(--chrome-text-tertiary);
+}
+
+.sd-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.sd-actor {
+  display: flex;
+  align-items: center;
+  gap: var(--space-pad);
+  margin-top: var(--space-sm);
+}
+
+.sd-actor-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.sd-actor-text b {
+  font-weight: 600;
+}
+
+.sd-action {
+  margin: var(--space-pad) 0 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.012em;
+  line-height: 1.3;
+}
+
+.sd-media {
+  flex: none;
+  margin-top: var(--space-lg);
+}
+
+.sd-target {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+  margin-top: var(--space-pad);
+}
+
+.sd-spacer {
+  flex: 1;
+}
+
+.sd-rule {
+  flex: none;
+  height: 1px;
+  margin: var(--space-xl) 0 var(--space-lg);
+  background: var(--chrome-border);
+}
+
+.sd-body {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.sd-section {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.sd-section-title {
+  margin: 0;
+  font-size: var(--ui-xs);
+  font-weight: 600;
+  color: var(--chrome-text-secondary);
+}
+
+.sd-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  line-height: 1.4;
+}
+
+.sd-tertiary,
+.sd-none {
+  margin: 0;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.sd-path {
+  margin: 0;
+}
+
+.sd-warn {
+  margin: 0;
+}
+
+.sd-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-pad);
+}
+
+.sd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.sd-row-icon {
+  font-size: var(--size-icon-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.sd-row-name {
+  font-weight: 500;
+}
+
+.sd-set {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.sd-chip.uc-chip {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.sd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  margin-left: calc(var(--size-icon-sm) + var(--space-md));
+}
+
+.sd-io {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.sd-change {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.sd-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin-left: calc(var(--size-icon-sm) + var(--space-md));
+}
+
+.sd-field-key {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+.sd-arrow {
+  font-size: var(--size-icon-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.sd-branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin: 0;
+}
+
+.sd-branch-title {
+  font-weight: 500;
+}
+
+.sd-nav {
+  display: flex;
+  flex: none;
+  gap: var(--space-pad);
+  margin-top: var(--space-lg);
+}
+
+.sd-nav .chrome-btn {
+  flex: 1;
+  justify-content: center;
+}
+
+.sd-scroll > * {
+  flex: none;
+}

@@ -4,7 +4,7 @@
 
 import { makeCardDraggable } from "./float-card.js";
 
-/** @typedef {"inspect" | "notes" | "comments" | "coverage" | "compare"} PanelId */
+/** @typedef {"inspect" | "notes" | "comments" | "coverage" | "drawer" | "compare"} PanelId */
 
 /** The panels, by id: their title and the section that holds their body. */
 const PANELS = /** @type {const} */ ({
@@ -12,6 +12,7 @@ const PANELS = /** @type {const} */ ({
   notes: { title: "Notes" },
   comments: { title: "Comments" },
   coverage: { title: "Coverage" },
+  drawer: { title: "Step details" }, // CHR-1303: the use-case step drawer shares the slot; it draws its own head (position, pin, expand, close)
   compare: { title: "Differences" },
 });
 

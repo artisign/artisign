@@ -220,7 +220,7 @@
 
 .sb-band {
   display: grid;
-  grid-template-columns: 1fr 1.5fr 1.3fr 1.3fr;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
   gap: var(--space-pad);
   margin-top: var(--space-lg);
 }
@@ -289,9 +289,9 @@
 .sb-person,
 .sb-trigger-actor {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
-  white-space: nowrap;
+  gap: 2px 7px;
 }
 
 .sb-person-name {

@@ -4,7 +4,8 @@ import { TOOLS, toolShown, toolStates } from "./tool-states.js";
 import { readFileSync } from "node:fs";
 
 const where = (over = {}) => ({ view: "screens", showMockup: false, comparing: false, hasScreen: true, ...over });
-const disabled = (states) => Object.entries(states).filter(([, s]) => s.disabled).map(([id]) => id);
+// Coverage (CHR-1311) has its own tests below: outside the Use Cases view it is always greyed, which the lists of the other tools leave out.
+const disabled = (states) => Object.entries(states).filter(([id, s]) => s.disabled && id !== "coverage").map(([id]) => id);
 
 describe("toolStates", () => {
   it("everything applies to an open screen in the Screens view", () => {
@@ -87,6 +88,27 @@ describe("toolStates", () => {
     expect(states.showResolved).toBeUndefined();
   });
 
+  describe("Coverage (CHR-1311)", () => {
+    it("applies in Use Cases while a case is open in the storyboard", () => {
+      expect(toolStates(where({ view: "usecases", coverageAvailable: true })).coverage).toEqual({ disabled: false, reason: "" });
+    });
+
+    it("is greyed in Use Cases without an open case: unfolded list, a pool, nothing selected", () => {
+      const state = toolStates(where({ view: "usecases", coverageAvailable: false })).coverage;
+      expect(state).toMatchObject({ disabled: true, reason: "Coverage, open a use case first", name: "Coverage, open a use case first" });
+    });
+
+    it("is greyed on Screens, the Board and the design system: only on Use Cases", () => {
+      for (const view of ["screens", "board", "design-system"]) {
+        expect(toolStates(where({ view, coverageAvailable: true })).coverage).toMatchObject({ disabled: true, reason: "Coverage, only on Use Cases", hint: "Coverage, only on Use Cases" });
+      }
+    });
+
+    it("is a panel tool, after Show resolved, and shows in every view (greyed where it cannot act)", () => {
+      for (const view of ["screens", "board", "design-system", "usecases"]) expect(toolShown("coverage", view)).toBe(true);
+    });
+  });
+
   it("no screen open: the screen tools say so", () => {
     const states = toolStates(where({ hasScreen: false }));
     expect(disabled(states)).toEqual(["comment", "inspect", "notes", "comments", "flow", "showResolved"]);
@@ -97,7 +119,7 @@ describe("toolStates", () => {
 describe("the tool bar config (CHR-1283, CHR-1288)", () => {
   it("lists the canvas tools first (Comment, Inspect, Flow), then the panel tools", () => {
     expect(TOOLS.filter((t) => t.group === "canvas").slice(0, 3).map((t) => t.key)).toEqual(["comment", "inspect", "flow"]);
-    expect(TOOLS.filter((t) => t.group === "panel").map((t) => t.key)).toEqual(["notes", "comments", "showResolved"]);
+    expect(TOOLS.filter((t) => t.group === "panel").map((t) => t.key)).toEqual(["notes", "comments", "showResolved", "coverage"]);
     const groups = TOOLS.map((t) => t.group);
     expect(groups.indexOf("panel")).toBeGreaterThan(groups.lastIndexOf("canvas")); // the divider sits between two blocks, not inside one
   });

@@ -108,7 +108,7 @@ function baseTriggerLine(ctx, baseTrigger, trigger) {
 
 // --- World -----------------------------------------------------------------------------------------------------
 
-function constellationCard(ctx, constellation, w) {
+export function constellationCard(ctx, constellation, w) {
   const members = constellationMembers(constellation);
   const rels = (constellation.relationships ?? []).map((r) => {
     const from = participant(r.from, ctx);
@@ -135,7 +135,7 @@ function constellationCard(ctx, constellation, w) {
 
 const traitsOf = (c) => Object.keys(c.traits ?? {});
 
-function unknownConstellationCard(id) {
+export function unknownConstellationCard(id) {
   return h("article", { class: "uc-cst is-unknown", dataset: { constellation: id, orphan: "constellation" } }, h("span", { class: "uc-mono" }, id), warnLine("Not in the world pool. Create the constellation in World or remove it from this case."));
 }
 
@@ -272,7 +272,7 @@ function laneHead(ctx, entry, steps, change, w, where = forkText(entry, steps)) 
 }
 
 /** The When line: conditions joined by "and"; a condition with a warning at its chip is underlined, with the message under the line. */
-function whenLine(branch, w, was) {
+export function whenLine(branch, w, was) {
   const stateWarn = (c) => w.branchState.get(`${branch.id}/${c.subject}.${c.property}`);
   const messages = (branch.when ?? []).flatMap((c) => (stateWarn(c) ?? []).map((x) => x.message));
   const dropped = was ?? [];

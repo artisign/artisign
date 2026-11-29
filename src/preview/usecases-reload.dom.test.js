@@ -66,8 +66,9 @@ async function openView() {
   await flush();
   return view;
 }
-const toMapping = async () => {
-  $$(".uc-actions button").find((b) => b.textContent.includes("Show on screens")).click();
+// The storyboard has no entry to the mapping view (the stale-mapping actions move to the step drawer, CHR-1303): the controller opens it directly.
+const toMapping = async (view) => {
+  view.showMapping(null);
   await flush();
 };
 const leaveUnmapped = () => $$(".uc-map-stale-actions button").find((b) => b.textContent === "Leave unmapped").click();
@@ -93,7 +94,7 @@ describe("one reload per write", () => {
   it("a write reloads nothing by itself; its SSE event reloads pool, list and detail once, pool and list in parallel", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping();
+    await toMapping(view);
     calls.length = 0;
     leaveUnmapped();
     await settle();
@@ -135,7 +136,7 @@ describe("the invalid-files toast", () => {
   it("never replaces a save confirmation, and shows right after that is gone", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping();
+    await toMapping(view);
     leaveUnmapped();
     await flush();
     expect(toast()).toBe("Step left unmapped.");
@@ -150,7 +151,7 @@ describe("the invalid-files toast", () => {
   it("a world that cannot be read never replaces a save confirmation either, and shows once that is gone", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping();
+    await toMapping(view);
     leaveUnmapped();
     await flush();
     worldFail = true;
@@ -164,7 +165,7 @@ describe("the invalid-files toast", () => {
   it("a held-back world error comes after the invalid-files report", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping();
+    await toMapping(view);
     leaveUnmapped();
     await flush();
     invalid = { warnings, invalid_file_count: 1 };
@@ -181,7 +182,7 @@ describe("the invalid-files toast", () => {
   it("a confirmation that hides by itself releases the held-back report too", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping();
+    await toMapping(view);
     leaveUnmapped();
     await flush();
     invalid = { warnings, invalid_file_count: 1 };
@@ -196,7 +197,7 @@ describe("the invalid-files toast", () => {
 describe("the selected mapping step", () => {
   it("survives a reload while it still exists and falls back to none when it is gone", async () => {
     const view = await openView();
-    await toMapping();
+    await toMapping(view);
     $(".uc-map-step[data-step='pick'] .uc-map-step-btn").click();
     expect(selectedStep()).toBe("pick");
     view.onChange();
@@ -214,7 +215,7 @@ describe("the selected mapping step", () => {
     const branch = { id: "late", title: "Late", from: "tap", when: [{ subject: "system", property: "x", value: 1 }], steps: [{ id: "late-1", actor: "system", action: "Says it is late", target: { screen: "picker" } }] };
     bundle = { ...baseBundle, use_case: { ...baseBundle.use_case, branches: [branch] } };
     const view = await openView();
-    await toMapping();
+    await toMapping(view);
     $(".uc-map-step[data-step='late-1'] .uc-map-step-btn").click();
     expect(selectedStep()).toBe("late-1");
     view.onChange();
@@ -258,7 +259,7 @@ describe("a failed reload of a group", () => {
 describe("New data object inside the use case dialog", () => {
   it("offers the object just created in the dialog's select, without waiting for the SSE event", async () => {
     await openView();
-    $$(".uc-actions button").find((b) => b.textContent.includes("Edit")).click();
+    $("#sb-edit").click();
     await flush();
     const selectOptions = () => [...document.querySelector("dialog select[aria-label='Data object']").options].map((o) => o.textContent);
     expect(selectOptions()).not.toContain("Notification");
@@ -283,7 +284,7 @@ describe("deleting a use case", () => {
     const view = await openView();
     expect($$(".uc-list-row.is-selected")).toHaveLength(1);
     $("[aria-label='More actions']").click();
-    $$(".chrome-menu-item").find((b) => b.textContent.includes("Delete use case")).click();
+    $$(".sb-menu-item").find((b) => b.textContent.includes("Delete use case")).click();
     await flush();
     $$("dialog button").find((b) => b.textContent === "Delete use case").click();
     await flush();

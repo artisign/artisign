@@ -1,5 +1,5 @@
-// Layout guards for the Use Cases sidebar and the example tables. jsdom has no layout engine, so these pin the CSS rules that
-// keep the "+" inside the sidebar and the Field/Type cells whole; the real widths are checked in a browser (see CHR-1151 PR).
+// Layout guards for the Use Cases sidebar. jsdom has no layout engine, so these pin the CSS rules that
+// keep the "+" inside the sidebar; the real widths are checked in a browser (see CHR-1151 PR).
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -43,12 +43,5 @@ describe("Use Cases in the Stitch chrome (CHR-1304)", () => {
   it("makes room for the right column and the tool bar's gutter", () => {
     expect(rule('#app[data-shell-view="usecases"] #usecases-view')).toMatch(/right:\s*calc\(var\(--reserve-right\)/);
     expect(rule('#app[data-shell-view="usecases"]')).toMatch(/--reserve-left:\s*calc\(var\(--size-toolbar\)/);
-  });
-});
-
-describe("example tables", () => {
-  it("keep Field and Type words whole and let only the last (Example) column break anywhere", () => {
-    expect(rule(".uc-table td")).toMatch(/overflow-wrap:\s*anywhere/);
-    expect(rule(".uc-table td:not(:last-child)")).toMatch(/overflow-wrap:\s*normal/);
   });
 });

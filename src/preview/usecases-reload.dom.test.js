@@ -2,9 +2,10 @@
 //
 // The reload path of the use case controller (usecases.js): a write reloads nothing by itself (its own SSE event does,
 // once, with pool and list in parallel), the invalid-files toast shows only when the set changes and never replaces a
-// write's confirmation, the selected mapping step survives a reload, and a failed first reload of a group is not silent.
+// write's confirmation, a failed first reload of a group is not silent.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createUseCasesView } from "./usecases.js";
+import { installDialogStubs } from "./dialog-stub.test-helper.js";
 import { rawUseCase, personas, dimensions, objects, baseBundle } from "./usecases.test-helper.js";
 
 let calls;
@@ -60,21 +61,32 @@ function stubDaemon() {
 }
 
 async function openView() {
-  document.body.innerHTML = `<div id="root"></div>`;
-  const view = createUseCasesView({ rootEl: $("#root"), getProject: () => "/p", getProjectName: () => "demo", getScreens: () => [{ name: "editor" }], fetchRender: async () => ({ ok: true, html: "<main></main>" }), fetchScreenNodes: async () => ({ ok: true, nodes: [] }), openScreen: () => {} });
+  document.body.innerHTML = `<div id="root"></div><div id="drawer-host"></div>`;
+  let view;
+  view = createUseCasesView({
+    rootEl: $("#root"),
+    drawerEl: $("#drawer-host"),
+    onDrawerChange: (on) => view.setDrawerShown(on),
+    getProject: () => "/p",
+    getProjectName: () => "demo",
+    getScreens: () => [{ name: "editor" }],
+    fetchRender: async () => ({ ok: true, html: "<main></main>" }),
+    fetchScreenNodes: async () => ({ ok: true, nodes: [] }),
+    openScreen: () => {},
+  });
   await view.show();
   await flush();
   return view;
 }
-// The storyboard has no entry to the mapping view (the stale-mapping actions move to the step drawer, CHR-1303): the controller opens it directly.
-const toMapping = async (view) => {
-  view.showMapping(null);
+// The stale-mapping actions live in the step drawer (CHR-1303): select the stale step, then press "Leave unmapped" there.
+const toMapping = async () => {
+  $('.sb [data-step="notify"]').click();
   await flush();
 };
-const leaveUnmapped = () => $$(".uc-map-stale-actions button").find((b) => b.textContent === "Leave unmapped").click();
-const selectedStep = () => $(".uc-map-step.is-selected")?.dataset.step ?? null;
+const leaveUnmapped = () => $('#step-drawer [data-sd="unmap"]').click();
 
 beforeEach(() => {
+  installDialogStubs();
   invalid = {};
   alphaCount = 1;
   worldFail = false;
@@ -94,7 +106,7 @@ describe("one reload per write", () => {
   it("a write reloads nothing by itself; its SSE event reloads pool, list and detail once, pool and list in parallel", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping(view);
+    await toMapping();
     calls.length = 0;
     leaveUnmapped();
     await settle();
@@ -136,7 +148,7 @@ describe("the invalid-files toast", () => {
   it("never replaces a save confirmation, and shows right after that is gone", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping(view);
+    await toMapping();
     leaveUnmapped();
     await flush();
     expect(toast()).toBe("Step left unmapped.");
@@ -151,7 +163,7 @@ describe("the invalid-files toast", () => {
   it("a world that cannot be read never replaces a save confirmation either, and shows once that is gone", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping(view);
+    await toMapping();
     leaveUnmapped();
     await flush();
     worldFail = true;
@@ -165,7 +177,7 @@ describe("the invalid-files toast", () => {
   it("a held-back world error comes after the invalid-files report", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping(view);
+    await toMapping();
     leaveUnmapped();
     await flush();
     invalid = { warnings, invalid_file_count: 1 };
@@ -182,7 +194,7 @@ describe("the invalid-files toast", () => {
   it("a confirmation that hides by itself releases the held-back report too", async () => {
     bundle = staleBundle();
     const view = await openView();
-    await toMapping(view);
+    await toMapping();
     leaveUnmapped();
     await flush();
     invalid = { warnings, invalid_file_count: 1 };
@@ -191,40 +203,6 @@ describe("the invalid-files toast", () => {
     expect(toast()).toBe("Step left unmapped."); // held back
     await new Promise((r) => setTimeout(r, 1800));
     expect(toast()).toBe("Some use case files could not be loaded.");
-  });
-});
-
-describe("the selected mapping step", () => {
-  it("survives a reload while it still exists and falls back to none when it is gone", async () => {
-    const view = await openView();
-    await toMapping(view);
-    $(".uc-map-step[data-step='pick'] .uc-map-step-btn").click();
-    expect(selectedStep()).toBe("pick");
-    view.onChange();
-    await settle();
-    expect($(".uc-mapping")).not.toBeNull();
-    expect(selectedStep()).toBe("pick");
-    bundle = { ...baseBundle, use_case: { ...baseBundle.use_case, steps: baseBundle.use_case.steps.filter((s) => s.id !== "pick") } };
-    view.onChange();
-    await settle();
-    expect($(".uc-mapping")).not.toBeNull();
-    expect(selectedStep()).toBeNull();
-  });
-
-  it("a focused branch step survives a reload too, and falls back when its branch is gone", async () => {
-    const branch = { id: "late", title: "Late", from: "tap", when: [{ subject: "system", property: "x", value: 1 }], steps: [{ id: "late-1", actor: "system", action: "Says it is late", target: { screen: "picker" } }] };
-    bundle = { ...baseBundle, use_case: { ...baseBundle.use_case, branches: [branch] } };
-    const view = await openView();
-    await toMapping(view);
-    $(".uc-map-step[data-step='late-1'] .uc-map-step-btn").click();
-    expect(selectedStep()).toBe("late-1");
-    view.onChange();
-    await settle();
-    expect(selectedStep()).toBe("late-1");
-    bundle = baseBundle;
-    view.onChange();
-    await settle();
-    expect(selectedStep()).toBeNull();
   });
 });
 

@@ -27,13 +27,6 @@ export function triggerText(trigger) {
   return typeof trigger === "string" ? trigger : (trigger.text ?? "");
 }
 
-/** A comparable form of a trigger: a string and its object form `{ text }` are the same trigger. */
-export function triggerKey(trigger) {
-  if (trigger === undefined || trigger === null) return "";
-  const t = typeof trigger === "string" ? { text: trigger } : trigger;
-  return JSON.stringify([t.text ?? "", t.actor ?? null, t.via ?? null, t.at ?? null, t.state ?? null]);
-}
-
 /** Lowercase kebab-case id from free text ("Map a Step!" -> "map-a-step"); "" when nothing usable is left. */
 export function slugify(text) {
   return String(text ?? "")
@@ -310,28 +303,9 @@ export function changedKeys(before, after) {
   return changed;
 }
 
-/** `key: value` lines of an example, in key order, each flagged when it is in `highlight`. */
-export function exampleLines(example, highlight = new Set()) {
-  return Object.entries(example ?? {}).map(([key, value]) => ({ key, text: formatValue(value), changed: highlight.has(key) }));
-}
-
 export function fieldTypeLabel(field) {
   if (field.type === "ref") return field.ref ? `ref → ${field.ref}` : "ref";
   return field.type;
-}
-
-/** The table rows of one input/output: every field of the data object (declared order) plus example keys the object does not declare. */
-export function fieldRows(dataObject, example) {
-  const rows = [];
-  const seen = new Set();
-  for (const field of dataObject?.fields ?? []) {
-    seen.add(field.name);
-    rows.push({ name: field.name, type: fieldTypeLabel(field), hasExample: Object.hasOwn(example ?? {}, field.name), example: example?.[field.name], declared: true });
-  }
-  for (const [key, value] of Object.entries(example ?? {})) {
-    if (!seen.has(key)) rows.push({ name: key, type: "", hasExample: true, example: value, declared: false });
-  }
-  return rows;
 }
 
 /** Keys of an output example that differ from the input example of the same object — the rows the detail view highlights. */
@@ -549,41 +523,6 @@ export function mappingFor(bundle, stepId) {
 }
 
 /**
- * Rows of the flow for the detail view. Without a variant: one row per step. With one: the effective flow in order, each step
- * flagged changed / added / unchanged ("base"), what changed against `baseSteps` ("was"), and the removed base steps as ghost
- * rows after the step they followed.
- */
-export function buildFlowRows({ steps, removedSteps = [], baseSteps = [], variantSelected = false }) {
-  const baseById = new Map(baseSteps.map((step) => [step.id, step]));
-  const rows = [];
-  const ghosts = (afterId) => {
-    for (const step of removedSteps) if ((step.after ?? null) === afterId) rows.push({ kind: "removed", step });
-  };
-  ghosts(null);
-  let number = 0;
-  for (const step of steps) {
-    number++;
-    const change = variantSelected ? (step.change ?? "base") : null;
-    const base = baseById.get(step.id);
-    rows.push({ kind: "step", step, number, change, was: change === "changed" && base ? stepWas(base, step) : null });
-    ghosts(step.id);
-  }
-  return rows;
-}
-
-function targetKey(step) {
-  return step.target ? `${step.target.screen}${step.target.node ? ` › ${step.target.node}` : ""}` : "";
-}
-
-function stepWas(base, step) {
-  const was = {};
-  if (base.actor !== step.actor) was.actor = base.actor;
-  if (base.action !== step.action) was.action = base.action;
-  if (targetKey(base) !== targetKey(step)) was.target = targetKey(base) || "none";
-  return was;
-}
-
-/**
  * Number of differences a variant carries, for the chip meta ("4 changes"): its step ops, replaced inputs / outputs and each
  * actor swap that changes at least one inherited base step (spec §4: an entry whose key equals its value, or whose key no base
  * step has, changes nothing). A step the variant removes or replaces is taken as written, so a swap only counts for base steps
@@ -617,13 +556,6 @@ export function whenEntries(when, dimensionsById) {
       values: values.map((value) => ({ id: value, label: dim?.values.find((v) => v.id === value)?.label ?? value })),
     };
   });
-}
-
-/** Personas whose traits satisfy a `when` (any-of per dimension, all dimensions must match; a persona without the trait does not match). */
-export function matchingPersonas(when, personas) {
-  const entries = Object.entries(when ?? {});
-  if (entries.length === 0) return [];
-  return personas.filter((persona) => entries.every(([dimension, values]) => values.includes(persona.traits?.[dimension])));
 }
 
 // --- Coverage matrix ----------------------------------------------------------------------------------------------

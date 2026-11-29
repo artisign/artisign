@@ -2,7 +2,7 @@
 // variant / filter chip, segmented control). One builder per component so every view draws them identically.
 
 import { h, icon } from "./usecases-dom.js";
-import { STATUS_LABELS, exampleLines, safeColor } from "./usecases-data.js";
+import { STATUS_LABELS, safeColor } from "./usecases-data.js";
 
 /** One wording for a mapping target that is not there (it may have been deleted, renamed or never existed). */
 export function missingScreenText(screen) {
@@ -77,32 +77,9 @@ export function targetChip(scope, screen, node, onClick) {
   return h("button", { ...props, type: "button", onClick, title: scope === "stale" ? "Mapping is stale — open the mapping view" : "Show this step on its screen" }, body);
 }
 
-/** `uc-data-card`: before (dashed, muted) or after (raised); changed fields carry the accent highlight. */
-export function dataCard(kind, objectName, example, highlight) {
-  const lines = exampleLines(example, highlight);
-  return h(
-    "div",
-    { class: "uc-data-card", dataset: { kind } },
-    h("div", { class: "uc-data-head" }, h("span", null, kind === "before" ? "Before" : "After"), h("span", { class: "uc-data-object" }, objectName)),
-    h(
-      "div",
-      { class: "uc-data-body" },
-      lines.length === 0
-        ? h("span", { class: "uc-muted" }, "none yet")
-        : lines.map((line) => h("div", { class: line.changed ? "uc-data-line is-changed" : "uc-data-line" }, `${line.key}: ${line.text}`)),
-    ),
-  );
-}
-
 /** A count pill of a list row (`uc-list-row counts`): the icon is decoration, the word is read out ("3 branches"). */
 export function countPill(iconName, count, many, one) {
   return h("span", { class: "uc-count-pill" }, icon(iconName), String(count), h("span", { class: "mcp-visually-hidden" }, ` ${count === 1 ? one : many}`));
-}
-
-/** `uc-variant-chip` (default / selected / add). */
-export function variantChip({ label, meta, selected = false, add = false, onClick, title, paused = false }) {
-  if (add) return h("button", { type: "button", class: "uc-variant-chip", dataset: { kind: "add" }, "aria-disabled": paused ? "true" : null, onClick, title }, icon("add"), label);
-  return h("button", { type: "button", class: "uc-variant-chip", "aria-pressed": selected ? "true" : "false", onClick, title }, h("span", null, label), meta ? h("span", { class: "uc-variant-meta" }, meta) : null);
 }
 
 /** `uc-filter-chip`: inactive (label + chevron), active (label + × clears) or a toggle. */

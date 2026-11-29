@@ -81,16 +81,6 @@ export function orphansOf(warnings, useCaseId, constellationIds = [], entityIds 
   return out;
 }
 
-/** How a condition chip of `variant` is orphaned: "dimension", "value" or null. */
-export function conditionOrphan(orphans, variant, dimension, value) {
-  const hits = orphans.conditions.filter(
-    (c) => c.variant === (variant ?? "") && c.dimension === dimension,
-  );
-  if (hits.some((c) => c.value === undefined)) return "dimension";
-  if (value !== undefined && hits.some((c) => c.value === value)) return "value";
-  return null;
-}
-
 /** What the case names but the pools lack, in two lists: what changes the coverage counts (persona, dimension, trait value, constellation) and what is only a reference to repair. */
 export function orphanParts(orphans) {
   const coverage = [];
@@ -147,12 +137,6 @@ export function orphanParts(orphans) {
     );
   }
   return { coverage, repair };
-}
-
-/** Both lists as one string (for tests and plain text). */
-export function orphanSummary(orphans) {
-  const { coverage, repair } = orphanParts(orphans);
-  return [...coverage, ...repair].join("; ");
 }
 
 /** A step or trigger actor the pools no longer have (an entity there is `entity_as_actor`, a different warning). */

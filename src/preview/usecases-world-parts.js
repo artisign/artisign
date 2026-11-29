@@ -3,8 +3,8 @@
 
 import { hiddenNote } from "./usecases-orphans.js";
 import { h, icon } from "./usecases-dom.js";
-import { avatar, dataCard, missingScreenText, missingElementText } from "./usecases-parts.js";
-import { changedKeys } from "./usecases-data.js";
+import { avatar, missingScreenText, missingElementText } from "./usecases-parts.js";
+
 import { KIND_ICONS, conditionParts } from "./usecases-world-data.js";
 
 /** `uc-actor-kind`: the kind icon after a persona's name; a persona without a kind states none and shows none. */
@@ -85,19 +85,4 @@ export function mappingNote(step, mapping, screenEntry) {
   }
   if (mapping.unstable) return h("p", { class: "uc-warn" }, icon("warning"), `${step.target.node} is a generated id: it can point at another element after a rewrite. Give the node an authored id.`);
   return null;
-}
-
-/** The before / after data cards of a step, `null` without data. */
-export function stepDataBlock(step, objectsById, missingObjects = new Set()) {
-  const data = (step.data ?? []).map((entry) => {
-    const name = objectsById.get(entry.object)?.name ?? entry.object;
-    const missing = missingObjects.has(entry.object);
-    return h("div", { class: missing ? "uc-step-data is-orphan" : "uc-step-data", dataset: missing ? { orphan: "data_object" } : {} }, missing ? h("p", { class: "uc-orphan-note" }, icon("warning"), `Data object "${entry.object}" is missing from the pool`) : null, dataCard("before", name, entry.before ?? {}, new Set()), icon("arrow_forward", "uc-data-arrow"), dataCard("after", name, entry.after ?? {}, changedKeys(entry.before, entry.after)));
-  });
-  return data.length > 0 ? h("div", { class: "uc-step-datas" }, data) : null;
-}
-
-/** "Branch 2A · Premium rises by more than 15 %": a branch's number and title. */
-export function branchLabel(entry) {
-  return entry.branch.from === undefined ? `Branch ${entry.label} · before the first step · ${entry.branch.title}` : `Branch ${entry.label} · ${entry.branch.title}`;
 }

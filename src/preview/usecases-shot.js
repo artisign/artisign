@@ -7,8 +7,24 @@
 import { h, icon, fill } from "./usecases-dom.js";
 import { createFittingIframe } from "./iframe-fit.js";
 import { updateInspectOverlay } from "./inspector.js";
-import { revealInScrollParents } from "./usecases-mapping.js";
 import { changedKeys, formatValue } from "./usecases-data.js";
+
+/**
+ * Scrolls the scroll containers inside the render (never the page around the iframe, never the markup) so `el` is in view: a
+ * mapped element can sit in a sheet's scroll area below the fold. Only inner scroll offsets change.
+ */
+export function revealInScrollParents(el) {
+  const view = el.ownerDocument.defaultView;
+  for (let parent = el.parentElement; parent && parent !== el.ownerDocument.documentElement; parent = parent.parentElement) {
+    if (parent.scrollHeight <= parent.clientHeight + 1) continue;
+    const overflow = view.getComputedStyle(parent).overflowY;
+    if (overflow === "visible") continue; // overflow:hidden boxes still scroll by script, which is all a static render needs
+    const box = parent.getBoundingClientRect();
+    const rect = el.getBoundingClientRect();
+    if (rect.bottom > box.bottom) parent.scrollTop += rect.bottom - box.bottom + 12;
+    else if (rect.top < box.top) parent.scrollTop -= box.top - rect.top + 12;
+  }
+}
 
 /** The box of a shot in CSS px: the design tokens size.uc-shot-w/h (card) and size.uc-shot-mini-w/h (a branch lane's step). */
 export const SHOT_SIZES = { card: { width: 222, height: 139 }, mini: { width: 130, height: 81 }, drawer: { width: 408, height: 230 } };

@@ -1,6 +1,6 @@
 // Use Cases tab — the controller. Owns the tab's state (section, filters, list, selected use case, pool), talks to the
 // daemon through usecases-api.js, reacts to the SSE `usecases` events and wires the view modules together:
-//   usecases-list.js (left list), usecases-storyboard.js, usecases-mapping.js, usecases-pool.js, usecases-forms*.js.
+//   usecases-list.js (left list), usecases-storyboard.js, usecases-drawer.js, usecases-pool.js, usecases-forms*.js.
 // Optional feature: nothing is fetched until the tab is first shown, every call is a read, and a project without a
 // usecases/ folder gets the empty guide. The preview writes use-case data only through the tools API (set_use_cases,
 // generate_personas, delete_entity) — never screens, the design system or flows.
@@ -11,7 +11,6 @@ import { createStoryboard } from "./usecases-storyboard.js";
 import { renderCoverage } from "./usecases-coverage.js";
 import { createStepDrawer } from "./usecases-drawer.js";
 import { createListCard } from "./usecases-list-card.js";
-import { createMappingView } from "./usecases-mapping.js";
 import { createObjectPool } from "./usecases-object-pool.js";
 import { createPersonaPool } from "./usecases-persona-pool.js";
 import { openUseCaseDialog, draftFromSource } from "./usecases-forms.js";
@@ -49,7 +48,6 @@ import { avatar, statusDot } from "./usecases-parts.js";
 import { actorKind } from "./usecases-world-parts.js";
 import { renderLoadProblem, renderEntryNotice, savingPausedReason } from "./usecases-problem.js";
 import { createWorldPool } from "./usecases-world-pool.js";
-import { flowSequence } from "./usecases-world-data.js";
 import { avatarOf } from "./usecases-data.js";
 
 const SECTIONS = [
@@ -83,7 +81,6 @@ export function createUseCasesView(options) {
   let visible = false;
   let section = "cases";
   let reportedSection = "cases"; // the section last passed to `onSectionChange`
-  let mode = "detail"; // detail | mapping
   let filters = { ...EMPTY_FILTERS };
   let sort = "group";
   let reloadTimer = null;
@@ -93,7 +90,6 @@ export function createUseCasesView(options) {
   let drawerShown = false; // the step drawer is open in the right slot (the shell tells: setDrawerShown)
   let coverageOpen = false; // the Coverage panel (CHR-1311) is shown in the right column; the shell tells (setCoverageShown), this view draws into `options.coverageEl`
   let reportedCase = "false|"; // the case state last passed to `onCaseChange`
-  let selectedStep = null; // the mapping view's focused step: survives a reload while the step still exists
   let shownInvalid = ""; // key of the set of unreadable files the toast last reported
   let pendingWorldError = ""; // a world-read error held back while a confirmation was visible
   let shownWorldError = ""; // the world-read error the toast last said, so a reload does not repeat it
@@ -120,7 +116,7 @@ export function createUseCasesView(options) {
   const notice = h("div", { class: "uc-toast uc-notice", role: "status", hidden: true });
   const content = h("div", { class: "uc-content" });
   const main = h("main", { class: "uc-main" }, toast, notice, content);
-  const root = h("div", { class: "uc-root", dataset: { mode: "detail" } }, side, main);
+  const root = h("div", { class: "uc-root" }, side, main);
   rootEl.append(root);
 
   // CHR-1305: the case list is the Stitch left card (a float card, or the list button while a case is open), not a column of the side bar.
@@ -183,33 +179,6 @@ export function createUseCasesView(options) {
     handlers: { onGo: (next) => setSection(next), onNew: () => editObject(null), onEdit: (id) => editObject(id) },
   });
   objectPool.onRedraw(() => renderObjects());
-  const mapping = createMappingView({
-    root: content,
-    fetchRender: options.fetchRender,
-    handlers: {
-      onBack: () => {
-        mode = "detail";
-        renderAll();
-      },
-      onVariantMenu: (anchor) =>
-        openMenu({
-          anchor,
-          label: "Variant",
-          items: [{ value: "", label: "Base", checked: !detail?.variantId }, ...(detail?.base?.variants ?? []).map((v) => ({ value: v.id, label: v.title, checked: detail.variantId === v.id }))],
-          onPick: async (value) => {
-            await openCase(detail.id, value || null, { keepMode: true });
-            showMapping(null);
-          },
-        }),
-      onOpenScreen: (screen, node) => options.openScreen(screen, node),
-      onPickTarget: pickTarget,
-      onUnmap: unmapStep,
-      onStep: (stepId) => {
-        selectedStep = stepId;
-      },
-    },
-  });
-
   // The use-case detail is the storyboard (CHR-1302): header, brief band, step cards with live screens, branch lanes, outcome.
   const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender, handlers: { onSelect: () => syncDrawer({ reveal: true }) }, onZoomChange: () => options.onZoomChange?.() });
 
@@ -717,8 +686,7 @@ export function createUseCasesView(options) {
 
   // --- Detail ----------------------------------------------------------------------------------------------------
 
-  async function openCase(id, variantId = null, { keepMode = false } = {}) {
-    if (!keepMode) mode = "detail";
+  async function openCase(id, variantId = null) {
     const forProject = project;
     detail = { ...(detail?.id === id ? detail : {}), id, variantId, loading: true, error: "" };
     renderAll();
@@ -746,18 +714,7 @@ export function createUseCasesView(options) {
 
   async function reloadDetail() {
     if (!detail?.id) return;
-    const { id, variantId } = detail;
-    const hadMapping = mode === "mapping";
-    await openCase(id, variantId, { keepMode: true });
-    if (hadMapping && detail?.view) showMapping(flowSequence(detail.view.use_case.steps ?? [], detail.view.use_case.branches ?? []).some((item) => item.step.id === selectedStep) ? selectedStep : null);
-  }
-
-  function showMapping(stepId) {
-    if (!detail?.view) return;
-    mode = "mapping";
-    selectedStep = stepId;
-    root.dataset.mode = "mapping";
-    mapping.show({ project, bundle: detail.view, variantId: detail.variantId, variants: detail.base?.variants ?? [], pool, stepId });
+    await openCase(detail.id, detail.variantId);
   }
 
   function detailCtx() {
@@ -774,7 +731,6 @@ export function createUseCasesView(options) {
         onVariant: (variantId) => openCase(detail.id, variantId),
         onEdit: () => editUseCase(detail.id),
         onOpenWorld: () => setSection("world"),
-        onMap: (stepId) => showMapping(stepId),
         onCopyId: () => copy(detail.id, "Id copied."),
         onCopy: (text) => copy(text),
         onAddVariant: () => editUseCase(detail.id, { variants: true, addVariant: true }),
@@ -809,11 +765,10 @@ export function createUseCasesView(options) {
 
   function renderAll() {
     renderSection();
-    options.onZoomChange?.(); // the content is swapped now: the zoom pill follows what is on screen (a pool, the mapping view or a problem has no flow to zoom)
+    options.onZoomChange?.(); // the content is swapped now: the zoom pill follows what is on screen (a pool or a problem has no flow to zoom)
   }
 
   function renderSection() {
-    root.dataset.mode = mode;
     root.dataset.section = section;
     sideTitle.textContent = SECTIONS.find((s) => s.id === section)?.label ?? "";
     if (reportedSection !== section) {
@@ -834,7 +789,6 @@ export function createUseCasesView(options) {
     addButton.setAttribute("aria-disabled", paused ? "true" : "false");
     addButton.dataset.tooltip = paused || addButton.getAttribute("aria-label");
     renderProblems();
-    if (mode === "mapping" && detail?.view) return; // the mapping view owns the content
     if (loadProblem() && section !== "world") {
       renderPersonas(); // while there is a problem these only say so in their sidebars
       renderObjects();
@@ -856,12 +810,12 @@ export function createUseCasesView(options) {
 
   /** A case is on screen in the storyboard, the list folded or not. */
   function caseOnScreen() {
-    return visible && section === "cases" && mode === "detail" && Boolean(detail?.view) && !detail.error;
+    return visible && section === "cases" && Boolean(detail?.view) && !detail.error;
   }
 
-  /** CHR-1311: the Coverage tool applies while a case is open in the storyboard (not on the unfolded list, not in a pool, not in the mapping view). */
+  /** CHR-1311: the Coverage tool applies while a case is open in the storyboard (not on the unfolded list, not in a pool). */
   function coverageAvailable() {
-    return visible && section === "cases" && listFolded && mode === "detail" && Boolean(detail?.view) && !detail.error;
+    return visible && section === "cases" && listFolded && Boolean(detail?.view) && !detail.error;
   }
 
   /** Draws the Coverage panel's section and tells the shell when the tool's availability or the case it names changed. */
@@ -883,7 +837,7 @@ export function createUseCasesView(options) {
     const problem = Boolean(loadProblem());
     personaPool.renderNav({ problem, paused: pausedReason() });
     markPaused(personaPool.nav.el);
-    if (section === "personas" && mode !== "mapping" && !problem) {
+    if (section === "personas" && !problem) {
       personaPool.renderPage(content, { usage: pool.usage });
       markPaused(content);
     }
@@ -893,7 +847,7 @@ export function createUseCasesView(options) {
     const problem = Boolean(loadProblem());
     objectPool.renderNav({ problem, paused: pausedReason() });
     markPaused(objectPool.nav.el);
-    if (section === "objects" && mode !== "mapping" && !problem) {
+    if (section === "objects" && !problem) {
       objectPool.renderPage(content);
       markPaused(content);
     }
@@ -902,7 +856,7 @@ export function createUseCasesView(options) {
   function renderWorld() {
     worldPool.renderNav({ problem: Boolean(pool.worldError), paused: pausedReason() });
     markPaused(worldPool.nav.el);
-    if (section === "world" && mode !== "mapping") {
+    if (section === "world") {
       worldPool.renderPage(content, { error: pool.worldError });
       markPaused(content);
     }
@@ -1029,7 +983,7 @@ export function createUseCasesView(options) {
     if (initialDraft) initialDraft.variants.push(blankVariant());
     const saved = await openUseCaseDialog(useCaseDialogOptions({ mode: "edit", source, focus, initialDraft }));
     if (!saved) return;
-    reportWrite(saved.data, "Use case saved."); // the SSE event reloads list, pool and detail (and keeps the mapping view)
+    reportWrite(saved.data, "Use case saved."); // the SSE event reloads list, pool and detail
   }
 
   async function unmapStep(stepId) {
@@ -1058,7 +1012,6 @@ export function createUseCasesView(options) {
     reportWrite(res.data, "Use case deleted.");
     detail = null;
     listFolded = false; // nothing is open any more: the list is the page again
-    mode = "detail";
     autoSelected = false;
     renderAll();
     renderList();
@@ -1138,7 +1091,6 @@ export function createUseCasesView(options) {
 
   function setSection(next) {
     section = next;
-    mode = "detail";
     closeMenu();
     renderAll();
     if (next === "personas") personaPool.focusSearch();
@@ -1153,12 +1105,10 @@ export function createUseCasesView(options) {
     loadedFor = project;
     autoSelected = false;
     detail = null;
-    mode = "detail";
     list.expanded = new Set();
     list.groupState = new Map();
     shownInvalid = "";
     pendingInvalid = null;
-    selectedStep = null;
     renderAll();
     await Promise.all([loadPool(), loadList()]);
     renderPools();
@@ -1215,9 +1165,8 @@ export function createUseCasesView(options) {
       coverageOpen = on;
       renderCoverageSection();
     },
-    /** `/`: focus the search field of the current section. Returns whether there was one to focus (not in the mapping view). */
+    /** `/`: focus the search field of the current section. Returns whether there was one to focus. */
     focusSearch() {
-      if (mode === "mapping") return false;
       if (section === "cases") {
         listFolded = false; // `/` unfolds the card to search
         syncListCard();
@@ -1233,8 +1182,7 @@ export function createUseCasesView(options) {
       syncDrawer();
       shownInvalid = "";
       pendingInvalid = null;
-      selectedStep = null;
-      filters = { ...EMPTY_FILTERS };
+        filters = { ...EMPTY_FILTERS };
       Object.assign(pool, emptyPool());
       poolProblem = "";
       listProblem = "";
@@ -1242,7 +1190,6 @@ export function createUseCasesView(options) {
       entryTotal = 0;
       worldEntryWarnings = [];
       list.req++;
-      mapping.hide();
       if (visible) start();
     },
     /** SSE `usecases` change event: { name: "personas" | "data-objects" | "cases/<id>" | "usecases" | "cases" }. */
@@ -1267,7 +1214,6 @@ export function createUseCasesView(options) {
       project = options.getProject();
       filters = { ...EMPTY_FILTERS, screen };
       section = "cases";
-      mode = "detail";
       detail = null;
       autoSelected = false;
       loadedFor = project;
@@ -1283,8 +1229,6 @@ export function createUseCasesView(options) {
       await openCase(id);
     },
     openCase,
-    /** No UI entry any more: the storyboard has no "Show on screens", and the stale-mapping actions now live in the step drawer (CHR-1303). The view stays until CHR-1309; the controller tests open it directly. */
-    showMapping,
     /** The zoom of the storyboard's flow, for the shell's zoom pill (CHR-1307): `state()` is null while no flow is on screen. */
     zoom: {
       state: () => (caseOnScreen() ? storyboard.zoom.state() : null),

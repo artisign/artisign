@@ -6,7 +6,7 @@ import { resolve } from "node:path";
 import { cwd } from "node:process";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderDetail } from "./usecases-detail.js";
-import { renderWorldPage } from "./usecases-world-pool.js";
+import { entityTable } from "./usecases-world-page.js";
 import { orphansOf, orphanSummary } from "./usecases-orphans.js";
 import {
   baseCase,
@@ -458,22 +458,15 @@ describe("review round (code-review of PR #200)", () => {
     const entity = { id: "leo", name: "Leo", type: "Child", object: "child-record" };
     const withObjects = makeWorldPool();
     withObjects.objectsById = new Map([["other", { id: "other", name: "Other" }]]);
-    const host = document.createElement("div");
-    renderWorldPage(host, {
-      world: { entities: [entity], relationship_types: [], constellations: [] },
-      pool: withObjects,
-      selected: "entities",
-      handlers: {},
-    });
+    const table = (pool) => {
+      const host = document.createElement("div");
+      host.append(entityTable([entity], { pool, warnings: new Map(), onEdit: () => {} }));
+      return host;
+    };
+    const host = table(withObjects);
     expect($('[data-orphan="entity_object"]', host).textContent).toContain("child-record");
     expect($(".uc-visually-hidden", host).textContent).toContain("no longer exists");
-    const none = document.createElement("div");
-    renderWorldPage(none, {
-      world: { entities: [entity], relationship_types: [], constellations: [] },
-      pool: makeWorldPool(),
-      selected: "entities",
-      handlers: {},
-    });
+    const none = table(makeWorldPool());
     expect($('[data-orphan="entity_object"]', none)).toBeNull();
   });
 });

@@ -99,7 +99,7 @@ describe("sub-nav", () => {
     $('a[data-pool="world"]').click();
     expect(view.section()).toBe("world");
     expect($("#uc-personas-nav").hidden).toBe(true); // the persona nav card leaves with its pool
-    expect($(".uc-root").dataset.shell).toBe("");
+    expect($(".uc-root").dataset.shell).toBe("pool"); // World is a pool of the same shell
   });
 
   it("counts the world as entities, relationship types and constellations", async () => {

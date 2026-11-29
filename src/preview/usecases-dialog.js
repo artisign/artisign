@@ -16,7 +16,7 @@ export function nextId(prefix = "uc-f") {
 export function createDialog({ title, chip, wide = false, marker, context, back = false, float = false, sub, idle = "" }) {
   const titleId = nextId("uc-dialog-title");
   const subId = float && sub ? nextId("uc-dialog-sub") : null;
-  const dialog = h("dialog", { class: float ? "uc-dialog float-dialog uc-float-dialog" : wide ? "uc-dialog is-wide" : "uc-dialog", "aria-labelledby": titleId, "aria-describedby": subId, closedby: float ? "any" : null });
+  const dialog = h("dialog", { class: float ? `uc-dialog float-dialog uc-float-dialog${wide ? " is-wide" : ""}` : wide ? "uc-dialog is-wide" : "uc-dialog", "aria-labelledby": titleId, "aria-describedby": subId, closedby: float ? "any" : null });
   const body = h("div", { class: float ? "float-dialog-body" : "uc-dialog-body" });
   const message = h("p", { class: "uc-foot-msg", role: "status", id: nextId("uc-foot-msg") }, idle);
   const actions = h("div", { class: "uc-foot-actions" });

@@ -7,22 +7,25 @@ import { createDialog, field, textInput, textArea, selectInput, removeButton, ne
 import { avatar, saveErrorText } from "./usecases-parts.js";
 import { entityAvatar } from "./usecases-world-parts.js";
 import { footer, confirmDeleteInline } from "./usecases-forms-pool.js";
-import { participantName, participantOptions, entitiesOf } from "./usecases-forms-rows.js";
+import { participantOptions, entitiesOf } from "./usecases-forms-rows.js";
 import { showFieldErrors, touchScope } from "./usecases-variant-edit.js";
-import { buildEntityPayload, buildRelationshipTypePayload, buildConstellationPayload, relationshipDraft, draftMembers, participantWarning } from "./usecases-world-edit.js";
+import { buildEntityPayload, buildRelationshipTypePayload, buildConstellationPayload, relationshipDraft, draftMembers } from "./usecases-world-edit.js";
+import { relationshipWarnings } from "./usecases-world-warnings.js";
 import { AVATAR_EMOJIS, slugify, uniqueId, initials, plural, avatarOf } from "./usecases-data.js";
 
-/** Dimension rows for a trait editor: constellation-scoped first, then the others labelled with their scope (a stored trait of any dimension stays). */
-function traitRows(pool, traits, onChange) {
-  const dims = [...pool.dimensions].sort((a, b) => Number((a.scope ?? "personas") === "personas") - Number((b.scope ?? "personas") === "personas"));
-  if (dims.length === 0) return [h("p", { class: "uc-muted" }, "No dimensions yet. Add some in the Personas view to give entities traits.")];
-  return dims.map((dimension) => {
+/**
+ * The Traits fieldset of an entity or a constellation: one select per constellation dimension (`Any` leaves it open), plus any dimension of
+ * the other scope the entry already stores a value for, labelled with its scope; a stored trait always stays.
+ */
+function traitsSection(pool, traits, onChange, note) {
+  const dimensions = pool.dimensions.filter((d) => (d.scope ?? "personas") === "constellations" || traits[d.id] !== undefined).sort((a, b) => Number((a.scope ?? "personas") === "personas") - Number((b.scope ?? "personas") === "personas"));
+  const rows = dimensions.map((dimension) => {
     const select = selectInput({ options: [{ value: "", label: "Any" }, ...dimension.values.map((v) => ({ value: v.id, label: v.label }))], value: traits[dimension.id] ?? "", ariaLabel: dimension.name, onChange: (value) => { traits[dimension.id] = value; onChange(); } });
-    return h("div", { class: "uc-trait-row" }, h("span", { class: "uc-trait-label" }, dimension.name, (dimension.scope ?? "personas") === "constellations" ? null : h("span", { class: "uc-label-hint" }, " · personas")), select);
+    select.id = nextId("uc-trait");
+    return h("div", { class: "uc-trait-row" }, h("label", { class: "uc-trait-label", for: select.id }, dimension.name, (dimension.scope ?? "personas") === "constellations" ? null : h("span", { class: "uc-label-hint" }, " · personas")), select);
   });
+  return h("fieldset", { class: "uc-form-section uc-traits" }, h("legend", { class: "uc-form-h" }, "Traits"), rows.length === 0 ? h("p", { class: "uc-muted" }, "No constellation dimensions yet. Add one with Dimension to give starting worlds traits.") : h("div", { class: "uc-trait-grid" }, rows), h("p", { class: "uc-traits-note" }, note));
 }
-
-const infoNote = (text) => h("span", { class: "uc-foot-note" }, text);
 
 // --- Entity -----------------------------------------------------------------------------------------------------------
 
@@ -34,7 +37,8 @@ export async function openEntityDialog(options) {
   const { mode, source } = options;
   const pool = options.pool();
   const draft = { name: source?.name ?? "", type: source?.type ?? "", description: source?.description ?? "", emoji: source?.avatar?.emoji ?? "", traits: { ...(source?.traits ?? {}) }, object: source?.object ?? "" };
-  const dialog = createDialog({ title: mode === "new" ? "New entity" : "Edit entity" });
+  const inConstellations = mode === "edit" ? (pool.world?.constellations?.filter((c) => draftMembers(c.relationships).includes(source.id)).length ?? 0) : 0;
+  const dialog = createDialog({ title: mode === "new" ? "New entity" : "Edit entity", float: true, sub: "A thing in the world that never acts, such as a project or a tool.", idle: mode === "edit" ? (inConstellations > 0 ? `In ${plural(inConstellations, "constellation")}` : "In no constellation") : "" });
   let id = source?.id ?? "";
   let idTouched = mode === "edit";
   let result = null;
@@ -51,7 +55,8 @@ export async function openEntityDialog(options) {
     avatarButton.setAttribute("aria-expanded", String(!picker.hidden));
   });
   const nameInput = textInput({ value: draft.name, autofocus: true, placeholder: "Leo", onInput: (value) => { draft.name = value; if (!idTouched) { id = uniqueId(slugify(value), options.takenIds()); idInput.value = id; } if (!draft.emoji) drawAvatar(); touch(); } });
-  const typeInput = textInput({ value: draft.type, placeholder: "Child", onInput: (value) => { draft.type = value; touch(); } });
+  const typeListId = nextId("uc-types");
+  const typeInput = textInput({ value: draft.type, placeholder: "Child", list: typeListId, onInput: (value) => { draft.type = value; touch(); } });
   const idInput = textInput({ value: id, mono: true, readonly: mode === "edit", placeholder: "derived from the name", onInput: (value) => { id = value; idTouched = true; touch(); } });
   const idHint = h("p", { class: "uc-field-warn", role: "status", hidden: true });
   const descArea = textArea({ value: draft.description, rows: 2, placeholder: "Maria's son, co-insured on the household policy until he turns 18.", onInput: (value) => { draft.description = value; touch(); } });
@@ -87,13 +92,13 @@ export async function openEntityDialog(options) {
     h(
       "div",
       { class: "uc-form" },
-      h("div", { class: "uc-entity-top" }, avatarButton, h("div", { class: "uc-entity-fields" }, h("div", { class: "uc-form-row" }, field("Name", nameInput), field("Type", typeInput, { hint: "free text" })))),
+      h("div", { class: "uc-entity-top" }, field("Icon", avatarButton), field("Name", nameInput), field("Type", typeInput, { hint: "Free text, suggests the types already in the pool", below: true }), h("datalist", { id: typeListId }, [...new Set(entitiesOf(pool).map((e) => e.type).filter(Boolean))].map((t) => h("option", { value: t })))),
       picker,
-      field("ID", idInput, { hint: 'shared with personas: one id names one participant; "system" is reserved' }),
+      field("ID", idInput, { hint: "Shared with personas: one ID names one participant. system is reserved.", below: true }),
       idHint,
       field("Description", descArea),
-      h("div", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Traits", h("span", { class: "uc-label-hint" }, " · optional")), ...traitRows(pool, draft.traits, touch)),
-      field("Data object", objectSelect, { hint: "optional, refines the entity once a data model exists" }),
+      traitsSection(pool, draft.traits, touch, "Optional. Entities carry the dimensions that describe constellations."),
+      field("Data object", objectSelect, { hint: "Optional. Refines the entity once a data model exists.", below: true }),
     ),
   );
   const saveButton = footer(dialog, {
@@ -102,13 +107,8 @@ export async function openEntityDialog(options) {
     deleteLabel: "Delete",
     onDelete: mode === "edit" ? async () => confirmDeleteInline(dialog, { name: source.name, used: await (options.usage?.(source.id) ?? ""), remove: (force) => (force ? options.remove(source.id, true) : options.remove(source.id)), done: (response) => (result = { id: source.id, data: response.data, deleted: true }) }) : undefined,
   });
-  if (mode === "edit") {
-    // Where the entity is used, under its fields: a member of constellations, a subject in use cases.
-    const members = pool.world?.constellations?.filter((c) => draftMembers(c.relationships).includes(source.id)).length ?? 0;
-    const note = h("p", { class: "uc-form-note uc-entity-usage" }, icon("hub"), `${members > 0 ? `A member of ${plural(members, "constellation")}` : "In no constellation"}`);
-    dialog.body.querySelector(".uc-form").append(note);
-    options.usage?.(source.id).then((text) => text && note.append(` · ${text.replace(/\.$/, "").toLowerCase()}`));
-  }
+  // Where the entity is used, in the footer: a member of constellations, a subject in use cases.
+  if (mode === "edit") options.usage?.(source.id).then((text) => text && dialog.setIdle(`${inConstellations > 0 ? `In ${plural(inConstellations, "constellation")}` : "In no constellation"} · ${text.replace(/\.$/, "").toLowerCase()}`));
   drawAvatar();
   const closed = dialog.open();
   refresh();
@@ -129,7 +129,8 @@ export async function openRelationshipTypeDialog(options) {
     fieldObject: source?.field?.object ?? "",
     fieldName: source?.field?.name ?? "",
   };
-  const dialog = createDialog({ title: mode === "new" ? "New relationship type" : "Edit relationship type" });
+  const usedIn = source ? (pool.world?.constellations?.filter((c) => c.relationships.some((r) => r.type === source.id)).length ?? 0) : 0;
+  const dialog = createDialog({ title: mode === "new" ? "New relationship type" : "Edit relationship type", float: true, sub: "How two participants of a constellation relate, read from left to right.", idle: mode === "edit" ? (usedIn > 0 ? `Used in ${plural(usedIn, "constellation")}` : "Used in no constellation") : "" });
   let id = source?.id ?? "";
   let idTouched = mode === "edit";
   let result = null;
@@ -195,20 +196,18 @@ export async function openRelationshipTypeDialog(options) {
     h(
       "div",
       { class: "uc-form" },
-      h("div", { class: "uc-form-row" }, field("Label", labelInput), field("Inverse label", inverseInput, { hint: "optional, never derived" })),
-      field("ID", idInput, { hint: mode === "edit" ? "fixed once used" : undefined }),
+      h("div", { class: "uc-form-row" }, field("Label", labelInput), field("Inverse label", inverseInput, { hint: "Optional, never derived", below: true })),
+      field("ID", idInput, { hint: mode === "edit" ? "Fixed once a constellation uses it" : "Derived from the label. Fixed once a constellation uses it", below: true }),
       reads,
       field("Description", descArea),
-      h("div", { class: "uc-field" }, h("span", { class: "uc-label" }, "Both ends share"), pool.dimensions.length === 0 ? h("p", { class: "uc-muted" }, "No dimensions yet.") : shareBox, h("p", { class: "uc-form-note" }, "A constellation warns when the two ends have different values for a shared dimension.")),
-      h("div", { class: "uc-field" }, h("span", { class: "uc-label" }, "Data field", h("span", { class: "uc-label-hint" }, " · optional, the field that stores this relationship")), h("div", { class: "uc-form-row" }, objectSelect, fieldSelect)),
+      h("fieldset", { class: "uc-form-section" }, h("legend", { class: "uc-form-h" }, "Both ends share"), pool.dimensions.length === 0 ? h("p", { class: "uc-muted" }, "No dimensions yet.") : shareBox, h("p", { class: "uc-field-hint" }, "A constellation warns when the two ends have different values for a shared dimension.")),
+      h("div", { class: "uc-field" }, h("span", { class: "uc-label" }, "Data field"), h("div", { class: "uc-form-row" }, objectSelect, fieldSelect), h("p", { class: "uc-field-hint" }, "Optional. The field that stores this relationship once a data model exists.")),
     ),
   );
-  const usedIn = pool.world?.constellations?.filter((c) => c.relationships.some((r) => r.type === source?.id)).length ?? 0;
   const saveButton = footer(dialog, {
     saveLabel: mode === "new" ? "Create relationship type" : "Save relationship type",
     onSave: save,
     deleteLabel: "Delete",
-    note: mode === "edit" ? infoNote(usedIn > 0 ? `Used in ${plural(usedIn, "constellation")}` : "Used in no constellation") : undefined,
     onDelete: mode === "edit" ? () => confirmDeleteInline(dialog, { name: source.label, used: usedIn > 0 ? `Used in ${plural(usedIn, "constellation")}.` : "", remove: (force) => (force ? options.remove(source.id, true) : options.remove(source.id)), done: (response) => (result = { id: source.id, data: response.data, deleted: true }) }) : undefined,
   });
   drawReads();
@@ -224,18 +223,7 @@ export async function openRelationshipTypeDialog(options) {
 /** The participants a relationship end can name (no `system`): personas (a generated one only when it is the current value), entities. */
 const endOptions = (pool, current) => participantOptions(pool, current).filter((o) => o.value !== "system").map((o) => (o.value === "" ? { value: "", label: "Participant…" } : o));
 
-/** Warnings of one relationship row (never blocking): an end that is no participant, an end that relates to itself, a type the pool lacks. */
-export function relationshipWarnings(row, pool, typesById) {
-  const ends = { personasById: pool.personasById ?? new Map(), entitiesById: new Map(entitiesOf(pool).map((e) => [e.id, e])) };
-  const warnings = [];
-  for (const side of ["from", "to"]) {
-    const text = participantWarning(row[side], ends).replace("or pick another subject.", "or pick a participant from the list.");
-    if (text) warnings.push({ path: side, message: text });
-  }
-  if (row.from !== "" && row.from === row.to) warnings.push({ path: "to", message: `${participantName(pool, row.from)} ${typesById.get(row.type)?.label ?? row.type} ${participantName(pool, row.to)}: a relationship needs two different participants.` });
-  if (row.type !== "" && !typesById.has(row.type)) warnings.push({ path: "type", message: `${row.type} is not a relationship type of the world. Create it in World or pick another one.` });
-  return warnings;
-}
+export { relationshipWarnings };
 
 export async function openConstellationDialog(options) {
   const { mode, source } = options;
@@ -249,7 +237,7 @@ export async function openConstellationDialog(options) {
     relationships: (source?.relationships ?? []).map(relationshipDraft),
     generated: Boolean(source?.generated),
   };
-  const dialog = createDialog({ title: mode === "new" ? "New constellation" : "Edit constellation", wide: true, marker: source?.generated ? "Generated" : undefined });
+  const dialog = createDialog({ title: mode === "new" ? "New constellation" : "Edit constellation", float: true, wide: true, sub: "One starting world: who and what exists before a use case begins, and how they relate.", marker: source?.generated ? "Generated" : undefined });
   let id = source?.id ?? "";
   let idTouched = mode === "edit";
   let result = null;
@@ -262,18 +250,6 @@ export async function openConstellationDialog(options) {
   const idInput = textInput({ value: id, mono: true, readonly: mode === "edit", placeholder: "derived from the name", onInput: (value) => { id = value; idTouched = true; touch(); } });
   const descInput = textInput({ value: draft.description, placeholder: "Both parents live together, the teenage son is co-insured.", onInput: (value) => { draft.description = value; touch(); } });
 
-  // Traits: constellation dimensions first; a stored trait of any dimension stays.
-  const traitsBox = h("div", { class: "uc-cst-trait-grid" });
-  const dims = [...pool.dimensions].sort((a, b) => Number((a.scope ?? "personas") === "personas") - Number((b.scope ?? "personas") === "personas"));
-  const traitList = dims.filter((d) => (d.scope ?? "personas") === "constellations" || draft.traits[d.id] !== undefined);
-  fill(
-    traitsBox,
-    ...traitList.map((dimension) => {
-      const select = selectInput({ options: [{ value: "", label: "Any" }, ...dimension.values.map((v) => ({ value: v.id, label: v.label }))], value: draft.traits[dimension.id] ?? "", ariaLabel: dimension.name, onChange: (value) => { draft.traits[dimension.id] = value; touch(); } });
-      return h("div", { class: "uc-trait-row" }, h("span", { class: "uc-trait-label" }, dimension.name, (dimension.scope ?? "personas") === "constellations" ? null : h("span", { class: "uc-label-hint" }, " · personas")), select);
-    }),
-  );
-
   // Relationships.
   const relBox = h("div", { class: "uc-rel-rows" });
   const members = h("div", { class: "uc-rel-members" });
@@ -281,13 +257,14 @@ export async function openConstellationDialog(options) {
     const ids = draftMembers(draft.relationships);
     fill(
       members,
-      h("span", { class: "uc-label-hint" }, "Members, from the relationship ends"),
+      h("span", { class: "uc-label" }, "Members"),
       ids.length === 0 ? h("span", { class: "uc-muted" }, "None yet") : ids.map((memberId) => {
         const persona = pool.personasById?.get(memberId);
         const entity = entitiesOf(pool).find((e) => e.id === memberId);
         const art = persona ? avatar(avatarOf(memberId, pool.personasById), "sm", persona.name) : entity ? entityAvatar({ text: entity.avatar?.emoji || initials(entity.name) }, "sm", entity.name) : null;
         return h("span", { class: `uc-participant${persona || entity ? "" : " is-unknown"}` }, art, h("span", { class: persona || entity ? "uc-participant-name" : "uc-mono" }, persona?.name ?? entity?.name ?? memberId));
       }),
+      h("span", { class: "uc-rel-members-note" }, "From the relationship ends, read-only"),
     );
   };
   const drawRelationships = (focusLast = false) => {
@@ -297,7 +274,7 @@ export async function openConstellationDialog(options) {
       ...draft.relationships.map((row, j) => {
         const at = () => draft.relationships.indexOf(row);
         const rowHint = h("p", { class: "uc-field-error", id: nextId("uc-err"), hidden: true, dataset: { path: `relationship.${j}` } });
-        const warn = h("p", { class: "uc-field-warn", hidden: true, dataset: { path: `relationship.${j}.warn` } });
+        const warn = h("p", { class: "uc-field-warn", id: nextId("uc-warn"), hidden: true, dataset: { path: `relationship.${j}.warn` } });
         const typeOptions = () => [{ value: "", label: "Type…" }, ...types().map((t) => ({ value: t.id, label: t.label })), ...(row.type !== "" && !typesById().has(row.type) ? [{ value: row.type, label: row.type }] : [])];
         const fromSel = selectInput({ options: endOptions(pool, row.from), value: row.from, ariaLabel: `Relationship ${j + 1} from`, onChange: (value) => { row.from = value; touch(); drawMembers(); } });
         const typeSel = selectInput({ options: typeOptions(), value: row.type, ariaLabel: `Relationship ${j + 1} type`, onChange: (value) => { row.type = value; touch(); } });
@@ -336,6 +313,12 @@ export async function openConstellationDialog(options) {
         el.hidden = found.length === 0;
         el.textContent = found.map((w) => w.message).join(" ");
       }
+      // `uc-select float-warning`: the select a warning is about turns amber (from, type, to).
+      const rowEl = relBox.querySelectorAll(".uc-rel-row")[j];
+      const selects = rowEl?.querySelectorAll("select") ?? [];
+      ["from", "type", "to"].forEach((path, i) => selects[i]?.classList.toggle("is-warning", found.some((w) => w.path === path)));
+      if (el && found.length > 0) rowEl.setAttribute("aria-describedby", el.id);
+      else rowEl?.removeAttribute("aria-describedby");
       warnings.push(...found);
     });
     saveButton.disabled = Boolean(built.errors);
@@ -361,21 +344,19 @@ export async function openConstellationDialog(options) {
     h(
       "div",
       { class: "uc-form" },
-      h("div", { class: "uc-form-row" }, field("Name", nameInput), field("ID", idInput, { hint: mode === "edit" ? "fixed once used" : undefined })),
+      h("div", { class: "uc-form-row uc-cst-top" }, field("Name", nameInput), field("ID", idInput, { hint: mode === "edit" ? "Fixed once a use case uses it" : "Derived from the name. Fixed once a use case uses it", below: true })),
       field("Description", descInput),
-      h("div", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Traits", h("span", { class: "uc-label-hint" }, " · constellation dimensions first; a stored trait of any dimension stays")), traitList.length === 0 ? h("p", { class: "uc-muted" }, "No constellation dimensions yet. Give a dimension the scope Constellations to describe starting worlds with it.") : traitsBox),
-      h("div", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Relationships", h("span", { class: "uc-label-hint" }, " · from, type, to; read left to right")), relBox, members),
+      traitsSection(pool, draft.traits, touch, "Dimensions that describe constellations. A stored trait of a persona dimension stays and is marked personas."),
+      h("div", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Relationships"), relBox, members),
     ),
   );
-  const usage = infoNote("");
   const saveButton = footer(dialog, {
     saveLabel: mode === "new" ? "Create constellation" : "Save constellation",
     onSave: save,
     deleteLabel: "Delete",
-    note: mode === "edit" ? usage : undefined,
     onDelete: mode === "edit" ? async () => confirmDeleteInline(dialog, { name: source.name, used: await (options.usage?.(source.id) ?? ""), remove: (force) => (force ? options.remove(source.id, true) : options.remove(source.id)), done: (response) => (result = { id: source.id, data: response.data, deleted: true }) }) : undefined,
   });
-  if (mode === "edit") options.usage?.(source.id).then((text) => (usage.textContent = text.replace(/\.$/, "")));
+  if (mode === "edit") options.usage?.(source.id).then((text) => text && dialog.setIdle(text.replace(/\.$/, "")));
   drawRelationships();
   drawMembers();
   const closed = dialog.open();

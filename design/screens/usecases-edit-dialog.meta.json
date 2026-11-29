@@ -7,8 +7,9 @@
     "chr-1103",
     "chr-1104",
     "chr-1118",
-    "chr-1146"
+    "chr-1146",
+    "chr-1301"
   ],
-  "variant_of": "usecases-detail",
+  "variant_of": "usecases-storyboard",
   "variant_kind": "overlay"
 }

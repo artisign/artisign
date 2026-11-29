@@ -1,0 +1,8 @@
+{
+  "notes": "The variant menu open (CHR-1301). Places today's \"Applies when\", \"+ Variant\" and the coverage gaps of `src/preview/usecases-detail.js`.\n\n**Build:** menu button pattern. The pill has `aria-haspopup=\"menu\"` and `aria-expanded`, and opens the panel with `commandfor` / `command=\"toggle-popover\"`. The panel is `popover=\"auto\"` (light dismiss, Esc, top layer), anchored under the pill, `focusgroup=\"menu nomemory\"` for arrow keys, no explicit `role=\"menu\"`. (The design leaves the `popover` attribute out only because the static render would apply UA popover styles.) Shell: `chrome-menu-panel`, width `size.popover`.\n\n**Content:**\n- \"Show the flow for\": `uc-variant-option` per entry. Base (\"Applies when no variant matches\"), then each variant with its Applies-when trait chips and the change count; the current one is `checked` (`menuitemradio`, check icon). Picking one switches the storyboard (base → `usecases-storyboard`, variant → diff).\n- `chrome-menu-divider`.\n- Coverage: \"N trait values have no variant\", the gap values as trait chips grouped by dimension, and the prompt \"Ask an agent: Suggest variants for <id>\" with a copy button (copies the prompt; toast \"Prompt copied.\").\n- `chrome-menu-divider`, then \"Add variant\" → `usecases-edit-dialog-variant` (new empty variant appended and focused).",
+  "tags": [
+    "chr-1301"
+  ],
+  "variant_of": "usecases-storyboard-variant-diff",
+  "variant_kind": "overlay"
+}

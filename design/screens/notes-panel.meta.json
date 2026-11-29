@@ -3,7 +3,8 @@
   "tags": [
     "chr-1257",
     "shell",
-    "screens"
+    "screens",
+    "chr-1301"
   ],
   "variant_of": "app-shell",
   "variant_kind": "state"

@@ -3,8 +3,9 @@
   "tags": [
     "chr-1062",
     "dialog",
-    "chr-1104"
+    "chr-1104",
+    "chr-1301"
   ],
-  "variant_of": "usecases-detail",
+  "variant_of": "usecases-storyboard",
   "variant_kind": "overlay"
 }

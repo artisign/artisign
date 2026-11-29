@@ -3,7 +3,8 @@
   "tags": [
     "chr-1146",
     "empty-state",
-    "chr-1074"
+    "chr-1074",
+    "chr-1301"
   ],
   "variant_of": "usecases-world",
   "variant_kind": "state"

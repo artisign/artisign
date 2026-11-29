@@ -49,13 +49,10 @@ const flush = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 };
 const $ = (sel) => document.querySelector(sel);
-const $$ = (sel) => [...document.querySelectorAll(sel)];
-const tool = () => $("#coverage-tool-toggle");
 const openTab = async () => {
   $('[data-view="usecases"]').click();
   await flush();
 };
-const escape = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
 
 beforeEach(() => {
   memory.clear();

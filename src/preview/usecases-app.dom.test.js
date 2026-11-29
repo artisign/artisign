@@ -491,7 +491,7 @@ describe("with use cases", () => {
     expect($("#uc-add").dataset.tooltip).toBe("Saving is paused until usecases/personas.json is fixed.");
     goTo("objects");
     await flush();
-    expect($(".uc-plist").textContent).toBe("Data objects could not be loaded.");
+    expect($("#uc-objects-nav .uc-pool-nav-list").textContent).toBe("Data objects could not be loaded.");
     goTo("world");
     await flush();
     expect($(".uc-world-page tr[data-id=leo]")).not.toBeNull(); // the world read applies although the pool read failed
@@ -594,7 +594,7 @@ describe("with use cases", () => {
 
     it("Data objects: New data object and the object pencil", async () => {
       await visit("objects");
-      await checkPaused([".uc-io-pencil", ".uc-page-head .uc-actions button"]);
+      await checkPaused([".uc-io-pencil", ".uc-pool-actions button"]);
     });
 
     it("World: the New … buttons, Generate and the edit links", async () => {

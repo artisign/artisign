@@ -58,9 +58,12 @@ export function constellationCard(constellation, { world, pool, warnings, onEdit
       h("span", { class: "uc-cstc-summary" }, relationships.length === 0 ? "No relationships yet. Add who takes part." : `${plural(members.length, "member")}, ${plural(relationships.length, "relationship")}`),
     ),
     warnings.length > 0 ? h("p", { class: "uc-pool-card-warning", role: "note" }, icon("warning"), warnings.join(" ")) : null,
-    constellation.generated ? h("div", { class: "uc-pool-card-usage" }, h("span", { class: "uc-pool-card-usage-text" }), h("span", { class: "uc-pool-generated", title: "Generated from dimensions" }, icon("auto_awesome"), "Generated")) : null,
+    h("div", { class: "uc-pool-card-usage" }, icon("stacks"), h("span", { class: "uc-pool-card-usage-text", dataset: { usage: constellation.id } }, " "), constellation.generated ? h("span", { class: "uc-pool-generated", title: "Generated from dimensions" }, icon("auto_awesome"), "Generated") : null),
   );
 }
+
+/** What the usage line of a card says for a count read by `list_use_cases { constellation }`; nothing while the read is open or failed. */
+export const usageText = (count) => (count === null || count === undefined ? " " : count === 0 ? "Not used in any use case yet" : `In ${plural(count, "use case")}`);
 
 /** One data object cell of an entity: the id, or the amber mark when the pool no longer has it (said only while the pool has data objects at all). */
 function objectCell(entity, pool) {

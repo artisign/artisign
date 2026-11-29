@@ -833,6 +833,10 @@ export function createUseCasesView(options) {
       onEditConstellation: (id) => editConstellation(id),
       onGenerate: () => generate("constellations"),
       onEditDimension: (id) => editDimension(id),
+      usageCount: async (id) => {
+        const res = await api.listUseCases(project, { constellation: id, limit: 1 });
+        return res.ok ? (res.data.total ?? 0) : null;
+      },
     };
   }
 

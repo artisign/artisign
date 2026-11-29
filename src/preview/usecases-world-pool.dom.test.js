@@ -73,7 +73,7 @@ function stubDaemon() {
     calls.push({ path, tool: path.startsWith("/api/tools/") ? path.slice(11) : null, body });
     const json = (value) => ({ ok: true, status: 200, json: async () => value, text: async () => "" });
     if (path === "/api/tools/list_use_cases") {
-      const total = body?.constellation || body?.entity ? 2 : 0;
+      const total = body?.constellation ? (store.usage?.[body.constellation] ?? 2) : body?.entity ? 2 : 0;
       return json({ total, use_cases: [], counts: { use_cases: 0, personas: store.personas.length, dimensions: store.dimensions.length, data_objects: objects.length }, facets: { status: {}, group: {}, tag: {}, persona: {} }, personas: store.personas, dimensions: store.dimensions, data_objects: objects });
     }
     if (path === "/api/world") return json(store.world);
@@ -341,6 +341,20 @@ describe("sections", () => {
     expect(unknown.dataset.kind).toBe("unknown");
     expect($(".uc-visually-hidden", unknown).textContent).toContain("neither a persona nor an entity");
     expect($(".uc-pool-traits", twice).textContent).toBe("No traits, fits any dimension value");
+  });
+
+  it("each card says in how many use cases its constellation is named, read once per card", async () => {
+    store.usage = { "two-parents": 1, twice: 0 };
+    await openWorld();
+    const text = (id) => $(`.uc-cstc[data-constellation="${id}"] .uc-pool-card-usage-text`).textContent;
+    expect(text("two-parents")).toBe("In 1 use case");
+    expect(text("twice")).toBe("Not used in any use case yet");
+    expect(text("gen-single")).toBe("In 2 use cases");
+    const reads = () => calls.filter((c) => c.tool === "list_use_cases" && c.body.constellation).length;
+    expect(reads()).toBe(3);
+    type($("#uc-world-nav .uc-pool-find-input"), "maria"); // a redraw asks nothing again
+    await flush();
+    expect(reads()).toBe(3);
   });
 
   it("an entity whose data object is gone keeps the orphan mark in its row", async () => {

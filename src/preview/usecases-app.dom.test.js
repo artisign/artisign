@@ -102,6 +102,12 @@ const flush = async () => {
 };
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
+/** The text of a control without its icon ligature ("add" + "Dimension" reads "Dimension"). */
+const labelOf = (el) => {
+  const copy = el.cloneNode(true);
+  for (const mark of copy.querySelectorAll(".icon")) mark.replaceWith("");
+  return copy.textContent.trim();
+};
 const emit = (event) => sources.at(-1).onmessage({ data: JSON.stringify(event) });
 const openTab = async () => {
   $('[data-view="usecases"]').click();
@@ -494,7 +500,7 @@ describe("with use cases", () => {
     expect($(".uc-plist").textContent).toBe("Data objects could not be loaded.");
     goTo("world");
     await flush();
-    expect($(".uc-world-page tr[data-id=leo]")).not.toBeNull(); // the world read applies although the pool read failed
+    expect($("#uc-world-entities tr[data-id=leo]")).not.toBeNull(); // the world read applies although the pool read failed
     store.failInclude = false;
     goTo("cases");
     $(".uc-problem [data-action=retry]").click();
@@ -600,8 +606,9 @@ describe("with use cases", () => {
     });
 
     it("World: the New … buttons, Generate and the edit links", async () => {
+      store.dimensions = [...dimensions, { id: "household", name: "Household", scope: "constellations", values: [{ id: "single", label: "Single" }] }]; // Generate needs a constellation dimension to be enabled
       await visit("world");
-      await checkPaused([".uc-h2-row button", ".uc-link-row"]);
+      await checkPaused([".uc-ps [data-opens]", ".uc-pool-action"]);
     });
   });
 
@@ -883,12 +890,12 @@ describe("world pool", () => {
     await openTab();
     goTo("world");
     await flush();
-    expect($$(".uc-world-nav-item .uc-world-nav-hint").map((n) => n.textContent)).toEqual(["1 · things with identity", "1 · how participants relate", "2 · starting worlds"]);
-    expect($$(".uc-world-page .uc-h2").map((h) => h.firstChild.textContent)).toEqual(["Entities", "Relationship types", "Constellations"]);
-    expect($(".uc-world-page tr[data-id=leo]").textContent).toContain("Child");
-    expect($$(".uc-cst").map((c) => c.querySelector(".uc-cst-name").textContent)).toEqual(["Single parent, one child", "Couple without children"]);
+    expect($$("#uc-world-nav .uc-pool-section-head").map((n) => n.textContent)).toEqual(["Constellations2", "Entities1", "Relationship types1"]);
+    expect($$(".uc-ps-title").map((h) => h.textContent)).toEqual(["Constellations", "Entities", "Relationship types"]);
+    expect($("#uc-world-entities tr[data-id=leo]").textContent).toContain("Child");
+    expect($$(".uc-cstc").map((c) => c.querySelector(".uc-pool-card-name").textContent)).toEqual(["Single parent, one child", "Couple without children"]);
     expect($("#uc-add").hidden).toBe(true);
-    expect($$("#usecases-view .uc-world-page .uc-h2-row button").map((b) => b.textContent)).toEqual(["New entity", "New relationship type", "Generate…", "New constellation"]);
+    expect($$("#usecases-view .uc-pool-actions button, #usecases-view .uc-ps-actions button").map((b) => labelOf(b))).toEqual(["Dimension", "Generate", "New constellation", "New entity", "New relationship type"]);
   });
 
   it("New entity writes through set_use_cases { entities }; the entry opens its dialog; delete goes through the entity kind", async () => {
@@ -897,7 +904,7 @@ describe("world pool", () => {
     await openTab();
     goTo("world");
     await flush();
-    $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "New entity").click();
+    $$("#usecases-view .uc-ps-actions button").find((b) => labelOf(b) === "New entity").click();
     await flush();
     const field = document.querySelector("dialog.uc-dialog input[autofocus]");
     field.value = "Household policy";
@@ -908,7 +915,7 @@ describe("world pool", () => {
     expect(write.body).toEqual({ entities: [{ id: "household-policy", name: "Household policy" }] });
     expect($(".uc-toast").textContent).toContain("Entity saved.");
     // an entry opens its dialog, and a delete names the entity kind (and nothing else)
-    $(".uc-world-page tr[data-id=leo] .uc-link-row").click();
+    $("#uc-world-entities tr[data-id=leo] .uc-link-row").click();
     await flush();
     expect(document.querySelector("dialog.uc-dialog h1").textContent).toBe("Edit entity");
     [...document.querySelectorAll("dialog .uc-foot-actions button")].find((b) => b.textContent === "Delete").click();
@@ -926,7 +933,7 @@ describe("world pool", () => {
     goTo("world");
     await flush();
     const dialogButton = (label) => [...document.querySelectorAll("dialog .uc-foot-actions button")].find((b) => b.textContent === label);
-    $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "New relationship type").click();
+    $$("#usecases-view .uc-ps-actions button").find((b) => labelOf(b) === "New relationship type").click();
     await flush();
     const label = document.querySelector("dialog.uc-dialog input[autofocus]");
     label.value = "holds";
@@ -934,7 +941,7 @@ describe("world pool", () => {
     dialogButton("Create relationship type").click();
     await flush();
     expect(calls.filter((c) => c.tool === "set_use_cases").at(-1).body).toEqual({ relationship_types: [{ id: "holds", label: "holds" }] });
-    $(".uc-cst[data-constellation=couple] .uc-link-row").click();
+    $(".uc-cstc[data-constellation=couple] .uc-persona-open").click();
     await flush();
     expect(document.querySelector("dialog.uc-dialog h1").textContent).toBe("Edit constellation");
     dialogButton("Delete").click();
@@ -942,7 +949,7 @@ describe("world pool", () => {
     dialogButton("Delete Couple without children").click();
     await flush();
     expect(calls.filter((c) => c.tool === "delete_entity").at(-1).body).toEqual({ kind: "constellation", name: "couple" });
-    $(".uc-world-page tr[data-id=parent-of] .uc-link-row").click();
+    $("#uc-world-relationship-types tr[data-id=parent-of] .uc-link-row").click();
     await flush();
     dialogButton("Delete").click();
     await flush();
@@ -958,7 +965,7 @@ describe("world pool", () => {
     await openTab();
     goTo("world");
     await flush();
-    $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "Generate…").click();
+    $$("#usecases-view .uc-pool-action").find((b) => labelOf(b) === "Generate").click();
     await flush();
     expect(document.querySelector("dialog.uc-dialog .uc-segmented [aria-checked=true]").textContent).toBe("Constellations");
     [...document.querySelectorAll("dialog button")].find((b) => b.textContent.includes("Preview")).click();
@@ -974,8 +981,8 @@ describe("world pool", () => {
     await openTab();
     goTo("world");
     await flush();
-    expect($$(".uc-guide-steps button").map((b) => b.textContent)).toEqual(["addNew entity", "addNew relationship type", "addNew constellation", "Generate constellations"]);
-    $$(".uc-guide-steps button").find((b) => b.textContent.endsWith("New constellation")).click();
+    expect($$(".uc-world-guide-steps button").map((b) => labelOf(b))).toEqual(["New entity", "New relationship type", "Generate", "New constellation"]);
+    $$(".uc-world-guide-steps button").find((b) => labelOf(b) === "New constellation").click();
     await flush();
     expect(document.querySelector("dialog.uc-dialog h1").textContent).toBe("New constellation");
   });
@@ -992,7 +999,8 @@ describe("world pool", () => {
     expect($(".uc-menu").textContent).not.toContain("No constellations in the world yet.");
     goTo("world");
     await flush();
-    expect($(".uc-guide-title").textContent).toBe("The world could not be read");
+    expect($(".uc-world-guide-error").textContent).toBe("The world could not be read");
+    expect($("#uc-world-nav .uc-list-status").textContent).toBe("The world could not be read.");
     expect($("[role=alert]").textContent).toBe("usecases/world.json is not valid JSON");
   });
 
@@ -1003,8 +1011,8 @@ describe("world pool", () => {
     await openTab();
     goTo("world");
     await flush();
-    expect($(".uc-guide-title").textContent).toBe("Describe the world your use cases start in");
-    expect($(".uc-world-page")).toBeNull();
+    expect($("#uc-world-guide-title").textContent).toBe("Describe the world your use cases start in");
+    expect($(".uc-ps")).toBeNull();
   });
 });
 

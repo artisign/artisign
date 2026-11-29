@@ -7,7 +7,7 @@ import { h, icon } from "./usecases-dom.js";
 import { avatar } from "./usecases-parts.js";
 import { avatarOf, matchesPersonaQuery, traitCounts, plural, formatCount } from "./usecases-data.js";
 import { actorKind } from "./usecases-world-parts.js";
-import { createPoolNav, navSectionHead, poolHeader, poolTabs, poolAction, poolCounts } from "./usecases-pool-shell.js";
+import { createPoolNav, navSectionHead, poolHeader, poolTabs, poolAction, poolCounts, dimensionHead, scopedDimensionCell, traitPill } from "./usecases-pool-shell.js";
 
 export const CARD_PAGE = 24;
 export const LIST_PAGE = 60;
@@ -33,21 +33,17 @@ function usageLine(persona, usage) {
   return `In ${plural(n, "use case")}`;
 }
 
-function traitChip(dimensionName, value, variant = "") {
-  return h("span", { class: `uc-pool-trait${variant ? ` is-${variant}` : ""}` }, dimensionName ? h("span", { class: "uc-pool-trait-dim" }, dimensionName) : null, h("span", null, value));
-}
-
 /** `uc-persona-card` (`generated`): kind icon after the name, traits (`any` for an open dimension), goals, the usage count; a warning rings the card. */
 function personaCard(persona, pool, usage, onEdit) {
   const dimensions = pool.dimensions.filter((d) => scopeOf(d) === "personas");
   const traits = persona.traits ?? {};
   const stored = dimensions.filter((d) => traits[d.id] !== undefined && d.values.some((v) => v.id === traits[d.id]));
   const chips = [];
-  if (Object.keys(traits).length === 0) chips.push(traitChip("", "No traits, fits any dimension value", "any"));
+  if (Object.keys(traits).length === 0) chips.push(traitPill("", "No traits, fits any dimension value", "any"));
   else {
-    for (const d of dimensions) chips.push(stored.includes(d) ? traitChip(d.name, d.values.find((v) => v.id === traits[d.id]).label) : traits[d.id] !== undefined ? traitChip(d.name, traits[d.id], "warning") : traitChip(d.name, "any", "any"));
+    for (const d of dimensions) chips.push(stored.includes(d) ? traitPill(d.name, d.values.find((v) => v.id === traits[d.id]).label) : traits[d.id] !== undefined ? traitPill(d.name, traits[d.id], "warning") : traitPill(d.name, "any", "any"));
     // A trait the pool cannot place (a dimension that is gone, or one of the other scope) shows as it is stored.
-    for (const [dimensionId, valueId] of Object.entries(traits)) if (!dimensions.some((d) => d.id === dimensionId)) chips.push(traitChip(pool.dimensionsById.get(dimensionId)?.name ?? dimensionId, valueId, "warning"));
+    for (const [dimensionId, valueId] of Object.entries(traits)) if (!dimensions.some((d) => d.id === dimensionId)) chips.push(traitPill(pool.dimensionsById.get(dimensionId)?.name ?? dimensionId, valueId, "warning"));
   }
   const warnings = personaWarnings(persona, pool);
   const goals = (persona.goals ?? []).length > 0 ? persona.goals.join(" · ") : persona.description && !persona.generated ? persona.description : null;
@@ -74,10 +70,8 @@ function personaCard(persona, pool, usage, onEdit) {
 
 /** `uc-dimension-cell`: name and edit, the values with their counts, the personas that leave it open; a dimension of the other scope is the dashed `other-scope` cell. */
 function dimensionCell(dimension, pool, counts, handlers) {
-  const nameId = `uc-dim-${dimension.id}-name`;
   const other = scopeOf(dimension) !== "personas";
-  const edit = h("button", { type: "button", class: "uc-dim-name uc-dim-edit", "aria-label": `Edit dimension ${dimension.name}`, title: "Edit dimension", onClick: () => handlers.onEditDimension(dimension.id) }, icon("edit"));
-  const head = h("div", { class: "uc-dim-head" }, icon(other ? "public" : "tune", "uc-dim-icon"), h("h3", { class: "uc-dim-title", id: nameId }, dimension.name), edit);
+  const { head, nameId } = dimensionHead(dimension, { icon: other ? "public" : "tune", onEdit: () => handlers.onEditDimension(dimension.id) });
   if (other) {
     return h(
       "section",
@@ -87,21 +81,7 @@ function dimensionCell(dimension, pool, counts, handlers) {
       h("p", { class: "uc-dim-note" }, "Describes constellations, so personas do not carry it. Set it in ", h("button", { type: "button", class: "uc-link-btn", onClick: () => handlers.onGo("world") }, "World"), "."),
     );
   }
-  const open = pool.personas.filter((p) => !(dimension.id in (p.traits ?? {})));
-  return h(
-    "section",
-    { class: "uc-dimension-cell", "aria-labelledby": nameId, dataset: { dimension: dimension.id } },
-    head,
-    h(
-      "div",
-      { class: "uc-dim-values" },
-      dimension.values.map((value) => {
-        const n = counts[dimension.id]?.[value.id] ?? 0;
-        return h("span", { class: n === 0 ? "uc-value-chip-sm is-gap" : "uc-value-chip-sm", title: n === 0 ? "No persona has this value" : null }, h("span", null, value.label), h("span", { class: "uc-value-count" }, String(n)), n === 0 ? h("span", { class: "visually-hidden" }, ", no persona has this value") : null);
-      }),
-    ),
-    open.length > 0 && pool.personas.length > 0 ? h("p", { class: "uc-dim-note" }, `${plural(open.length, "persona")} ${open.length === 1 ? "leaves" : "leave"} it open.`) : null,
-  );
+  return scopedDimensionCell({ dimension, head, holders: pool.personas, counts, noun: "persona" });
 }
 
 /**

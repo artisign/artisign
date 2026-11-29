@@ -184,7 +184,7 @@ describe("relationship type dialog", () => {
     const source = relationshipTypes[1];
     open({ mode: "edit", source });
     await flush();
-    expect($(".uc-foot-note").textContent).toBe("Used in 2 constellations");
+    expect($(".uc-foot-msg").textContent).toBe("Used in 2 constellations"); // the footer says it before anything is asked
     button("Delete").click();
     await flush();
     expect($(".uc-foot-msg").textContent).toContain("Used in 2 constellations.");
@@ -223,7 +223,7 @@ describe("constellation dialog", () => {
     const { save, closed } = open();
     await flush();
     expect(relationshipWarnings({ from: "grandma-ida", type: "parent-of", to: "maria", note: "" }, pool(), indexById(relationshipTypes))[0].message).toBe("grandma-ida is neither a persona nor an entity. Add it to the world or pick a participant from the list.");
-    expect(relationshipWarnings({ from: "maria", type: "partner-of", to: "maria", note: "" }, pool(), indexById(relationshipTypes))[0].message).toBe("Maria is partner of Maria: a relationship needs two different participants.");
+    expect(relationshipWarnings({ from: "maria", type: "partner-of", to: "maria", note: "" }, pool(), indexById(relationshipTypes))[0].message).toBe("Maria is partner of Maria: both ends of a relationship are the same participant. Pick another participant for To, or remove the row.");
     $("button.uc-link-btn").click(); // Add relationship
     await flush();
     const added = $$(".uc-rel-row").at(-1);
@@ -269,7 +269,7 @@ describe("constellation dialog", () => {
   it("traits: constellation dimensions first, a stored trait of a persona dimension stays and is labelled", async () => {
     open({ source: { ...source, traits: { household: "two-parents", channel: "app" } } });
     await flush();
-    const labels = $$(".uc-cst-trait-grid .uc-trait-label").map((l) => l.textContent.replace(/\s+/g, " ").trim());
+    const labels = $$(".uc-trait-grid .uc-trait-label").map((l) => l.textContent.replace(/\s+/g, " ").trim());
     expect(labels).toEqual(["Household", "Channel · personas"]);
   });
 
@@ -277,7 +277,7 @@ describe("constellation dialog", () => {
     const remove = vi.fn(async () => ({ ok: true, data: {} }));
     const { closed } = open({ remove, usage: async () => "Used by 3 use cases." });
     await flush();
-    expect($(".uc-foot-note").textContent).toBe("Used by 3 use cases");
+    expect($(".uc-foot-msg").textContent).toBe("Used by 3 use cases");
     button("Delete").click();
     await flush();
     button("Delete Two parents, one child").click();

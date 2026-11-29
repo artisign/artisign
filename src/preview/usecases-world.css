@@ -1,0 +1,470 @@
+/* ==========================================================================================================
+   CHR-1313 — the World pool in the pool shell (design `usecases-world`, `usecases-world-empty`, components `uc-pool-section`,
+   `uc-pool-row`, `uc-constellation-card` pool / pool-generated / pool-warning, `uc-dimension-cell` other-scope-personas) and the
+   world dialogs in the float language (entity, relationship type, constellation). It builds on the shell of CHR-1312 in style.css
+   (nav card, header, scroll area, cards, new tile) and only adds what the World needs. Chrome variables only.
+   ========================================================================================================== */
+
+/* ---- Nav card ---- */
+
+.uc-row-icon {
+  flex: none;
+  width: 24px;
+  text-align: center;
+  font-size: var(--size-icon);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-persona-row .uc-avatar[data-kind="entity"] {
+  flex: none;
+}
+
+.uc-row-warn {
+  flex: none;
+  font-size: var(--size-icon-xs);
+  color: var(--chrome-warning);
+}
+
+.uc-world-nav-note {
+  margin: var(--space-lg) var(--space-md) 0;
+  font-size: var(--ui-2xs);
+  line-height: 1.5;
+  color: var(--chrome-text-tertiary);
+}
+
+/* ---- The page: three sections (`uc-pool-section`) ---- */
+
+.uc-ps-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xl);
+}
+
+.uc-ps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.uc-ps-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-pad);
+  min-height: var(--size-float-control);
+  padding-left: var(--space-sm);
+  white-space: nowrap;
+}
+
+.uc-ps-title {
+  margin: 0;
+  font-size: var(--ui-md, 14px);
+  font-weight: 600;
+}
+
+.uc-ps-meta {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-ps-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex: none;
+}
+
+.uc-ps-body {
+  min-width: 0;
+}
+
+.uc-ps-empty {
+  margin: 0;
+  padding-left: var(--space-sm);
+  font-size: var(--ui-sm);
+}
+
+/* ---- Constellation cards (`uc-constellation-card` pool variants) ---- */
+
+.uc-cstc-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-cstc-icon .icon {
+  font-size: var(--size-icon);
+}
+
+.uc-cstc .uc-pool-card-role {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+.uc-cstc-members {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-cstc-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: none;
+}
+
+.uc-cstc-more {
+  margin-left: var(--space-2xs);
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-cstc-summary {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uc-cstc .uc-avatar[data-kind="unknown"] {
+  box-shadow: inset 0 0 0 1px var(--chrome-warning);
+}
+
+/* ---- The tables (`uc-pool-section` table, `uc-pool-row`) ---- */
+
+.uc-ps-table {
+  overflow-x: auto;
+  border-radius: var(--radius-frame);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.uc-ps-table:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 2px;
+}
+
+.uc-ps-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--ui-sm);
+}
+
+.uc-ps-table thead th {
+  min-height: 30px;
+  padding: var(--space-xs) var(--space-lg);
+  background: var(--chrome-sidebar);
+  font-size: var(--ui-2xs);
+  font-weight: 500;
+  text-align: left;
+  color: var(--chrome-text-tertiary);
+  white-space: nowrap;
+}
+
+.uc-ps-table tbody th,
+.uc-ps-table tbody td {
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--chrome-border);
+  text-align: left;
+  vertical-align: middle;
+  font-weight: 400;
+  color: var(--chrome-text-secondary);
+}
+
+/* The row header stays in view while a narrow window scrolls the table sideways (guide `responsive-table`). */
+.uc-ps-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-width: 160px;
+  background: var(--chrome-raised);
+  font-weight: 500;
+  color: var(--chrome-text);
+  white-space: nowrap;
+}
+
+.uc-ps-table .uc-pool-row {
+  min-height: 40px;
+}
+
+/* An entry with a warning and its warning row (the second row, its message across every column) share one amber fill. */
+.uc-ps-table .uc-pool-row.has-warning > *,
+.uc-ps-table .is-warning-row td {
+  background: var(--chrome-warning-subtle);
+}
+
+.uc-ps-table .is-warning-row td {
+  padding-top: 0;
+  border-top: 0;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-warning);
+}
+
+.uc-ps-table .is-warning-row .icon {
+  margin-right: var(--space-xs);
+  font-size: var(--size-icon-xs);
+  vertical-align: -2px;
+}
+
+.uc-ps-table .uc-pool-row.has-warning > * {
+  padding-bottom: var(--space-xs);
+}
+
+.uc-ps-table .uc-pool-traits {
+  gap: var(--space-xs);
+}
+
+.uc-ps-table .uc-mono {
+  font-size: var(--ui-sm);
+}
+
+.uc-ps-table .uc-orphan-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--chrome-warning);
+}
+
+.uc-ps-table .uc-orphan-note .icon {
+  font-size: var(--size-icon-xs);
+}
+
+/* ---- The empty guide (`usecases-world-empty`) ---- */
+
+.uc-world-guide {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  padding: var(--space-2xl);
+  border-radius: var(--radius-card);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.uc-world-guide-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xl);
+}
+
+.uc-world-guide-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--chrome-ok) 14%, transparent);
+  color: var(--chrome-ok);
+}
+
+.uc-world-guide-icon .icon {
+  font-size: 26px;
+}
+
+.uc-world-guide-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  max-width: 62ch;
+}
+
+.uc-world-guide-copy h2,
+.uc-world-guide-error {
+  margin: 0;
+  font-size: var(--ui-title);
+  font-weight: 600;
+}
+
+.uc-world-guide-copy p,
+.uc-world-guide > p {
+  margin: 0;
+  font-size: var(--ui-sm);
+  line-height: 1.5;
+  color: var(--chrome-text-secondary);
+}
+
+.uc-world-guide-steps {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.uc-guide-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-lg) 0;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.uc-guide-step .uc-guide-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-guide-copy {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-guide-copy b {
+  font-size: var(--ui-base);
+  font-weight: 600;
+  color: var(--chrome-text);
+}
+
+.uc-guide-step .uc-guide-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  flex: none;
+  margin: 0;
+}
+
+.uc-world-guide button[aria-disabled="true"] {
+  opacity: 0.55;
+}
+
+/* ---- Dialogs (float language) ---- */
+
+dialog.uc-float-dialog.is-wide {
+  --fd-width: 820px;
+}
+
+/* Entity: the icon, the name and the type on one line. */
+.uc-float-dialog .uc-entity-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-lg);
+}
+
+/* The icon is a 40px tile, its emoji at reading size (design: Icon · Name · Type). */
+.uc-float-dialog .uc-entity-top .uc-avatar[data-kind="entity"] {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  font-size: 22px;
+}
+
+.uc-float-dialog .uc-cst-top {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: start;
+}
+
+/* "Reads as": the preview of the label, read left to right, on the field fill. */
+.uc-float-dialog .uc-reads {
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-radius: var(--radius-inset);
+}
+
+.uc-float-dialog .uc-reads > .uc-label-hint {
+  font-size: var(--ui-xs);
+  font-weight: 600;
+  color: var(--chrome-text-secondary);
+}
+
+.uc-float-dialog .uc-reads-line {
+  font-size: var(--ui-base);
+}
+
+.uc-float-dialog .uc-reads-line strong {
+  font-weight: 600;
+}
+
+.uc-float-dialog .uc-share-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md) var(--space-xl);
+}
+
+.uc-float-dialog .uc-check {
+  gap: var(--space-md);
+  font-size: var(--ui-base);
+}
+
+/* Constellation: the relationship rows (From · Relationship · To · Note) and the warning under a row. */
+.uc-float-dialog .uc-rel-head,
+.uc-float-dialog .uc-rel-fields {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr) 28px;
+  gap: var(--space-md);
+}
+
+.uc-float-dialog .uc-rel-rows {
+  gap: var(--space-sm);
+}
+
+.uc-float-dialog .uc-field-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-warning-subtle);
+  font-size: var(--ui-xs);
+  color: var(--chrome-warning);
+}
+
+.uc-float-dialog .uc-field-warn[hidden] {
+  display: none;
+}
+
+.uc-float-dialog .uc-field-warn::before {
+  content: "warning";
+  content: "warning" / "";
+  flex: none;
+  font-family: "Material Symbols Rounded";
+  font-size: var(--size-icon-xs);
+  line-height: 1.2;
+}
+
+.uc-float-dialog .uc-rel-members {
+  gap: var(--space-md);
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.uc-float-dialog .uc-rel-members-note {
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-float-dialog .uc-rel-members .uc-participant {
+  padding: 2px var(--space-md) 2px 2px;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  font-size: var(--ui-xs);
+}

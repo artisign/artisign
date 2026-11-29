@@ -46,7 +46,7 @@ import {
 import { avatar, statusDot } from "./usecases-parts.js";
 import { actorKind } from "./usecases-world-parts.js";
 import { renderLoadProblem, renderEntryNotice, savingPausedReason } from "./usecases-problem.js";
-import { renderWorldNav, renderWorldPage } from "./usecases-world-pool.js";
+import { createWorldPool } from "./usecases-world-pool.js";
 import { flowSequence } from "./usecases-world-data.js";
 import { avatarOf } from "./usecases-data.js";
 
@@ -85,7 +85,6 @@ export function createUseCasesView(options) {
   let autoSelected = false;
   let objectQuery = "";
   let selectedObject = null;
-  let selectedWorldPart = "entities";
   let coverageOpen = false;
   let selectedStep = null; // the mapping view's focused step: survives a reload while the step still exists
   let shownInvalid = ""; // key of the set of unreadable files the toast last reported
@@ -110,12 +109,11 @@ export function createUseCasesView(options) {
   const addButton = h("button", { type: "button", class: "chrome-icon-btn", id: "uc-add", onClick: () => addForSection() }, icon("add"));
   const sideHead = h("div", { class: "uc-side-head" }, sideTitle, h("span", { class: "uc-map-spacer" }), addButton);
   const objectsPanelEl = h("div", { class: "uc-side-panel", dataset: { section: "objects" }, hidden: true });
-  const worldPanelEl = h("div", { class: "uc-side-panel uc-world-nav", dataset: { section: "world" }, hidden: true });
   const objectSearch = h("input", { type: "search", class: "chrome-field uc-search-input", placeholder: "Search data objects…", "aria-label": "Search data objects", autocomplete: "off" });
   const objectSummary = h("div", { class: "uc-result" });
   const objectListEl = h("div", { class: "uc-plist" });
   objectsPanelEl.append(h("div", { class: "uc-search" }, icon("search"), objectSearch), objectSummary, objectListEl);
-  const side = h("aside", { class: "uc-side" }, sideHead, worldPanelEl, objectsPanelEl);
+  const side = h("aside", { class: "uc-side" }, sideHead, objectsPanelEl);
   const toast = h("div", { class: "uc-toast", role: "status", hidden: true });
   const notice = h("div", { class: "uc-toast uc-notice", role: "status", hidden: true });
   const content = h("div", { class: "uc-content" });
@@ -172,6 +170,9 @@ export function createUseCasesView(options) {
     handlers: { onGo: (next) => setSection(next), onNew: () => editPersona(null), onEdit: (id) => editPersona(id), onGenerate: () => generate("personas"), onEditDimension: (id) => editDimension(id) },
   });
   personaPool.onRedraw(() => renderPersonas());
+  // CHR-1313: the World pool is a page of the same shell.
+  const worldPool = createWorldPool({ parent: rootEl, getPool: () => pool, handlers: { onGo: (next) => setSection(next), ...worldHandlers() } });
+  worldPool.onRedraw(() => renderWorld());
   objectSearch.addEventListener("input", () => {
     objectQuery = objectSearch.value;
     renderObjects();
@@ -246,7 +247,7 @@ export function createUseCasesView(options) {
   function markPaused(root) {
     const reason = pausedReason();
     if (!reason) return;
-    for (const el of root.querySelectorAll(".uc-persona-open, .uc-dim-name, .uc-h2-action, .uc-persona-new, .uc-pool-action, .uc-persona-row, .uc-io-pencil, .uc-page-head .uc-actions button, .uc-world-page .uc-h2-row button, .uc-world-page .uc-link-row, .uc-world-page .uc-guide-actions button")) {
+    for (const el of root.querySelectorAll(".uc-persona-open, .uc-dim-name, .uc-h2-action, .uc-persona-new, .uc-pool-action, .uc-persona-row, .uc-io-pencil, .uc-page-head .uc-actions button, [data-opens]")) {
       if (el.disabled) continue;
       el.setAttribute("aria-disabled", "true");
       el.dataset.tooltip = reason;
@@ -764,10 +765,10 @@ export function createUseCasesView(options) {
       options.onSectionChange?.(section);
     }
     syncListCard();
-    root.dataset.shell = section === "personas" ? "pool" : "";
+    root.dataset.shell = section === "personas" || section === "world" ? "pool" : "";
     personaPool.setShown(visible && section === "personas");
+    worldPool.setShown(visible && section === "world");
     objectsPanelEl.hidden = section !== "objects";
-    worldPanelEl.hidden = section !== "world";
     addButton.hidden = section === "world" || section === "cases"; // the world is edited in its own dialogs; "+ New use case" is the list card's
     addButton.setAttribute("aria-label", section === "cases" ? "New use case" : section === "personas" ? "New persona" : "New data object");
     // Paused, not disabled: the button stays focusable and says why (a dialog would open on incomplete pools and its save would be refused).
@@ -828,22 +829,26 @@ export function createUseCasesView(options) {
   }
 
   function renderWorld() {
-    renderWorldNav(worldPanelEl, { world: pool.world, selected: selectedWorldPart, onSelect: (part) => { selectedWorldPart = part; renderWorld(); document.getElementById(`uc-world-${part}`)?.scrollIntoView?.({ block: "start" }); } });
+    worldPool.renderNav({ problem: Boolean(pool.worldError), paused: pausedReason() });
+    markPaused(worldPool.nav.el);
     if (section === "world" && mode !== "mapping") {
-      renderWorldPage(content, { world: pool.world, pool, selected: selectedWorldPart, error: pool.worldError, handlers: worldHandlers });
+      worldPool.renderPage(content, { error: pool.worldError });
       markPaused(content);
     }
   }
 
-  const worldHandlers = {
-    onNewEntity: () => editEntity(null),
-    onEditEntity: (id) => editEntity(id),
-    onNewRelationshipType: () => editRelationshipType(null),
-    onEditRelationshipType: (id) => editRelationshipType(id),
-    onNewConstellation: () => editConstellation(null),
-    onEditConstellation: (id) => editConstellation(id),
-    onGenerate: () => generate("constellations"),
-  };
+  function worldHandlers() {
+    return {
+      onNewEntity: () => editEntity(null),
+      onEditEntity: (id) => editEntity(id),
+      onNewRelationshipType: () => editRelationshipType(null),
+      onEditRelationshipType: (id) => editRelationshipType(id),
+      onNewConstellation: () => editConstellation(null),
+      onEditConstellation: (id) => editConstellation(id),
+      onGenerate: () => generate("constellations"),
+      onEditDimension: (id) => editDimension(id),
+    };
+  }
 
   function renderPools() {
     renderPoolPanel();
@@ -997,7 +1002,7 @@ export function createUseCasesView(options) {
   async function editDimension(id) {
     if (pausedReason()) return;
     const source = id ? pool.dimensionsById.get(id) : null;
-    const saved = await openDimensionDialog({ mode: id ? "edit" : "new", source, pool: poolView, takenIds: takenIds("dimension"), save: (payload) => api.setUseCases(project, { dimensions: [payload] }), remove: (did, force) => api.deleteDimension(project, did, force) });
+    const saved = await openDimensionDialog({ mode: id ? "edit" : "new", source, scope: section === "world" ? "constellations" : "personas", pool: poolView, takenIds: takenIds("dimension"), save: (payload) => api.setUseCases(project, { dimensions: [payload] }), remove: (did, force) => api.deleteDimension(project, did, force) });
     if (!saved) return;
     reportWrite(saved.data, saved.deleted ? "Dimension deleted." : "Dimension saved.");
   }
@@ -1064,6 +1069,7 @@ export function createUseCasesView(options) {
     closeMenu();
     renderAll();
     if (next === "personas") personaPool.focusSearch();
+    else if (next === "world") worldPool.focusSearch();
   }
 
   // --- Public ----------------------------------------------------------------------------------------------------
@@ -1091,6 +1097,7 @@ export function createUseCasesView(options) {
       visible = true;
       syncListCard();
       personaPool.setShown(section === "personas");
+      worldPool.setShown(section === "world");
       project = options.getProject();
       if (project && loadedFor !== project) await start();
     },
@@ -1098,6 +1105,7 @@ export function createUseCasesView(options) {
       visible = false;
       syncListCard();
       personaPool.setShown(false);
+      worldPool.setShown(false);
       closeMenu();
     },
     /** The section the tab shows (CHR-1304: the tool bar's pool tools read it for their pressed state). */
@@ -1111,7 +1119,7 @@ export function createUseCasesView(options) {
         listFolded = false; // `/` unfolds the card to search
         syncListCard();
         listPanel.focusSearch();
-      } else (section === "personas" ? personaPool : { focusSearch: () => objectSearch.focus() }).focusSearch();
+      } else (section === "personas" ? personaPool : section === "world" ? worldPool : { focusSearch: () => objectSearch.focus() }).focusSearch();
       return true;
     },
     /** Forget everything of the previous project (project switch). */

@@ -1,0 +1,8 @@
+{
+  "notes": "The step drawer expanded to full width (CHR-1315, as built in CHR-1303; from the V2 mockup). Drawn over `usecases-storyboard-long-flow-drawer` (backdrop), step 5 selected.\n\n- **Expand** in the drawer head (`float-icon-btn`, between pin and close) toggles the width. Collapsed: icon `open_in_full`, label \"Open full width\", `aria-pressed=\"false\"`. Expanded: icon `close_fullscreen`, label \"Back to the side panel width\", `aria-pressed=\"true\"`, drawn with the new `float-icon-btn pressed-sm` (accent-subtle fill, accent icon).\n- **Size:** the panel grows to the left over the canvas, `min(1000px, 100vw − 100px)` wide, top and bottom as in the side panel (`uc-step-drawer expanded`). The large shot grows with it: full width, height `min(width × 230/408, 55 % of the window height)` (495px at 1440×900).\n- The canvas stays where it is under the panel; the Agent bar stays folded.\n- Content and order as in the side panel: actor, action, shot with ring, target chips, Open screen, Branches at this step, State when this step runs, Data change, Inputs/Outputs, then Previous / Next. Everything between head and nav scrolls.\n- Expand again → back to the side width (`usecases-storyboard-long-flow-drawer`); Close or Esc closes the drawer (→ `usecases-storyboard-long-flow`). The width is kept when Previous / Next moves to another step.",
+  "tags": [
+    "chr-1315"
+  ],
+  "variant_of": "usecases-storyboard-long-flow-drawer",
+  "variant_kind": "state"
+}

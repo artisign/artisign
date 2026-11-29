@@ -405,7 +405,14 @@
   overflow-x: auto;
 }
 
+/* CHR-1307: the scaled flow. The box takes the grid's scaled size (set in JS); the grid is a transform around its top left corner. */
+.sb-flow-zoom {
+  position: relative;
+}
+
 .sb-flow {
+  transform-origin: 0 0;
+  font-size: var(--ui-base);
   display: grid;
   grid-template-columns: repeat(var(--sb-steps, 1), var(--sb-card)) var(--sb-outcome);
   align-items: start;
@@ -1073,4 +1080,53 @@
 
 .sb-actor.is-orphan {
   color: var(--chrome-warning);
+}
+
+/* --- Fit and zoom (CHR-1307) ------------------------------------------------------------------------------------- */
+
+/* The grid scales as a whole; text is counter-scaled so it stays about as large on screen as the project minimum (9 px), however far out. */
+.sb-flow[data-scaled="true"] {
+  --ui-base: max(13px, calc(10px / var(--sb-zoom, 1)));
+  --ui-sm: max(12px, calc(9.5px / var(--sb-zoom, 1)));
+  --ui-xs: max(11.5px, calc(9px / var(--sb-zoom, 1)));
+  --ui-2xs: max(11px, calc(9px / var(--sb-zoom, 1)));
+}
+
+/* Compact cards: the action clamps to two lines (the full text is the accessible name and the drawer), the via chip and the foot hide. */
+.sb-flow[data-size="compact"] .sb-action,
+.sb-flow[data-size="tiny"] .sb-action {
+  min-height: 0;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.sb-flow[data-size="compact"] .sb-via,
+.sb-flow[data-size="tiny"] .sb-via,
+.sb-flow[data-size="compact"] .sb-foot > :not(.sb-fork-hint, .sb-rejoin-hint),
+.sb-flow[data-size="tiny"] .sb-foot > :not(.sb-fork-hint, .sb-rejoin-hint) {
+  display: none;
+}
+
+/* A lane's steps stack, so each gets the lane's width for its text instead of half of it. */
+.sb-flow[data-size="compact"] .sb-lane-steps,
+.sb-flow[data-size="tiny"] .sb-lane-steps {
+  flex-direction: column;
+}
+
+.sb-flow[data-size="compact"] .sb-lane-step:not(.is-wide),
+.sb-flow[data-size="tiny"] .sb-lane-step:not(.is-wide) {
+  width: calc(var(--sb-lane-step) * 2 + var(--space-pad));
+}
+
+.sb-flow[data-size="compact"] .sb-lane-step .sb-action,
+.sb-flow[data-size="tiny"] .sb-lane-step .sb-action {
+  height: auto;
+}
+
+/* Far out the text would be unreadable: the card keeps its number, avatar and shot. */
+.sb-flow[data-size="tiny"] .sb-action,
+.sb-flow[data-size="tiny"] .sb-actor,
+.sb-flow[data-size="tiny"] .sb-lane-title,
+.sb-flow[data-size="tiny"] .sb-outcome-text {
+  display: none;
 }

@@ -9730,6 +9730,32 @@ body.is-panel-resizing {
   outline-offset: 1px;
 }
 
+/* CHR-1307: the hint before the controls on the storyboard (design zoom-pill `hint` / `fit-on-hint`). */
+#zoom-hint {
+  margin: 0 var(--space-md) 0 var(--space-lg);
+  color: var(--chrome-text-tertiary);
+  font-size: var(--ui-sm);
+  white-space: nowrap;
+}
+
+#zoom-hint[hidden] {
+  display: none;
+}
+
+.sb-flow-section[data-pan="grab"] {
+  cursor: grab;
+}
+
+.sb-flow-section[data-pan="grabbing"],
+.sb-flow-section[data-pan="grabbing"] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.sb-flow-section[data-pan="grabbing"] iframe {
+  pointer-events: none;
+}
+
 .zoom-pill-divider {
   flex: none;
   width: 1px;

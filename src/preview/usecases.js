@@ -204,7 +204,7 @@ export function createUseCasesView(options) {
   });
 
   // The use-case detail is the storyboard (CHR-1302): header, brief band, step cards with live screens, branch lanes, outcome.
-  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender });
+  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender, onZoomChange: () => options.onZoomChange?.() });
 
   // --- Pool ------------------------------------------------------------------------------------------------------
 
@@ -1176,6 +1176,8 @@ export function createUseCasesView(options) {
     openCase,
     /** No UI entry any more: the storyboard has no "Show on screens". The stale-mapping actions of this view move to the step drawer (CHR-1303); until then the controller tests open it directly. */
     showMapping,
+    /** The zoom of the storyboard's flow, for the shell's zoom pill (CHR-1307): `state()` is null while no flow is on screen. */
+    zoom: storyboard.zoom,
     /** The left card's parts, for the shell to wire dragging and resizing to (app.js). */
     listCard: { cardEl: listCard.cardEl, gripEl: listCard.gripEl, resizeEl: listCard.resizeEl, liveEl: listCard.liveEl },
     /** What the scale proof reads. */

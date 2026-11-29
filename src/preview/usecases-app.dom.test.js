@@ -207,12 +207,130 @@ describe("with use cases", () => {
     expect($(".uc-guide")).toBeNull();
   });
 
+  describe("the left card (CHR-1305)", () => {
+    const card = () => $("#uc-list-card");
+    const button = () => $("#uc-list-button");
+
+    it("with a case open the card is folded to the list button with the total count", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      expect(card().hidden).toBe(true);
+      expect(button().hidden).toBe(false);
+      expect(button().textContent).toBe("format_list_bulleted3");
+      expect(button().getAttribute("aria-label")).toBe("Use cases, 3. Unfold the list");
+      expect(button().getAttribute("aria-controls")).toBe("uc-list-card");
+      expect(button().getAttribute("aria-expanded")).toBe("false");
+      expect($("#usecases-view .uc-side .uc-side-panel[data-section=cases]")).toBe(null); // no longer a column of the side bar
+    });
+
+    it("the button unfolds the list with search, filters, sort, tree and + New use case; the fold button folds it again", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      button().click();
+      expect(card().hidden).toBe(false);
+      expect(button().hidden).toBe(true);
+      expect(document.activeElement).toBe($("#uc-list-card .uc-search-input"));
+      expect($("#uc-list-card-title").textContent).toBe("Use cases");
+      expect($(".uc-list-card-count").textContent).toBe("3");
+      expect($$("#uc-list-card .uc-filters button").map((b) => b.textContent.replace(/expand_more|close|check_box_outline_blank/g, "").trim())).toEqual(["Persona", "Constellation", "Status", "Tag", "Screen", "Has variants"]);
+      expect($("#uc-list-card .uc-sort")).not.toBe(null);
+      expect($$("#uc-list-card .uc-group-row")).toHaveLength(3);
+      expect($("#uc-list-card-new").getAttribute("aria-label")).toBe("New use case");
+      $("#uc-list-card-fold").click();
+      expect(card().hidden).toBe(true);
+      expect(button().hidden).toBe(false);
+      expect(document.activeElement).toBe(button());
+    });
+
+    it("picking a case from the unfolded list opens it and folds the card; a search does not fold it", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      button().click();
+      const input = $("#uc-list-card .uc-search-input");
+      input.value = "Case 3";
+      input.dispatchEvent(new Event("input"));
+      await new Promise((r) => setTimeout(r, 400));
+      await flush();
+      expect($(".sb-title").textContent).toBe("Case 3"); // the search moved the detail to the first hit
+      expect(card().hidden).toBe(false); // while the list is being used it stays open
+      input.value = "";
+      input.dispatchEvent(new Event("input"));
+      await new Promise((r) => setTimeout(r, 400));
+      await flush();
+      for (const name of ["mapping", "elements"]) {
+        $$("#uc-list-card .uc-group-row").find((row) => row.querySelector(".uc-group-name").textContent === name)?.click();
+        await flush();
+      }
+      $$("#uc-list-card .uc-list-row").find((row) => row.textContent.includes("Case 2")).click();
+      await flush();
+      expect($(".sb-title").textContent).toBe("Case 2");
+      expect(card().hidden).toBe(true);
+      expect(button().hidden).toBe(false);
+    });
+
+    it("with no use case at all the card shows the list and cannot fold", async () => {
+      store.cases = [];
+      store.personas = [];
+      store.dimensions = [];
+      store.objects = [];
+      await import("./app.js");
+      await flush();
+      await openTab();
+      expect(card().hidden).toBe(false);
+      expect(button().hidden).toBe(true);
+      expect($("#uc-list-card-fold").hidden).toBe(true);
+      expect($("#uc-list-card .uc-list-status").textContent).toBe("0 use cases · 0 personas");
+    });
+
+    it("the / key unfolds the card and focuses the search", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      expect(card().hidden).toBe(true);
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }));
+      await flush();
+      expect(card().hidden).toBe(false);
+      expect(document.activeElement).toBe($("#uc-list-card .uc-search-input"));
+    });
+
+    it("there is one New entry for use cases: the card's, not a second one in the side bar", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      expect($("#uc-add").hidden).toBe(true);
+      expect($("#uc-list-card-new")).not.toBe(null);
+      $("#personas-tool-toggle").click();
+      await flush();
+      expect($("#uc-add").hidden).toBe(false); // the pools keep their own "+"
+    });
+
+    it("the card and the button belong to the use cases section of the tab only", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      $("#personas-tool-toggle").click(); // the Personas tool of the tool bar opens the pool
+      await flush();
+      expect(card().hidden).toBe(true);
+      expect(button().hidden).toBe(true);
+      $("#personas-tool-toggle").click(); // pressed again: back to the cases
+      await flush();
+      expect(button().hidden).toBe(false);
+      $('[data-view="screens"]').click();
+      await flush();
+      expect(card().hidden).toBe(true);
+      expect(button().hidden).toBe(true);
+    });
+  });
+
   it("filters, search and sort are server-side requests", async () => {
     await import("./app.js");
     await flush();
     await openTab();
     calls.length = 0;
-    const input = $(".uc-search-input");
+    const input = $("#uc-list-card .uc-search-input");
     input.value = "Case 3";
     input.dispatchEvent(new Event("input"));
     await new Promise((r) => setTimeout(r, 400));
@@ -319,8 +437,8 @@ describe("with use cases", () => {
     expect($(".uc-problem-detail").textContent).toBe("personas.0.name: Invalid input: expected string, received undefined");
     expect($(".uc-content").textContent).not.toContain("by hand");
     expect($(".uc-content").textContent).not.toContain("Select a use case.");
-    expect($(".uc-list-status").textContent).toBe("Use cases could not be loaded.");
-    expect($(".uc-result").hidden).toBe(true); // no "0 use cases"
+    expect($("#uc-list-card .uc-list-status").textContent).toBe("Use cases could not be loaded.");
+    expect($("#uc-list-card .uc-result").hidden).toBe(true); // no "0 use cases"
     expect($$(".uc-list-row")).toHaveLength(0);
     // A failure without a file (daemon unreachable) says so in plain words.
     store.failAll = "disk on fire";

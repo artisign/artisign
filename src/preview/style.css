@@ -3561,14 +3561,6 @@ li.has-compare > .screen-item {
   text-align: left;
 }
 
-button.uc-target {
-  cursor: pointer;
-}
-
-button.uc-target:hover {
-  border-color: var(--chrome-text-tertiary);
-}
-
 .uc-target-badge {
   display: inline-flex;
   align-items: center;

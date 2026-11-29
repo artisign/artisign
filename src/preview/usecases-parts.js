@@ -64,17 +64,15 @@ const SCOPE = {
   stale: { icon: "link_off", label: "Stale" },
 };
 
-/** `uc-target-chip`: badge (Element / Screen / Stale) + screen › node. `onClick` makes it a button that opens the mapping view. */
-export function targetChip(scope, screen, node, onClick) {
+/** `uc-target-chip`: badge (Element / Screen / Stale) + screen › node. */
+export function targetChip(scope, screen, node) {
   const spec = SCOPE[scope] ?? SCOPE.screen;
   const body = [
     h("span", { class: "uc-target-badge" }, icon(spec.icon), spec.label),
     // Truncation takes the screen part and keeps the node id.
     h("span", { class: "uc-target-label" }, h("span", { class: "uc-target-screen" }, screen), node ? h("span", { class: "uc-target-sep", "aria-hidden": "true" }, "›") : null, node ? h("span", { class: "uc-target-node" }, node) : null),
   ];
-  const props = { class: "uc-target", dataset: { scope } };
-  if (!onClick) return h("span", props, body);
-  return h("button", { ...props, type: "button", onClick, title: scope === "stale" ? "Mapping is stale — open the mapping view" : "Show this step on its screen" }, body);
+  return h("span", { class: "uc-target", dataset: { scope } }, body);
 }
 
 /** A count pill of a list row (`uc-list-row counts`): the icon is decoration, the word is read out ("3 branches"). */

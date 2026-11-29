@@ -47,7 +47,7 @@
       "actor": "product-owner-pablo",
       "action": "Opens the Constellation filter",
       "target": {
-        "screen": "usecases-list-world",
+        "screen": "usecases-storyboard-list",
         "node": "f-constellation"
       }
     },
@@ -56,8 +56,8 @@
       "actor": "product-owner-pablo",
       "action": "Picks one constellation",
       "target": {
-        "screen": "usecases-list-world",
-        "node": "cm-single"
+        "screen": "usecases-storyboard-list",
+        "node": "f-constellation"
       }
     },
     {
@@ -65,7 +65,7 @@
       "actor": "system",
       "action": "Narrows the list to cases that list it, in the base or a variant, and counts them",
       "target": {
-        "screen": "usecases-list-world",
+        "screen": "usecases-storyboard-list",
         "node": "uc-count"
       }
     },
@@ -74,8 +74,8 @@
       "actor": "product-owner-pablo",
       "action": "Opens a match; kind icons on the persona chips show who acts",
       "target": {
-        "screen": "usecases-list-world",
-        "node": "d-people"
+        "screen": "usecases-storyboard",
+        "node": "band-who"
       }
     }
   ],
@@ -97,8 +97,8 @@
           "actor": "product-owner-pablo",
           "action": "Sees an empty list and clears the filter",
           "target": {
-            "screen": "usecases-list-world",
-            "node": "cm-clear"
+            "screen": "usecases-storyboard-list",
+            "node": "f-constellation"
           }
         }
       ],

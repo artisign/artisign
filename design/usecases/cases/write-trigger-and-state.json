@@ -18,7 +18,7 @@
     "via": "browser preview"
   },
   "goal": "A case says who or what starts it, the constellations it holds for and the state the world starts in.",
-  "outcome": "The detail shows the trigger line, the World card and the Starting state table.",
+  "outcome": "The storyboard shows the trigger in the brief band, and its world panel the constellations and the Starting state table.",
   "inputs": [
     {
       "object": "use-case",
@@ -61,7 +61,7 @@
       "actor": "product-owner-pablo",
       "action": "Opens the case editor",
       "target": {
-        "screen": "usecases-edit-dialog-world"
+        "screen": "usecases-edit-dialog"
       }
     },
     {
@@ -69,7 +69,7 @@
       "actor": "product-owner-pablo",
       "action": "Chooses Action and picks an actor and a via for the trigger",
       "target": {
-        "screen": "usecases-edit-dialog-world",
+        "screen": "usecases-edit-dialog-trigger-state",
         "node": "fs-trigger"
       }
     },
@@ -78,7 +78,7 @@
       "actor": "product-owner-pablo",
       "action": "Picks the constellations the case holds for",
       "target": {
-        "screen": "usecases-edit-dialog-world"
+        "screen": "usecases-edit-dialog"
       }
     },
     {
@@ -86,8 +86,7 @@
       "actor": "product-owner-pablo",
       "action": "Adds starting-state rows of subject, property and value",
       "target": {
-        "screen": "usecases-edit-dialog-world",
-        "node": "fs-state"
+        "screen": "usecases-edit-dialog"
       }
     },
     {
@@ -102,10 +101,10 @@
     {
       "id": "see-detail",
       "actor": "system",
-      "action": "Saves and shows the trigger line with actor, kind and via",
+      "action": "Saves and shows the trigger with actor, kind and via",
       "target": {
-        "screen": "usecases-detail-world",
-        "node": "story-trigger"
+        "screen": "usecases-storyboard-world",
+        "node": "band-when"
       }
     }
   ],
@@ -151,8 +150,7 @@
           "actor": "system",
           "action": "Marks the second row, says the pair is already set above and disables Save",
           "target": {
-            "screen": "usecases-edit-dialog-world",
-            "node": "fs-state"
+            "screen": "usecases-edit-dialog"
           }
         }
       ],

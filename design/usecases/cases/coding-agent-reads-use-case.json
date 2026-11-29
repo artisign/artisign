@@ -55,10 +55,9 @@
     {
       "id": "check",
       "actor": "product-owner-pablo",
-      "action": "Sees the same case in the detail view",
+      "action": "Sees the same case on the storyboard",
       "target": {
-        "screen": "usecases-detail",
-        "node": "btn-mapping"
+        "screen": "usecases-storyboard"
       }
     }
   ],
@@ -91,10 +90,10 @@
         {
           "id": "check-world",
           "actor": "product-owner-pablo",
-          "action": "Sees the same world in the detail view",
+          "action": "Sees the same world in the world panel of the storyboard",
           "target": {
-            "screen": "usecases-detail-world",
-            "node": "d-world"
+            "screen": "usecases-storyboard-world",
+            "node": "world-panel"
           }
         }
       ],

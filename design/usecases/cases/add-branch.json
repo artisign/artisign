@@ -19,7 +19,7 @@
     "via": "browser preview"
   },
   "goal": "The alternative path sits in the case as a branch with its own conditions, instead of as a second case.",
-  "outcome": "The detail shows the branch as its own lane under its fork, and the mapping view shows its steps on their screens.",
+  "outcome": "The storyboard shows the branch as its own lane under its fork, with its steps on their screens.",
   "inputs": [
     {
       "object": "use-case",
@@ -62,8 +62,8 @@
       "actor": "product-owner-pablo",
       "action": "Adds a branch in the Branches section of the case editor",
       "target": {
-        "screen": "usecases-edit-dialog-world",
-        "node": "fs-branches"
+        "screen": "usecases-edit-dialog-branch",
+        "node": "bd-title"
       }
     },
     {
@@ -95,8 +95,8 @@
       "actor": "system",
       "action": "Saves and shows the branch lane with its conditions and rejoin",
       "target": {
-        "screen": "usecases-detail-world",
-        "node": "lane-a"
+        "screen": "usecases-storyboard-long-flow",
+        "node": "branch-3a"
       }
     },
     {
@@ -108,9 +108,9 @@
     {
       "id": "check-mapping",
       "actor": "product-owner-pablo",
-      "action": "Checks the branch steps under their fork in the mapping view",
+      "action": "Checks the branch steps under their fork on the storyboard",
       "target": {
-        "screen": "usecases-mapping-branches"
+        "screen": "usecases-storyboard-long-flow"
       }
     }
   ],

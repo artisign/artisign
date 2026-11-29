@@ -52,10 +52,10 @@
     {
       "id": "open-case",
       "actor": "product-owner-pablo",
-      "action": "Opens the case; each world warning sits at its target, such as an unknown constellation on the World card",
+      "action": "Opens the case; each world warning sits at its target, such as an unknown constellation in the world panel",
       "target": {
-        "screen": "usecases-detail-world",
-        "node": "cst-unknown-w"
+        "screen": "usecases-storyboard-world",
+        "node": "cst-unknown"
       }
     },
     {
@@ -63,7 +63,7 @@
       "actor": "product-owner-pablo",
       "action": "Removes the unknown constellation from the case in the editor, or creates it in World",
       "target": {
-        "screen": "usecases-edit-dialog-world"
+        "screen": "usecases-edit-dialog"
       }
     },
     {
@@ -71,7 +71,7 @@
       "actor": "system",
       "action": "Checks the case again on save and drops the fixed warning",
       "target": {
-        "screen": "usecases-detail-world"
+        "screen": "usecases-storyboard-world"
       }
     }
   ],
@@ -131,7 +131,7 @@
           "actor": "product-owner-pablo",
           "action": "Follows Add it to the world from the state row",
           "target": {
-            "screen": "usecases-detail-world",
+            "screen": "usecases-storyboard-world",
             "node": "st-r6-hint"
           }
         },

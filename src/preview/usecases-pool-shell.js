@@ -3,7 +3,7 @@
 // same three pieces (CHR-1313, CHR-1314) and bring their own rows and content. Text always goes in through `h`, never as markup.
 
 import { h, icon } from "./usecases-dom.js";
-import { formatCount } from "./usecases-data.js";
+import { formatCount, plural } from "./usecases-data.js";
 
 /** The pools in the order of the sub-nav and the tool bar. */
 export const POOLS = [
@@ -119,4 +119,39 @@ export function createPoolNav({ parent, id, label, onAdd }) {
       find.focus();
     },
   };
+}
+
+/** The head of a `uc-dimension-cell`: the icon, the dimension's name (it names the cell) and the pencil that edits it. */
+export function dimensionHead(dimension, { icon: iconName = "tune", onEdit }) {
+  const nameId = `uc-dim-${dimension.id}-name`;
+  const edit = h("button", { type: "button", class: "uc-dim-name uc-dim-edit", "aria-label": `Edit dimension ${dimension.name}`, title: "Edit dimension", onClick: () => onEdit() }, icon("edit"));
+  return { nameId, head: h("div", { class: "uc-dim-head" }, icon(iconName, "uc-dim-icon"), h("h3", { class: "uc-dim-title", id: nameId }, dimension.name), edit) };
+}
+
+/**
+ * `uc-dimension-cell`: the head, the values with how many holders (personas, constellations) carry each, a dashed gap chip for a value nobody holds,
+ * and how many holders leave the dimension open.
+ * @param {{ dimension: any, head: HTMLElement, holders: any[], counts: Record<string, Record<string, number>>, noun: string }} args
+ */
+export function scopedDimensionCell({ dimension, head, holders, counts, noun }) {
+  const open = holders.filter((holder) => !(dimension.id in (holder.traits ?? {})));
+  return h(
+    "section",
+    { class: "uc-dimension-cell", "aria-labelledby": head.querySelector(".uc-dim-title").id, dataset: { dimension: dimension.id } },
+    head,
+    h(
+      "div",
+      { class: "uc-dim-values" },
+      dimension.values.map((value) => {
+        const n = counts[dimension.id]?.[value.id] ?? 0;
+        return h("span", { class: n === 0 ? "uc-value-chip-sm is-gap" : "uc-value-chip-sm", title: n === 0 ? `No ${noun} has this value` : null }, h("span", null, value.label), h("span", { class: "uc-value-count" }, String(n)), n === 0 ? h("span", { class: "visually-hidden" }, `, no ${noun} has this value`) : null);
+      }),
+    ),
+    open.length > 0 && holders.length > 0 ? h("p", { class: "uc-dim-note" }, `${plural(open.length, noun)} ${open.length === 1 ? "leaves" : "leave"} it open.`) : null,
+  );
+}
+
+/** `uc-trait-chip` (`any`, `warning`): a dimension's name and a value, as the pool cards show a trait. */
+export function traitPill(dimensionName, value, variant = "") {
+  return h("span", { class: `uc-pool-trait${variant ? ` is-${variant}` : ""}` }, dimensionName ? h("span", { class: "uc-pool-trait-dim" }, dimensionName) : null, h("span", null, value));
 }

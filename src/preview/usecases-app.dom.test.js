@@ -250,6 +250,21 @@ describe("with use cases", () => {
       expect(document.activeElement).toBe(button());
     });
 
+    it("the sort menu opens end-aligned under the sort control, 220px wide, so it stays inside the card", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      button().click();
+      const sort = $("#uc-list-card .uc-sort");
+      sort.getBoundingClientRect = () => ({ left: 160, right: 262, top: 250, bottom: 268, width: 102, height: 18 });
+      sort.click();
+      const menu = $("[role=menu][aria-label=Sort]");
+      expect(menu).not.toBe(null);
+      expect(menu.style.width).toBe("220px");
+      expect(menu.style.left).toBe("42px"); // 262 - 220: the right edge sits under the control's right edge
+      expect(menu.style.top).toBe("272px");
+    });
+
     it("picking a case from the unfolded list opens it and folds the card; a search does not fold it", async () => {
       await import("./app.js");
       await flush();

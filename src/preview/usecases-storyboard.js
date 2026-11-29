@@ -357,7 +357,7 @@ function lane(ctx, entry, w, loader) {
   const emptied = Boolean(ctx.diff) && branchEmptied(ctx, branch);
   // The steps in order, with the ghosts of the steps the variant removed where they were.
   const cards = [];
-  const addGhosts = (afterId) => cards.push(...(ghosts?.get(afterId) ?? []).map((step) => ghostStep(ctx, step)));
+  const addGhosts = (afterId) => cards.push(...(ghosts?.get(afterId) ?? []).map((step) => ghostStep(ctx, step, emptied)));
   addGhosts(null);
   branchSteps.forEach((step, i) => {
     cards.push(laneStep(ctx, entry, step, i + 1, w, loader, wide));
@@ -371,9 +371,11 @@ function lane(ctx, entry, w, loader) {
       { class: "sb-lane-info" },
       h("div", { class: "sb-lane-head" }, h("span", { class: "sb-branch-chip" }, icon("call_split"), entry.label), h("h3", { class: "sb-lane-title" }, branch.title), badgeKind(change) ? [h("span", { class: "sb-spacer" }), changeBadge(badgeKind(change))] : null),
       whenLine(branch, w, null),
-      warnings.map((x) => warnLine(x.message)),
+      // An emptied lane says what to do instead of the validator's raw branch_empty line; without a ghost row to show it says why it is empty.
+      emptied ? warnLine(cards.length > 0 ? "No steps left in this variant. Remove the branch too, or keep a step." : "The variant removes every step of this branch.", null, "sb-lane-note") : null,
+      warnings.filter((x) => !(emptied && x.kind === "branch_empty")).map((x) => warnLine(x.message)),
     ),
-    cards.length > 0 ? h("div", { class: "sb-lane-steps" }, cards) : h("p", { class: "uc-muted sb-lane-empty" }, emptied ? "The variant removes every step of this branch." : "No steps yet."),
+    cards.length > 0 ? h("div", { class: "sb-lane-steps" }, cards) : emptied ? null : h("p", { class: "uc-muted sb-lane-empty" }, "No steps yet."),
     h("div", { class: "sb-lane-end" }, branchEndChip(end.kind, end.text), wide && branchSteps[0].target ? laneTarget(ctx, branchSteps[0]) : null),
   );
 }

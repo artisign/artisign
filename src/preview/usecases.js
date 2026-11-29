@@ -675,6 +675,8 @@ export function createUseCasesView(options) {
   function openSortMenu(anchor) {
     openMenu({
       anchor,
+      align: "end",
+      width: 220,
       label: "Sort",
       items: SORTS.map((s) => ({ value: s.id, label: s.label, checked: sort === s.id })),
       onPick: (value) => {

@@ -72,8 +72,8 @@ export function relationRow({ from, label, to, note, warning = "", fromOrphan = 
 }
 
 /** A warning line at its target: amber, never blocking. */
-export function warnLine(text, id = null) {
-  return text ? h("p", { class: "uc-warn", id }, icon("warning"), text) : null;
+export function warnLine(text, id = null, extraClass = "") {
+  return text ? h("p", { class: extraClass ? `uc-warn ${extraClass}` : "uc-warn", id }, icon("warning"), text) : null;
 }
 
 /** The warning line under a target chip: a stale screen / node, or a generated node id (mapping warnings of one step). */

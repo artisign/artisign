@@ -251,7 +251,7 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
   const scope = stepScope(step, found?.mapping);
   const missingActor = actorMissing(ctx, step.actor);
   const warnings = stepWarnings(ctx, step, w);
-  const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, exists: found?.screen.exists !== false, label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById);
+  const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, unstable: Boolean(found?.mapping?.unstable), exists: found?.screen.exists !== false, label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById);
   const note = mappingNote(step, found?.mapping, found?.screen);
   const lostObjects = missingObjects(ctx, step);
   const attention = scope === "stale" || warnings.length > 0 || Boolean(note) || missingActor || lostObjects.length > 0;
@@ -350,7 +350,7 @@ function laneStep(ctx, entry, step, position, w, loader, wide) {
   const lostObjects = missingObjects(ctx, step);
   const attention = scope === "stale" || warnings.length > 0 || Boolean(note) || missingActor || lostObjects.length > 0;
   const number = branchStepNumber(entry.label, position);
-  const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, exists: found?.screen.exists !== false, size: "mini", label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById, { size: "mini" });
+  const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, unstable: Boolean(found?.mapping?.unstable), exists: found?.screen.exists !== false, size: "mini", label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById, { size: "mini" });
   const head = h("div", { class: "sb-step-head" }, h("span", { class: "sb-n is-branch" }, String(position)), participantAvatar(p, "sm"), h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null), wide && step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null, h("span", { class: "sb-spacer" }), attention ? attentionMark(scope, found, step, warnings, [missingActor ? `${step.actor} is missing from the persona pool.` : null, ...lostObjects.map((id) => `Data object ${id} is missing from the pool.`)].filter(Boolean)) : null);
   const action = h("p", { class: "sb-action" }, step.action);
   const marks = [missingActor ? h("span", { class: "sb-orphan-note", dataset: { orphan: "actor" } }, icon("warning"), "Missing from the persona pool") : null, objectMark(lostObjects)];

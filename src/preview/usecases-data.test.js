@@ -1,50 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  slugify,
-  uniqueId,
-  isValidId,
-  initials,
-  avatarOf,
-  actorName,
-  buildQuery,
-  hasActiveFilters,
-  EMPTY_FILTERS,
-  buildGroupTree,
-  groupAncestors,
-  flattenTree,
-  pageSize,
-  formatValue,
-  flattenFlat,
-  rowTops,
-  visibleWindow,
-  treeKeyNav,
-  changedKeys,
-  exampleLines,
-  fieldRows,
-  ioChangedKeys,
-  formatExample,
-  parseExample,
-  undeclaredExampleKeys,
-  invalidExampleValues,
-  stepScope,
-  mappingFor,
-  buildFlowRows,
-  variantChangeCount,
-  whenEntries,
-  matchingPersonas,
-  coverageMatrix,
-  traitCounts,
-  matchesPersonaQuery,
-  warningSummary,
-  plural,
-  indexById,
-  safeColor,
-  parseOrKeep,
-  isCanonicalGroup,
-  removeStepTarget,
-  describeLoadProblem,
-  splitInvalidWarnings,
-} from "./usecases-data.js";
+import { slugify, uniqueId, isValidId, initials, avatarOf, actorName, buildQuery, hasActiveFilters, EMPTY_FILTERS, buildGroupTree, groupAncestors, flattenTree, pageSize, formatValue, flattenFlat, rowTops, visibleWindow, treeKeyNav, changedKeys, ioChangedKeys, formatExample, parseExample, undeclaredExampleKeys, invalidExampleValues, stepScope, mappingFor, variantChangeCount, whenEntries, coverageMatrix, traitCounts, matchesPersonaQuery, warningSummary, plural, indexById, safeColor, parseOrKeep, isCanonicalGroup, removeStepTarget, describeLoadProblem, splitInvalidWarnings } from "./usecases-data.js";
 
 describe("ids and text", () => {
   it("slugify makes kebab-case ids and strips diacritics", () => {
@@ -239,21 +194,10 @@ describe("data cards", () => {
     const changed = changedKeys({ datum: "d", status: "draft" }, { datum: "d", status: "ready", owner: "Pablo" });
     expect([...changed]).toEqual(["status", "owner"]);
     expect([...changedKeys(undefined, { a: 1 })]).toEqual(["a"]);
-    expect(exampleLines({ a: 1, b: "x", c: { d: 1 } }, new Set(["b"]))).toEqual([
-      { key: "a", text: "1", changed: false },
-      { key: "b", text: "x", changed: true },
-      { key: "c", text: '{"d":1}', changed: false },
-    ]);
   });
 
-  it("lists the object's fields plus undeclared example keys", () => {
-    const object = { fields: [{ name: "status", type: "enum" }, { name: "owner", type: "ref", ref: "owner" }] };
-    const rows = fieldRows(object, { status: "ready", color: "teal" });
-    expect(rows).toEqual([
-      { name: "status", type: "enum", hasExample: true, example: "ready", declared: true },
-      { name: "owner", type: "ref → owner", hasExample: false, example: undefined, declared: true },
-      { name: "color", type: "", hasExample: true, example: "teal", declared: false },
-    ]);
+  it("names the example keys the object does not declare", () => {
+    const object = { fields: [{ name: "status", type: "enum" }] };
     expect(undeclaredExampleKeys(object, { status: 1, color: 2 })).toEqual(["color"]);
     expect(undeclaredExampleKeys(undefined, { a: 1 })).toEqual([]);
   });
@@ -314,34 +258,7 @@ describe("example text", () => {
   });
 });
 
-describe("flow rows", () => {
-  const baseSteps = [
-    { id: "a", actor: "dana", action: "Taps", target: { screen: "s1", node: "n" } },
-    { id: "b", actor: "dana", action: "Picks Pablo", target: { screen: "s2" } },
-    { id: "c", actor: "system", action: "Mapped" },
-  ];
-
-  it("numbers the base flow and leaves change empty", () => {
-    const rows = buildFlowRows({ steps: baseSteps });
-    expect(rows.map((r) => [r.kind, r.number, r.change])).toEqual([["step", 1, null], ["step", 2, null], ["step", 3, null]]);
-  });
-
-  it("flags changed / added / base steps, says what changed, and keeps removed steps in place", () => {
-    const variantSteps = [
-      { id: "a", actor: "dex", action: "Taps", target: { screen: "s1", node: "n" }, change: "changed" },
-      { id: "b", actor: "dana", action: "Picks the agent", target: { screen: "s2" }, change: "changed" },
-      { id: "x", actor: "dex", action: "Sets time", change: "added" },
-      { id: "c", actor: "system", action: "Mapped" },
-    ];
-    const removed = [{ id: "d", actor: "system", action: "Push", change: "removed", after: "c" }, { id: "e", actor: "x", action: "start", change: "removed", after: null }];
-    const rows = buildFlowRows({ steps: variantSteps, removedSteps: removed, baseSteps, variantSelected: true });
-    expect(rows.map((r) => `${r.kind}:${r.step.id}`)).toEqual(["removed:e", "step:a", "step:b", "step:x", "step:c", "removed:d"]);
-    expect(rows[1]).toMatchObject({ number: 1, change: "changed", was: { actor: "dana" } });
-    expect(rows[2].was).toEqual({ action: "Picks Pablo" });
-    expect(rows[3]).toMatchObject({ number: 3, change: "added", was: null });
-    expect(rows[4]).toMatchObject({ number: 4, change: "base" });
-  });
-
+describe("step scope", () => {
   it("derives the target scope badge", () => {
     expect(stepScope({ target: { screen: "s", node: "n" } }, {})).toBe("element");
     expect(stepScope({ target: { screen: "s" } }, {})).toBe("screen");
@@ -395,13 +312,10 @@ describe("variants and coverage", () => {
     { id: "gen", traits: { size: "medium" } },
   ];
 
-  it("resolves a when condition to labels and to matching personas", () => {
+  it("resolves a when condition to labels", () => {
     const byId = indexById(dimensions);
     expect(whenEntries({ actor: ["agent"] }, byId)).toEqual([{ dimension: "actor", label: "Actor type", values: [{ id: "agent", label: "Agent" }] }]);
     expect(whenEntries({ ghost: ["v"] }, byId)[0].label).toBe("ghost");
-    expect(matchingPersonas({ actor: ["agent", "human"] }, pool).map((p) => p.id)).toEqual(["dana", "dex"]);
-    expect(matchingPersonas({ size: ["small"], actor: ["agent"] }, pool)).toEqual([]);
-    expect(matchingPersonas({}, pool)).toEqual([]);
   });
 
   it("rows are Base and each variant, columns the pool's values; gaps are columns nobody covers", () => {
@@ -569,9 +483,8 @@ describe("single leftover rows and empty strings", () => {
     expect(pageSize(27, 25)).toBe(25);
   });
 
-  it("formatValue renders an empty string visibly, in example lines too", () => {
+  it("formatValue renders an empty string visibly", () => {
     expect(formatValue("")).toBe('""');
     expect(formatValue("x")).toBe("x");
-    expect(exampleLines({ a: "" }, new Set(["a"]))).toEqual([{ key: "a", text: '""', changed: true }]);
   });
 });

@@ -4,6 +4,7 @@
 // variant, and the fallback to the base flow when the selected variant no longer exists.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createUseCasesView } from "./usecases.js";
+import { installDialogStubs } from "./dialog-stub.test-helper.js";
 import { rawUseCase, personas, dimensions, objects, baseBundle, variantBundle } from "./usecases.test-helper.js";
 
 let calls;
@@ -53,23 +54,35 @@ function stubDaemon() {
   });
 }
 
-async function openView(variantId = null, { toMapping = true } = {}) {
-  document.body.innerHTML = `<div id="root"></div>`;
-  const view = createUseCasesView({ rootEl: $("#root"), getProject: () => "/p", getProjectName: () => "demo", getScreens: () => [{ name: "editor" }], fetchRender: async () => ({ ok: true, html: "<main></main>" }), fetchScreenNodes: async () => ({ ok: true, nodes: [] }), openScreen: () => {} });
+/** Opens the case in the storyboard and, when `step` is named, selects that step: the step drawer carries the stale-mapping actions (CHR-1303). */
+async function openView(variantId = null, { step = null } = {}) {
+  document.body.innerHTML = `<div id="root"></div><div id="drawer-host"></div>`;
+  let view;
+  view = createUseCasesView({
+    rootEl: $("#root"),
+    drawerEl: $("#drawer-host"),
+    onDrawerChange: (on) => view.setDrawerShown(on),
+    getProject: () => "/p",
+    getProjectName: () => "demo",
+    getScreens: () => [{ name: "editor" }],
+    fetchRender: async () => ({ ok: true, html: "<main></main>" }),
+    fetchScreenNodes: async () => ({ ok: true, nodes: [] }),
+    openScreen: () => {},
+  });
   await view.show();
   await flush();
   await view.openCase("map-step", variantId);
   await flush();
-  if (toMapping) {
-    // The storyboard has no entry to the mapping view (the stale-mapping actions move to the step drawer, CHR-1303): the controller opens it directly.
-    view.showMapping(null);
+  if (step) {
+    $(`.sb [data-step="${step}"]`).click();
     await flush();
   }
   return view;
 }
-const button = (label) => $$(".uc-map-stale-actions button").find((b) => b.textContent === label);
+const button = (label) => (label === "Leave unmapped" ? $('#step-drawer [data-sd="unmap"]') : $('#step-drawer [data-sd="pick"]'));
 
 beforeEach(() => {
+  installDialogStubs();
   source = structuredClone(rawUseCase);
   variantGone = false;
   stubDaemon();
@@ -81,7 +94,7 @@ afterEach(() => {
 
 describe("Leave unmapped", () => {
   it("on the base flow strips the target from the base step and writes only the steps", async () => {
-    await openView();
+    await openView(null, { step: "notify" });
     button("Leave unmapped").click();
     await flush();
     expect(writes()).toHaveLength(1);
@@ -97,7 +110,7 @@ describe("Leave unmapped", () => {
     // The stored variant appends "time" and replaces it again: the replace is what the view shows.
     const time = (action, node) => ({ id: "time", actor: "dex", action, target: { screen: "picker", node } });
     source.variants[0].steps = [{ op: "append", step: time("Sets the time", "first") }, { op: "replace", step_id: "time", step: time("Sets the time later", "second") }];
-    await openView("agent");
+    await openView("agent", { step: "time" });
     button("Leave unmapped").click();
     await flush();
     expect(writes()).toHaveLength(1);
@@ -110,7 +123,7 @@ describe("Leave unmapped", () => {
   });
 
   it("writes nothing and says so when the stored step has no target any more", async () => {
-    await openView();
+    await openView(null, { step: "notify" });
     source.steps = source.steps.map(({ target: _target, ...rest }) => rest);
     button("Leave unmapped").click();
     await flush();
@@ -121,7 +134,7 @@ describe("Leave unmapped", () => {
 
 describe("Pick new target", () => {
   it("on the base flow opens the edit dialog focused on that step's row, without writing", async () => {
-    await openView();
+    await openView(null, { step: "notify" });
     button("Pick new target").click();
     await flush();
     expect($("dialog")).not.toBeNull();
@@ -133,7 +146,7 @@ describe("Pick new target", () => {
   });
 
   it("in a variant, for a step the variant added, opens the edit dialog focused on that variant", async () => {
-    await openView("agent");
+    await openView("agent", { step: "time" });
     button("Pick new target").click();
     await flush();
     expect($("dialog")).not.toBeNull();
@@ -147,7 +160,7 @@ describe("Pick new target", () => {
 describe("a variant that no longer exists", () => {
   it("falls back to the base flow with a toast instead of 'no longer exists'", async () => {
     variantGone = true;
-    await openView("gone", { toMapping: false });
+    await openView("gone");
     expect(calls.filter((c) => c.tool === "get_use_case" && c.body.variant === "gone")).toHaveLength(1);
     expect(toast()).toBe("That variant no longer exists. Showing the base flow.");
     expect($(".sb-title").textContent).toBe("Map a step to an element");
@@ -157,7 +170,7 @@ describe("a variant that no longer exists", () => {
 describe("the More menu", () => {
   it("Copy id says 'Id copied.'", async () => {
     vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => {}) } });
-    await openView(null, { toMapping: false });
+    await openView(null);
     $("#sb-more-trigger").click();
     $$(".sb-menu-item").find((b) => b.textContent.includes("Copy id")).click();
     await flush();

@@ -49,8 +49,8 @@
       "actor": "product-owner-pablo",
       "action": "Opens the coverage hint",
       "target": {
-        "screen": "usecases-detail",
-        "node": "v-coverage"
+        "screen": "usecases-storyboard-variant-menu",
+        "node": "coverage"
       }
     },
     {
@@ -58,8 +58,8 @@
       "actor": "product-owner-pablo",
       "action": "Adds a variant",
       "target": {
-        "screen": "usecases-detail",
-        "node": "v-add"
+        "screen": "usecases-storyboard-variant-menu",
+        "node": "opt-add"
       }
     },
     {
@@ -75,7 +75,7 @@
       "actor": "product-owner-pablo",
       "action": "Reads the resolved variant",
       "target": {
-        "screen": "usecases-detail-variant"
+        "screen": "usecases-storyboard-variant-diff"
       }
     }
   ]

@@ -1,7 +1,7 @@
 // The pure logic of the world model views: conditions, branch numbering, the warning grammar, the variant differences and the
 // constellation-aware coverage matrix. Neutral insurance fixtures.
 import { describe, it, expect } from "vitest";
-import { conditionParts, numberBranches, flowSequence, forkText, branchEnd, warningsByTarget, stateRows, stateSummary, constellationRows, orphanText, whenWas, participant, triggerBaseParts, branchLetter, lanesAtStep, matchingConstellations, whenScopeText } from "./usecases-world-data.js";
+import { conditionParts, numberBranches, flowSequence, branchEnd, warningsByTarget, stateRows, stateSummary, participant, triggerBaseParts, branchLetter, lanesAtStep } from "./usecases-world-data.js";
 import { coverageMatrix, variantChangeCount } from "./usecases-data.js";
 import { baseCase, constellations, dimensions, personas, entities, worldBundle, makeWorldPool } from "./usecases-world.test-helper.js";
 
@@ -18,7 +18,6 @@ describe("branch numbering", () => {
   it("numbers by fork step and letter, letters restart per fork, no fork number before the first step", () => {
     const numbered = numberBranches(baseCase);
     expect(numbered.map((e) => e.label)).toEqual(["A", "2A", "2B"]);
-    expect(numbered.map((e) => forkText(e, baseCase.steps))).toEqual(["before the first step · another starting state", "after step 2", "after step 2"]);
   });
 
   it("a fork that is not a main-flow step leads, numbered with a question mark", () => {
@@ -125,23 +124,6 @@ describe("variant differences", () => {
     expect(both.map((r) => r.entry.subject)).toEqual(["b", "c", "d"]);
   });
 
-  it("constellation rows: kept from base, added, removed with the members only the removed one had", () => {
-    const byId = new Map(constellations.map((c) => [c.id, c]));
-    const bundle = { personas, entities };
-    const rows = constellationRows({ variantIds: ["single-parent", "new-one"], baseIds: ["two-parents", "single-parent"], byId, bundle, pool: makeWorldPool() });
-    expect(rows.map((r) => [r.id, r.change])).toEqual([["single-parent", "base"], ["new-one", "added"], ["two-parents", "removed"]]);
-    expect(rows[2].orphans).toEqual(["Jon"]);
-    expect(orphanText(["Jon"])).toBe("Jon is in no constellation of this variant");
-    expect(orphanText(["A", "B", "C", "D"])).toBe("A, B, C and 1 more are in no constellation of this variant");
-  });
-
-  it("a changed branch names the base conditions it no longer has", () => {
-    const base = baseCase.branches[1];
-    const changed = { ...base, when: [{ subject: "policy", property: "premium-change", op: "gt", value: 0.1 }] };
-    expect(whenWas(changed, base)).toEqual(base.when);
-    expect(whenWas(base, base)).toBeNull();
-  });
-
   it("the change count adds the trigger, each state entry and the constellations a variant adds or drops", () => {
     const variant = { trigger: "t", state: [{}, {}], constellations: ["a", "c"], steps: [{}] };
     expect(variantChangeCount(variant, [], { constellations: ["a", "b"] })).toBe(1 + 2 + 2 + 1);
@@ -170,14 +152,6 @@ describe("variant differences", () => {
     expect(kind(when("gt", 100), when("gt", 100))).toBe("same");
   });
 
-  it("applies-when: the scope of the dimensions and the constellations that match", () => {
-    const byId = new Map(dimensions.map((d) => [d.id, d]));
-    expect(whenScopeText({ household: ["single-parent"] }, byId)).toBe("a world trait");
-    expect(whenScopeText({ channel: ["app"] }, byId)).toBe("a persona trait");
-    expect(whenScopeText({ channel: ["app"], household: ["x"] }, byId)).toBe("world and persona traits");
-    expect(matchingConstellations({ household: ["single-parent"] }, constellations, byId).map((c) => c.id)).toEqual(["single-parent"]);
-    expect(matchingConstellations({ channel: ["app"] }, constellations, byId)).toEqual([]);
-  });
 });
 
 describe("coverage with constellations", () => {

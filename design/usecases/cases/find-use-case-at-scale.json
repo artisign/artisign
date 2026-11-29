@@ -32,7 +32,7 @@
   "outputs": [
     {
       "object": "use-case",
-      "target": "Detail view",
+      "target": "Storyboard",
       "example": {
         "id": "pay-with-card"
       }
@@ -44,7 +44,7 @@
       "actor": "product-owner-pablo",
       "action": "Types into the search and sets filters",
       "target": {
-        "screen": "usecases-list"
+        "screen": "usecases-storyboard-list"
       }
     },
     {
@@ -52,7 +52,7 @@
       "actor": "product-owner-pablo",
       "action": "Sorts by group, title or status",
       "target": {
-        "screen": "usecases-list",
+        "screen": "usecases-storyboard-list",
         "node": "uc-sort"
       }
     },
@@ -61,7 +61,7 @@
       "actor": "product-owner-pablo",
       "action": "Opens the case",
       "target": {
-        "screen": "usecases-detail"
+        "screen": "usecases-storyboard"
       }
     }
   ],

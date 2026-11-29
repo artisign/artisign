@@ -111,10 +111,10 @@
     {
       "id": "check-coverage",
       "actor": "product-owner-pablo",
-      "action": "Reads a case's coverage, with World and Personas column groups",
+      "action": "Reads a case's coverage in the Coverage panel, grouped by world and persona dimensions",
       "target": {
-        "screen": "usecases-detail-world-variant",
-        "node": "coverage"
+        "screen": "usecases-storyboard-coverage",
+        "node": "cov-matrix"
       }
     }
   ],

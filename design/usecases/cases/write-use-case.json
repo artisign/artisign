@@ -45,7 +45,7 @@
       "actor": "product-owner-pablo",
       "action": "Chooses New use case",
       "target": {
-        "screen": "usecases-list",
+        "screen": "usecases-storyboard-list",
         "node": "btn-new-case"
       }
     },
@@ -70,7 +70,7 @@
       "actor": "system",
       "action": "Validates and writes the case through set_use_cases",
       "target": {
-        "screen": "usecases-detail"
+        "screen": "usecases-storyboard"
       }
     }
   ],

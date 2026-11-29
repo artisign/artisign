@@ -19,13 +19,13 @@
     "via": "ticket"
   },
   "goal": "Each step points at the screen or element it happens on.",
-  "outcome": "The mapping view shows every step on its screen; nothing is stale.",
+  "outcome": "The storyboard shows every step on its screen; nothing is stale.",
   "inputs": [
     {
       "object": "screen",
       "source": "find_nodes / get_screen",
       "example": {
-        "screen": "usecases-list"
+        "screen": "usecases-storyboard"
       }
     }
   ],
@@ -54,9 +54,9 @@
     {
       "id": "view",
       "actor": "product-owner-pablo",
-      "action": "Checks the mapping view",
+      "action": "Checks the mapped screens in the step cards and the step drawer of the storyboard",
       "target": {
-        "screen": "usecases-mapping"
+        "screen": "usecases-storyboard-drawer"
       }
     }
   ],
@@ -77,9 +77,9 @@
         {
           "id": "view-branches",
           "actor": "product-owner-pablo",
-          "action": "Checks the mapping view with branch steps in their own lane",
+          "action": "Checks the branch steps in their own lane on the storyboard",
           "target": {
-            "screen": "usecases-mapping-branches"
+            "screen": "usecases-storyboard-long-flow"
           }
         }
       ],

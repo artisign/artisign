@@ -5,6 +5,6 @@
     "empty-state",
     "chr-1104"
   ],
-  "variant_of": "usecases-list",
+  "variant_of": "usecases-storyboard-list",
   "variant_kind": "state"
 }

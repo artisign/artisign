@@ -2,7 +2,7 @@
 // placement, the warning grammar of the bundle, and the variant differences of constellations, starting state and branches.
 // Artisign never evaluates a condition: everything here only reads and arranges what get_use_case returns.
 
-import { avatarOf, initials, plural, triggerKey } from "./usecases-data.js";
+import { avatarOf, initials } from "./usecases-data.js";
 
 // --- Conditions -------------------------------------------------------------------------------------------------
 
@@ -30,7 +30,6 @@ export function conditionParts(condition) {
   return { key: `${condition.subject}.${condition.property}`, symbol: op.symbol, word: op.word, value: conditionValueText(condition.value) };
 }
 
-const conditionKey = (c) => `${c.subject}.${c.property}`;
 
 // --- Participants ---------------------------------------------------------------------------------------------
 
@@ -127,13 +126,6 @@ export function branchStepNumber(label, position) {
   return `${label}.${position}`;
 }
 
-/** Where the branch leaves the main flow, as the lane header says it. */
-export function forkText(entry, steps) {
-  if (entry.branch.from === undefined) return "before the first step · another starting state";
-  if (entry.dangling) return `after ${entry.branch.from}`;
-  return `after step ${steps.findIndex((s) => s.id === entry.branch.from) + 1}`;
-}
-
 /** Where a branch goes on: the end badge's kind and text. */
 export function branchEnd(branch, steps) {
   if (branch.rejoin === undefined) return { kind: "end", text: branch.outcome ? `Ends: ${branch.outcome}` : "Ends the case" };
@@ -215,71 +207,7 @@ export function stateSummary(rows) {
 
 // --- Constellations in a variant ------------------------------------------------------------------------------
 
-/**
- * The constellation diff of a variant: every constellation of the variant's own list (`added` when the base does not list it, else
- * from base) and every base one the variant dropped (`removed`, with the members that are in no constellation of the variant left).
- */
-export function constellationRows({ variantIds, baseIds, byId, bundle, pool }) {
-  const rows = variantIds.map((id) => ({ id, change: baseIds.includes(id) ? "base" : "added", constellation: byId.get(id) ?? null }));
-  const kept = variantIds.flatMap((id) => (byId.get(id) ? constellationMembers(byId.get(id)) : []));
-  for (const id of baseIds) {
-    if (variantIds.includes(id)) continue;
-    const constellation = byId.get(id) ?? null;
-    const orphans = constellation ? constellationMembers(constellation).filter((m) => !kept.includes(m)).map((m) => participant(m, { bundle, pool }).name) : [];
-    rows.push({ id, change: "removed", constellation, orphans });
-  }
-  return rows;
-}
-
-/** "Jon is in no constellation of this variant" (at most three names). */
-export function orphanText(names) {
-  if (names.length === 0) return "";
-  const shown = names.slice(0, 3);
-  const list = names.length > 3 ? `${shown.join(", ")} and ${names.length - 3} more` : shown.length > 1 ? `${shown.slice(0, -1).join(", ")} and ${shown[shown.length - 1]}` : shown[0];
-  return `${list} ${names.length === 1 ? "is" : "are"} in no constellation of this variant`;
-}
-
 // --- Branches in a variant -------------------------------------------------------------------------------------
-
-/**
- * The branch rows of a variant: each effective branch with its marker (`changed` / `added` from the bundle, `emptied` when a variant
- * left it without steps, else `base`), what the base had for a changed one, then the removed branches.
- */
-export function branchRows({ numbered, baseBranches = [], removedBranches = [] }) {
-  const baseById = new Map(baseBranches.map((b) => [b.id, b]));
-  const rows = numbered.map((entry) => {
-    const { branch } = entry;
-    const base = baseById.get(branch.id);
-    // Emptied is something a variant did: the branch is empty now and had steps in the base (one that is empty in the base is not the variant's doing).
-    const emptied = (branch.steps ?? []).length === 0 && (base?.steps ?? []).length > 0;
-    const change = emptied ? "emptied" : branch.change ?? "base";
-    return { entry, change, base: change === "changed" ? base : undefined };
-  });
-  for (const branch of removedBranches) rows.push({ entry: null, change: "removed", removed: branch });
-  return rows;
-}
-
-/** "Main flow unchanged · 1 changed · 1 added · 1 removed · 1 emptied". */
-export function branchSummary(rows, mainDifferences) {
-  const n = (c) => rows.filter((r) => r.change === c).length;
-  return [mainDifferences === 0 ? "Main flow unchanged" : `Main flow ${plural(mainDifferences, "difference")}`, n("changed") && `${n("changed")} changed`, n("added") && `${n("added")} added`, n("removed") && `${n("removed")} removed`, n("emptied") && `${n("emptied")} emptied`].filter(Boolean).join(" · ");
-}
-
-/** The base conditions of a changed branch that the variant no longer has exactly as written. */
-export function whenWas(branch, base) {
-  if (!base) return null;
-  const sig = (c) => JSON.stringify([conditionKey(c), c.op ?? "eq", c.value]);
-  const now = new Set((branch.when ?? []).map(sig));
-  const was = (base.when ?? []).filter((c) => !now.has(sig(c)));
-  return was.length === 0 ? null : was;
-}
-
-/** The base steps of a changed branch the variant no longer has (by id), for the struck "Base:" lines. */
-export function droppedBranchSteps(branch, base) {
-  if (!base) return [];
-  const kept = new Set((branch.steps ?? []).map((s) => s.id));
-  return (base.steps ?? []).filter((s) => !kept.has(s.id));
-}
 
 // --- Trigger -------------------------------------------------------------------------------------------------
 
@@ -289,34 +217,10 @@ export function triggerObject(trigger) {
   return typeof trigger === "string" ? { text: trigger } : trigger;
 }
 
-/** "an action" or "a state or time": the label next to "Trigger". */
-export function triggerKind(trigger) {
-  const t = triggerObject(trigger);
-  if (t.actor !== undefined) return "an action";
-  if ((t.state ?? []).length > 0 || t.at !== undefined) return "a state or time";
-  return "";
-}
-
-export const triggerChanged = (a, b) => triggerKey(a) !== triggerKey(b);
-
 // --- Variant "applies when" -------------------------------------------------------------------------------------
 
 /** The scope of a dimension; stored dimensions without one are persona dimensions (spec §3.1). */
 export const scopeOf = (dimension) => dimension?.scope ?? "personas";
-
-/** Constellations whose traits satisfy a `when` on constellation-scoped dimensions (any-of per dimension, all must match). */
-export function matchingConstellations(when, constellations, dimensionsById) {
-  const entries = Object.entries(when ?? {}).filter(([dimension]) => scopeOf(dimensionsById.get(dimension)) === "constellations");
-  if (entries.length === 0) return [];
-  return constellations.filter((c) => entries.every(([dimension, values]) => values.includes(c.traits?.[dimension])));
-}
-
-/** "a world trait", "a persona trait" or both, by the scopes of the dimensions a `when` names. */
-export function whenScopeText(when, dimensionsById) {
-  const scopes = new Set(Object.keys(when ?? {}).map((d) => scopeOf(dimensionsById.get(d))));
-  if (scopes.has("constellations") && scopes.has("personas")) return "world and persona traits";
-  return scopes.has("constellations") ? "a world trait" : "a persona trait";
-}
 
 /**
  * The base trigger set against the variant's, part by part (text, actor, via, state, at), as `{ label, value, kind }`: the base's own

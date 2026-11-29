@@ -97,29 +97,3 @@ export const worldBundle = {
     { kind: "entity_as_actor", target: "use_case:review-premium/cosign", message: "\"jon\" is an entity" },
   ],
 };
-
-/** get_use_case with variant "single": changed / added markers, removed state and branches, an emptied branch. */
-export const worldVariantBundle = {
-  ...common,
-  use_case: {
-    ...baseCase,
-    constellations: ["single-parent"],
-    trigger: rawVariant.trigger,
-    state: [
-      { subject: "policy", property: "premium", value: 98, change: "changed" },
-      { subject: "system", property: "connectivity", value: "online" },
-      { subject: "grandma", property: "lives-in-household", value: true },
-      { subject: "maria", property: "discount", value: "single", change: "added" },
-    ],
-    steps: baseCase.steps,
-    branches: [
-      { ...baseCase.branches[1], title: "Premium rises by more than 10 %", when: [{ subject: "policy", property: "premium-change", op: "gt", value: 0.1 }], change: "changed" },
-      { ...baseCase.branches[2], steps: [] },
-    ],
-  },
-  variant: { id: "single", title: "Single parent", when: rawVariant.when },
-  removed_state: [{ subject: "leo", property: "age", value: 17, change: "removed" }],
-  removed_branches: [{ ...baseCase.branches[0], change: "removed" }],
-  constellations: [constellations[1]],
-  warnings: [{ kind: "branch_empty", target: "use_case:review-premium#single/branch:adult", message: "branch \"adult\" has no steps" }],
-};

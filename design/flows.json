@@ -1,227 +1,5 @@
 [
   {
-    "from": "usecases-list.sub-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.sub-objects",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.btn-new-case",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.uc-sort",
-    "event": "tap",
-    "to": "usecases-list-sort-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.row-map-element",
-    "event": "tap",
-    "to": "usecases-detail",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.btn-mapping",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.btn-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.btn-more",
-    "event": "tap",
-    "to": "usecases-delete-confirm",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.v-agent",
-    "event": "tap",
-    "to": "usecases-detail-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.v-add",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.v-coverage",
-    "event": "tap",
-    "to": "usecases-detail-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.s1-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.s2-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list.s3-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.sub-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.sub-objects",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.btn-new-case",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.btn-mapping",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.btn-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.btn-more",
-    "event": "tap",
-    "to": "usecases-delete-confirm",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.v-agent",
-    "event": "tap",
-    "to": "usecases-detail-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.v-add",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.v-coverage",
-    "event": "tap",
-    "to": "usecases-detail-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.s1-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.s2-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.s3-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.s4-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail.s5-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.sub-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.sub-objects",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.btn-new-case",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.btn-mapping",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.btn-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.btn-more",
-    "event": "tap",
-    "to": "usecases-delete-confirm",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.v-base",
-    "event": "tap",
-    "to": "usecases-detail",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.v-add",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-variant.vs5-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
     "from": "usecases-empty.sub-personas",
     "event": "tap",
     "to": "usecases-personas",
@@ -255,330 +33,6 @@
     "from": "usecases-empty.btn-new-case",
     "event": "tap",
     "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.sub-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.sub-objects",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.btn-new-case",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.row-map-element",
-    "event": "tap",
-    "to": "usecases-detail",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.btn-mapping",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.btn-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.btn-more",
-    "event": "tap",
-    "to": "usecases-delete-confirm",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.v-agent",
-    "event": "tap",
-    "to": "usecases-detail-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.v-add",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.v-coverage",
-    "event": "tap",
-    "to": "usecases-detail-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.s1-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.s2-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.s3-target",
-    "event": "tap",
-    "to": "usecases-mapping",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.so-group",
-    "event": "tap",
-    "to": "usecases-list",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.so-title",
-    "event": "tap",
-    "to": "usecases-list",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-sort-menu.so-status",
-    "event": "tap",
-    "to": "usecases-list",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-mapping-branches.map-back",
-    "event": "tap",
-    "to": "usecases-detail-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.sub-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.sub-world",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.sub-objects",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.btn-new-case",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.f-constellation",
-    "event": "tap",
-    "to": "usecases-list-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.btn-mapping",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.btn-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.btn-more",
-    "event": "tap",
-    "to": "usecases-delete-confirm",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.v-single",
-    "event": "tap",
-    "to": "usecases-detail-world-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.v-add",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.v-coverage",
-    "event": "tap",
-    "to": "usecases-detail-world-variant",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.world-open",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.cst-two",
-    "event": "tap",
-    "to": "usecases-constellation-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.cst-single",
-    "event": "tap",
-    "to": "usecases-constellation-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.cst-unknown",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.c1-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.s1-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.s2-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.a1-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.a2-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.b1-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.s3-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world.s4-target",
-    "event": "tap",
-    "to": "usecases-mapping-branches",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-world.sub-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-world.sub-world",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-world.sub-objects",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-list-world.row-premium",
-    "event": "tap",
-    "to": "usecases-detail-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world-variant.sub-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world-variant.sub-world",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world-variant.sub-objects",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world-variant.f-constellation",
-    "event": "tap",
-    "to": "usecases-list-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world-variant.btn-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-detail-world-variant.v-base",
-    "event": "tap",
-    "to": "usecases-detail-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-mapping.map-back",
-    "event": "tap",
-    "to": "usecases-detail",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-mapping.ms4-remap",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-mapping.fr-detail",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-mapping.fr-dialog",
-    "event": "tap",
-    "to": "app-shell",
     "to_kind": "screen"
   },
   {
@@ -2640,30 +2094,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "usecases-edit-dialog-trigger-state.dlg-close",
-    "event": "tap",
-    "to": "usecases-storyboard-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-trigger-state.tr-mode-action",
-    "event": "tap",
-    "to": "usecases-edit-dialog-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-trigger-state.dlg-cancel",
-    "event": "tap",
-    "to": "usecases-storyboard-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-trigger-state.dlg-save",
-    "event": "tap",
-    "to": "usecases-storyboard-world",
-    "to_kind": "screen"
-  },
-  {
     "from": "usecases-edit-dialog-variant.dv-close",
     "event": "tap",
     "to": "usecases-storyboard-variant-diff",
@@ -2718,96 +2148,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "usecases-edit-dialog-world.dlg-close",
-    "event": "tap",
-    "to": "usecases-storyboard-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-world.tr-mode-state",
-    "event": "tap",
-    "to": "usecases-edit-dialog-trigger-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-world.b-r1-e",
-    "event": "tap",
-    "to": "usecases-edit-dialog-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-world.b-r2-e",
-    "event": "tap",
-    "to": "usecases-edit-dialog-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-world.b-r3-e",
-    "event": "tap",
-    "to": "usecases-edit-dialog-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-world.b-add",
-    "event": "tap",
-    "to": "usecases-edit-dialog-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-world.dlg-cancel",
-    "event": "tap",
-    "to": "usecases-storyboard-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-world.dlg-save",
-    "event": "tap",
-    "to": "usecases-storyboard-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-branch.bd-back",
-    "event": "tap",
-    "to": "usecases-edit-dialog-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-branch.bd-close",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-branch.bd-cancel",
-    "event": "tap",
-    "to": "usecases-edit-dialog-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-branch.bd-save",
-    "event": "tap",
-    "to": "usecases-edit-dialog-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-branch-invalid.bd-back",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-branch-invalid.bd-close",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-branch-invalid.bd-cancel",
-    "event": "tap",
-    "to": "usecases-edit-dialog-variant-world",
-    "to_kind": "screen"
-  },
-  {
     "from": "usecases-edit-dialog-step-menu.dlg-close",
     "event": "tap",
     "to": "usecases-storyboard",
@@ -2853,36 +2193,6 @@
     "from": "usecases-edit-dialog-step-keyboard.dlg-save",
     "event": "tap",
     "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-variant-world.dlg-close",
-    "event": "tap",
-    "to": "usecases-storyboard-variant-diff",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-variant-world.bo-1-e",
-    "event": "tap",
-    "to": "usecases-edit-dialog-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-variant-world.bo-2-e",
-    "event": "tap",
-    "to": "usecases-edit-dialog-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-variant-world.dlg-cancel",
-    "event": "tap",
-    "to": "usecases-storyboard-variant-diff",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-edit-dialog-variant-world.dlg-save",
-    "event": "tap",
-    "to": "usecases-storyboard-variant-diff",
     "to_kind": "screen"
   },
   {
@@ -3330,96 +2640,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "usecases-storyboard-list.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.tab-screens",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.btn-new-case",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.nav-card-fold",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.f-constellation",
-    "event": "tap",
-    "to": "usecases-list-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.uc-sort",
-    "event": "tap",
-    "to": "usecases-list-sort-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.row-open-thread",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.row-present-ticket",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.row-review-comments",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.row-wire-flows",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.toolbar-side-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.toolbar-side-world",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-list.toolbar-side-data",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
     "from": "usecases-storyboard-more.project-picker",
     "event": "tap",
     "to": "open-project-dialog",
@@ -3645,408 +2865,6 @@
     "from": "usecases-storyboard-stale.drawer-prev",
     "event": "tap",
     "to": "usecases-storyboard-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.tab-screens",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.list-button",
-    "event": "tap",
-    "to": "usecases-storyboard-list",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.toolbar-side-coverage",
-    "event": "tap",
-    "to": "usecases-storyboard-coverage",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.toolbar-side-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.toolbar-side-world",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.toolbar-side-data",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.uc-variant-switch",
-    "event": "tap",
-    "to": "usecases-storyboard-variant-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.uc-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.uc-more",
-    "event": "tap",
-    "to": "usecases-storyboard-more",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.band-world",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.world-open",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.world-close",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.cst-two",
-    "event": "tap",
-    "to": "usecases-constellation-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.cst-single",
-    "event": "tap",
-    "to": "usecases-constellation-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-world.cst-unknown",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.tab-screens",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.list-button",
-    "event": "tap",
-    "to": "usecases-storyboard-list",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.toolbar-side-coverage",
-    "event": "tap",
-    "to": "usecases-storyboard-coverage",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.toolbar-side-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.toolbar-side-world",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.toolbar-side-data",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.uc-variant-switch",
-    "event": "tap",
-    "to": "usecases-storyboard-variant-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.uc-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.uc-more",
-    "event": "tap",
-    "to": "usecases-storyboard-more",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-1",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-2",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-3",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-4",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-5",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-6",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-7",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-3a-1",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-3a-2",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-3b-1",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow.step-3b-2",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.tab-screens",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.list-button",
-    "event": "tap",
-    "to": "usecases-storyboard-list",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-coverage",
-    "event": "tap",
-    "to": "usecases-storyboard-coverage",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-personas",
-    "event": "tap",
-    "to": "usecases-personas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-world",
-    "event": "tap",
-    "to": "usecases-world",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-data",
-    "event": "tap",
-    "to": "usecases-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.agent-bar",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.uc-variant-switch",
-    "event": "tap",
-    "to": "usecases-storyboard-variant-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.uc-edit",
-    "event": "tap",
-    "to": "usecases-edit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.uc-more",
-    "event": "tap",
-    "to": "usecases-storyboard-more",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-1",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-2",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-3",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-4",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-5",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-6",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-7",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-3a-1",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-3a-2",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-3b-1",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.step-3b-2",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow-drawer",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.drawer-close",
-    "event": "tap",
-    "to": "usecases-storyboard-long-flow",
-    "to_kind": "screen"
-  },
-  {
-    "from": "usecases-storyboard-long-flow-drawer.drawer-open-screen",
-    "event": "tap",
-    "to": "usecases-detail-world",
     "to_kind": "screen"
   },
   {
@@ -5409,6 +4227,654 @@
     "from": "usecases-world.r-installs-from",
     "event": "tap",
     "to": "usecases-relationship-type-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.sub-personas",
+    "event": "tap",
+    "to": "usecases-personas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.sub-objects",
+    "event": "tap",
+    "to": "usecases-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.btn-new-case",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.row-map-element",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.btn-mapping",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.btn-edit",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.btn-more",
+    "event": "tap",
+    "to": "usecases-delete-confirm",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.v-agent",
+    "event": "tap",
+    "to": "usecases-storyboard-variant-diff",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.v-add",
+    "event": "tap",
+    "to": "usecases-edit-dialog-variant",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.v-coverage",
+    "event": "tap",
+    "to": "usecases-storyboard-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.s1-target",
+    "event": "tap",
+    "to": "usecases-storyboard-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.s2-target",
+    "event": "tap",
+    "to": "usecases-storyboard-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.s3-target",
+    "event": "tap",
+    "to": "usecases-storyboard-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.so-group",
+    "event": "tap",
+    "to": "usecases-storyboard-list",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.so-title",
+    "event": "tap",
+    "to": "usecases-storyboard-list",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-list-sort-menu.so-status",
+    "event": "tap",
+    "to": "usecases-storyboard-list",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.list-button",
+    "event": "tap",
+    "to": "usecases-storyboard-list",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.toolbar-side-coverage",
+    "event": "tap",
+    "to": "usecases-storyboard-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.toolbar-side-personas",
+    "event": "tap",
+    "to": "usecases-personas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.toolbar-side-world",
+    "event": "tap",
+    "to": "usecases-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.toolbar-side-data",
+    "event": "tap",
+    "to": "usecases-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.uc-variant-switch",
+    "event": "tap",
+    "to": "usecases-storyboard-variant-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.uc-edit",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.uc-more",
+    "event": "tap",
+    "to": "usecases-storyboard-more",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.band-world",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.world-open",
+    "event": "tap",
+    "to": "usecases-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.world-close",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.cst-two",
+    "event": "tap",
+    "to": "usecases-constellation-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.cst-single",
+    "event": "tap",
+    "to": "usecases-constellation-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-world.cst-unknown",
+    "event": "tap",
+    "to": "usecases-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.btn-new-case",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.nav-card-fold",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.uc-sort",
+    "event": "tap",
+    "to": "usecases-list-sort-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.row-open-thread",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.row-present-ticket",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.row-review-comments",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.row-wire-flows",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.toolbar-side-personas",
+    "event": "tap",
+    "to": "usecases-personas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.toolbar-side-world",
+    "event": "tap",
+    "to": "usecases-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-list.toolbar-side-data",
+    "event": "tap",
+    "to": "usecases-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-branch.bd-back",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-branch.bd-close",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-branch.bd-cancel",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-branch.bd-save",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-branch-invalid.bd-back",
+    "event": "tap",
+    "to": "usecases-edit-dialog-variant",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-branch-invalid.bd-close",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-branch-invalid.bd-cancel",
+    "event": "tap",
+    "to": "usecases-edit-dialog-variant",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-trigger-state.dlg-close",
+    "event": "tap",
+    "to": "usecases-storyboard-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-trigger-state.tr-mode-action",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-trigger-state.dlg-cancel",
+    "event": "tap",
+    "to": "usecases-storyboard-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-edit-dialog-trigger-state.dlg-save",
+    "event": "tap",
+    "to": "usecases-storyboard-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.list-button",
+    "event": "tap",
+    "to": "usecases-storyboard-list",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.toolbar-side-coverage",
+    "event": "tap",
+    "to": "usecases-storyboard-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.toolbar-side-personas",
+    "event": "tap",
+    "to": "usecases-personas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.toolbar-side-world",
+    "event": "tap",
+    "to": "usecases-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.toolbar-side-data",
+    "event": "tap",
+    "to": "usecases-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.uc-variant-switch",
+    "event": "tap",
+    "to": "usecases-storyboard-variant-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.uc-edit",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.uc-more",
+    "event": "tap",
+    "to": "usecases-storyboard-more",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-1",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-2",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-3",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-4",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-5",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-6",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-7",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-3a-1",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-3a-2",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-3b-1",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow.step-3b-2",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.list-button",
+    "event": "tap",
+    "to": "usecases-storyboard-list",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-coverage",
+    "event": "tap",
+    "to": "usecases-storyboard-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-personas",
+    "event": "tap",
+    "to": "usecases-personas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-world",
+    "event": "tap",
+    "to": "usecases-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.toolbar-side-data",
+    "event": "tap",
+    "to": "usecases-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.agent-bar",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.uc-variant-switch",
+    "event": "tap",
+    "to": "usecases-storyboard-variant-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.uc-edit",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.uc-more",
+    "event": "tap",
+    "to": "usecases-storyboard-more",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-1",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-2",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-3",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-4",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-5",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-6",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-7",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-3a-1",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-3a-2",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-3b-1",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.step-3b-2",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.drawer-close",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow",
+    "to_kind": "screen"
+  },
+  {
+    "from": "usecases-storyboard-long-flow-drawer.drawer-open-screen",
+    "event": "tap",
+    "to": "usecases-storyboard-long-flow",
     "to_kind": "screen"
   }
 ]

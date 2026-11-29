@@ -98,6 +98,15 @@ describe("the Fit decision", () => {
     expect(forks[0].style.gridColumn).toBe("3");
   });
 
+  it("the lanes keep their full size while the main flow shrinks (design), and give up size only when Fit would get unreadable", () => {
+    const root = mount(longFlow);
+    expect($(".sb-flow", root).style.getPropertyValue("--sb-lane")).toBe("1");
+    // A flow so wide that even the lanes at 70 % cannot keep Fit above the readable limit: the lanes end at the smallest size.
+    natural = 4000;
+    resizeTo(1000);
+    expect($(".sb-flow", root).style.getPropertyValue("--sb-lane")).toBe("0.7");
+  });
+
   it("far out, the cards keep number, avatar and shot and drop their text", () => {
     natural = 10000;
     const root = mount(longFlow);

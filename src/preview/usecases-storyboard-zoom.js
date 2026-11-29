@@ -16,7 +16,11 @@ export const COMPACT_BELOW = 0.75;
 /** Below this scale the text would be unreadable even counter-scaled: the card keeps its number, avatar and shot. */
 export const TINY_BELOW = 0.3;
 // The text counter-scale makes the grid a little wider as it shrinks, so the fit is solved by a few passes.
-const FIT_PASSES = 5;
+const FIT_PASSES = 8;
+// The branch lanes keep their full size on screen while the main flow shrinks (design usecases-storyboard-long-flow). When that would
+// push Fit below READABLE_FIT (a narrow canvas, a right panel open), the lanes give up size step by step, never below the last entry.
+const LANE_SCALES = [1, 0.85, 0.7];
+const READABLE_FIT = 0.4;
 
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
@@ -42,8 +46,9 @@ export function createFlowZoom({ sectionEl, scrollEl, zoomEl, listEl, manual: in
   };
 
   /** Applies a scale to the grid; the wrapper takes the grid's scaled size so the scroller scrolls the real extent. */
-  function paint(next) {
+  function paint(next, lane = 1) {
     listEl.style.setProperty("--sb-zoom", String(next));
+    listEl.style.setProperty("--sb-lane", String(lane));
     listEl.style.transform = next === 1 ? "" : `scale(${next})`;
     listEl.dataset.size = next < TINY_BELOW ? "tiny" : next < COMPACT_BELOW ? "compact" : "full";
     listEl.dataset.scaled = String(next < 1);
@@ -55,6 +60,20 @@ export function createFlowZoom({ sectionEl, scrollEl, zoomEl, listEl, manual: in
 
   const state = () => ({ zoom: fitting ? "fit" : scale, scale, manual });
 
+  /** The largest scale (at most 1) at which the grid fits `available` px with the lanes at `lane`. */
+  function solve(lane, available) {
+    paint(1, lane);
+    const natural = listEl.scrollWidth;
+    let fit = natural > available ? clampScale(available / natural) : 1;
+    for (let pass = 0; pass < FIT_PASSES && fit < 1; pass++) {
+      paint(fit, lane);
+      const width = listEl.scrollWidth * fit;
+      if (width <= available + 0.5) break;
+      fit = clampScale(available / listEl.scrollWidth);
+    }
+    return fit;
+  }
+
   /** Decides and paints the scale. A hidden or unmeasured canvas (width 0) keeps what it had. */
   function layout() {
     const available = scrollEl.clientWidth - padX();
@@ -64,16 +83,14 @@ export function createFlowZoom({ sectionEl, scrollEl, zoomEl, listEl, manual: in
       paint(scale);
     } else {
       if (available <= 0) return;
-      paint(1);
-      const natural = listEl.scrollWidth;
-      let fit = natural > available ? clampScale(available / natural) : 1;
-      for (let pass = 0; pass < FIT_PASSES && fit < 1; pass++) {
-        paint(fit);
-        const width = listEl.scrollWidth * fit;
-        if (width <= available + 0.5) break;
-        fit = clampScale(available / listEl.scrollWidth);
+      let fit = 1;
+      let lane = 1;
+      for (const candidate of LANE_SCALES) {
+        lane = candidate;
+        fit = solve(candidate, available);
+        if (fit >= READABLE_FIT) break;
       }
-      paint(fit);
+      paint(fit, lane);
       scale = fit;
       fitting = manual === "fit" || fit < 1;
     }

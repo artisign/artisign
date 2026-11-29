@@ -4,13 +4,14 @@
 
 import { makeCardDraggable } from "./float-card.js";
 
-/** @typedef {"inspect" | "notes" | "comments" | "compare"} PanelId */
+/** @typedef {"inspect" | "notes" | "comments" | "coverage" | "compare"} PanelId */
 
 /** The panels, by id: their title and the section that holds their body. */
 const PANELS = /** @type {const} */ ({
   inspect: { title: "Inspect" },
   notes: { title: "Notes" },
   comments: { title: "Comments" },
+  coverage: { title: "Coverage" },
   compare: { title: "Differences" },
 });
 
@@ -47,6 +48,9 @@ export function createToolPanels({ panelEl, titleEl, contextEl, closeEl, gripEl,
     if (next === shown) return;
     shown = next;
     panelEl.hidden = next === null;
+    // CHR-1311: Coverage is wider than the column (size.uc-drawer); the stylesheet keys on this.
+    if (next === null) delete panelEl.dataset.panel;
+    else panelEl.dataset.panel = next;
     for (const [id, section] of Object.entries(sections)) section.hidden = id !== next;
     if (next !== null) {
       titleEl.textContent = PANELS[next].title;

@@ -27,7 +27,7 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
     const agentDocked = agentEl.style.left === "";
     const mode = stackMode({
       agentDocked,
-      agentShown: appEl.dataset.shellView !== "design-system" && appEl.dataset.shellView !== "usecases",
+      agentShown: appEl.dataset.shellView !== "design-system",
       agentFolded: agentEl.dataset.collapsed === "true",
       panelDocked: panelEl.style.left === "",
       panelShown: !panelEl.hidden,

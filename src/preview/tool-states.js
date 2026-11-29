@@ -1,9 +1,9 @@
 // CHR-1268 — which tools of the side tool bar apply where. A tool that is meant for the current view but cannot act right now is greyed out (`aria-disabled`, still focusable) and its hint says why. A tool that has no function in the view at all is hidden (CHR-1283: `views`). Pure: app.js hands in the view state and applies the answer.
 
 /**
- * The tool bar's config (CHR-1283, CHR-1288), in display order. `group: "canvas"` is for tools that act on the elements of the canvas (the top section), `group: "panel"` for tools that open a panel or switch what a panel shows (the bottom section); the divider sits between the groups. `views` lists the views a tool shows in; without it the tool shows everywhere (greyed where it cannot act). A new tool goes into one of the two groups by the same rule.
- * @typedef {"comment" | "inspect" | "flow" | "clusters" | "collapseAll" | "notes" | "comments" | "showResolved"} ToolKey
- * @type {readonly { key: ToolKey, group: "canvas" | "panel", views?: readonly string[] }[]}
+ * The tool bar's config (CHR-1283, CHR-1288), in display order. `group: "canvas"` is for tools that act on the elements of the canvas (the top section), `group: "panel"` for tools that open a panel or switch what a panel shows, `group: "pool"` for the Use Cases view's pools (CHR-1304: they switch which section the view shows); a divider sits between the groups. `views` lists the views a tool shows in; without it the tool shows everywhere (greyed where it cannot act). A new tool goes into one of the two groups by the same rule.
+ * @typedef {"comment" | "inspect" | "flow" | "clusters" | "collapseAll" | "notes" | "comments" | "showResolved" | "personas" | "world" | "objects"} ToolKey
+ * @type {readonly { key: ToolKey, group: "canvas" | "panel" | "pool", views?: readonly string[] }[]}
  */
 export const TOOLS = [
   { key: "comment", group: "canvas" },
@@ -14,7 +14,17 @@ export const TOOLS = [
   { key: "notes", group: "panel" },
   { key: "comments", group: "panel" },
   { key: "showResolved", group: "panel", views: ["screens", "board"] },
+  { key: "personas", group: "pool", views: ["usecases"] },
+  { key: "world", group: "pool", views: ["usecases"] },
+  { key: "objects", group: "pool", views: ["usecases"] },
 ];
+
+/** The Use Cases pools a tool opens: the tool's key is the section id of src/preview/usecases.js, its label the tool's name. */
+export const POOL_TOOLS = /** @type {const} */ ([
+  { key: "personas", label: "Personas" },
+  { key: "world", label: "World" },
+  { key: "objects", label: "Data objects" },
+]);
 
 /**
  * Whether a tool shows in a view; a hidden tool takes no space and no key.
@@ -63,12 +73,13 @@ function boardToolStates({ tileCount, openCount, clustersOn, anyExpanded }) {
 
 /**
  * @param {{ view: string, showMockup: boolean, comparing: boolean, hasScreen: boolean, board?: BoardToolView }} where `showMockup`: a mockup shows in the Screens view; `comparing`: Compare is on; `hasScreen`: a screen is open; `board`: the Board's state (only read there)
- * @returns {Record<"comment" | "inspect" | "notes" | "comments" | "flow", ToolState> & Partial<Record<"showResolved" | "clusters" | "collapseAll", ToolState>>}
+ * @returns {Record<"comment" | "inspect" | "notes" | "comments" | "flow", ToolState> & Partial<Record<"showResolved" | "clusters" | "collapseAll" | "personas" | "world" | "objects", ToolState>>}
  */
 export function toolStates({ view, showMockup, comparing, hasScreen, board }) {
   if (view === "usecases" || view === "design-system") {
     const reason = "Not available in this view";
-    return { comment: no(reason), inspect: no(reason), notes: no(reason), comments: no(reason), flow: no(reason) };
+    const greyed = { comment: no(reason), inspect: no(reason), notes: no(reason), comments: no(reason), flow: no(reason) };
+    return view === "usecases" ? { ...greyed, personas: OK, world: OK, objects: OK } : greyed;
   }
   if (view === "board") return boardToolStates(board ?? { commentsOn: false, tileCount: 0, openCount: 0, edgesOn: true, clustersOn: true, anyExpanded: false });
   if (showMockup) {

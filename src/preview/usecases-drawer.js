@@ -237,7 +237,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
       h(
         "div",
         { class: "sd-scroll" },
-        h("div", { class: "sd-actor" }, participantAvatar(p, "lg"), h("span", { class: "sd-actor-text" }, h("b", null, p.name), h("span", { class: "sd-tertiary" }, actorLine(p) + (step.via ? ` · via ${step.via}` : ""))), ctx.variantId && ctx.bundle.variant && badgeKind(step.change) ? [h("span", { class: "sb-spacer" }), changeBadge(badgeKind(step.change))] : null),
+        h("div", { class: "sd-actor" }, participantAvatar(p, "lg"), h("span", { class: "sd-actor-text" }, h("b", null, p.name), h("span", { class: "sd-tertiary" }, actorLine(p) + (step.via ? ` · via ${step.via}` : ""))), ctx.variantId && ctx.bundle.variant?.id === ctx.variantId && badgeKind(step.change) ? [h("span", { class: "sb-spacer" }), changeBadge(badgeKind(step.change))] : null),
         h("h2", { class: "sd-action", id: "sd-action" }, step.action),
         h("div", { class: "sd-media" }, media(ctx, step, found, scope)),
         h("div", { class: "sd-target" }, target(ctx, step, found, scope)),

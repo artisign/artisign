@@ -43,29 +43,43 @@ export function branchChange(ctx, branch) {
 const BRIEF_KEYS = { who: ["personas", "actors"], when: ["trigger"], goal: ["goal"], world: ["constellations", "state"] };
 
 /**
- * What the variant changes against the base, or `null` for the base flow. Only a variant bundle (`bundle.variant`) has a diff: while
- * a variant is loading, the controller still holds the previous bundle.
+ * What the variant changes against the base, or `null` for the base flow. Only the bundle of the selected variant has a diff: while
+ * another variant is loading, the controller still holds the previous bundle.
  * `ghosts`: removed main-flow steps by the step they followed (`null` = the start; an unknown one goes to the end).
  * `branchGhosts`: the same per branch. `removedBranches`: the removed base branches. `overridden`: brief cells the variant overrides.
  */
 export function diffOf(ctx) {
   const { bundle, variantId } = ctx;
-  if (!variantId || !bundle.variant) return null;
+  if (!variantId || bundle.variant?.id !== variantId) return null; // a variant switch renders the previous bundle for a moment: no diff of A under B
   const steps = bundle.use_case.steps ?? [];
-  const group = (list, known, endId) => {
+  /**
+   * Removed steps by the surviving step they hang after (`null` = the start). The base order decides: a step is anchored after the nearest
+   * base step before it that the variant kept, so adjacent removals keep their order whatever order the ops ran in (`after` names the
+   * predecessor at op time, which a later op may remove too). Without the base list, or for a step it lacks, `after` is the fallback;
+   * one that names no surviving step goes to the end.
+   */
+  const group = (list, kept, baseList, endId) => {
     const map = new Map();
     for (const step of list) {
-      const key = step.after === null || step.after === undefined ? null : known.has(step.after) ? step.after : endId;
+      const at = baseList.findIndex((b) => b.id === step.id);
+      let key;
+      if (at >= 0) {
+        key = null;
+        for (let i = at - 1; i >= 0; i--) if (kept.has(baseList[i].id)) { key = baseList[i].id; break; }
+      } else key = step.after === null || step.after === undefined ? null : kept.has(step.after) ? step.after : endId;
       map.set(key, [...(map.get(key) ?? []), step]);
     }
+    for (const [key, ghosts] of map) map.set(key, ghosts.sort((x, y) => baseList.findIndex((b) => b.id === x.id) - baseList.findIndex((b) => b.id === y.id)));
     return map;
   };
   const removed = bundle.removed_steps ?? [];
-  const ghosts = group(removed.filter((s) => s.branch === undefined), new Set(steps.map((s) => s.id)), steps.length > 0 ? steps[steps.length - 1].id : null);
+  const baseCase = ctx.base?.use_case;
+  const ghosts = group(removed.filter((s) => s.branch === undefined), new Set(steps.map((s) => s.id)), baseCase?.steps ?? [], steps.length > 0 ? steps[steps.length - 1].id : null);
   const branchGhosts = new Map();
   for (const branch of bundle.use_case.branches ?? []) {
     const mine = removed.filter((s) => s.branch === branch.id);
-    if (mine.length > 0) branchGhosts.set(branch.id, group(mine, new Set((branch.steps ?? []).map((s) => s.id)), (branch.steps ?? []).length > 0 ? branch.steps[branch.steps.length - 1].id : null));
+    const own = branch.steps ?? [];
+    if (mine.length > 0) branchGhosts.set(branch.id, group(mine, new Set(own.map((s) => s.id)), (baseCase?.branches ?? []).find((b) => b.id === branch.id)?.steps ?? [], own.length > 0 ? own[own.length - 1].id : null));
   }
   const raw = (ctx.source?.variants ?? []).find((v) => v.id === variantId);
   const overridden = new Set(raw ? Object.entries(BRIEF_KEYS).filter(([, keys]) => keys.some((key) => (key === "state" ? (raw.state ?? []).length > 0 : key === "actors" ? Object.entries(raw.actors ?? {}).some(([from, to]) => from !== to) : raw[key] !== undefined))).map(([cell]) => cell) : []);

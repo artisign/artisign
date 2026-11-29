@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { createStoryboard } from "./usecases-storyboard.js";
 import { makePool, baseBundle, variantBundle, rawUseCase } from "./usecases.test-helper.js";
+import { resolveUseCase } from "../usecases/resolve.ts";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -289,5 +290,43 @@ describe("the variant pill and menu", () => {
     $$("[role=menuitemradio]")[2].focus();
     board.show({ project: "/p", bundle: base, base, source: rawUseCase, variantId: "large", pool: makePool(), paused: null, handlers });
     expect(document.activeElement).toBe($("#sb-variant-trigger"));
+  });
+});
+
+describe("ghost positions follow the base order (CHR-1308 review)", () => {
+  const s = (id) => ({ id, actor: "dana", action: `Does ${id}`, target: { screen: "picker" } });
+  const baseCase = { ...baseBundle.use_case, steps: [s("s1"), s("s2"), s("s3"), s("s4")], branches: [{ id: "b", title: "B", from: "s3", when, steps: [s("b1"), s("b2"), s("b3")] }], variants: undefined };
+  const baseOnly = { ...baseBundle, use_case: baseCase };
+  const bundleFor = (ops, id = "v") => {
+    const r = resolveUseCase({ ...baseCase, personas: ["dana"] }, { id, title: id, when: { actor: ["human"] }, steps: ops });
+    return { ...baseBundle, use_case: r.use_case, variant: { id, title: id, when: {} }, removed_steps: r.removed_steps, removed_branches: r.removed_branches };
+  };
+  const trunk = () => $$(".sb-flow > .sb-step-item").map((li) => $("[data-step]", li)?.dataset.step ?? `ghost:${$("[data-ghost]", li).dataset.ghost}`);
+
+  it("adjacent removals in reverse op order stay in base order on the trunk", () => {
+    mount(bundleFor([{ op: "remove", step_id: "s2" }, { op: "remove", step_id: "s1" }]), { base: baseOnly, variantId: "v" });
+    expect(trunk()).toEqual(["ghost:s1", "ghost:s2", "s3", "s4"]);
+  });
+
+  it("removals around a kept step keep their places", () => {
+    mount(bundleFor([{ op: "remove", step_id: "s4" }, { op: "remove", step_id: "s3" }, { op: "remove", step_id: "s1" }]), { base: baseOnly, variantId: "v" });
+    expect(trunk()).toEqual(["ghost:s1", "s2", "ghost:s3", "ghost:s4"]);
+  });
+
+  it("adjacent removals in reverse op order stay in base order in a branch lane", () => {
+    mount(bundleFor([{ op: "remove", step_id: "b2" }, { op: "remove", step_id: "b1" }]), { base: baseOnly, variantId: "v" });
+    const order = $$(".sb-lane[data-branch=b] .sb-lane-steps > *").map((el) => el.dataset.step ?? `ghost:${el.dataset.ghost}`);
+    expect(order).toEqual(["ghost:b1", "ghost:b2", "b3"]);
+  });
+});
+
+describe("a variant switch (A to B)", () => {
+  it("draws no diff of A under the pill of B, and no brief-cell marks", () => {
+    mount(variant, { variantId: "large" }); // the bundle of "agent" is still on screen while "large" loads
+    expect(text($("#sb-variant-trigger"))).toBe("Large project");
+    expect($(".sb-badge")).toBeNull();
+    expect($(".sb-ghost")).toBeNull();
+    expect($(".sb-diff-summary")).toBeNull();
+    expect($$(".sb-cell[data-change]")).toEqual([]);
   });
 });

@@ -40,9 +40,9 @@ describe("pool shell geometry (CHR-1312)", () => {
     expect(rule(".uc-pool-title")).toMatch(/clip-path:\s*inset\(50%\)/);
   });
 
-  it("uses the chrome variables only: no colour of its own (the select chevron is a data URI)", () => {
+  it("uses the chrome variables only: no colour of its own (the select chevron is a data URI, a mask is #000)", () => {
     const block = css.slice(css.indexOf("CHR-1312 — the pool shell")).replaceAll(/url\("data:[^"]*"\)/g, "");
-    expect(block).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(block).not.toMatch(/#(?!000\b)[0-9a-fA-F]{3,8}\b/);
     expect(block).not.toMatch(/\brgba?\(/);
   });
 });

@@ -9,6 +9,7 @@ import { h, icon } from "./usecases-dom.js";
 import { createListPanel } from "./usecases-list.js";
 import { createStoryboard } from "./usecases-storyboard.js";
 import { renderCoverage } from "./usecases-coverage.js";
+import { createStepDrawer } from "./usecases-drawer.js";
 import { createListCard } from "./usecases-list-card.js";
 import { createMappingView } from "./usecases-mapping.js";
 import { createObjectPool } from "./usecases-object-pool.js";
@@ -71,7 +72,9 @@ const RELOAD_DEBOUNCE_MS = 120;
  *   onSectionChange?: (section: "cases" | "personas" | "world" | "objects") => void,
  *   onCaseChange?: () => void,
  *   coverageEl?: HTMLElement,
- * }} options
+ *   drawerEl?: HTMLElement,
+ *   onDrawerChange?: (open: boolean) => void,
+ * }} options `drawerEl` is the right slot's section for the step drawer (CHR-1303); `onDrawerChange` asks the shell to open or close it (the shell answers with `setDrawerShown`, or `closeDrawer` when the user closes it)
  */
 export function createUseCasesView(options) {
   const { rootEl } = options;
@@ -87,6 +90,7 @@ export function createUseCasesView(options) {
   let listFolded = false; // the left card is folded to the list button (a case was picked); an unfolded list stays until the next pick
   let autoSelected = false;
   let selectedWorldPart = "entities";
+  let drawerShown = false; // the step drawer is open in the right slot (the shell tells: setDrawerShown)
   let coverageOpen = false; // the Coverage panel (CHR-1311) is shown in the right column; the shell tells (setCoverageShown), this view draws into `options.coverageEl`
   let reportedCase = "false|"; // the case state last passed to `onCaseChange`
   let selectedStep = null; // the mapping view's focused step: survives a reload while the step still exists
@@ -205,7 +209,51 @@ export function createUseCasesView(options) {
   });
 
   // The use-case detail is the storyboard (CHR-1302): header, brief band, step cards with live screens, branch lanes, outcome.
-  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender });
+  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender, handlers: { onSelect: () => syncDrawer({ reveal: true }) } });
+
+  // CHR-1303: the step drawer of the selected step. The storyboard owns the selection, the shell owns the slot, this view joins them.
+  const drawer = options.drawerEl
+    ? createStepDrawer({
+        host: options.drawerEl,
+        fetchRender: options.fetchRender,
+        handlers: {
+          onClose: () => options.onDrawerChange?.(false),
+          onStep: (stepId) => storyboard.select(stepId, { reveal: true }),
+          onOpenScreen: (screen, node) => options.openScreen(screen, node),
+          onPickTarget: (stepId) => pickTarget(stepId),
+          onUnmap: (stepId) => unmapStep(stepId),
+        },
+      })
+    : null;
+
+  /** Brings the drawer in line with the selection: opens it for a selected step, redraws it, closes it when nothing is selected or the case is not on screen. */
+  function syncDrawer({ reveal = false } = {}) {
+    if (!drawer) return;
+    // A pinned drawer waits through the load of another case: it shows the old one until the new flow is there.
+    if (drawerShown && drawer.pinned() && detail?.loading && !detail.view) return;
+    // A pinned drawer also stays while the list is unfolded to pick the next case.
+    const stepId = coverageAvailable() || (drawer.pinned() && caseOnScreen()) ? storyboard.selected : null;
+    if (stepId === null) {
+      if (drawerShown) options.onDrawerChange?.(false);
+      return;
+    }
+    if (!drawerShown) return options.onDrawerChange?.(true); // the shell answers with setDrawerShown(true), which comes back here
+    drawer.show({ ...detailCtx(), project }, stepId);
+    if (reveal) storyboard.reveal();
+  }
+
+  /** Arrow keys walk the flow while the drawer is open and the keys are on a step card or in the drawer. */
+  rootEl.addEventListener("keydown", (event) => handleDrawerKey(event));
+  options.drawerEl?.addEventListener("keydown", (event) => handleDrawerKey(event));
+  function handleDrawerKey(event) {
+    if (!drawerShown || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    const target = /** @type {Element} */ (event.target);
+    if (target.closest?.("input, textarea, select, [contenteditable]") || !(target.closest?.("[data-step]") || options.drawerEl?.contains(target))) return;
+    const button = options.drawerEl?.querySelector(event.key === "ArrowLeft" ? '[data-sd="prev"]' : '[data-sd="next"]');
+    event.preventDefault();
+    if (button && !button.disabled) button.click();
+  }
 
   // --- Pool ------------------------------------------------------------------------------------------------------
 
@@ -766,6 +814,7 @@ export function createUseCasesView(options) {
     }
     syncListCard();
     renderCoverageSection();
+    if (drawerShown && !caseOnScreen()) syncDrawer(); // the case left the screen (a pool, a problem): its drawer goes with it
     root.dataset.shell = section === "personas" || section === "objects" ? "pool" : "";
     personaPool.setShown(visible && section === "personas");
     objectPool.setShown(visible && section === "objects");
@@ -793,7 +842,13 @@ export function createUseCasesView(options) {
     }
     if (detail.loading && !detail.view) return content.replaceChildren(h("div", { class: "uc-placeholder" }, "Loading…"));
     if (detail.error) return content.replaceChildren(h("div", { class: "uc-placeholder" }, h("p", null, detail.error)));
-    storyboard.show({ ...detailCtx(), project });
+    storyboard.show({ ...detailCtx(), project, keepOpen: drawer?.pinned() === true });
+    syncDrawer();
+  }
+
+  /** A case is on screen in the storyboard, the list folded or not. */
+  function caseOnScreen() {
+    return visible && section === "cases" && mode === "detail" && Boolean(detail?.view) && !detail.error;
   }
 
   /** CHR-1311: the Coverage tool applies while a case is open in the storyboard (not on the unfolded list, not in a pool, not in the mapping view). */
@@ -804,6 +859,7 @@ export function createUseCasesView(options) {
   /** Draws the Coverage panel's section and tells the shell when the tool's availability or the case it names changed. */
   function renderCoverageSection() {
     const available = coverageAvailable();
+    if (drawerShown && !available) syncDrawer(); // the list unfolded: its drawer goes with the case, unless it is pinned
     if (options.coverageEl) {
       if (coverageOpen && available && !detail.loading) renderCoverage(options.coverageEl, { ...detailCtx(), project });
       else if (!coverageOpen) options.coverageEl.replaceChildren();
@@ -1107,6 +1163,7 @@ export function createUseCasesView(options) {
       visible = false;
       syncListCard();
       renderCoverageSection();
+      syncDrawer(); // the tab left the screen: its drawer goes with it
       personaPool.setShown(false);
       objectPool.setShown(false);
       closeMenu();
@@ -1118,6 +1175,22 @@ export function createUseCasesView(options) {
     /** CHR-1311: whether the Coverage tool applies, and the id of the case it would show. */
     coverageAvailable,
     openCaseId: () => (coverageAvailable() ? detail.id : null),
+    /** The shell shows or hides the step drawer's section (CHR-1303): it draws the selected step on show. @param {boolean} on */
+    setDrawerShown(on) {
+      if (drawerShown === on) return;
+      drawerShown = on;
+      if (on) syncDrawer({ reveal: true });
+      else drawer?.hide();
+    },
+    /** The user closed the drawer (or another panel took its place): the selection goes, the focus returns to the card. */
+    closeDrawer({ restoreFocus = false } = {}) {
+      const stepId = storyboard.selected;
+      drawerShown = false;
+      drawer?.hide();
+      if (stepId === null) return;
+      storyboard.select(null, { notify: false });
+      if (restoreFocus) storyboard.focusStep(stepId);
+    },
     /** The shell shows or hides the Coverage panel. */
     setCoverageShown(on) {
       coverageOpen = on;
@@ -1138,6 +1211,7 @@ export function createUseCasesView(options) {
       project = options.getProject();
       loadedFor = null;
       detail = null;
+      syncDrawer();
       shownInvalid = "";
       pendingInvalid = null;
       selectedStep = null;
@@ -1190,7 +1264,7 @@ export function createUseCasesView(options) {
       await openCase(id);
     },
     openCase,
-    /** No UI entry any more: the storyboard has no "Show on screens". The stale-mapping actions of this view move to the step drawer (CHR-1303); until then the controller tests open it directly. */
+    /** No UI entry any more: the storyboard has no "Show on screens", and the stale-mapping actions now live in the step drawer (CHR-1303). The view stays until CHR-1309; the controller tests open it directly. */
     showMapping,
     /** The left card's parts, for the shell to wire dragging and resizing to (app.js). */
     listCard: { cardEl: listCard.cardEl, gripEl: listCard.gripEl, resizeEl: listCard.resizeEl, liveEl: listCard.liveEl },

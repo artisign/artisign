@@ -1,7 +1,8 @@
 // Use Cases tab — the storyboard (design chr-1301: usecases-storyboard, -world, -more). A case opens as a header with its brief
 // band, then the flow left to right as step cards with the mapped screen live in each card, branch lanes under their fork step,
-// and the outcome card closing the main flow. Clicking a card (or Enter on it) selects it; the drawer for the selected step is
-// CHR-1303. Read only: the controller owns every tool call (usecases-api.js, ADR-010).
+// and the outcome card closing the main flow. Clicking a card (or Enter on it) selects it, clicking the selected card again clears it;
+// the drawer for the selected step is usecases-drawer.js (CHR-1303, the controller joins the two). Read only: the controller owns
+// every tool call (usecases-api.js, ADR-010).
 //
 // Layout: one CSS grid. The main steps sit in one row (a column each, the outcome card in the last), the branch lanes of a fork in a
 // row of their own under it, starting at the fork step's column. The DOM order is the reading order (a fork's lanes follow their
@@ -32,13 +33,33 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
   let shownKey = null; // use case + variant on screen: another one starts without selection and with the world panel closed
   let renderBundle = null; // renders are fetched once per bundle; a reload (a new bundle) fetches them again
   let renders = new Map();
+  let board = null; // the board on screen
 
   const cachedRender = (screen, project) => {
     if (!renders.has(screen)) renders.set(screen, Promise.resolve(fetchRender(screen, project)));
     return renders.get(screen);
   };
 
-  /** @param {Record<string, any>} ctx the detail context of the controller plus `project` */
+  const cards = () => (board ? [...board.querySelectorAll("[data-step]")] : []);
+
+  /**
+   * Selects a step (null clears): marks its card and, with `reveal`, scrolls it into view. `notify: false` is for the owner that
+   * already knows (the drawer closed).
+   * @param {string | null} stepId
+   */
+  function select(stepId, { notify = true, reveal = false } = {}) {
+    selected = stepId;
+    for (const card of cards()) {
+      const on = card.dataset.step === stepId;
+      card.classList.toggle("is-selected", on);
+      if (on) card.setAttribute("aria-current", "step");
+      else card.removeAttribute("aria-current");
+      if (on && reveal) card.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    }
+    if (notify) handlers.onSelect?.(stepId);
+  }
+
+  /** @param {Record<string, any>} ctx the detail context of the controller plus `project`; `keepOpen`: a pinned drawer follows to the first step of another case */
   function show(ctx) {
     const { bundle, base, variantId } = ctx;
     const useCase = bundle.use_case;
@@ -46,6 +67,7 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
     const focusedStep = root.contains(document.activeElement) ? document.activeElement?.closest?.("[data-step]")?.dataset.step : null;
     const scroller = root.querySelector(".sb-flow-scroll");
     const scrollLeft = key === shownKey ? (scroller?.scrollLeft ?? 0) : 0;
+    const follow = key !== shownKey && ctx.keepOpen === true ? selected : null; // a pinned drawer stays open: on the same step when the other flow has it, else on the first
     if (key !== shownKey) {
       selected = null;
       worldOpen = false;
@@ -68,6 +90,7 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
 
     const flow = buildFlow(ctx, w, loader);
     const stepIds = new Set(flow.stepIds);
+    if (follow !== null) selected = stepIds.has(follow) ? follow : (flow.stepIds[0] ?? null);
     if (selected !== null && !stepIds.has(selected)) selected = null;
 
     const head = h("div", { class: "sb-head-wrap" });
@@ -91,41 +114,41 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
     draw();
     if (worldOpen) head.querySelector("#sb-cell-world")?.classList.add("is-open");
 
-    const board = h("section", { class: "sb", dataset: { case: useCase.id }, "aria-label": `Use case ${useCase.id}` }, head, flow.el);
-    board.addEventListener("click", (event) => {
+    const next = h("section", { class: "sb", dataset: { case: useCase.id }, "aria-label": `Use case ${useCase.id}` }, head, flow.el);
+    const toggle = (stepId) => select(stepId === selected ? null : stepId);
+    next.addEventListener("click", (event) => {
       const card = event.target.closest?.("[data-step]");
-      if (card && board.contains(card)) select(card.dataset.step);
+      if (card && next.contains(card)) toggle(card.dataset.step);
     });
-    board.addEventListener("keydown", (event) => {
+    next.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && event.target.matches?.("[data-step]")) {
         event.preventDefault();
-        select(event.target.dataset.step);
+        toggle(event.target.dataset.step);
       }
     });
 
-    function select(stepId) {
-      selected = stepId;
-      for (const card of board.querySelectorAll("[data-step]")) {
-        const on = card.dataset.step === stepId;
-        card.classList.toggle("is-selected", on);
-        if (on) card.setAttribute("aria-current", "step");
-        else card.removeAttribute("aria-current");
-      }
-      handlers.onSelect?.(stepId);
-    }
-
+    board = next;
     fill(root, board);
     if (selected !== null) {
-      const card = [...board.querySelectorAll("[data-step]")].find((el) => el.dataset.step === selected);
+      const card = cards().find((el) => el.dataset.step === selected);
       card?.classList.add("is-selected");
       card?.setAttribute("aria-current", "step");
     }
     if (scrollLeft > 0) board.querySelector(".sb-flow-scroll").scrollLeft = scrollLeft;
-    if (focusedStep) [...board.querySelectorAll("[data-step]")].find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
+    if (focusedStep) cards().find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
   }
 
   return {
     show,
+    select,
+    /** Scrolls the selected card into view (the drawer took room from the canvas). */
+    reveal() {
+      if (selected !== null) cards().find((card) => card.dataset.step === selected)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    },
+    /** Moves the focus to a step's card (the drawer closed). @param {string | null} stepId */
+    focusStep(stepId) {
+      if (stepId !== null) cards().find((card) => card.dataset.step === stepId)?.focus({ preventScroll: true });
+    },
     /** Selected step id, or null. */
     get selected() {
       return selected;
@@ -133,6 +156,7 @@ export function createStoryboard({ root, fetchRender, handlers = {} }) {
     hide() {
       loader?.dispose();
       loader = null;
+      board = null;
       root.replaceChildren();
     },
   };

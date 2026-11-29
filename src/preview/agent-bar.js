@@ -58,7 +58,7 @@ export function writingScreen({ feed, connected, now }) {
  *   onSelect: (event: object) => void,
  * }} args `topbarEl` holds the Live chip and Follow control the top bar shows in the views that have no Agent bar (Design System, Use Cases); the stylesheet picks which of the two sets shows.
  */
-export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, onSelect }) {
+export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, onSelect, onUnfoldWhileAutoFolded }) {
   const $ = (id) => /** @type {HTMLElement} */ (barEl.querySelector(`#${id}`));
   const foldEl = /** @type {HTMLButtonElement} */ ($("agent-bar-fold"));
   const foldIconEl = $("agent-bar-fold-icon");
@@ -96,7 +96,14 @@ export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, o
     if (folded && bodyEl.contains(document.activeElement)) foldEl.focus();
   }
   foldEl.addEventListener("click", () => {
-    if (autoFolded) return; // the panel holds it folded; unfolding would only flip the stored choice unseen
+    if (autoFolded) {
+      // The panel holds it folded. The step drawer (CHR-1303) gives way instead: unfolding the bar closes it, and the bar opens.
+      if (onUnfoldWhileAutoFolded?.() !== true) return;
+      userFolded = false;
+      writeBoolPref(storage, FOLD_KEY, false);
+      applyFold();
+      return;
+    }
     userFolded = !userFolded;
     writeBoolPref(storage, FOLD_KEY, userFolded);
     applyFold();

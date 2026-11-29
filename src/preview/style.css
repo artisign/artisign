@@ -12983,3 +12983,130 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 .comment-popover-locked {
   padding: var(--space-md);
 }
+
+/* ==========================================================================================================
+   CHR-1305 — the Use Cases tab's left card (design `nav-card` of `usecases-storyboard-list`) and the list button it folds to
+   (design `list-button`). The card floats like the Screens card and shares its width variable; folded it is the button, which
+   takes the place the card was left in.
+   ========================================================================================================== */
+
+#uc-list-card {
+  position: absolute;
+  z-index: 20;
+  top: var(--shell-top);
+  bottom: 18px; /* the zoom pill's bottom line, as the Screens card */
+  left: var(--space-xl);
+  width: var(--size-nav-card);
+}
+
+#uc-list-card[hidden] {
+  display: none;
+}
+
+.uc-list-card-count {
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-list-card-spacer {
+  flex: 1;
+}
+
+#uc-list-card-new[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+/* The list inside the card: the card's own background, no column border. */
+.uc-list-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.uc-list-button {
+  position: absolute;
+  z-index: 20;
+  top: var(--shell-top);
+  left: var(--space-xl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-list-button-w, 52px);
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-frame);
+  background: var(--chrome-float);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--chrome-shadow-card);
+  color: var(--chrome-text-secondary);
+  cursor: pointer;
+}
+
+.uc-list-button[hidden] {
+  display: none;
+}
+
+.uc-list-button:hover {
+  color: var(--chrome-text);
+}
+
+.uc-list-button:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 2px;
+}
+
+.uc-list-button-icon {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.uc-list-button-count {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 16px;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-chip);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--chrome-workspace);
+}
+
+/* Interim, until the tool bar of the Stitch chrome takes the sections (CHR-1304): with the list out of the side bar the section tabs
+   float as a pill beside the card, and the case page leaves room for the card or the button. */
+.uc-root[data-section="cases"] .uc-side {
+  position: absolute;
+  z-index: 5;
+  top: var(--shell-top);
+  left: 88px;
+  width: auto;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-float);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.uc-root[data-section="cases"] .uc-subnav {
+  border-bottom: 0;
+}
+
+.uc-root[data-section="cases"] .uc-main {
+  margin: 52px 0 0 88px;
+}
+
+/* While the card is open the interim section pill steps aside to the card's right edge. */
+.uc-root[data-section="cases"]:has(+ #uc-list-card:not([hidden])) .uc-side {
+  left: calc(var(--space-xl) + var(--size-nav-card) + var(--space-md));
+}
+
+/* The list's search is the Stitch find field: a pill. */
+#uc-list-card .uc-search-input {
+  border-radius: var(--radius-pill);
+}

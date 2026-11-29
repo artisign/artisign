@@ -2866,6 +2866,8 @@ function setupCardFold(panelEl, collapseBtn, prefKey) {
 setupCardFold(sidebarScreensEl, sidebarScreensCollapseBtn, "artisign.sidebar-screens.collapsed");
 // The grip moves the card; where it was left is remembered per viewer.
 makeCardDraggable({ cardEl: sidebarScreensEl, gripEl: sidebarScreensGripEl, storage: prefsStorage, key: "artisign.sidebar-screens.position", label: "Screens card", liveEl: document.getElementById("sidebar-screens-live") });
+// CHR-1305: the Use Cases tab's list card moves and resizes like it (its own remembered place, the one shared width).
+makeCardDraggable({ cardEl: useCases.listCard.cardEl, gripEl: useCases.listCard.gripEl, storage: prefsStorage, key: "artisign.uc-list-card.position", label: "Use cases card", liveEl: useCases.listCard.liveEl });
 
 // CHR-1281 — the panels' widths. The width is a CSS variable on #app; only the cards, the tool bar beside the left card and the mockup row's reserve follow it. The Screens and Board canvases keep their constant pad (style.css `--canvas-pad-left`), so a resize never moves them or the breadcrumb: a wider panel simply floats over more of the canvas until the next Fit, which measures the cards as they are.
 const setPanelVar = (name, value) => (value === null ? appEl.style.removeProperty(name) : appEl.style.setProperty(name, `${value}px`));
@@ -2894,8 +2896,8 @@ rightPanel = makePanelResizable({
   onCommit: afterPanelResize,
 });
 leftPanel = makePanelResizable({
-  handleEls: [document.getElementById("sidebar-screens-resize")],
-  cardEls: [sidebarScreensEl],
+  handleEls: [document.getElementById("sidebar-screens-resize"), useCases.listCard.resizeEl],
+  cardEls: [sidebarScreensEl, useCases.listCard.cardEl],
   edge: "right",
   ...LEFT_PANEL,
   storage: prefsStorage,

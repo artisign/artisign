@@ -7,6 +7,7 @@
 
 import { h, icon } from "./usecases-dom.js";
 import { createListPanel } from "./usecases-list.js";
+import { createListCard } from "./usecases-list-card.js";
 import { renderDetail } from "./usecases-detail.js";
 import { createMappingView } from "./usecases-mapping.js";
 import { renderPersonaList, renderPersonaPage, renderObjectList, renderObjectPage, CARD_PAGE, LIST_PAGE } from "./usecases-pool.js";
@@ -77,6 +78,7 @@ export function createUseCasesView(options) {
   let sort = "group";
   let reloadTimer = null;
   let loadedFor = null;
+  let listFolded = false; // the left card is folded to the list button (a case was picked); an unfolded list stays until the next pick
   let autoSelected = false;
   let poolQuery = "";
   let objectQuery = "";
@@ -106,7 +108,6 @@ export function createUseCasesView(options) {
 
   const subnav = h("nav", { class: "uc-subnav", "aria-label": "Use Cases sections" }, SECTIONS.map((s) => h("button", { type: "button", class: "chrome-tab uc-subtab", dataset: { section: s.id }, "aria-pressed": "false", onClick: () => setSection(s.id) }, s.label)), h("span", { class: "uc-map-spacer" }), h("button", { type: "button", class: "chrome-icon-btn", id: "uc-add", onClick: () => addForSection() }, icon("add")));
   const addButton = subnav.querySelector("#uc-add");
-  const casesPanelEl = h("div", { class: "uc-side-panel", dataset: { section: "cases" } });
   const personasPanelEl = h("div", { class: "uc-side-panel", dataset: { section: "personas" }, hidden: true });
   const objectsPanelEl = h("div", { class: "uc-side-panel", dataset: { section: "objects" }, hidden: true });
   const worldPanelEl = h("div", { class: "uc-side-panel uc-world-nav", dataset: { section: "world" }, hidden: true });
@@ -118,13 +119,25 @@ export function createUseCasesView(options) {
   const objectSummary = h("div", { class: "uc-result" });
   const objectListEl = h("div", { class: "uc-plist" });
   objectsPanelEl.append(h("div", { class: "uc-search" }, icon("search"), objectSearch), objectSummary, objectListEl);
-  const side = h("aside", { class: "uc-side" }, subnav, casesPanelEl, personasPanelEl, worldPanelEl, objectsPanelEl);
+  const side = h("aside", { class: "uc-side" }, subnav, personasPanelEl, worldPanelEl, objectsPanelEl);
   const toast = h("div", { class: "uc-toast", role: "status", hidden: true });
   const notice = h("div", { class: "uc-toast uc-notice", role: "status", hidden: true });
   const content = h("div", { class: "uc-content" });
   const main = h("main", { class: "uc-main" }, toast, notice, content);
   const root = h("div", { class: "uc-root", dataset: { mode: "detail" } }, side, main);
   rootEl.append(root);
+
+  // CHR-1305: the case list is the Stitch left card (a float card, or the list button while a case is open), not a column of the side bar.
+  const listCard = createListCard({
+    parent: rootEl,
+    onNew: () => addForSection(),
+    onFoldChange: (folded) => {
+      listFolded = folded;
+      syncListCard();
+    },
+  });
+  const casesPanelEl = h("div", { class: "uc-side-panel uc-list-panel", dataset: { section: "cases" } });
+  listCard.bodyEl.append(casesPanelEl);
 
   const listPanel = createListPanel(casesPanelEl, {
     onQuery: (text) => {
@@ -141,7 +154,12 @@ export function createUseCasesView(options) {
       loadList();
     },
     onSortMenu: openSortMenu,
-    onOpenCase: (id) => openCase(id),
+    onOpenCase: (id) => {
+      listFolded = true; // picking a case folds the card again, focus goes to the button that stands in for it
+      const opening = openCase(id); // sets the open case (and so the button) before its first await
+      listCard.buttonEl.focus();
+      return opening;
+    },
     onToggleGroup: toggleGroup,
     onMore: loadMore,
     onActive: (key) => {
@@ -518,6 +536,7 @@ export function createUseCasesView(options) {
   async function autoSelectFirst(req) {
     const open = async (id) => {
       autoSelected = true;
+      listFolded = true; // the landing case is open: the list is its button
       await openCase(id);
     };
     if (list.mode === "flat") {
@@ -728,10 +747,22 @@ export function createUseCasesView(options) {
 
   // --- Rendering -------------------------------------------------------------------------------------------------
 
+  /** The left card: the list in cases, folded to the button while a case is open. Nothing open (or a deleted case) unfolds it. */
+  function syncListCard() {
+    const open = Boolean(detail?.id);
+    listCard.setShown(visible && section === "cases");
+    listCard.setFoldable(open);
+    listCard.setFolded(listFolded);
+    listCard.setCount(list.counts?.use_cases ?? pool.counts?.use_cases ?? list.total);
+    const paused = pausedReason();
+    listCard.setNewPaused(paused, "New use case");
+  }
+
   function renderAll() {
     root.dataset.mode = mode;
     for (const button of subnav.querySelectorAll(".uc-subtab")) button.setAttribute("aria-pressed", String(button.dataset.section === section));
-    casesPanelEl.hidden = section !== "cases";
+    root.dataset.section = section;
+    syncListCard();
     personasPanelEl.hidden = section !== "personas";
     objectsPanelEl.hidden = section !== "objects";
     worldPanelEl.hidden = section !== "world";
@@ -963,6 +994,7 @@ export function createUseCasesView(options) {
     if (!res.ok) return showToast(res.message, []);
     reportWrite(res.data, "Use case deleted.");
     detail = null;
+    listFolded = false; // nothing is open any more: the list is the page again
     mode = "detail";
     autoSelected = false;
     renderAll();
@@ -1075,17 +1107,23 @@ export function createUseCasesView(options) {
     /** The tab was opened: loads on first show / after a project switch; later shows only re-render (live events keep it current). */
     async show() {
       visible = true;
+      syncListCard();
       project = options.getProject();
       if (project && loadedFor !== project) await start();
     },
     hide() {
       visible = false;
+      syncListCard();
       closeMenu();
     },
     /** `/`: focus the search field of the current section. Returns whether there was one to focus (not in the mapping view). */
     focusSearch() {
       if (mode === "mapping") return false;
-      if (section === "cases") listPanel.focusSearch();
+      if (section === "cases") {
+        listFolded = false; // `/` unfolds the card to search
+        syncListCard();
+        listPanel.focusSearch();
+      }
       else (section === "personas" ? personaSearch : objectSearch).focus();
       return true;
     },
@@ -1142,9 +1180,12 @@ export function createUseCasesView(options) {
       project = options.getProject();
       if (loadedFor !== project) await start();
       section = "cases";
+      listFolded = true;
       await openCase(id);
     },
     openCase,
+    /** The left card's parts, for the shell to wire dragging and resizing to (app.js). */
+    listCard: { cardEl: listCard.cardEl, gripEl: listCard.gripEl, resizeEl: listCard.resizeEl, liveEl: listCard.liveEl },
     /** What the scale proof reads. */
     stats: () => ({ rendered: listPanel.renderedRows(), rows: listPanel.totalRows(), total: list.total, mode: list.mode }),
     isLoaded: () => loadedFor === project && pool.loaded,

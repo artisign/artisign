@@ -208,7 +208,7 @@ describe("with use cases", () => {
     expect($$(".uc-group-row .uc-group-name").map((n) => n.textContent)).toEqual(["mapping", "elements", "personas"]);
     expect($$(".uc-group-row .uc-group-count").map((n) => n.textContent)).toEqual(["2", "2", "1"]);
     expect($(".uc-list-row.is-selected .uc-list-title").textContent).toBe("Case 1");
-    expect($(".uc-title").textContent).toBe("Case 1"); // the detail comes from get_use_case
+    expect($(".sb-title").textContent).toBe("Case 1"); // the detail comes from get_use_case
     expect(calls.some((c) => c.tool === "get_use_case")).toBe(true);
     expect($(".uc-guide")).toBeNull();
   });
@@ -260,7 +260,7 @@ describe("with use cases", () => {
       input.dispatchEvent(new Event("input"));
       await new Promise((r) => setTimeout(r, 400));
       await flush();
-      expect($(".uc-title").textContent).toBe("Case 3"); // the search moved the detail to the first hit
+      expect($(".sb-title").textContent).toBe("Case 3"); // the search moved the detail to the first hit
       expect(card().hidden).toBe(false); // while the list is being used it stays open
       input.value = "";
       input.dispatchEvent(new Event("input"));
@@ -272,7 +272,7 @@ describe("with use cases", () => {
       }
       $$("#uc-list-card .uc-list-row").find((row) => row.textContent.includes("Case 2")).click();
       await flush();
-      expect($(".uc-title").textContent).toBe("Case 2");
+      expect($(".sb-title").textContent).toBe("Case 2");
       expect(card().hidden).toBe(true);
       expect(button().hidden).toBe(false);
     });
@@ -348,7 +348,7 @@ describe("with use cases", () => {
     // the hit sits in a group the search opens, and the detail moves to it
     expect($$(".uc-list-row .uc-list-title").map((el) => el.textContent)).toEqual(["Case 3"]);
     expect($(".uc-list-row.is-selected .uc-list-title").textContent).toBe("Case 3");
-    expect($(".uc-title").textContent).toBe("Case 3");
+    expect($(".sb-title").textContent).toBe("Case 3");
   });
 
   it("an SSE usecases event reloads the list and the open detail", async () => {
@@ -497,7 +497,7 @@ describe("with use cases", () => {
     expect($("#uc-add").dataset.tooltip).toBe("Saving is paused until usecases/personas.json is fixed.");
     goTo("objects");
     await flush();
-    expect($(".uc-plist").textContent).toBe("Data objects could not be loaded.");
+    expect($("#uc-objects-nav .uc-pool-nav-list").textContent).toBe("Data objects could not be loaded.");
     goTo("world");
     await flush();
     expect($("#uc-world-entities tr[data-id=leo]")).not.toBeNull(); // the world read applies although the pool read failed
@@ -521,7 +521,7 @@ describe("with use cases", () => {
     expect($(".uc-toast:not(.uc-notice)").textContent).toContain("broken.json");
   });
 
-  it("while entries are skipped, + / Edit / + Variant say saving is paused (focusable, not disabled) and open nothing; the copy says \"agent\"", async () => {
+  it("while entries are skipped, + / Edit say saving is paused (focusable, not disabled) and open nothing; the copy says \"agent\"", async () => {
     store.invalid = { warnings: [{ kind: "invalid_file", target: "persona:x", message: "usecases/personas.json personas[0] (x) is not loaded: name: Invalid input" }] };
     await import("./app.js");
     await flush();
@@ -531,14 +531,12 @@ describe("with use cases", () => {
     expect(add.getAttribute("aria-disabled")).toBe("true");
     expect(add.disabled).toBe(false);
     expect(add.dataset.tooltip).toBe(reason);
-    const edit = $$(".uc-actions .chrome-btn").find((b) => b.textContent.includes("Edit"));
+    const edit = $("#sb-edit");
     expect(edit.getAttribute("aria-disabled")).toBe("true");
     expect(edit.dataset.tooltip).toBe(reason);
-    expect($(".uc-variant-chip[data-kind=add]").getAttribute("aria-disabled")).toBe("true");
     calls.length = 0;
     add.click();
     edit.click();
-    $(".uc-variant-chip[data-kind=add]").click();
     await flush();
     expect(calls.some((c) => c.path === "/api/use-case")).toBe(false);
     expect($(".uc-dialog")).toBeNull();
@@ -588,7 +586,7 @@ describe("with use cases", () => {
       const worldReason = "Saving is paused until usecases/world.json is fixed.";
       expect($("#uc-add").getAttribute("aria-disabled")).toBe("true");
       expect($("#uc-add").dataset.tooltip).toBe(worldReason);
-      const edit = $$(".uc-actions .chrome-btn").find((b) => b.textContent.includes("Edit"));
+      const edit = $("#sb-edit");
       expect(edit.getAttribute("aria-disabled")).toBe("true");
       goTo("personas");
       await flush();
@@ -602,7 +600,7 @@ describe("with use cases", () => {
 
     it("Data objects: New data object and the object pencil", async () => {
       await visit("objects");
-      await checkPaused([".uc-io-pencil", ".uc-page-head .uc-actions button"]);
+      await checkPaused([".uc-io-pencil", ".uc-pool-actions button"]);
     });
 
     it("World: the New … buttons, Generate and the edit links", async () => {
@@ -739,9 +737,7 @@ describe("review fixes", () => {
     await flush();
     await openTab();
     calls.length = 0;
-    $$(".uc-actions button")
-      .find((b) => b.textContent.includes("Edit"))
-      .click();
+    $("#sb-edit").click();
     await flush();
     expect(calls.some((c) => c.path === "/api/use-case")).toBe(true);
     expect($("dialog.uc-dialog")).not.toBeNull();
@@ -1050,7 +1046,7 @@ describe("pool sub-nav and the tool bar (CHR-1312)", () => {
     expect(pressed()).toEqual([]);
     expect($("#uc-personas-nav").hidden).toBe(true);
     expect($(".uc-root").dataset.shell).toBe("");
-    expect($(".uc-title")).not.toBeNull(); // the open case is back
+    expect($(".sb-title")).not.toBeNull(); // the open case is back
   });
 
   it("the nav card follows the tab: hidden with the Use Cases tab", async () => {

@@ -14216,3 +14216,15 @@ dialog.uc-float-dialog {
 .uc-float-dialog .uc-preview:empty {
   display: none;
 }
+
+/* A trait stored on a dimension of the other scope: read only, on the field fill without the control look (CHR-1312). */
+.uc-float-dialog .uc-trait-readonly {
+  display: flex;
+  align-items: center;
+  height: var(--size-field-lg);
+  padding: 0 var(--space-lg);
+  border-radius: var(--radius-md);
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-base);
+}

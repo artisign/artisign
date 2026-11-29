@@ -306,6 +306,31 @@ describe("persona dialogs", () => {
     expect(byText("button", "Delete", dialog)).toBeTruthy();
   });
 
+  it("a stored trait on a constellation dimension is a read-only row that Save keeps; no select is offered for it, nor for one the persona has no value for", async () => {
+    store.dimensions = [
+      ...store.dimensions,
+      { id: "household", name: "Household", scope: "constellations", values: [{ id: "single", label: "Single" }, { id: "couple", label: "Couple" }] },
+      { id: "channel", name: "Channel", scope: "constellations", values: [{ id: "web", label: "Web" }] },
+    ];
+    store.personas[0] = { ...store.personas[0], traits: { ...store.personas[0].traits, household: "single" } };
+    await openPool();
+    $('.uc-persona-row[data-persona="dana"]').click();
+    await flush();
+    const dialog = $("dialog.float-dialog");
+    const selects = $$(".uc-trait-grid select", dialog).map((s) => s.getAttribute("aria-label"));
+    expect(selects).toEqual(["Project size", "Actor type"]); // no select for Household, none for Channel
+    const row = $(".uc-trait-row.is-readonly", dialog);
+    expect(row.textContent).toContain("Household");
+    expect(row.textContent).toContain("constellations");
+    expect(row.textContent).toContain("Single");
+    expect($("select, input", row)).toBeNull();
+    expect($$(".uc-trait-grid", dialog)[0].textContent).not.toContain("Channel");
+    type($("input[autofocus]", dialog), "Dana B");
+    footerButton("Save persona").click();
+    await flush();
+    expect(writes()[0].body.personas[0].traits).toEqual({ size: "small", actor: "human", household: "single" });
+  });
+
   it("the World link of the traits note closes the dialog and opens World", async () => {
     store.dimensions = [...store.dimensions, { id: "household", name: "Household", scope: "constellations", values: [{ id: "single", label: "Single" }] }];
     await openPool();

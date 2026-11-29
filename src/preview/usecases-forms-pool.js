@@ -220,6 +220,11 @@ export async function openPersonaDialog(options) {
   const traitRows = pool.dimensions
     .filter((dimension) => (dimension.scope ?? "personas") === "personas" || draft.traits[dimension.id] !== undefined)
     .map((dimension) => {
+      if ((dimension.scope ?? "personas") !== "personas") {
+        // Stored from older data: shown as it is, with its scope, never editable here (it stays in the draft and is saved unchanged).
+        const shown = dimension.values.find((v) => v.id === draft.traits[dimension.id])?.label ?? draft.traits[dimension.id];
+        return h("div", { class: "uc-trait-row is-readonly" }, h("span", { class: "uc-trait-label" }, dimension.name, h("span", { class: "uc-label-hint" }, " · constellations")), h("span", { class: "uc-trait-readonly", role: "text" }, shown));
+      }
       const select = selectInput({ options: [{ value: "", label: "Any" }, ...dimension.values.map((v) => ({ value: v.id, label: v.label }))], value: draft.traits[dimension.id] ?? "", ariaLabel: dimension.name, onChange: (value) => { draft.traits[dimension.id] = value; touch(); } });
       select.id = nextId("uc-trait");
       return h("div", { class: "uc-trait-row" }, h("label", { class: "uc-trait-label", for: select.id }, dimension.name, (dimension.scope ?? "personas") === "personas" ? null : h("span", { class: "uc-label-hint" }, " · constellations")), select);

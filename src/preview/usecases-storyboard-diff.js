@@ -53,23 +53,33 @@ export function diffOf(ctx) {
   if (!variantId || bundle.variant?.id !== variantId) return null; // a variant switch renders the previous bundle for a moment: no diff of A under B
   const steps = bundle.use_case.steps ?? [];
   /**
-   * Removed steps by the surviving step they hang after (`null` = the start). The base order decides: a step is anchored after the nearest
-   * base step before it that the variant kept, so adjacent removals keep their order whatever order the ops ran in (`after` names the
-   * predecessor at op time, which a later op may remove too). Without the base list, or for a step it lacks, `after` is the fallback;
-   * one that names no surviving step goes to the end.
+   * Removed steps by the surviving step they hang after (`null` = the start). `after` is the predecessor at op time and stays the
+   * anchor; one that names another removed step is followed through that step's own `after` (adjacent removals, in any op order).
+   * Only when the chain names nothing known (a step the variant added and later dropped) the base order decides: the nearest base
+   * step before it that survives, else the end. Ghosts of one anchor keep their base order.
    */
   const group = (list, kept, baseList, endId) => {
+    const byId = new Map(list.map((g) => [g.id, g]));
+    const baseAt = (id) => baseList.findIndex((b) => b.id === id);
+    const anchorOf = (step) => {
+      const seen = new Set([step.id]);
+      for (let after = step.after; ; ) {
+        if (after === null || after === undefined) return null;
+        if (kept.has(after)) return after;
+        const hop = byId.get(after);
+        if (!hop || seen.has(after)) break;
+        seen.add(after);
+        after = hop.after;
+      }
+      for (let i = baseAt(step.id) - 1; i >= 0; i--) if (kept.has(baseList[i].id)) return baseList[i].id;
+      return baseAt(step.id) >= 0 ? null : endId;
+    };
     const map = new Map();
     for (const step of list) {
-      const at = baseList.findIndex((b) => b.id === step.id);
-      let key;
-      if (at >= 0) {
-        key = null;
-        for (let i = at - 1; i >= 0; i--) if (kept.has(baseList[i].id)) { key = baseList[i].id; break; }
-      } else key = step.after === null || step.after === undefined ? null : kept.has(step.after) ? step.after : endId;
+      const key = anchorOf(step);
       map.set(key, [...(map.get(key) ?? []), step]);
     }
-    for (const [key, ghosts] of map) map.set(key, ghosts.sort((x, y) => baseList.findIndex((b) => b.id === x.id) - baseList.findIndex((b) => b.id === y.id)));
+    for (const [key, ghosts] of map) map.set(key, ghosts.sort((x, y) => baseAt(x.id) - baseAt(y.id)));
     return map;
   };
   const removed = bundle.removed_steps ?? [];

@@ -318,6 +318,22 @@ describe("ghost positions follow the base order (CHR-1308 review)", () => {
     const order = $$(".sb-lane[data-branch=b] .sb-lane-steps > *").map((el) => el.dataset.step ?? `ghost:${el.dataset.ghost}`);
     expect(order).toEqual(["ghost:b1", "ghost:b2", "b3"]);
   });
+
+  it("a replace that gives the step a new id does not move the ghost behind it (trunk)", () => {
+    mount(bundleFor([{ op: "replace", step_id: "s2", step: s("s2b") }, { op: "remove", step_id: "s3" }]), { base: baseOnly, variantId: "v" });
+    expect(trunk()).toEqual(["s1", "s2b", "ghost:s3", "s4"]);
+  });
+
+  it("a replace that gives the step a new id does not move the ghost behind it (lane)", () => {
+    mount(bundleFor([{ op: "replace", step_id: "b1", step: s("b1x") }, { op: "remove", step_id: "b2" }]), { base: baseOnly, variantId: "v" });
+    const order = $$(".sb-lane[data-branch=b] .sb-lane-steps > *").map((el) => el.dataset.step ?? `ghost:${el.dataset.ghost}`);
+    expect(order).toEqual(["b1x", "ghost:b2", "b3"]);
+  });
+
+  it("a removal chain behind a replaced step keeps its order", () => {
+    mount(bundleFor([{ op: "replace", step_id: "s1", step: s("s1b") }, { op: "remove", step_id: "s3" }, { op: "remove", step_id: "s2" }]), { base: baseOnly, variantId: "v" });
+    expect(trunk()).toEqual(["s1b", "ghost:s2", "ghost:s3", "s4"]);
+  });
 });
 
 describe("a variant switch (A to B)", () => {

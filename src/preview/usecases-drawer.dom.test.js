@@ -286,3 +286,24 @@ describe("the data of the case is rendered as text", () => {
     expect(text("h2.sd-action")).toBe(evil);
   });
 });
+
+describe("a variant's step (CHR-1308)", () => {
+  const variantBundle = () => {
+    const steps = [{ ...flowCase.steps[0] }, { ...flowCase.steps[1], action: "Picks the agent", change: "changed" }, { ...flowCase.steps[2], change: "added" }];
+    return { ...bundleOf({ ...flowCase, steps }), variant: { id: "v", title: "V", when: {} } };
+  };
+  it("shows the effective step with its change badge, a base step without one", () => {
+    const ctx = { ...ctxOf(variantBundle()), variantId: "v" };
+    drawer.show(ctx, "pick");
+    expect(text("h2.sd-action")).toBe("Picks the agent");
+    expect(text(".sd-actor .sb-badge")).toBe("Changed");
+    drawer.show(ctx, "notify");
+    expect(text(".sd-actor .sb-badge")).toBe("New");
+    drawer.show(ctx, "tap");
+    expect($(".sd-actor .sb-badge")).toBeNull();
+  });
+  it("the base flow shows no badge", () => {
+    drawer.show(ctxOf(variantBundle()), "pick");
+    expect($(".sd-actor .sb-badge")).toBeNull();
+  });
+});

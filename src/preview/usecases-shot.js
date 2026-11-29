@@ -11,7 +11,7 @@ import { revealInScrollParents } from "./usecases-mapping.js";
 import { changedKeys, formatValue } from "./usecases-data.js";
 
 /** The box of a shot in CSS px: the design tokens size.uc-shot-w/h (card) and size.uc-shot-mini-w/h (a branch lane's step). */
-export const SHOT_SIZES = { card: { width: 222, height: 139 }, mini: { width: 130, height: 81 } };
+export const SHOT_SIZES = { card: { width: 222, height: 139 }, mini: { width: 130, height: 81 }, drawer: { width: 408, height: 230 } };
 
 /** `uc-no-shot` (default variant): the dashed placeholder of a step without a screen, with its data change when it has one. */
 export function noShot(step, objectsById, { size = "card" } = {}) {
@@ -55,9 +55,8 @@ export function dataChange(step, objectsById) {
 }
 
 /** The "Screen not found" state of a step whose screen is not in the project: the plain `uc-no-shot` with the screen name, never a broken render. */
-function missingShot(screen, size) {
-  const dims = SHOT_SIZES[size];
-  return h("div", { class: "sb-no-shot", dataset: { kind: "missing", size }, style: { width: `${dims.width}px`, height: `${dims.height}px` } }, h("span", { class: "sb-no-shot-label" }, icon("link_off"), "Screen not found"), size === "card" ? h("span", { class: "sb-no-shot-detail sb-mono" }, screen) : null);
+function missingShot(screen, size, dims = SHOT_SIZES[size]) {
+  return h("div", { class: "sb-no-shot", dataset: { kind: "missing", size }, style: { width: `${dims.width}px`, height: `${dims.height}px` } }, h("span", { class: "sb-no-shot-label" }, icon("link_off"), "Screen not found"), size !== "mini" ? h("span", { class: "sb-no-shot-detail sb-mono" }, screen) : null);
 }
 
 /**
@@ -83,12 +82,11 @@ export function createShotLoader({ project, fetchRender }) {
       : null;
 
   /**
-   * @param {{ screen: string, node?: string, scope: "element" | "screen" | "stale", exists: boolean, size?: "card" | "mini", label?: string }} spec
+   * @param {{ screen: string, node?: string, scope: "element" | "screen" | "stale", exists: boolean, size?: "card" | "mini" | "drawer", label?: string, dims?: { width: number, height: number } }} spec `dims` overrides the size's box (the expanded drawer)
    * @returns {HTMLElement}
    */
-  function build({ screen, node, scope, exists, size = "card", label }) {
-    if (!exists) return missingShot(screen, size);
-    const dims = SHOT_SIZES[size];
+  function build({ screen, node, scope, exists, size = "card", label, dims = SHOT_SIZES[size] }) {
+    if (!exists) return missingShot(screen, size, dims);
     const figure = h("figure", { class: "sb-shot", dataset: { size, screen, scope, state: "idle" }, style: { width: `${dims.width}px`, height: `${dims.height}px` } });
     const stage = h("div", { class: "sb-shot-stage" });
     const iframe = createFittingIframe(() => fit());
@@ -136,7 +134,7 @@ export function createShotLoader({ project, fetchRender }) {
         .catch((error) => {
           if (!alive) return;
           figure.dataset.state = "error";
-          fill(figure, h("span", { class: "sb-no-shot-label" }, icon("error"), "Could not render"), size === "card" ? h("span", { class: "sb-no-shot-detail" }, String(error?.message ?? error)) : null);
+          fill(figure, h("span", { class: "sb-no-shot-label" }, icon("error"), "Could not render"), size !== "mini" ? h("span", { class: "sb-no-shot-detail" }, String(error?.message ?? error)) : null);
         });
     }
 

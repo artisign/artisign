@@ -7,6 +7,7 @@
     <link rel="stylesheet" href="/style.css" />
     <link rel="stylesheet" href="/usecases-storyboard.css" />
     <link rel="stylesheet" href="/usecases-storyboard-diff.css" />
+    <link rel="stylesheet" href="/usecases-drawer.css" />
     <!-- CHR-910: resolve the chrome theme before first paint so a dark hard reload never flashes light. Mirrors theme.js (same key, same values, "system" = OS preference); app.js re-applies it with the full module afterwards. -->
     <script>
       (function () {
@@ -400,6 +401,7 @@
               <p id="comments-foot"></p>
             </section>
             <section id="coverage-panel" class="tool-panel-body" hidden></section>
+            <section id="step-drawer-panel" class="tool-panel-body" hidden></section>
             <section id="compare-panel" class="tool-panel-body" hidden></section>
           </div>
         </aside>

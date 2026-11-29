@@ -82,10 +82,10 @@ export function createShotLoader({ project, fetchRender }) {
       : null;
 
   /**
-   * @param {{ screen: string, node?: string, scope: "element" | "screen" | "stale", exists: boolean, size?: "card" | "mini" | "drawer", label?: string, dims?: { width: number, height: number } }} spec `dims` overrides the size's box (the expanded drawer)
+   * @param {{ screen: string, node?: string, scope: "element" | "screen" | "stale", unstable?: boolean, exists: boolean, size?: "card" | "mini" | "drawer", label?: string, dims?: { width: number, height: number } }} spec `dims` overrides the size's box (the expanded drawer)
    * @returns {HTMLElement}
    */
-  function build({ screen, node, scope, exists, size = "card", label, dims = SHOT_SIZES[size] }) {
+  function build({ screen, node, scope, unstable = false, exists, size = "card", label, dims = SHOT_SIZES[size] }) {
     if (!exists) return missingShot(screen, size, dims);
     const figure = h("figure", { class: "sb-shot", dataset: { size, screen, scope, state: "idle" }, style: { width: `${dims.width}px`, height: `${dims.height}px` } });
     const stage = h("div", { class: "sb-shot-stage" });
@@ -94,7 +94,9 @@ export function createShotLoader({ project, fetchRender }) {
     iframe.tabIndex = -1;
     stage.append(iframe);
     // The ring sits in the stage, so it is drawn in the render's own pixels and scaled with it (--inv keeps its lines one device px wide).
-    const ring = node ? h("span", { class: "sb-ring", role: "img", "aria-label": scope === "stale" ? `${node} (not found)` : node, dataset: { stale: scope === "stale" ? "true" : "false" }, hidden: true }, h("span", { class: "sb-ring-dot" })) : null;
+    // A stale mapping or a generated (unstable) node id gets the design's amber dashed variant instead of the ring.
+    const warn = scope === "stale" || unstable;
+    const ring = node ? h("span", { class: "sb-ring", role: "img", "aria-label": scope === "stale" ? `${node} (not found)` : unstable ? `${node} (generated id)` : node, dataset: { stale: warn ? "true" : "false" }, hidden: true }, h("span", { class: "sb-ring-dot" })) : null;
     if (ring) stage.append(ring);
     figure.append(stage, h("figcaption", { class: "uc-visually-hidden" }, label ?? screen));
 
@@ -118,7 +120,11 @@ export function createShotLoader({ project, fetchRender }) {
         ring.dataset.missing = "true";
         for (const side of ["left", "top", "width", "height"]) ring.style[side] = "";
         ring.hidden = false;
-      } else delete ring.dataset.missing;
+      } else {
+        // Found again (the render grew or changed after an earlier fit): back to the ring, the warning variant only where the mapping asks for it.
+        delete ring.dataset.missing;
+        ring.dataset.stale = warn ? "true" : "false";
+      }
     }
 
     function load() {

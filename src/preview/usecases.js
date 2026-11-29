@@ -1,14 +1,14 @@
 // Use Cases tab — the controller. Owns the tab's state (section, filters, list, selected use case, pool), talks to the
 // daemon through usecases-api.js, reacts to the SSE `usecases` events and wires the view modules together:
-//   usecases-list.js (left list), usecases-detail.js, usecases-mapping.js, usecases-pool.js, usecases-forms*.js.
+//   usecases-list.js (left list), usecases-storyboard.js, usecases-mapping.js, usecases-pool.js, usecases-forms*.js.
 // Optional feature: nothing is fetched until the tab is first shown, every call is a read, and a project without a
 // usecases/ folder gets the empty guide. The preview writes use-case data only through the tools API (set_use_cases,
 // generate_personas, delete_entity) — never screens, the design system or flows.
 
 import { h, icon } from "./usecases-dom.js";
 import { createListPanel } from "./usecases-list.js";
+import { createStoryboard } from "./usecases-storyboard.js";
 import { createListCard } from "./usecases-list-card.js";
-import { renderDetail } from "./usecases-detail.js";
 import { createMappingView } from "./usecases-mapping.js";
 import { renderObjectList, renderObjectPage } from "./usecases-pool.js";
 import { createPersonaPool } from "./usecases-persona-pool.js";
@@ -202,6 +202,9 @@ export function createUseCasesView(options) {
       },
     },
   });
+
+  // The use-case detail is the storyboard (CHR-1302): header, brief band, step cards with live screens, branch lanes, outcome.
+  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender });
 
   // --- Pool ------------------------------------------------------------------------------------------------------
 
@@ -721,7 +724,7 @@ export function createUseCasesView(options) {
         onEdit: () => editUseCase(detail.id),
         onOpenWorld: () => setSection("world"),
         onMap: (stepId) => showMapping(stepId),
-        onCopyId: () => copy(detail.id),
+        onCopyId: () => copy(detail.id, "Id copied."),
         onCopy: (text) => copy(text),
         onAddVariant: () => editUseCase(detail.id, { variants: true, addVariant: true }),
         onToggleCoverage: () => {
@@ -733,10 +736,10 @@ export function createUseCasesView(options) {
     };
   }
 
-  async function copy(text) {
+  async function copy(text, message = "Copied.") {
     try {
       await navigator.clipboard.writeText(text);
-      showToast("Copied.", [], 1500);
+      showToast(message, [], 1500);
     } catch {
       // A clipboard that is missing or refuses is tolerated.
     }
@@ -791,7 +794,7 @@ export function createUseCasesView(options) {
     }
     if (detail.loading && !detail.view) return content.replaceChildren(h("div", { class: "uc-placeholder" }, "Loading…"));
     if (detail.error) return content.replaceChildren(h("div", { class: "uc-placeholder" }, h("p", null, detail.error)));
-    renderDetail(content, detailCtx());
+    storyboard.show({ ...detailCtx(), project });
   }
 
   /** A sidebar whose pool could not be read says so instead of listing nothing (or the last good read). */
@@ -1171,6 +1174,8 @@ export function createUseCasesView(options) {
       await openCase(id);
     },
     openCase,
+    /** No UI entry any more: the storyboard has no "Show on screens". The stale-mapping actions of this view move to the step drawer (CHR-1303); until then the controller tests open it directly. */
+    showMapping,
     /** The left card's parts, for the shell to wire dragging and resizing to (app.js). */
     listCard: { cardEl: listCard.cardEl, gripEl: listCard.gripEl, resizeEl: listCard.resizeEl, liveEl: listCard.liveEl },
     /** What the scale proof reads. */

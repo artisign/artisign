@@ -153,3 +153,15 @@ describe("a variant that no longer exists", () => {
     expect($(".sb-title").textContent).toBe("Map a step to an element");
   });
 });
+
+describe("the More menu", () => {
+  it("Copy id says 'Id copied.'", async () => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => {}) } });
+    await openView(null, { toMapping: false });
+    $("#sb-more-trigger").click();
+    $$(".sb-menu-item").find((b) => b.textContent.includes("Copy id")).click();
+    await flush();
+    expect($(".uc-toast:not([hidden])").textContent).toContain("Id copied.");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("map-step");
+  });
+});

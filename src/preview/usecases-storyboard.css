@@ -938,7 +938,8 @@
   display: flex;
   gap: var(--space-xl);
   width: auto;
-  padding: 0;
+  padding: var(--space-xs);
+  margin: calc(-1 * var(--space-xs));
   background: transparent;
 }
 
@@ -1055,4 +1056,21 @@
   font-size: var(--ui-chip);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The visible mark of an orphan (a data object the pool lacks, a lane step's missing persona). */
+.sb-orphan-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  color: var(--chrome-warning);
+  font-size: var(--ui-xs);
+}
+
+.sb-orphan-note .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.sb-actor.is-orphan {
+  color: var(--chrome-warning);
 }

@@ -16,17 +16,21 @@ export const WORLD_PANEL_ID = "sb-world-panel";
 
 const NATIVE_POPOVER = typeof HTMLElement !== "undefined" && "popover" in HTMLElement.prototype;
 const NATIVE_FOCUSGROUP = typeof HTMLElement !== "undefined" && "focusGroup" in HTMLElement.prototype;
+/** Invoker commands (`commandfor`) are newer than popover: Firefox 125-143 and Safari 17-26.1 have the popover only and need `popovertarget`. */
+const INVOKER_COMMANDS = typeof HTMLButtonElement !== "undefined" && "commandForElement" in HTMLButtonElement.prototype;
+// One outside-click listener for the fallback toggle, whichever storyboard draws the menu: a redraw replaces the previous one.
+let removeOutsideListener = null;
 const ANCHORED = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("position-area", "block-end");
 
 /**
- * The menu-button pattern of the design's build rules: the trigger is a command invoker (`commandfor` + `command="toggle-popover"`),
+ * The menu-button pattern of the design's build rules: the trigger is a command invoker (`commandfor` + `command="toggle-popover"`; `popovertarget` where only popover exists),
  * the panel a `popover="auto"` right after it holding a nested `<div focusgroup="menu nomemory">` (no explicit roles: the focusgroup
  * infers them), items are buttons, the separator an `<hr>`. Browsers without focusgroup get roles and arrow keys from script; browsers
  * without popover get a plain toggle.
  * @returns {DocumentFragment}
  */
 export function moreMenu({ useCaseId, onCopyId, onDelete }) {
-  const trigger = h("button", { type: "button", id: "sb-more-trigger", class: "chrome-icon-btn sb-more", "aria-label": "More actions", title: "More actions", "aria-haspopup": "menu", "aria-expanded": "false", commandfor: "sb-more-menu", command: "toggle-popover" }, icon("more_horiz"));
+  const trigger = h("button", { type: "button", id: "sb-more-trigger", class: "chrome-icon-btn sb-more", "aria-label": "More actions", title: "More actions", "aria-haspopup": "menu", "aria-expanded": "false", ...(INVOKER_COMMANDS || !NATIVE_POPOVER ? { commandfor: "sb-more-menu", command: "toggle-popover" } : { popovertarget: "sb-more-menu" }) }, icon("more_horiz"));
   const item = (label, iconName, extra) => h("button", { type: "button", class: `sb-menu-item${extra.danger ? " is-danger" : ""}`, ...extra.props }, icon(iconName), h("span", { class: "sb-menu-label" }, label), extra.hint ? h("span", { class: "sb-menu-hint", "aria-hidden": "true" }, extra.hint) : null);
   const items = h(
     "div",
@@ -74,9 +78,12 @@ export function moreMenu({ useCaseId, onCopyId, onDelete }) {
     panel.addEventListener("toggle", (event) => setOpen(event.newState === "open"));
   } else {
     trigger.addEventListener("click", () => setOpen(!isOpen()));
-    document.addEventListener("pointerdown", (event) => {
+    const outside = (event) => {
       if (isOpen() && !panel.contains(event.target) && !trigger.contains(event.target)) setOpen(false);
-    });
+    };
+    removeOutsideListener?.();
+    document.addEventListener("pointerdown", outside);
+    removeOutsideListener = () => document.removeEventListener("pointerdown", outside);
     panel.addEventListener("keydown", (event) => {
       if (event.key === "Escape") {
         enterOnOpen = true;

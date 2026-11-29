@@ -398,6 +398,46 @@ describe("the More menu", () => {
   });
 });
 
+describe("orphan marks", () => {
+  const gone = (kind, message) => ({ kind, target: "use_case:map-step", message });
+  const objectWarning = gone("unknown_data_object", 'Data object "ghost-obj" is not in the data-object pool.');
+  const personaWarning = gone("unknown_persona", 'Persona "ghost" is not in the persona pool.');
+
+  it("a lane step whose actor is missing is marked like a main step, with text", () => {
+    const laneSteps = [{ id: "late-1", actor: "ghost", action: "Haunts the lane", target: { screen: "picker" } }];
+    mount({ ...baseBundle, warnings: [personaWarning], use_case: { ...baseBundle.use_case, branches: [branch({ from: "pick", steps: laneSteps })] } });
+    const card = $(".sb-lane-step");
+    expect($(".sb-actor.is-orphan", card).dataset.orphan).toBe("actor");
+    expect(text(".sb-orphan-note", card)).toBe("Missing from the persona pool");
+    expect(card.dataset.attention).toBe("true");
+    expect($(".sb-attention", card).getAttribute("aria-label")).toContain("ghost is missing from the persona pool");
+  });
+
+  it("a main step whose actor is missing is marked as before", () => {
+    mount({ ...baseBundle, warnings: [personaWarning], use_case: { ...baseBundle.use_case, steps: [{ id: "boo", actor: "ghost", action: "Haunts" }] } });
+    expect($(".sb-step .sb-actor.is-orphan").dataset.orphan).toBe("actor");
+    expect($(".sb-step").dataset.attention).toBe("true");
+  });
+
+  it("a step whose data names a missing data object says so on the card, main flow and lane alike", () => {
+    const data = [{ object: "ghost-obj", before: { a: 1 }, after: { a: 2 } }];
+    const steps = [{ id: "set", actor: "dana", action: "Changes it", data }];
+    const laneSteps = [{ id: "late-1", actor: "dana", action: "Changes it later", data }];
+    mount({ ...baseBundle, warnings: [objectWarning], use_case: { ...baseBundle.use_case, steps, branches: [branch({ from: "set", steps: laneSteps })] } });
+    for (const sel of [".sb-step[data-step=set]", ".sb-lane-step[data-step=late-1]"]) {
+      const card = $(sel);
+      expect(text(".sb-orphan-note", card)).toBe('Data object "ghost-obj" is missing from the pool');
+      expect($(".sb-orphan-note", card).dataset.orphan).toBe("data_object");
+      expect(card.dataset.attention).toBe("true");
+    }
+  });
+
+  it("a data object the pool has is not marked", () => {
+    mount();
+    expect($(".sb-orphan-note")).toBeNull();
+  });
+});
+
 describe("states of the flow", () => {
   it("a case without steps says so", () => {
     mount(withSteps([]));
@@ -410,5 +450,42 @@ describe("states of the flow", () => {
     mount({ ...baseBundle, warnings, use_case: { ...baseBundle.use_case, personas: ["dana", "ghost"], steps: [{ id: "boo", actor: "ghost", action: "Haunts" }] } });
     expect($(".sb-person.is-orphan").dataset.orphan).toBe("persona");
     expect($(".sb-step .sb-actor.is-orphan")).not.toBeNull();
+  });
+});
+
+describe("the More menu in other browsers", () => {
+  afterEach(() => {
+    Reflect.deleteProperty(HTMLElement.prototype, "popover");
+    vi.resetModules();
+  });
+
+  async function freshHead() {
+    vi.resetModules();
+    return import("./usecases-storyboard-head.js");
+  }
+
+  it("uses popovertarget where popover exists but invoker commands do not", async () => {
+    Object.defineProperty(HTMLElement.prototype, "popover", { value: null, configurable: true, writable: true });
+    const { moreMenu } = await freshHead();
+    const box = document.createElement("div");
+    box.append(moreMenu({ useCaseId: "x", onCopyId() {}, onDelete() {} }));
+    const trigger = box.querySelector("#sb-more-trigger");
+    expect(trigger.getAttribute("popovertarget")).toBe("sb-more-menu");
+    expect(trigger.hasAttribute("commandfor")).toBe(false);
+    expect(trigger.hasAttribute("command")).toBe(false);
+  });
+
+  it("without popover the fallback toggle keeps one outside-click listener across redraws", async () => {
+    const add = vi.spyOn(document, "addEventListener");
+    const remove = vi.spyOn(document, "removeEventListener");
+    const { moreMenu } = await freshHead();
+    moreMenu({ useCaseId: "x", onCopyId() {}, onDelete() {} });
+    moreMenu({ useCaseId: "x", onCopyId() {}, onDelete() {} });
+    moreMenu({ useCaseId: "x", onCopyId() {}, onDelete() {} });
+    const adds = add.mock.calls.filter((c) => c[0] === "pointerdown").length;
+    const removes = remove.mock.calls.filter((c) => c[0] === "pointerdown").length;
+    expect(adds - removes).toBe(1);
+    add.mockRestore();
+    remove.mockRestore();
   });
 });

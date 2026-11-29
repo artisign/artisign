@@ -208,7 +208,8 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
   const warnings = stepWarnings(ctx, step, w);
   const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, exists: found?.screen.exists !== false, label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById);
   const note = mappingNote(step, found?.mapping, found?.screen);
-  const attention = scope === "stale" || warnings.length > 0 || Boolean(note);
+  const lostObjects = missingObjects(ctx, step);
+  const attention = scope === "stale" || warnings.length > 0 || Boolean(note) || missingActor || lostObjects.length > 0;
   return h(
     "article",
     { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: step.change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}` },
@@ -220,7 +221,7 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
       h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null),
       step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null,
       h("span", { class: "sb-spacer" }),
-      attention ? attentionMark(scope, found, step, warnings) : null,
+      attention ? attentionMark(scope, found, step, warnings, [missingActor ? `${step.actor} is missing from the persona pool.` : null, ...lostObjects.map((id) => `Data object ${id} is missing from the pool.`)].filter(Boolean)) : null,
     ),
     h("p", { class: "sb-action" }, step.action),
     h("div", { class: "sb-media" }, media),
@@ -228,6 +229,7 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
       "div",
       { class: "sb-foot" },
       step.target ? targetChip(scope, step.target.screen, step.target.node) : null,
+      objectMark(lostObjects),
       forking.length > 0 ? h("span", { class: "sb-fork-hint" }, icon("call_split"), `${plural(forking.length, "branch", "branches")} fork${forking.length === 1 ? "s" : ""} here`) : null,
       rejoining.map((e) => h("span", { class: "sb-rejoin-hint" }, icon("u_turn_left"), `${e.label} rejoins`)),
     ),
@@ -240,9 +242,19 @@ function stepWarnings(ctx, step, w) {
   return (w.step.get(step.id) ?? []).filter((x) => !x.kind.startsWith("mapping_") && !(x.kind === "unknown_persona" && actorMissing(ctx, step.actor) && x.message.includes(`"${step.actor}"`)) && !(x.kind === "unknown_data_object" && [...stepObjects].some((id) => ctx.orphans?.dataObjects.has(id) && x.message.includes(`"${id}"`))));
 }
 
+/** The data objects a step's before/after names that the pool no longer has (the case's `unknown_data_object` warnings). */
+function missingObjects(ctx, step) {
+  return [...new Set((step.data ?? []).map((d) => d.object))].filter((id) => ctx.orphans?.dataObjects.has(id));
+}
+
+/** The visible orphan mark of a missing data object, with its text. */
+function objectMark(ids) {
+  return ids.length === 0 ? null : h("span", { class: "sb-orphan-note", dataset: { orphan: "data_object" } }, icon("warning"), `Data object ${ids.map((id) => `"${id}"`).join(", ")} is missing from the pool`);
+}
+
 /** The warning icon of a card: the mapping that needs attention (stale screen or element, generated node id) or a world warning of the step. */
-function attentionMark(scope, found, step, warnings) {
-  const texts = [];
+function attentionMark(scope, found, step, warnings, extra = []) {
+  const texts = [...extra];
   const note = mappingNote(step, found?.mapping, found?.screen);
   if (note) texts.push(note.textContent);
   for (const x of warnings) texts.push(x.message);
@@ -289,15 +301,18 @@ function laneStep(ctx, entry, step, position, w, loader, wide) {
   const scope = stepScope(step, found?.mapping);
   const warnings = stepWarnings(ctx, step, w);
   const note = mappingNote(step, found?.mapping, found?.screen);
-  const attention = scope === "stale" || warnings.length > 0 || Boolean(note);
+  const missingActor = actorMissing(ctx, step.actor);
+  const lostObjects = missingObjects(ctx, step);
+  const attention = scope === "stale" || warnings.length > 0 || Boolean(note) || missingActor || lostObjects.length > 0;
   const number = branchStepNumber(entry.label, position);
   const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, exists: found?.screen.exists !== false, size: "mini", label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById, { size: "mini" });
-  const head = h("div", { class: "sb-step-head" }, h("span", { class: "sb-n is-branch" }, String(position)), participantAvatar(p, "sm"), h("b", { class: "sb-actor" }, p.name), wide && step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null, h("span", { class: "sb-spacer" }), attention ? attentionMark(scope, found, step, warnings) : null);
+  const head = h("div", { class: "sb-step-head" }, h("span", { class: "sb-n is-branch" }, String(position)), participantAvatar(p, "sm"), h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null), wide && step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null, h("span", { class: "sb-spacer" }), attention ? attentionMark(scope, found, step, warnings, [missingActor ? `${step.actor} is missing from the persona pool.` : null, ...lostObjects.map((id) => `Data object ${id} is missing from the pool.`)].filter(Boolean)) : null);
   const action = h("p", { class: "sb-action" }, step.action);
+  const marks = [missingActor ? h("span", { class: "sb-orphan-note", dataset: { orphan: "actor" } }, icon("warning"), "Missing from the persona pool") : null, objectMark(lostObjects)];
   return h(
     "article",
     { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: step.change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}` },
-    wide ? [h("div", { class: "sb-media" }, media), h("div", { class: "sb-lane-step-text" }, head, action)] : [head, action, h("div", { class: "sb-media" }, media)],
+    wide ? [h("div", { class: "sb-media" }, media), h("div", { class: "sb-lane-step-text" }, head, action, marks)] : [head, action, h("div", { class: "sb-media" }, media), marks],
   );
 }
 

@@ -731,7 +731,7 @@ export function createUseCasesView(options) {
         onEdit: () => editUseCase(detail.id),
         onOpenWorld: () => setSection("world"),
         onMap: (stepId) => showMapping(stepId),
-        onCopyId: () => copy(detail.id),
+        onCopyId: () => copy(detail.id, "Id copied."),
         onCopy: (text) => copy(text),
         onAddVariant: () => editUseCase(detail.id, { variants: true, addVariant: true }),
         onToggleCoverage: () => {
@@ -743,10 +743,10 @@ export function createUseCasesView(options) {
     };
   }
 
-  async function copy(text) {
+  async function copy(text, message = "Copied.") {
     try {
       await navigator.clipboard.writeText(text);
-      showToast("Copied.", [], 1500);
+      showToast(message, [], 1500);
     } catch {
       // A clipboard that is missing or refuses is tolerated.
     }

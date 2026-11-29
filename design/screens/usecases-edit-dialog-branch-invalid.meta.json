@@ -3,7 +3,8 @@
   "tags": [
     "chr-1146",
     "dialog",
-    "error-state"
+    "error-state",
+    "chr-1301"
   ],
   "variant_of": "usecases-edit-dialog-branch",
   "variant_kind": "state"

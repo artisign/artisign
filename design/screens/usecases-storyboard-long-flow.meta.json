@@ -1,0 +1,8 @@
+{
+  "notes": "A long flow with branches at Fit (CHR-1301). Sample: \"add-branch\" (several steps, two branch lanes, a rejoin).\n\n- **Fit is the default** when the flow is wider than the canvas: the whole flow scales to fit; `zoom-pill fit-on-hint` shows the zoom value and Fit pressed. Zooming in or panning turns Fit off.\n- At Fit the cards render compact: the shot stays, long action text clamps to two lines, the via chip and foot hide below a readable size. Text never goes below the project minimum; when it would, the card drops the text and keeps the number and avatar.\n- Branch lanes sit under their fork step, side by side when there are several (each lane a fixed width), joined by the dashed fork arrow. A rejoining lane ends with \"Rejoins at step N\" and step N shows \"Branch … continues here\".\n- Steps without a screen (system steps) show `uc-no-shot`; the system actor uses `uc-avatar system-sm`.\n- Click a step → `usecases-storyboard-long-flow-drawer`.",
+  "tags": [
+    "chr-1301"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "state"
+}

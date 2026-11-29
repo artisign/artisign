@@ -3,7 +3,8 @@
   "tags": [
     "chr-1146",
     "dialog",
-    "chr-1074"
+    "chr-1074",
+    "chr-1301"
   ],
   "variant_of": "usecases-edit-dialog-world",
   "variant_kind": "state"

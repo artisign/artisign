@@ -1,0 +1,8 @@
+{
+  "notes": "The variant menu open (CHR-1301). Places today's \"Applies when\" and \"+ Variant\" of `src/preview/usecases-detail.js`, plus a short coverage hint that links to the Coverage panel.\n\n**Build:** menu button pattern. The pill has `aria-haspopup=\"menu\"` and `aria-expanded`, and opens the panel with `commandfor` / `command=\"toggle-popover\"`. The panel is `popover=\"auto\"` (light dismiss, Esc, top layer), anchored under the pill; a nested `<div focusgroup=\"menu nomemory\">` inside it holds the items (arrow keys), no explicit `role=\"menu\"`. Dividers are `<hr>`. (The design leaves the `popover` attribute out only because the static render would apply UA popover styles.) Shell: `chrome-menu-panel`, width `size.popover`.\n\n**Content:**\n- \"Show the flow for\": `uc-variant-option` per entry, all in one `role=\"group\"` labelled \"Show the flow for\". Base (\"Applies when no variant matches\"), then each variant with its Applies-when trait chips and the change count; the current one is `checked` (`menuitemradio`, `aria-checked`, check icon). Picking one switches the storyboard (base → `usecases-storyboard`, variant → diff).\n- `chrome-menu-divider`.\n- **Show coverage** (`chrome-menu-item action`, `grid_on`) with the short gap hint as its hint (\"6 trait values have no variant\", amber; `aria-describedby`) → `usecases-storyboard-coverage`. With no gaps the hint reads \"All covered\" in the neutral hint colour. The full matrix, the gap list and the \"Suggest variants\" prompt live in the panel only (Christian, 2026-11-29).\n- \"Add variant\" → `usecases-edit-dialog-variant` (new empty variant appended and focused).",
+  "tags": [
+    "chr-1301"
+  ],
+  "variant_of": "usecases-storyboard-variant-diff",
+  "variant_kind": "overlay"
+}

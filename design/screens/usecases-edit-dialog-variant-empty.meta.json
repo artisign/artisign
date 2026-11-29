@@ -5,7 +5,8 @@
     "dialog",
     "chr-1103",
     "chr-1104",
-    "chr-1118"
+    "chr-1118",
+    "chr-1301"
   ],
   "variant_of": "usecases-edit-dialog-variant",
   "variant_kind": "state"

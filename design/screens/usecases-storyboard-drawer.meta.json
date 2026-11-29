@@ -1,0 +1,8 @@
+{
+  "notes": "Step 2 selected, step drawer open (CHR-1301). Replaces the mapping view `src/preview/usecases-mapping.js`: the mapped screen, the element and the scope now live in the drawer of the step.\n\n- The selected card is `uc-step-card selected`; the other cards stay as they are.\n- **Drawer** (`uc-step-drawer`): a non-modal `<dialog>` opened with `show()` (not `showModal()`), right, below the Agent bar, with a visible close button and Esc closes it. Content: \"Step N of M\", pin and close; actor; action; the screen large (`uc-shot`, ring on the element when the target is an element); target chips (Screen + Element, or Screen and \"Whole screen\"); Open screen (→ the Screens tab at that screen, node selected); sections (`uc-drawer-section`) Branches at this step, Data change (before → after), Inputs/Outputs when the step touches them; Previous / Next at the foot (disabled at the ends).\n- When an element is the target, the drawer highlights it with the ring, and the element's name replaces \"Whole screen\".\n- **Agent bar folds** to its header (`agent-bar-folded`) while the drawer is open and unfolds when the drawer closes. It stays visible.\n- Close, Esc or clicking the selected step again → `usecases-storyboard`. Focus returns to the step card.",
+  "tags": [
+    "chr-1301"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "overlay"
+}

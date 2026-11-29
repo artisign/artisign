@@ -9,6 +9,7 @@ import { entityAvatar } from "./usecases-world-parts.js";
 import { initials, plural, formatCount, traitCounts } from "./usecases-data.js";
 import { createPoolNav, navSectionHead, poolHeader, poolTabs, poolAction, poolCounts, dimensionHead, scopedDimensionCell } from "./usecases-pool-shell.js";
 import { worldWarnings } from "./usecases-world-warnings.js";
+import { createUsageLoader } from "./usecases-world-usage.js";
 import { constellationCard, usageText, entityTable, relationshipTypeTable, poolSection, worldGuide } from "./usecases-world-page.js";
 
 export const CARD_PAGE = 24;
@@ -60,15 +61,32 @@ export function createWorldPool({ parent, getPool, handlers }) {
   let listLimit = LIST_PAGE;
   const tableLimit = { entities: TABLE_PAGE, relationship_types: TABLE_PAGE };
   let redraw = () => {};
-  // How many use cases name a constellation: one read per card on show (the same read as the dialog footer), kept until the world is read again.
+  // How many use cases name a constellation: read only for the cards in view (at most four reads at once), kept while the world stays the same.
+  const usage = createUsageLoader({ read: (id) => (handlers.usageCount ? handlers.usageCount(id) : Promise.resolve(null)) });
   let usageFor = null;
-  const usage = new Map();
-  const showUsage = (card, id) => {
-    if (!usage.has(id)) usage.set(id, handlers.usageCount ? handlers.usageCount(id) : Promise.resolve(null));
-    usage.get(id).then((count) => {
+  let usageWatch = null;
+  const watchUsage = (scroller, cards) => {
+    usageWatch?.disconnect();
+    usageWatch = null;
+    usage.releaseAll();
+    const wants = new Map(); // card -> { id, show }
+    for (const card of cards) {
       const el = card.querySelector(".uc-pool-card-usage-text");
-      if (el) el.textContent = usageText(count);
-    });
+      wants.set(card, { id: card.dataset.constellation, show: (count) => (el.textContent = usageText(count)) });
+    }
+    if (typeof IntersectionObserver !== "function") {
+      for (const { id, show } of [...wants.values()].slice(0, CARD_PAGE)) usage.request(id, show); // no way to tell what is in view: the first page
+      return;
+    }
+    usageWatch = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const want = wants.get(entry.target);
+        if (!want) continue;
+        if (entry.isIntersecting) usage.request(want.id, want.show);
+        else usage.release(want.id, want.show);
+      }
+    }, { root: scroller, rootMargin: "200px 0px" });
+    for (const card of wants.keys()) usageWatch.observe(card);
   };
   const nav = createPoolNav({ parent, id: "uc-world-nav", label: "World", onAdd: () => handlers.onNewConstellation() });
   nav.setFind({ placeholder: "Find entities, relationships, constellations", label: "Find in the world" });
@@ -162,6 +180,7 @@ export function createWorldPool({ parent, getPool, handlers }) {
   function renderPage(el, { error = "" } = {}) {
     const pool = getPool();
     const { world } = pool;
+    watchUsage(null, []); // a page without cards asks for nothing
     if (error) {
       return el.replaceChildren(h("div", { class: "uc-pool-page" }, header(pool, true), h("section", { class: "uc-world-guide" }, h("h2", { class: "uc-world-guide-error" }, "The world could not be read"), h("p", { class: "uc-warn", role: "alert" }, error), h("p", null, "Fix usecases/world.json or ask your agent to rewrite it."))));
     }
@@ -173,7 +192,7 @@ export function createWorldPool({ parent, getPool, handlers }) {
     const searching = query.trim() !== "";
     if (usageFor !== world) {
       usageFor = world;
-      usage.clear();
+      usage.reset();
     }
     const cards = found.constellations.slice(0, cardLimit);
     const grow = (key) => () => {
@@ -197,11 +216,7 @@ export function createWorldPool({ parent, getPool, handlers }) {
               title: "Constellations",
               meta: meta(found.constellations.length, "Starting worlds. Members come from the relationship ends."),
               body: [
-                h("div", { class: "uc-pool-grid uc-cstc-grid" }, cards.map((c) => {
-                  const card = constellationCard(c, { world, pool, warnings: warnings.constellations.get(c.id) ?? [], onEdit: handlers.onEditConstellation });
-                  showUsage(card, c.id);
-                  return card;
-                }), searching ? null : h("button", { type: "button", class: "uc-pool-new-tile uc-cstc-new", dataset: { opens: "" }, onClick: () => handlers.onNewConstellation() }, icon("add_circle"), "New constellation")),
+                h("div", { class: "uc-pool-grid uc-cstc-grid" }, cards.map((c) => constellationCard(c, { world, pool, warnings: warnings.constellations.get(c.id) ?? [], onEdit: handlers.onEditConstellation })), searching ? null : h("button", { type: "button", class: "uc-pool-new-tile uc-cstc-new", dataset: { opens: "" }, onClick: () => handlers.onNewConstellation() }, icon("add_circle"), "New constellation")),
                 more(cards.length, found.constellations.length, CARD_PAGE * 2, () => { cardLimit += CARD_PAGE * 2; redraw(); }),
               ],
             }),
@@ -223,6 +238,7 @@ export function createWorldPool({ parent, getPool, handlers }) {
         ),
       ),
     );
+    watchUsage(el.querySelector(".uc-pool-scroll"), [...el.querySelectorAll(".uc-cstc")]);
   }
 
   return {

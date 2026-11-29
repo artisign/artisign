@@ -605,6 +605,71 @@ describe("generate constellations", () => {
   });
 });
 
+describe("usage lines of the cards read only what is in view", () => {
+  let observers;
+  beforeEach(() => {
+    observers = [];
+    vi.stubGlobal("IntersectionObserver", class {
+      constructor(callback) { this.callback = callback; this.targets = new Set(); observers.push(this); }
+      observe(el) { this.targets.add(el); }
+      disconnect() { this.targets.clear(); }
+    });
+  });
+  const reads = () => calls.filter((c) => c.tool === "list_use_cases" && c.body.constellation);
+  const see = (ids, isIntersecting = true) => {
+    const observer = observers.at(-1);
+    const entries = [...observer.targets].filter((el) => ids.includes(el.dataset.constellation)).map((target) => ({ target, isIntersecting }));
+    observer.callback(entries);
+  };
+
+  it("reads nothing for cards that are off screen, and a count stays when its card leaves and comes back", async () => {
+    await openWorld();
+    expect(reads()).toHaveLength(0);
+    see(["two-parents"]);
+    await flush();
+    expect(reads().map((c) => c.body.constellation)).toEqual(["two-parents"]);
+    see(["two-parents"], false);
+    see(["two-parents"]);
+    await flush();
+    expect(reads()).toHaveLength(1);
+    expect($('.uc-cstc[data-constellation="two-parents"] .uc-pool-card-usage-text').textContent).toBe("In 2 use cases");
+    expect($('.uc-cstc[data-constellation="twice"] .uc-pool-card-usage-text').textContent.trim()).toBe("");
+  });
+
+  it("never has more than four reads in flight", async () => {
+    store.world.constellations = Array.from({ length: 12 }, (_, i) => ({ id: `c${i}`, name: `C${i}`, traits: {}, relationships: [] }));
+    const base = globalThis.fetch;
+    let inFlight = 0;
+    let peak = 0;
+    vi.stubGlobal("fetch", async (url, init) => {
+      if (String(url).includes("list_use_cases") && JSON.parse(init.body).constellation) {
+        inFlight++;
+        peak = Math.max(peak, inFlight);
+        await new Promise((r) => setTimeout(r, 10));
+        inFlight--;
+      }
+      return base(url, init);
+    });
+    await openWorld();
+    see(store.world.constellations.map((c) => c.id));
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 15));
+    expect(peak).toBeLessThanOrEqual(4);
+    expect(reads()).toHaveLength(12);
+  });
+
+  it("a reload of the world drops the old counts and asks again only for the cards then in view", async () => {
+    await openWorld();
+    see(["two-parents", "twice"]);
+    await flush();
+    expect(reads()).toHaveLength(2);
+    await reload();
+    expect(reads()).toHaveLength(2); // the new page asks nothing until a card is seen
+    see(["twice"]);
+    await flush();
+    expect(reads().map((c) => c.body.constellation)).toEqual(["two-parents", "twice", "twice"]);
+  });
+});
+
 describe("paging", () => {
   it("shows constellation cards in pages and grows by Show more", async () => {
     store.world.constellations = Array.from({ length: 60 }, (_, i) => ({ id: `gen-${i}`, name: `Generated ${i}`, traits: {}, generated: true, relationships: [] }));

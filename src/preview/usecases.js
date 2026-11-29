@@ -8,6 +8,7 @@
 import { h, icon } from "./usecases-dom.js";
 import { createListPanel } from "./usecases-list.js";
 import { createStoryboard } from "./usecases-storyboard.js";
+import { renderCoverage } from "./usecases-coverage.js";
 import { createListCard } from "./usecases-list-card.js";
 import { createMappingView } from "./usecases-mapping.js";
 import { createObjectPool } from "./usecases-object-pool.js";
@@ -68,6 +69,8 @@ const RELOAD_DEBOUNCE_MS = 120;
  *   fetchScreenNodes: (screen: string, project: string) => Promise<{ ok: boolean, nodes?: { id: string }[] }>,
  *   openScreen: (screen: string, node: string | null) => void,
  *   onSectionChange?: (section: "cases" | "personas" | "world" | "objects") => void,
+ *   onCaseChange?: () => void,
+ *   coverageEl?: HTMLElement,
  * }} options
  */
 export function createUseCasesView(options) {
@@ -83,7 +86,8 @@ export function createUseCasesView(options) {
   let loadedFor = null;
   let listFolded = false; // the left card is folded to the list button (a case was picked); an unfolded list stays until the next pick
   let autoSelected = false;
-  let coverageOpen = false;
+  let coverageOpen = false; // the Coverage panel (CHR-1311) is shown in the right column; the shell tells (setCoverageShown), this view draws into `options.coverageEl`
+  let reportedCase = "false|"; // the case state last passed to `onCaseChange`
   let selectedStep = null; // the mapping view's focused step: survives a reload while the step still exists
   let shownInvalid = ""; // key of the set of unreadable files the toast last reported
   let pendingWorldError = ""; // a world-read error held back while a confirmation was visible
@@ -121,6 +125,7 @@ export function createUseCasesView(options) {
     onFoldChange: (folded) => {
       listFolded = folded;
       syncListCard();
+      renderCoverageSection(); // the Coverage tool does not apply while the list is unfolded
     },
   });
   const casesPanelEl = h("div", { class: "uc-side-panel uc-list-panel", dataset: { section: "cases" } });
@@ -724,10 +729,7 @@ export function createUseCasesView(options) {
         onCopyId: () => copy(detail.id, "Id copied."),
         onCopy: (text) => copy(text),
         onAddVariant: () => editUseCase(detail.id, { variants: true, addVariant: true }),
-        onToggleCoverage: () => {
-          coverageOpen = !coverageOpen;
-          renderAll();
-        },
+        onOpenPersonas: () => setSection("personas"),
         onDelete: () => deleteUseCase(detail.id),
       },
     };
@@ -764,6 +766,7 @@ export function createUseCasesView(options) {
       options.onSectionChange?.(section);
     }
     syncListCard();
+    renderCoverageSection();
     root.dataset.shell = section === "personas" || section === "world" || section === "objects" ? "pool" : "";
     personaPool.setShown(visible && section === "personas");
     worldPool.setShown(visible && section === "world");
@@ -792,6 +795,25 @@ export function createUseCasesView(options) {
     if (detail.loading && !detail.view) return content.replaceChildren(h("div", { class: "uc-placeholder" }, "Loading…"));
     if (detail.error) return content.replaceChildren(h("div", { class: "uc-placeholder" }, h("p", null, detail.error)));
     storyboard.show({ ...detailCtx(), project });
+  }
+
+  /** CHR-1311: the Coverage tool applies while a case is open in the storyboard (not on the unfolded list, not in a pool, not in the mapping view). */
+  function coverageAvailable() {
+    return visible && section === "cases" && listFolded && mode === "detail" && Boolean(detail?.view) && !detail.error;
+  }
+
+  /** Draws the Coverage panel's section and tells the shell when the tool's availability or the case it names changed. */
+  function renderCoverageSection() {
+    const available = coverageAvailable();
+    if (options.coverageEl) {
+      if (coverageOpen && available && !detail.loading) renderCoverage(options.coverageEl, { ...detailCtx(), project });
+      else if (!coverageOpen) options.coverageEl.replaceChildren();
+    }
+    const state = `${available}|${available ? detail.id : ""}`;
+    if (state !== reportedCase) {
+      reportedCase = state;
+      options.onCaseChange?.();
+    }
   }
 
   function renderPersonas() {
@@ -1085,6 +1107,7 @@ export function createUseCasesView(options) {
     async show() {
       visible = true;
       syncListCard();
+      renderCoverageSection();
       personaPool.setShown(section === "personas");
       worldPool.setShown(section === "world");
       objectPool.setShown(section === "objects");
@@ -1094,6 +1117,7 @@ export function createUseCasesView(options) {
     hide() {
       visible = false;
       syncListCard();
+      renderCoverageSection();
       personaPool.setShown(false);
       worldPool.setShown(false);
       objectPool.setShown(false);
@@ -1103,6 +1127,14 @@ export function createUseCasesView(options) {
     section: () => section,
     /** Shows a section ("cases" is the case list and the open case). */
     setSection,
+    /** CHR-1311: whether the Coverage tool applies, and the id of the case it would show. */
+    coverageAvailable,
+    openCaseId: () => (coverageAvailable() ? detail.id : null),
+    /** The shell shows or hides the Coverage panel. */
+    setCoverageShown(on) {
+      coverageOpen = on;
+      renderCoverageSection();
+    },
     /** `/`: focus the search field of the current section. Returns whether there was one to focus (not in the mapping view). */
     focusSearch() {
       if (mode === "mapping") return false;

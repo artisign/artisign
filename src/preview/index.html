@@ -164,6 +164,8 @@
             </button>
             <!-- CHR-1292: a switch on its own (Screens view and Board): on or off whatever the number of resolved comments. -->
             <button type="button" id="resolved-toggle" class="tool-btn" aria-pressed="false" aria-label="Show resolved comments" data-tool-hint="Show resolved comments" data-shortcut-id="show-resolved"><span class="icon" aria-hidden="true">task_alt</span></button>
+            <!-- CHR-1311: the open use case's Coverage panel (Use Cases view; greyed out elsewhere). -->
+            <button type="button" id="coverage-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Coverage" data-tool-hint="Coverage"><span class="icon" aria-hidden="true">grid_on</span></button>
             <!-- CHR-1304: the Use Cases pools (Use Cases view only): pressed while the pool is open, pressing again returns to the case list. -->
             <span id="tool-pool-sep" class="tool-sep" role="separator" aria-orientation="horizontal" hidden></span>
             <button type="button" id="personas-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Personas" data-tool-hint="Personas" hidden><span class="icon" aria-hidden="true">group</span></button>
@@ -397,6 +399,7 @@
               <p id="comments-empty" hidden></p>
               <p id="comments-foot"></p>
             </section>
+            <section id="coverage-panel" class="tool-panel-body" hidden></section>
             <section id="compare-panel" class="tool-panel-body" hidden></section>
           </div>
         </aside>

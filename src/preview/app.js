@@ -741,6 +741,12 @@ const useCases = createUseCasesView({
   getScreens: () => screens,
   onDataChanged: () => updateScreenUseCases(), // the reverse entry follows `usecases` events
   onSectionChange: () => syncToolStates(), // the pool tools of the tool bar are pressed while their pool is open
+  onCaseChange: () => {
+    // CHR-1311: the Coverage tool applies while a case is open in the storyboard; its panel names that case.
+    syncToolStates();
+    syncPanelContext();
+  },
+  coverageEl: document.getElementById("coverage-panel"),
   fetchRender,
   fetchScreenNodes,
   openScreen: async (screen, node) => {
@@ -2466,7 +2472,7 @@ const toolBar = createToolBar({
 });
 
 /** The tool button that opens each panel. */
-const PANEL_TOOLS = { inspect: inspectModeToggle, notes: notesToolToggle, comments: commentsToolToggle };
+const PANEL_TOOLS = { inspect: inspectModeToggle, notes: notesToolToggle, comments: commentsToolToggle, coverage: document.getElementById("coverage-tool-toggle") };
 
 // CHR-1269 — the Agent bar. It folds above whichever tool panel takes the right column (the panel's onChange below).
 const agentBar = createAgentBar({
@@ -2493,6 +2499,7 @@ const toolPanels = createToolPanels({
     inspect: document.getElementById("inspect-panel"),
     notes: document.getElementById("notes-panel"),
     comments: document.getElementById("comments-panel"),
+    coverage: document.getElementById("coverage-panel"),
     compare: comparePanelEl,
   },
   storage: prefsStorage,
@@ -2504,7 +2511,10 @@ const toolPanels = createToolPanels({
   onLeaveCompare: () => leaveCompare(),
   onChange: (shown) => {
     appEl.dataset.panelOpen = String(shown !== null);
+    appEl.dataset.panel = shown ?? ""; // CHR-1311: the wide Coverage panel changes what the Use Cases view reserves
     syncPanelContext();
+    useCases.setCoverageShown(shown === "coverage"); // CHR-1311: the use-case view draws the matrix into its section
+    agentBar.setAutoFolded(shown === "coverage"); // the Agent bar folds to its head while the wide panel takes the column
     if (shown === "notes") updateNotesPanel();
     if (shown === "comments") renderCommentsList();
     syncResolvedPins();
@@ -2536,7 +2546,9 @@ function screenContext(name) {
 function syncPanelContext() {
   const shown = toolPanels.shown();
   if (shown === null) return;
-  if (shown === "compare") {
+  if (shown === "coverage") {
+    toolPanels.setContext(useCases.openCaseId() ?? "");
+  } else if (shown === "compare") {
     const { reference, selected } = compare.state();
     toolPanels.setContext(reference ? `${selected.join(", ")} vs. ${reference}` : "");
   } else if (currentView === "board") {
@@ -2552,7 +2564,7 @@ function syncPanelContext() {
 const TOOL_NAMES = { comment: "Comment", inspect: "Inspect", notes: "Notes", flow: "Flow" };
 
 /** The tool bar's buttons by tool key (tool-states.js, TOOLS). */
-const TOOL_BUTTONS = { comment: commentModeToggle, inspect: inspectModeToggle, flow: flowModeToggle, clusters: boardClustersToggleBtn, collapseAll: boardCollapseAllBtn, notes: notesToolToggle, comments: commentsToolToggle, showResolved: resolvedToggleBtn, personas: document.getElementById("personas-tool-toggle"), world: document.getElementById("world-tool-toggle"), objects: document.getElementById("objects-tool-toggle") };
+const TOOL_BUTTONS = { comment: commentModeToggle, inspect: inspectModeToggle, flow: flowModeToggle, clusters: boardClustersToggleBtn, collapseAll: boardCollapseAllBtn, notes: notesToolToggle, comments: commentsToolToggle, showResolved: resolvedToggleBtn, coverage: document.getElementById("coverage-tool-toggle"), personas: document.getElementById("personas-tool-toggle"), world: document.getElementById("world-tool-toggle"), objects: document.getElementById("objects-tool-toggle") };
 
 /** Every tool's pressed state, availability and name, from the current view and modes. A panel whose tool no longer applies closes. */
 function syncToolStates() {
@@ -2565,6 +2577,7 @@ function syncToolStates() {
     showMockup,
     comparing,
     hasScreen: currentScreen !== null,
+    coverageAvailable: useCases.coverageAvailable(),
     board: boardNow
       ? { commentsOn: boardCommentsOn, tileCount: boardNow.shownCount, openCount: boardComments.summary(boardNow.visibleNames).open, edgesOn: boardEdgesVisible, clustersOn: boardClustersOn, anyExpanded: expandedClusters.length > 0 }
       : undefined,
@@ -2597,6 +2610,7 @@ function syncToolStates() {
     const count = resolvedCommentCount();
     toolBar.setState(resolvedToggleBtn, { ...states.showResolved, name: "Show resolved comments", pressed: showResolvedOn, ...(states.showResolved.disabled ? {} : { hint: `${showResolvedOn ? "Hide" : "Show"} resolved comments (${count})` }) });
   }
+  toolBar.setState(TOOL_BUTTONS.coverage, { ...states.coverage, name: states.coverage.name ?? "Coverage", pressed: toolPanels.opened() === "coverage" });
   // CHR-1304: a pool tool is pressed while its pool is open.
   if (currentView === "usecases") for (const { key, label } of POOL_TOOLS) toolBar.setState(TOOL_BUTTONS[key], { ...states[key], name: label, pressed: useCases.section() === key });
   if (onBoard) {
@@ -2604,14 +2618,14 @@ function syncToolStates() {
     toolBar.setState(boardCollapseAllBtn, { ...states.collapseAll });
   }
   toolBar.syncRoving();
-  for (const id of ["notes", "comments"]) if (states[id].disabled && toolPanels.opened() === id) toolPanels.close(false);
+  for (const id of ["notes", "comments", "coverage"]) if (states[id].disabled && toolPanels.opened() === id) toolPanels.close(false);
   renderAgentBar();
 }
 
 // CHR-1304: pressing a pool tool opens that pool, pressing it again returns to the case list.
 for (const { key } of POOL_TOOLS) TOOL_BUTTONS[key].addEventListener("click", () => useCases.setSection(useCases.section() === key ? "cases" : key));
 
-for (const [id, button] of [["notes", notesToolToggle], ["comments", commentsToolToggle]]) {
+for (const [id, button] of [["notes", notesToolToggle], ["comments", commentsToolToggle], ["coverage", PANEL_TOOLS.coverage]]) {
   button.addEventListener("click", () => {
     // ADR-005 pause rule 1 — opening a panel is the human working on the screen; the same as opening a mode.
     pauseFollow();

@@ -1,0 +1,9 @@
+{
+  "notes": "The dimension dialog opened **from the World pool** (CHR-1301): **Dimension** in the World header (create mode, empty, Describes preset to Constellations) or the Project size cell and its pencil in the band (edit mode, drawn). Same dialog as `usecases-dimension-dialog` (fields, values, Delete, save rules); only the backdrop and the return target differ: it is drawn over `usecases-world`, and scrim, close, Cancel and Save return there. From the persona pool it opens over `usecases-personas` (`usecases-dimension-dialog`).\n\nDrawn: Project size with **Describes = Constellations**, the hint that constellation dimensions are set in World and offered when you generate constellations, values Small and Large plus a new value Medium being typed (this is the third value `usecases-generate-dialog-constellations` then offers). Status line: \"Used by 5 constellations\" (Small 2, Large 3; a persona dimension says \"Used by N personas\").",
+  "tags": [
+    "chr-1301",
+    "dialog"
+  ],
+  "variant_of": "usecases-dimension-dialog",
+  "variant_kind": "state"
+}

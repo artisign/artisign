@@ -5149,27 +5149,6 @@ button.uc-target:hover {
   align-self: center;
 }
 
-.uc-object-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-  gap: var(--space-xl);
-}
-
-.uc-object-card.is-selected {
-  box-shadow: 0 0 0 2px var(--chrome-focus-ring);
-}
-
-.uc-object-desc {
-  margin: 0;
-  padding: 0 var(--space-lg) var(--space-md);
-  font-size: var(--ui-xs);
-  color: var(--chrome-text-secondary);
-}
-
-.uc-io-pencil {
-  margin-left: auto;
-}
-
 /* Empty guide */
 .uc-guide {
   max-width: 520px;
@@ -6009,7 +5988,7 @@ button.uc-target:hover {
 
 .uc-field-row {
   display: grid;
-  grid-template-columns: 140px 100px minmax(0, 1fr) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr) minmax(0, 1.2fr) minmax(0, 1.2fr) var(--size-control);
   align-items: center;
   gap: var(--space-md);
 }
@@ -14254,4 +14233,202 @@ dialog.uc-float-dialog {
   color: var(--chrome-text-secondary);
   font-size: var(--ui-base);
   line-height: 1.3;
+}
+
+/* ==========================================================================================================
+   CHR-1314 — the data objects pool (design `usecases-data-objects`, `uc-object-card`) and its dialog (`usecases-object-dialog`).
+   Nav card, header and main column are the shared pool shell above.
+   ========================================================================================================== */
+
+.uc-object-row-icon {
+  flex: none;
+  font-size: var(--size-icon-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-object-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-lg);
+  align-items: start;
+}
+
+.uc-object-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  padding: var(--space-sm);
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-object-empty p {
+  margin: 0;
+}
+
+/* `uc-object-card` */
+.uc-object-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--radius-frame);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.uc-object-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+  padding: var(--space-lg) var(--space-lg) var(--space-md);
+}
+
+.uc-object-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-object-id {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.uc-object-name {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ui-md, 14px);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uc-object-code {
+  overflow: hidden;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uc-object-desc {
+  margin: 0;
+  padding: 0 var(--space-lg) var(--space-md);
+  font-size: var(--ui-sm);
+  line-height: 1.45;
+  color: var(--chrome-text-secondary);
+}
+
+.uc-object-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+.uc-object-table th {
+  text-align: left;
+}
+
+.uc-object-table thead th {
+  padding: var(--space-xs) var(--space-lg);
+  background: var(--chrome-sidebar);
+  font-size: var(--ui-2xs);
+  font-weight: 500;
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-object-table thead th:nth-child(1) {
+  width: 34%;
+}
+
+.uc-object-table thead th:nth-child(2) {
+  width: 22%;
+}
+
+.uc-object-table tbody th,
+.uc-object-table tbody td {
+  padding: var(--space-sm) var(--space-lg);
+  border-top: 1px solid var(--chrome-border);
+  vertical-align: middle;
+}
+
+.uc-object-table tbody th {
+  overflow: hidden;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: var(--ui-xs);
+  font-weight: 500;
+  color: var(--chrome-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An enum's values wrap under the type. */
+.uc-object-values {
+  display: block;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+  overflow-wrap: anywhere;
+}
+
+/* A long example ends in an ellipsis; the full value is the cell's tooltip. */
+.uc-object-example {
+  overflow: hidden;
+}
+
+.uc-object-example-text {
+  display: block;
+  overflow: hidden;
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.uc-object-none {
+  color: var(--chrome-text-tertiary);
+}
+
+/* The object dialog: 760px wide; field rows are name, type, values or target, example and remove. */
+dialog.uc-float-dialog[data-dialog="object"] {
+  --fd-width: 760px;
+  --fd-top: 64px;
+}
+
+.uc-float-dialog .uc-fields-edit {
+  gap: var(--space-sm);
+}
+
+.uc-float-dialog .uc-field-head {
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-float-dialog .uc-field-example {
+  display: flex;
+  min-width: 0;
+}
+
+.uc-float-dialog .uc-field-example > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.uc-float-dialog .uc-field-add {
+  align-self: flex-start;
 }

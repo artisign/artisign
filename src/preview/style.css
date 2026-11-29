@@ -14221,10 +14221,11 @@ dialog.uc-float-dialog {
 .uc-float-dialog .uc-trait-readonly {
   display: flex;
   align-items: center;
-  height: var(--size-field-lg);
-  padding: 0 var(--space-lg);
+  min-height: var(--size-field-lg);
+  padding: var(--space-xs) var(--space-lg);
   border-radius: var(--radius-md);
   background: var(--chrome-field);
   color: var(--chrome-text-secondary);
   font-size: var(--ui-base);
+  line-height: 1.3;
 }

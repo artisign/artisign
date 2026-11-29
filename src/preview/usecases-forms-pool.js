@@ -242,7 +242,7 @@ export async function openPersonaDialog(options) {
   function refresh() {
     const counts = {};
     for (const dimension of pool.dimensions) for (const value of dimension.values) counts[`${dimension.id}:${value.id}`] = pool.personas.filter((p) => p.id !== source?.id && p.traits?.[dimension.id] === value.id).length;
-    const firsts = Object.entries(draft.traits).filter(([dimension, value]) => value !== "" && counts[`${dimension}:${value}`] === 0);
+    const firsts = Object.entries(draft.traits).filter(([dimension, value]) => value !== "" && (pool.dimensionsById.get(dimension)?.scope ?? "personas") === "personas" && counts[`${dimension}:${value}`] === 0);
     hint.textContent = firsts.length === 0 ? "" : `First persona with ${firsts.map(([dimension, value]) => `${pool.dimensionsById.get(dimension)?.name ?? dimension} ${pool.dimensionsById.get(dimension)?.values.find((v) => v.id === value)?.label ?? value}`).join(", ")}. It fills a gap in the pool.`;
     hint.hidden = hint.textContent === "";
     const built = buildPersonaPayload({ id: id || uniqueId(slugify(draft.name), options.takenIds()), draft, source });

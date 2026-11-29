@@ -112,8 +112,19 @@
   box-shadow: inset 0 0 0 1.5px var(--chrome-info);
 }
 
-.sb-lane[data-emptied="true"] .sb-lane-empty {
-  margin: 0;
+/* An emptied lane (uc-lane emptied): a dashed info border, the editor's note in the warning colour, the removed steps as rows. */
+.sb-lane[data-change="emptied"] {
+  border: 1.5px dashed var(--chrome-info);
+}
+
+.sb-lane-note {
+  font-size: var(--ui-sm);
+  line-height: 1.4;
+}
+
+.sb-lane[data-change="emptied"] .sb-lane-steps {
+  flex-direction: column;
+  gap: var(--space-xs);
 }
 
 /* --- Ghosts (uc-ghost-step, uc-lane ghost) ----------------------------------------------------------------------- */
@@ -152,7 +163,29 @@
   transform: rotate(180deg);
 }
 
-.sb-lane-steps > .sb-ghost {
+/* uc-ghost-step row: one compact line instead of the tall vertical card. */
+.sb-ghost.is-row {
+  flex-direction: row;
+  gap: var(--space-md);
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-sm) var(--space-md);
+  border-radius: var(--radius-sm);
+}
+
+.sb-ghost.is-row .icon {
+  flex: none;
+}
+
+.sb-ghost.is-row .sb-ghost-label {
+  flex: 1;
+  min-width: 0;
+  max-height: none;
+  writing-mode: horizontal-tb;
+  transform: none;
+}
+
+.sb-lane-steps > .sb-ghost:not(.is-row) {
   flex: none;
   align-self: stretch;
   width: var(--sb-ghost);

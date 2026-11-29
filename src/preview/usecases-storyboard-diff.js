@@ -11,9 +11,10 @@ const BADGES = {
   changed: { icon: "edit", label: "Changed" },
   new: { icon: "add", label: "New" },
   removed: { icon: "block", label: "Removed" },
+  emptied: { icon: "layers_clear", label: "Emptied" },
 };
 
-/** `uc-change-badge`: Changed (blue), New (green) or Removed (neutral). The label always says the kind: colour is never the only signal. */
+/** `uc-change-badge`: Changed and Emptied (blue), New (green) or Removed (neutral). The label always says the kind: colour is never the only signal. */
 export function changeBadge(kind) {
   const spec = BADGES[kind];
   return h("span", { class: "sb-badge", dataset: { kind } }, icon(spec.icon), spec.label);
@@ -21,12 +22,12 @@ export function changeBadge(kind) {
 
 /** The badge kind of a `change` value a step or branch carries; `null` for none. */
 export function badgeKind(change) {
-  return change === "added" ? "new" : change === "changed" ? "changed" : null;
+  return change === "added" ? "new" : change === "changed" ? "changed" : change === "emptied" ? "emptied" : null;
 }
 
 /** The words after the number in a card's aria-label: ", changed in this variant". */
 export function changeWords(change) {
-  return change === "added" ? ", new in this variant" : change === "changed" ? ", changed in this variant" : "";
+  return change === "added" ? ", new in this variant" : change === "changed" ? ", changed in this variant" : change === "emptied" ? ", emptied in this variant" : "";
 }
 
 /** Whether the variant left a branch without steps that it had in the base. */
@@ -35,9 +36,9 @@ export function branchEmptied(ctx, branch) {
   return (branch.steps ?? []).length === 0 && (base?.steps ?? []).length > 0;
 }
 
-/** `changed | added | null`: what a variant did to a branch, an emptied one counts as changed. */
+/** `changed | added | emptied | null`: what a variant did to a branch. An emptied one is its own kind, whatever flag the API sets. */
 export function branchChange(ctx, branch) {
-  return branch.change ?? (ctx.diff && branchEmptied(ctx, branch) ? "changed" : null);
+  return ctx.diff && branchEmptied(ctx, branch) ? "emptied" : (branch.change ?? null);
 }
 
 const BRIEF_KEYS = { who: ["personas", "actors"], when: ["trigger"], goal: ["goal"], world: ["constellations", "state"] };
@@ -96,7 +97,7 @@ export function diffOf(ctx) {
   return { ghosts, branchGhosts, removedBranches: bundle.removed_branches ?? [], overridden };
 }
 
-/** The counts of the summary line, in the design's order; zero counts are left out. @returns {{ kind: "changed" | "new" | "removed", text: string }[]} */
+/** The counts of the summary line, in the design's order; zero counts are left out. @returns {{ kind: "changed" | "emptied" | "new" | "removed", text: string }[]} */
 export function diffCounts(ctx) {
   const { bundle } = ctx;
   const branches = bundle.use_case.branches ?? [];
@@ -108,6 +109,7 @@ export function diffCounts(ctx) {
     ["new", n(steps, "added"), "step", "steps"],
     ["removed", (bundle.removed_steps ?? []).length, "step", "steps"],
     ["changed", branchN("changed"), "branch", "branches"],
+    ["emptied", branchN("emptied"), "branch", "branches"],
     ["new", branchN("added"), "branch", "branches"],
     ["removed", (bundle.removed_branches ?? []).length, "branch", "branches"],
   ];
@@ -126,12 +128,12 @@ export function diffSummary(ctx) {
   );
 }
 
-/** `uc-ghost-step`: a step the variant removes, struck, in the place it had; not focusable, read as "Removed: …". */
-export function ghostStep(ctx, step) {
+/** `uc-ghost-step`: a step the variant removes, struck, in the place it had; not focusable, read as "Removed: …". `row`: the compact row of an emptied lane. */
+export function ghostStep(ctx, step, row = false) {
   const who = participant(step.actor, ctx).name;
   const where = step.target ? ` (${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""})` : "";
   const full = `Removed: ${who}: ${step.action}${where}`;
-  return h("div", { class: "sb-ghost", role: "note", title: full, "aria-label": full, dataset: { ghost: step.id } }, icon("block"), h("span", { class: "sb-ghost-label" }, `${who}: ${step.action}`));
+  return h("div", { class: row ? "sb-ghost is-row" : "sb-ghost", role: "note", title: full, "aria-label": full, dataset: { ghost: step.id } }, icon("block"), h("span", { class: "sb-ghost-label" }, `${who}: ${step.action}`));
 }
 
 /** `uc-lane` ghost: a branch the variant removes, struck and dashed. `label` is the branch's number in the base ("2A"). */

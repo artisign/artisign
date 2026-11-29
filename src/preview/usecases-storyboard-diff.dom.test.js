@@ -150,19 +150,36 @@ describe("branches", () => {
     expect($(".sb-lane-step", ghost)).toBeNull();
   });
 
-  it("a branch the variant left without steps is marked emptied, changed and says so", () => {
-    mount();
+  it("a branch the variant left without steps is the emptied lane: Emptied badge, its note, the removed steps as rows", () => {
+    const emptied = { ...variant, removed_steps: [...variant.removed_steps, { ...step("empty-1"), change: "removed", after: null, branch: "empty" }] };
+    mount(emptied);
     const lane = $(".sb-lane[data-branch=empty]");
     expect(lane.dataset.emptied).toBe("true");
-    expect(lane.dataset.change).toBe("changed");
-    expect(text($(".sb-lane-head .sb-badge", lane))).toBe("Changed");
-    expect(text($(".sb-lane-empty", lane))).toBe("The variant removes every step of this branch.");
+    expect(lane.dataset.change).toBe("emptied");
+    expect(lane.getAttribute("aria-label")).toMatch(/, Nothing to do, emptied in this variant$/);
+    const badge = $(".sb-lane-head .sb-badge", lane);
+    expect(text(badge)).toBe("Emptied");
+    expect(badge.dataset.kind).toBe("emptied");
+    expect(text($(".sb-lane-note", lane))).toBe("No steps left in this variant. Remove the branch too, or keep a step.");
+    const rows = $$(".sb-ghost.is-row", lane);
+    expect(rows.map((r) => r.dataset.ghost)).toEqual(["empty-1"]);
+    expect(rows[0].getAttribute("aria-label")).toBe("Removed: Dana: Does empty-1 (picker)");
+    expect($(".sb-lane-empty", lane)).toBeNull();
   });
 
-  it("an emptied branch without the API's change flag still counts as changed", () => {
+  it("an emptied lane replaces the raw branch_empty warning with its note, and without a removed step it says why it is empty", () => {
+    const warnings = [{ kind: "branch_empty", target: "/branch:empty", message: 'branch "empty" has no steps' }];
+    mount({ ...variant, warnings });
+    const lane = $(".sb-lane[data-branch=empty]");
+    expect(lane.textContent).not.toContain("has no steps");
+    expect($$(".uc-warn", lane).map(text)).toEqual(["The variant removes every step of this branch."]);
+    expect($(".sb-ghost", lane)).toBeNull();
+  });
+
+  it("an emptied branch without the API's change flag is still emptied, not changed", () => {
     const branches = variant.use_case.branches.map((b) => (b.id === "empty" ? { ...b, change: undefined } : b));
     mount({ ...variant, use_case: { ...variant.use_case, branches } });
-    expect($(".sb-lane[data-branch=empty]").dataset.change).toBe("changed");
+    expect($(".sb-lane[data-branch=empty]").dataset.change).toBe("emptied");
   });
 });
 
@@ -175,7 +192,7 @@ describe("the summary line", () => {
       ["changed", "2 steps changed"],
       ["new", "3 steps new"],
       ["removed", "2 steps removed"],
-      ["changed", "1 branch changed"],
+      ["emptied", "1 branch emptied"],
       ["new", "1 branch new"],
       ["removed", "1 branch removed"],
     ]);

@@ -560,7 +560,7 @@ describe("dimension dialog and data object dialog", () => {
     const closed = openObjectDialog({ mode: "new", source: null, pool: () => makePool(), takenIds: () => new Set(), save, remove: vi.fn() });
     await flush();
     type($("dialog input[autofocus]"), "Notification");
-    const row = $(".uc-field-row");
+    const row = $(".uc-field-row[role=group]");
     type($("input[aria-label='Field 1 name']", row), "text");
     type($("input[aria-label='Field 1 example']", row), "Pablo takes over");
     button("Create data object").click();

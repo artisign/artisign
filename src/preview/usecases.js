@@ -10,7 +10,7 @@ import { createListPanel } from "./usecases-list.js";
 import { createListCard } from "./usecases-list-card.js";
 import { renderDetail } from "./usecases-detail.js";
 import { createMappingView } from "./usecases-mapping.js";
-import { renderObjectList, renderObjectPage } from "./usecases-pool.js";
+import { createObjectPool } from "./usecases-object-pool.js";
 import { createPersonaPool } from "./usecases-persona-pool.js";
 import { openUseCaseDialog, draftFromSource } from "./usecases-forms.js";
 import { blankVariant } from "./usecases-variant-edit.js";
@@ -83,8 +83,6 @@ export function createUseCasesView(options) {
   let loadedFor = null;
   let listFolded = false; // the left card is folded to the list button (a case was picked); an unfolded list stays until the next pick
   let autoSelected = false;
-  let objectQuery = "";
-  let selectedObject = null;
   let selectedWorldPart = "entities";
   let coverageOpen = false;
   let selectedStep = null; // the mapping view's focused step: survives a reload while the step still exists
@@ -109,13 +107,8 @@ export function createUseCasesView(options) {
   const sideTitle = h("span", { class: "uc-side-title" });
   const addButton = h("button", { type: "button", class: "chrome-icon-btn", id: "uc-add", onClick: () => addForSection() }, icon("add"));
   const sideHead = h("div", { class: "uc-side-head" }, sideTitle, h("span", { class: "uc-map-spacer" }), addButton);
-  const objectsPanelEl = h("div", { class: "uc-side-panel", dataset: { section: "objects" }, hidden: true });
   const worldPanelEl = h("div", { class: "uc-side-panel uc-world-nav", dataset: { section: "world" }, hidden: true });
-  const objectSearch = h("input", { type: "search", class: "chrome-field uc-search-input", placeholder: "Search data objects…", "aria-label": "Search data objects", autocomplete: "off" });
-  const objectSummary = h("div", { class: "uc-result" });
-  const objectListEl = h("div", { class: "uc-plist" });
-  objectsPanelEl.append(h("div", { class: "uc-search" }, icon("search"), objectSearch), objectSummary, objectListEl);
-  const side = h("aside", { class: "uc-side" }, sideHead, worldPanelEl, objectsPanelEl);
+  const side = h("aside", { class: "uc-side" }, sideHead, worldPanelEl);
   const toast = h("div", { class: "uc-toast", role: "status", hidden: true });
   const notice = h("div", { class: "uc-toast uc-notice", role: "status", hidden: true });
   const content = h("div", { class: "uc-content" });
@@ -172,10 +165,13 @@ export function createUseCasesView(options) {
     handlers: { onGo: (next) => setSection(next), onNew: () => editPersona(null), onEdit: (id) => editPersona(id), onGenerate: () => generate("personas"), onEditDimension: (id) => editDimension(id) },
   });
   personaPool.onRedraw(() => renderPersonas());
-  objectSearch.addEventListener("input", () => {
-    objectQuery = objectSearch.value;
-    renderObjects();
+  // CHR-1314: the data objects pool is a page of the same shell.
+  const objectPool = createObjectPool({
+    parent: rootEl,
+    getPool: () => pool,
+    handlers: { onGo: (next) => setSection(next), onNew: () => editObject(null), onEdit: (id) => editObject(id) },
   });
+  objectPool.onRedraw(() => renderObjects());
   const mapping = createMappingView({
     root: content,
     fetchRender: options.fetchRender,
@@ -764,9 +760,9 @@ export function createUseCasesView(options) {
       options.onSectionChange?.(section);
     }
     syncListCard();
-    root.dataset.shell = section === "personas" ? "pool" : "";
+    root.dataset.shell = section === "personas" || section === "objects" ? "pool" : "";
     personaPool.setShown(visible && section === "personas");
-    objectsPanelEl.hidden = section !== "objects";
+    objectPool.setShown(visible && section === "objects");
     worldPanelEl.hidden = section !== "world";
     addButton.hidden = section === "world" || section === "cases"; // the world is edited in its own dialogs; "+ New use case" is the list card's
     addButton.setAttribute("aria-label", section === "cases" ? "New use case" : section === "personas" ? "New persona" : "New data object");
@@ -794,20 +790,8 @@ export function createUseCasesView(options) {
     renderDetail(content, detailCtx());
   }
 
-  /** A sidebar whose pool could not be read says so instead of listing nothing (or the last good read). */
-  function renderPoolProblem(summaryEl, listEl, what) {
-    summaryEl.hidden = true; // no empty band with a divider above the message
-    listEl.replaceChildren(h("p", { class: "uc-list-status" }, `${what} could not be loaded.`));
-  }
-
-  function renderPoolPanel() {
-    objectSummary.hidden = false;
-    objectSummary.textContent = plural(pool.objects.length, "data object");
-  }
-
   function renderPersonas() {
     const problem = Boolean(loadProblem());
-    renderPoolPanel();
     personaPool.renderNav({ problem, paused: pausedReason() });
     markPaused(personaPool.nav.el);
     if (section === "personas" && mode !== "mapping" && !problem) {
@@ -817,12 +801,11 @@ export function createUseCasesView(options) {
   }
 
   function renderObjects() {
-    if (loadProblem()) return renderPoolProblem(objectSummary, objectListEl, "Data objects");
-    renderPoolPanel();
-    const handlers = { onSelect: (id) => { selectedObject = id; renderObjects(); }, onNew: () => editObject(null), onEdit: (id) => editObject(id) };
-    renderObjectList(objectListEl, { pool, query: objectQuery, selectedId: selectedObject, handlers });
-    if (section === "objects" && mode !== "mapping" && !loadProblem()) {
-      renderObjectPage(content, { pool, query: objectQuery, selectedId: selectedObject, handlers });
+    const problem = Boolean(loadProblem());
+    objectPool.renderNav({ problem, paused: pausedReason() });
+    markPaused(objectPool.nav.el);
+    if (section === "objects" && mode !== "mapping" && !problem) {
+      objectPool.renderPage(content);
       markPaused(content);
     }
   }
@@ -846,7 +829,6 @@ export function createUseCasesView(options) {
   };
 
   function renderPools() {
-    renderPoolPanel();
     if (section === "world") return renderWorld();
     if (section === "personas") renderPersonas();
     else if (section === "objects") renderObjects();
@@ -1008,7 +990,6 @@ export function createUseCasesView(options) {
     const saved = await openObjectDialog({ mode: id ? "edit" : "new", source, pool: poolView, takenIds: takenIds("object"), save: (payload) => api.setUseCases(project, { data_objects: [payload] }), remove: (oid, force) => api.deleteDataObject(project, oid, force) });
     if (!saved) return;
     reportWrite(saved.data, saved.deleted ? "Data object deleted." : "Data object saved.");
-    if (!saved.deleted) selectedObject = saved.id;
   }
 
   async function generate(target = "personas") {
@@ -1064,6 +1045,7 @@ export function createUseCasesView(options) {
     closeMenu();
     renderAll();
     if (next === "personas") personaPool.focusSearch();
+    else if (next === "objects") objectPool.focusSearch();
   }
 
   // --- Public ----------------------------------------------------------------------------------------------------
@@ -1091,6 +1073,7 @@ export function createUseCasesView(options) {
       visible = true;
       syncListCard();
       personaPool.setShown(section === "personas");
+      objectPool.setShown(section === "objects");
       project = options.getProject();
       if (project && loadedFor !== project) await start();
     },
@@ -1098,6 +1081,7 @@ export function createUseCasesView(options) {
       visible = false;
       syncListCard();
       personaPool.setShown(false);
+      objectPool.setShown(false);
       closeMenu();
     },
     /** The section the tab shows (CHR-1304: the tool bar's pool tools read it for their pressed state). */
@@ -1111,7 +1095,7 @@ export function createUseCasesView(options) {
         listFolded = false; // `/` unfolds the card to search
         syncListCard();
         listPanel.focusSearch();
-      } else (section === "personas" ? personaPool : { focusSearch: () => objectSearch.focus() }).focusSearch();
+      } else (section === "personas" ? personaPool : objectPool).focusSearch();
       return true;
     },
     /** Forget everything of the previous project (project switch). */

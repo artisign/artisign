@@ -382,7 +382,10 @@ export async function openObjectDialog(options) {
     description: source?.description ?? "",
     fields: (source?.fields ?? [{ name: "", type: "string" }]).map((f) => ({ name: f.name, type: f.type, values: (f.values ?? []).join(", "), ref: f.ref ?? "", example: f.example === undefined ? "" : formatExampleValue(f.example), description: f.description })),
   };
-  const dialog = createDialog({ title: mode === "new" ? "New data object" : "Edit data object", chip: source?.id });
+  // CHR-1314: the float dialog of the pool family (design `usecases-object-dialog`); the id sits in its own field, the status line counts the fields.
+  const fieldCount = () => plural(draft.fields.length, "field");
+  const dialog = createDialog({ title: mode === "new" ? "New data object" : "Edit data object", float: true, sub: "A record your use cases read or write, with typed fields and example values.", idle: fieldCount() });
+  dialog.el.dataset.dialog = "object";
   let id = source?.id ?? "";
   let idTouched = mode === "edit";
   let result = null;
@@ -392,37 +395,49 @@ export async function openObjectDialog(options) {
   };
   const nameInput = textInput({ value: draft.name, autofocus: true, placeholder: "Book", onInput: (value) => { draft.name = value; if (!idTouched) { id = uniqueId(slugify(value), options.takenIds()); idInput.value = id; } touch(); } });
   const idInput = textInput({ value: id, mono: true, readonly: mode === "edit", placeholder: "derived from the name", onInput: (value) => { id = value; idTouched = true; touch(); } });
-  const descInput = textInput({ value: draft.description, onInput: (value) => { draft.description = value; touch(); } });
+  const descInput = textArea({ value: draft.description, rows: 2, onInput: (value) => { draft.description = value; touch(); } });
   const fieldsBox = h("div", { class: "uc-fields-edit" });
   const refOptions = () => [{ value: "", label: "ref to…" }, ...options.pool().objects.map((o) => ({ value: o.id, label: o.name }))];
+  const enumValues = (f) => f.values.split(",").map((v) => v.trim()).filter(Boolean);
   const drawFields = (focus = null) => {
     fieldsBox.replaceChildren(
+      h("div", { class: "uc-field-row uc-field-head", "aria-hidden": "true" }, h("span", null, "Name"), h("span", null, "Type"), h("span", null, "Values or target"), h("span", null, "Example"), h("span")),
       ...draft.fields.map((f, index) => {
         const extra = h("span", { class: "uc-field-extra" });
+        const example = h("span", { class: "uc-field-example" });
+        // An enum's example is picked from its values (design); every other type takes typed text.
+        const drawExample = () => {
+          fill(example, f.type === "enum" && enumValues(f).length > 0
+            ? selectInput({ options: [{ value: "", label: "" }, ...enumValues(f).map((v) => ({ value: v, label: v }))], value: f.example, ariaLabel: `Field ${index + 1} example`, onChange: (v) => { f.example = v; touch(); } })
+            : textInput({ value: f.example, mono: true, placeholder: "example", ariaLabel: `Field ${index + 1} example`, onInput: (v) => { f.example = v; touch(); } }));
+        };
         const drawExtra = () => {
           fill(extra,
-            f.type === "enum" ? textInput({ value: f.values, placeholder: "draft, ready", ariaLabel: `Field ${index + 1} values`, onInput: (v) => { f.values = v; touch(); } }) : null,
+            f.type === "enum" ? textInput({ value: f.values, placeholder: "draft, ready", ariaLabel: `Field ${index + 1} values`, onInput: (v) => { f.values = v; touch(); drawExample(); } }) : null,
             f.type === "ref" ? selectInput({ options: refOptions(), value: f.ref, ariaLabel: `Field ${index + 1} ref`, onChange: (v) => { f.ref = v; touch(); } }) : null,
           );
+          drawExample();
         };
         drawExtra();
         return h(
           "div",
-          { class: "uc-field-row" },
+          { class: "uc-field-row", role: "group", "aria-label": `Field ${index + 1}` },
           textInput({ value: f.name, mono: true, placeholder: "field name", ariaLabel: `Field ${index + 1} name`, onInput: (v) => { f.name = v; touch(); } }),
           selectInput({ options: FIELD_TYPES.map((t) => ({ value: t, label: t })), value: f.type, ariaLabel: `Field ${index + 1} type`, onChange: (v) => { f.type = v; touch(); drawExtra(); } }),
           extra,
-          textInput({ value: f.example, mono: true, placeholder: "example", ariaLabel: `Field ${index + 1} example`, onInput: (v) => { f.example = v; touch(); } }),
-          removeButton(`Remove field ${index + 1}`, () => { draft.fields.splice(index, 1); touch(); drawFields(); }),
+          example,
+          h("button", { type: "button", class: "float-icon-btn", "aria-label": `Remove field ${index + 1}`, title: "Remove field", onClick: () => { draft.fields.splice(index, 1); touch(); drawFields(); } }, icon("close")),
         );
       }),
-      h("button", { type: "button", class: "uc-link-btn", onClick: () => { draft.fields.push({ name: "", type: "string", values: "", ref: "", example: "" }); touch(); drawFields(draft.fields.length - 1); } }, icon("add"), "Field"),
+      h("p", { class: "uc-field-hint" }, "An enum takes its values, comma separated. A ref picks the data object it points at. The example feeds the inputs and outputs of a use case."),
+      h("button", { type: "button", class: "dialog-btn dialog-btn--ghost uc-field-add", onClick: () => { draft.fields.push({ name: "", type: "string", values: "", ref: "", example: "" }); touch(); drawFields(draft.fields.length - 1); } }, icon("add"), "Field"),
     );
-    if (focus !== null) fieldsBox.querySelectorAll(".uc-field-row")[focus]?.querySelector("input")?.focus();
+    if (focus !== null) fieldsBox.querySelectorAll(".uc-field-row:not(.uc-field-head)")[focus]?.querySelector("input")?.focus();
   };
   function refresh() {
     const built = buildObjectPayload({ id: id || uniqueId(slugify(draft.name), options.takenIds()), draft, source });
     saveButton.disabled = Boolean(built.errors);
+    dialog.setIdle(fieldCount());
     dialog.setMessage(built.errors && dialog.isDirty() ? built.errors[0] : "", "error");
   }
   async function save() {
@@ -440,7 +455,7 @@ export async function openObjectDialog(options) {
     dialog.setDirty(false);
     dialog.close(result);
   }
-  dialog.body.append(h("div", { class: "uc-form" }, h("div", { class: "uc-form-row" }, field("Name", nameInput), field("ID", idInput, { hint: mode === "edit" ? "fixed once used" : undefined })), field("Description", descInput), h("div", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Fields", h("span", { class: "uc-label-hint" }, " · name, type and an example value")), fieldsBox)));
+  dialog.body.append(h("div", { class: "uc-form" }, h("div", { class: "uc-form-row" }, field("Name", nameInput), field("ID", idInput, { hint: "Fixed once a use case uses it", below: true })), field("Description", descInput), h("fieldset", { class: "uc-form-section" }, h("legend", { class: "uc-form-h" }, "Fields"), fieldsBox)));
   const saveButton = footer(dialog, {
     saveLabel: mode === "new" ? "Create data object" : "Save data object",
     onSave: save,

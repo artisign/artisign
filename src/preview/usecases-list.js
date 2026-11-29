@@ -35,7 +35,7 @@ export function createListPanel(el, handlers) {
   let layout = { tops: [], total: 0 };
   let timer = null;
 
-  const search = h("input", { type: "search", class: "chrome-field uc-search-input", placeholder: "Search title, trigger, steps…", "aria-label": "Search use cases", autocomplete: "off" });
+  const search = h("input", { type: "search", class: "chrome-field uc-search-input", placeholder: "Find title, trigger, steps", "aria-label": "Search use cases", autocomplete: "off" });
   const filters = h("div", { class: "uc-filters" });
   const result = h("div", { class: "uc-result" });
   const spacer = h("div", { class: "uc-tree-spacer" });
@@ -65,6 +65,8 @@ export function createListPanel(el, handlers) {
       tree.focus();
     }
   });
+  // The card that holds the list has no height while it is folded: the window is drawn again once it has one.
+  if (typeof ResizeObserver === "function") new ResizeObserver(() => drawWindow()).observe(tree);
   tree.addEventListener("scroll", () => {
     drawWindow();
     maybeNeedMore();

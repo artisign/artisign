@@ -12992,6 +12992,157 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 }
 
 /* ==========================================================================================================
+   CHR-1305 — the Use Cases tab's left card (design `nav-card` of `usecases-storyboard-list`) and the list button it folds to
+   (design `list-button`). The card floats like the Screens card and shares its width variable; folded it is the button, which
+   takes the place the card was left in.
+   ========================================================================================================== */
+
+#uc-list-card {
+  position: absolute;
+  z-index: 20;
+  top: var(--shell-top);
+  bottom: 18px; /* the zoom pill's bottom line, as the Screens card */
+  left: var(--space-xl);
+  width: var(--size-nav-card);
+}
+
+#uc-list-card[hidden] {
+  display: none;
+}
+
+.uc-list-card-count {
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-list-card-spacer {
+  flex: 1;
+}
+
+#uc-list-card-new[aria-disabled="true"] {
+  opacity: 0.45;
+}
+
+/* The list inside the card: the card's own background, no column border. */
+.uc-list-panel {
+  flex: 1;
+  min-height: 0;
+}
+
+.uc-list-button {
+  position: absolute;
+  z-index: 20;
+  top: var(--shell-top);
+  left: var(--space-xl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-list-button-w, 52px);
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-frame);
+  background: var(--chrome-float);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--chrome-shadow-card);
+  color: var(--chrome-text-secondary);
+  cursor: pointer;
+}
+
+.uc-list-button[hidden] {
+  display: none;
+}
+
+.uc-list-button:hover {
+  color: var(--chrome-text);
+}
+
+.uc-list-button:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 2px;
+}
+
+.uc-list-button-icon {
+  font-size: 19px;
+  line-height: 1;
+}
+
+.uc-list-button-count {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 16px;
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-chip);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--chrome-workspace);
+}
+
+/* In the cases section the list lives in the card: the side bar column belongs to the pools only. */
+.uc-root[data-section="cases"] .uc-side {
+  display: none;
+}
+
+/* The tool bar sits with the card (design `usecases-storyboard`, `usecases-storyboard-list`): below the list button while the card is folded, right of the card while it is open. */
+#app[data-shell-view="usecases"]:has(#uc-list-button:not([hidden])) #tool-bar {
+  top: calc(var(--shell-top) + 58px);
+  left: var(--space-xl);
+}
+
+#app[data-shell-view="usecases"]:has(#uc-list-card:not([hidden])) #tool-bar {
+  top: var(--shell-top);
+  left: calc(var(--space-xl) + var(--size-nav-card) + var(--space-xl));
+}
+
+/* The list's rows and fields in the card's language (design `usecases-storyboard-list`): the find field, rows inset inside the card with the small radius, no rule under the result line. */
+#uc-list-card .uc-search {
+  padding: var(--space-2xs) var(--space-md) var(--space-md);
+}
+
+#uc-list-card .uc-search .icon {
+  left: calc(var(--space-md) + var(--space-pad));
+  top: calc(var(--space-2xs) + var(--size-field-lg) / 2);
+  transform: translateY(-50%);
+}
+
+#uc-list-card .uc-search-input {
+  height: var(--size-field-lg);
+  padding: 0 var(--space-pad) 0 calc(var(--space-pad) + var(--size-icon-sm) + var(--space-md));
+  border: 0;
+  border-radius: var(--radius-md);
+  font-size: var(--ui-sm);
+}
+
+#uc-list-card .uc-filters {
+  padding: 0 var(--space-md) var(--space-md);
+  gap: var(--space-xs);
+}
+
+#uc-list-card .uc-result {
+  padding: 0 var(--space-pad) var(--space-xs) var(--space-lg);
+  border-bottom: 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+#uc-list-card .uc-tree-window {
+  inset: 0 var(--space-md) auto var(--space-md);
+}
+
+#uc-list-card .uc-group-row,
+#uc-list-card .uc-list-row {
+  border-radius: var(--radius-sm);
+}
+
+/* ==========================================================================================================
    CHR-1312 — the pool shell (design `usecases-personas`, components `uc-pool-tabs`, `uc-case-header` pool / pool-bare,
    `uc-dimension-cell`, `uc-persona-row`, `uc-persona-card`) and the pool dialogs in the float language (pattern `float-dialog`,
    components `text-field`, `uc-select float`). The shell is shared: World and Data objects plug into the same nav card, header and

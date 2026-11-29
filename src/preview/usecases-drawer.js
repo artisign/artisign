@@ -9,6 +9,7 @@
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { targetChip } from "./usecases-parts.js";
+import { changeBadge, badgeKind } from "./usecases-storyboard-diff.js";
 import { participantAvatar } from "./usecases-world-view.js";
 import { participant, lanesAtStep, numberBranches, KIND_ICONS, conditionValueText } from "./usecases-world-data.js";
 import { mappingFor, stepScope, formatValue, ioChangedKeys } from "./usecases-data.js";
@@ -236,7 +237,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
       h(
         "div",
         { class: "sd-scroll" },
-        h("div", { class: "sd-actor" }, participantAvatar(p, "lg"), h("span", { class: "sd-actor-text" }, h("b", null, p.name), h("span", { class: "sd-tertiary" }, actorLine(p) + (step.via ? ` · via ${step.via}` : "")))),
+        h("div", { class: "sd-actor" }, participantAvatar(p, "lg"), h("span", { class: "sd-actor-text" }, h("b", null, p.name), h("span", { class: "sd-tertiary" }, actorLine(p) + (step.via ? ` · via ${step.via}` : ""))), ctx.variantId && ctx.bundle.variant?.id === ctx.variantId && badgeKind(step.change) ? [h("span", { class: "sb-spacer" }), changeBadge(badgeKind(step.change))] : null),
         h("h2", { class: "sd-action", id: "sd-action" }, step.action),
         h("div", { class: "sd-media" }, media(ctx, step, found, scope)),
         h("div", { class: "sd-target" }, target(ctx, step, found, scope)),

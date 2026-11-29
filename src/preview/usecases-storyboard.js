@@ -11,13 +11,14 @@
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { targetChip } from "./usecases-parts.js";
-import { branchEndChip, warnLine, mappingNote } from "./usecases-world-parts.js";
+import { branchEndChip, warnLine, mappingNote, conditionList } from "./usecases-world-parts.js";
 import { actorMissing, orphansOf, hiddenNote } from "./usecases-orphans.js";
 import { constellationMembers, participant, numberBranches, lanesAtStep, branchStepNumber, branchEnd, warningsByTarget } from "./usecases-world-data.js";
 import { participantAvatar, whenLine } from "./usecases-world-view.js";
 import { mappingFor, stepScope, formatValue, plural } from "./usecases-data.js";
 import { createShotLoader, noShot } from "./usecases-shot.js";
 import { buildHeader, buildWorldPanel, worldFacts, WORLD_PANEL_ID } from "./usecases-storyboard-head.js";
+import { diffOf, diffSummary, changeBadge, badgeKind, changeWords, branchChange, branchEmptied, ghostStep, ghostLane } from "./usecases-storyboard-diff.js";
 import { createFlowZoom } from "./usecases-storyboard-zoom.js";
 
 /**
@@ -69,6 +70,7 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
     const useCase = bundle.use_case;
     const key = `${useCase.id}#${variantId ?? ""}`;
     const focusedStep = root.contains(document.activeElement) ? document.activeElement?.closest?.("[data-step]")?.dataset.step : null;
+    const variantFocus = root.contains(document.activeElement) && Boolean(document.activeElement?.closest?.("#sb-variant-trigger, #sb-variant-menu")); // picking a variant redraws the header: focus stays on its pill
     const scroller = root.querySelector(".sb-flow-scroll");
     const scrollLeft = key === shownKey ? (scroller?.scrollLeft ?? 0) : 0;
     const follow = key !== shownKey && ctx.keepOpen === true ? selected : null; // a pinned drawer stays open: on the same step when the other flow has it, else on the first
@@ -93,6 +95,7 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
     const caseWarnings = [...(base.warnings ?? []), ...(bundle.warnings ?? [])].filter((x) => !seen.has(`${x.kind}|${x.target}|${x.message}`) && seen.add(`${x.kind}|${x.target}|${x.message}`));
     const baseCase = base.use_case;
     ctx.orphans = orphansOf(caseWarnings, baseCase.id, [...new Set([...(baseCase.constellations ?? []), ...(useCase.constellations ?? []), ...(ctx.source?.variants ?? []).flatMap((v) => v.constellations ?? [])])], [...new Set([...(bundle.constellations ?? []), ...(base.constellations ?? [])].flatMap(constellationMembers))]);
+    ctx.diff = diffOf(ctx); // null for the base flow: nothing below draws a diff mark then
     const facts = worldFacts(ctx, w);
 
     const flow = buildFlow(ctx, w, loader);
@@ -149,6 +152,7 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
     }
     onZoomChange?.();
     if (focusedStep) cards().find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
+    else if (variantFocus) board.querySelector("#sb-variant-trigger")?.focus({ preventScroll: true });
   }
 
   return {
@@ -201,33 +205,61 @@ function buildFlow(ctx, w, loader) {
   }
   const screenText = missing > 0 ? `${plural(screens.size, "screen")} (${missing} missing)` : plural(screens.size, "screen");
   const meta = [plural(steps.length, "step"), numbered.length > 0 ? plural(numbered.length, "branch", "branches") : null, screenText].filter(Boolean).join(", ");
-  const head = h("div", { class: "sb-flow-head" }, h("h2", { class: "sb-flow-title" }, "Flow"), h("span", { class: "sb-flow-meta" }, meta));
-  if (steps.length === 0 && numbered.length === 0) return { el: h("section", { class: "sb-flow-section" }, head, h("p", { class: "uc-muted sb-flow-empty" }, "No steps yet.")), stepIds };
+  const diff = ctx.diff;
+  const head = h("div", { class: "sb-flow-head" }, h("h2", { class: "sb-flow-title" }, "Flow"), h("span", { class: "sb-flow-meta" }, meta), diff ? diffSummary(ctx) : null);
+  if (steps.length === 0 && numbered.length === 0 && !diff) return { el: h("section", { class: "sb-flow-section" }, head, h("p", { class: "uc-muted sb-flow-empty" }, "No steps yet.")), stepIds };
 
+  // The columns of the main flow in reading order: a step, or the ghost of a step the variant removes (it keeps its place).
+  const columns = [];
+  const columnOf = new Map(); // step id (a ghost's too) -> its grid column
+  const addGhosts = (afterId) => {
+    for (const step of diff?.ghosts.get(afterId) ?? []) {
+      columns.push({ ghost: step });
+      columnOf.set(step.id, columns.length);
+    }
+  };
+  addGhosts(null);
+  steps.forEach((step) => {
+    columns.push({ step });
+    columnOf.set(step.id, columns.length);
+    addGhosts(step.id);
+  });
+  // A removed branch hangs where its base fork was; a fork that is gone from the flow puts it at the start.
+  const ghostLanesAt = (anchor) => (diff?.removedBranches ?? []).filter((b) => (b.from !== undefined && columnOf.has(b.from) ? b.from : null) === anchor);
   const pre = lanesAtStep(numbered, null);
-  const forks = steps.map((step, index) => ({ step, index, lanes: lanesAtStep(numbered, step.id) })).filter((f) => f.lanes.length > 0);
-  const mainRow = pre.length > 0 ? 2 : 1;
+  const preGhosts = ghostLanesAt(null);
+  const forks = columns.map((column, index) => ({ column, index, lanes: column.step ? lanesAtStep(numbered, column.step.id) : [], ghosts: ghostLanesAt((column.step ?? column.ghost).id) })).filter((f) => f.lanes.length + f.ghosts.length > 0);
+  const mainRow = pre.length + preGhosts.length > 0 ? 2 : 1;
   const list = h("ol", { class: "sb-flow", style: { "--sb-steps": String(steps.length) } });
+  if (columns.some((c) => c.ghost)) list.style.gridTemplateColumns = `${columns.map((c) => (c.ghost ? "var(--sb-ghost)" : "var(--sb-card)")).join(" ")} var(--sb-outcome)`;
   const place = (el, column, row) => {
     el.style.gridColumn = String(column);
     el.style.gridRow = String(row);
     return el;
   };
-  const laneGroup = (entries, column, row, kind, note) => {
-    const group = h("li", { class: "sb-fork", dataset: { fork: kind } }, note ? h("p", { class: "sb-fork-note" }, icon("call_split"), note) : null, h("div", { class: "sb-lanes" }, entries.map((entry) => lane(ctx, entry, w, loader))));
+  const laneGroup = (entries, ghostBranches, column, row, kind, note) => {
+    const baseNumbered = ghostBranches.length > 0 ? numberBranches(ctx.base.use_case) : [];
+    const ghostLanes = ghostBranches.map((b) => ghostLane(ctx, b, baseNumbered.find((e) => e.branch.id === b.id)?.label ?? b.id, h("div", { class: "uc-lane-when" }, h("span", { class: "uc-muted" }, "When"), conditionList(b.when ?? [], { struck: true }))));
+    const group = h("li", { class: "sb-fork", dataset: { fork: kind } }, note ? h("p", { class: "sb-fork-note" }, icon("call_split"), note) : null, h("div", { class: "sb-lanes" }, entries.map((entry) => lane(ctx, entry, w, loader)), ghostLanes));
     return place(group, column, row);
   };
 
-  if (pre.length > 0) list.append(laneGroup(pre, 1, 1, "start", `${plural(pre.length, "branch", "branches")} start${pre.length === 1 ? "s" : ""} before the first step`));
-  steps.forEach((step, index) => {
-    const forking = lanesAtStep(numbered, step.id);
-    const rejoining = numbered.filter((e) => e.branch.rejoin === step.id);
-    list.append(place(h("li", { class: "sb-step-item" }, mainCard(ctx, step, index + 1, { forking, rejoining }, w, loader)), index + 1, mainRow));
+  const branchCount = pre.length + preGhosts.length;
+  if (branchCount > 0) list.append(laneGroup(pre, preGhosts, 1, 1, "start", `${plural(branchCount, "branch", "branches")} start${branchCount === 1 ? "s" : ""} before the first step`));
+  let number = 0;
+  columns.forEach((column, index) => {
+    if (column.ghost) list.append(place(h("li", { class: "sb-step-item sb-ghost-item" }, ghostStep(ctx, column.ghost)), index + 1, mainRow));
+    else {
+      const { step } = column;
+      const forking = lanesAtStep(numbered, step.id);
+      const rejoining = numbered.filter((e) => e.branch.rejoin === step.id);
+      list.append(place(h("li", { class: "sb-step-item" }, mainCard(ctx, step, ++number, { forking, rejoining }, w, loader)), index + 1, mainRow));
+    }
     // Later forks take the upper rows: the dashed connector of a fork then never crosses the lanes of an earlier one.
     const at = forks.findIndex((f) => f.index === index);
     if (at >= 0) {
       const row = mainRow + forks.length - at;
-      list.append(laneGroup(forks[at].lanes, index + 1, row, "step"));
+      list.append(laneGroup(forks[at].lanes, forks[at].ghosts, index + 1, row, "step"));
       // The connector passes the rows of the later forks above this one.
       if (row > mainRow + 1) {
         const drop = h("li", { class: "sb-drop", "aria-hidden": "true" });
@@ -237,7 +269,7 @@ function buildFlow(ctx, w, loader) {
       }
     }
   });
-  list.append(place(h("li", { class: "sb-outcome-item" }, outcomeCard(ctx)), steps.length + 1, mainRow));
+  list.append(place(h("li", { class: "sb-outcome-item" }, outcomeCard(ctx)), columns.length + 1, mainRow));
   // every step card, main and lane, in reading order (the DOM order)
   stepIds.push(...[...list.querySelectorAll("[data-step]")].map((el) => el.dataset.step));
   return { el: h("section", { class: "sb-flow-section" }, head, h("div", { class: "sb-flow-scroll" }, h("div", { class: "sb-flow-zoom" }, list))), stepIds };
@@ -255,9 +287,10 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
   const note = mappingNote(step, found?.mapping, found?.screen);
   const lostObjects = missingObjects(ctx, step);
   const attention = scope === "stale" || warnings.length > 0 || Boolean(note) || missingActor || lostObjects.length > 0;
+  const change = ctx.diff ? step.change : undefined; // the base flow carries no diff marks
   return h(
     "article",
-    { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: step.change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}: ${step.action}`, title: step.action },
+    { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}: ${step.action}`, title: step.action },
     h(
       "div",
       { class: "sb-step-head" },
@@ -266,6 +299,7 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
       h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null),
       step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null,
       h("span", { class: "sb-spacer" }),
+      badgeKind(change) ? changeBadge(badgeKind(change)) : null,
       attention ? attentionMark(scope, found, step, warnings, [missingActor ? `${step.actor} is missing from the persona pool.` : null, ...lostObjects.map((id) => `Data object ${id} is missing from the pool.`)].filter(Boolean)) : null,
     ),
     h("p", { class: "sb-action" }, step.action),
@@ -316,19 +350,30 @@ function lane(ctx, entry, w, loader) {
   const { branch } = entry;
   const end = branchEnd(branch, steps);
   const branchSteps = branch.steps ?? [];
-  const wide = branchSteps.length === 1;
+  const ghosts = ctx.diff?.branchGhosts.get(branch.id);
+  const wide = branchSteps.length === 1 && !ghosts;
   const warnings = w.branch.get(branch.id) ?? [];
+  const change = ctx.diff ? branchChange(ctx, branch) : null;
+  const emptied = Boolean(ctx.diff) && branchEmptied(ctx, branch);
+  // The steps in order, with the ghosts of the steps the variant removed where they were.
+  const cards = [];
+  const addGhosts = (afterId) => cards.push(...(ghosts?.get(afterId) ?? []).map((step) => ghostStep(ctx, step)));
+  addGhosts(null);
+  branchSteps.forEach((step, i) => {
+    cards.push(laneStep(ctx, entry, step, i + 1, w, loader, wide));
+    addGhosts(step.id);
+  });
   return h(
     "section",
-    { class: "sb-lane", dataset: { branch: branch.id, label: entry.label }, "aria-label": `Branch ${entry.label}, ${branch.title}` },
+    { class: "sb-lane", dataset: { branch: branch.id, label: entry.label, change: change ?? "", ...(emptied ? { emptied: "true" } : {}) }, "aria-label": `Branch ${entry.label}, ${branch.title}${changeWords(change)}` },
     h(
       "div",
       { class: "sb-lane-info" },
-      h("div", { class: "sb-lane-head" }, h("span", { class: "sb-branch-chip" }, icon("call_split"), entry.label), h("h3", { class: "sb-lane-title" }, branch.title)),
+      h("div", { class: "sb-lane-head" }, h("span", { class: "sb-branch-chip" }, icon("call_split"), entry.label), h("h3", { class: "sb-lane-title" }, branch.title), badgeKind(change) ? [h("span", { class: "sb-spacer" }), changeBadge(badgeKind(change))] : null),
       whenLine(branch, w, null),
       warnings.map((x) => warnLine(x.message)),
     ),
-    branchSteps.length === 0 ? h("p", { class: "uc-muted sb-lane-empty" }, "No steps yet.") : h("div", { class: "sb-lane-steps" }, branchSteps.map((step, i) => laneStep(ctx, entry, step, i + 1, w, loader, wide))),
+    cards.length > 0 ? h("div", { class: "sb-lane-steps" }, cards) : h("p", { class: "uc-muted sb-lane-empty" }, emptied ? "The variant removes every step of this branch." : "No steps yet."),
     h("div", { class: "sb-lane-end" }, branchEndChip(end.kind, end.text), wide && branchSteps[0].target ? laneTarget(ctx, branchSteps[0]) : null),
   );
 }
@@ -350,13 +395,14 @@ function laneStep(ctx, entry, step, position, w, loader, wide) {
   const lostObjects = missingObjects(ctx, step);
   const attention = scope === "stale" || warnings.length > 0 || Boolean(note) || missingActor || lostObjects.length > 0;
   const number = branchStepNumber(entry.label, position);
+  const change = ctx.diff ? step.change : undefined;
   const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, unstable: Boolean(found?.mapping?.unstable), exists: found?.screen.exists !== false, size: "mini", label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById, { size: "mini" });
-  const head = h("div", { class: "sb-step-head" }, h("span", { class: "sb-n is-branch" }, String(position)), participantAvatar(p, "sm"), h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null), wide && step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null, h("span", { class: "sb-spacer" }), attention ? attentionMark(scope, found, step, warnings, [missingActor ? `${step.actor} is missing from the persona pool.` : null, ...lostObjects.map((id) => `Data object ${id} is missing from the pool.`)].filter(Boolean)) : null);
+  const head = h("div", { class: "sb-step-head" }, h("span", { class: "sb-n is-branch" }, String(position)), participantAvatar(p, "sm"), h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null), wide && step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null, h("span", { class: "sb-spacer" }), badgeKind(change) ? changeBadge(badgeKind(change)) : null, attention ? attentionMark(scope, found, step, warnings, [missingActor ? `${step.actor} is missing from the persona pool.` : null, ...lostObjects.map((id) => `Data object ${id} is missing from the pool.`)].filter(Boolean)) : null);
   const action = h("p", { class: "sb-action" }, step.action);
   const marks = [missingActor ? h("span", { class: "sb-orphan-note", dataset: { orphan: "actor" } }, icon("warning"), "Missing from the persona pool") : null, objectMark(lostObjects)];
   return h(
     "article",
-    { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: step.change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}: ${step.action}`, title: step.action },
+    { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}: ${step.action}`, title: step.action },
     wide ? [h("div", { class: "sb-media" }, media), h("div", { class: "sb-lane-step-text" }, head, action, marks)] : [head, action, h("div", { class: "sb-media" }, media), marks],
   );
 }

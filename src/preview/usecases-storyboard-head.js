@@ -3,6 +3,9 @@
 // and the world panel the World cell toggles. Read only: Edit, Copy id, Delete and Open in World are handlers of the controller.
 
 import { h, icon } from "./usecases-dom.js";
+import { menuButton } from "./usecases-menu-button.js";
+import { variantMenu } from "./usecases-variant-menu.js";
+import { changeBadge } from "./usecases-storyboard-diff.js";
 import { avatar, statusBadge } from "./usecases-parts.js";
 import { actorKind, conditionList, timeChip, warnLine } from "./usecases-world-parts.js";
 import { actorMissing, hiddenNote } from "./usecases-orphans.js";
@@ -14,112 +17,23 @@ export const WORLD_PANEL_ID = "sb-world-panel";
 
 // --- The More menu ----------------------------------------------------------------------------------------------
 
-const NATIVE_POPOVER = typeof HTMLElement !== "undefined" && "popover" in HTMLElement.prototype;
-const NATIVE_FOCUSGROUP = typeof HTMLElement !== "undefined" && "focusGroup" in HTMLElement.prototype;
-/** Invoker commands (`commandfor`) are newer than popover: Firefox 125-143 and Safari 17-26.1 have the popover only and need `popovertarget`. */
-const INVOKER_COMMANDS = typeof HTMLButtonElement !== "undefined" && "commandForElement" in HTMLButtonElement.prototype;
-// One outside-click listener for the fallback toggle, whichever storyboard draws the menu: a redraw replaces the previous one.
-let removeOutsideListener = null;
-const ANCHORED = typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("position-area", "block-end");
-
-/**
- * The menu-button pattern of the design's build rules: the trigger is a command invoker (`commandfor` + `command="toggle-popover"`; `popovertarget` where only popover exists),
- * the panel a `popover="auto"` right after it holding a nested `<div focusgroup="menu nomemory">` (no explicit roles: the focusgroup
- * infers them), items are buttons, the separator an `<hr>`. Browsers without focusgroup get roles and arrow keys from script; browsers
- * without popover get a plain toggle.
- * @returns {DocumentFragment}
- */
+/** The More menu: a menu button (usecases-menu-button.js) with Copy id and Delete use case. @returns {DocumentFragment} */
 export function moreMenu({ useCaseId, onCopyId, onDelete }) {
-  const trigger = h("button", { type: "button", id: "sb-more-trigger", class: "chrome-icon-btn sb-more", "aria-label": "More actions", title: "More actions", "aria-haspopup": "menu", "aria-expanded": "false", ...(INVOKER_COMMANDS || !NATIVE_POPOVER ? { commandfor: "sb-more-menu", command: "toggle-popover" } : { popovertarget: "sb-more-menu" }) }, icon("more_horiz"));
   const item = (label, iconName, extra) => h("button", { type: "button", class: `sb-menu-item${extra.danger ? " is-danger" : ""}`, ...extra.props }, icon(iconName), h("span", { class: "sb-menu-label" }, label), extra.hint ? h("span", { class: "sb-menu-hint", "aria-hidden": "true" }, extra.hint) : null);
-  const items = h(
-    "div",
-    { class: "sb-menu-items", focusgroup: "menu nomemory", "aria-labelledby": "sb-more-trigger" },
-    item("Copy id", "content_copy", { hint: useCaseId, props: { onClick: () => run(onCopyId) } }),
-    h("hr", { class: "sb-menu-sep" }),
-    item("Delete use case", "delete", { danger: true, props: { onClick: () => run(onDelete) } }),
-  );
-  const panel = h("div", { id: "sb-more-menu", class: "sb-menu", popover: "auto", dataset: { open: "false" } }, items);
-
-  const buttons = () => [...items.querySelectorAll("button")].filter((b) => b.getAttribute("aria-disabled") !== "true");
-  let enterOnOpen = false;
-
+  const menu = menuButton({
+    triggerId: "sb-more-trigger",
+    menuId: "sb-more-menu",
+    triggerProps: { class: "chrome-icon-btn sb-more", "aria-label": "More actions", title: "More actions" },
+    triggerChildren: icon("more_horiz"),
+    panelClass: "sb-menu",
+    itemsClass: "sb-menu-items",
+    items: [item("Copy id", "content_copy", { hint: useCaseId, props: { onClick: () => run(onCopyId) } }), h("hr", { class: "sb-menu-sep" }), item("Delete use case", "delete", { danger: true, props: { onClick: () => run(onDelete) } })],
+  });
   function run(action) {
-    close();
+    menu.close();
     action();
   }
-  function isOpen() {
-    return NATIVE_POPOVER ? panel.matches(":popover-open") : panel.dataset.open === "true";
-  }
-  function close() {
-    if (NATIVE_POPOVER) panel.hidePopover?.();
-    else setOpen(false);
-  }
-  function setOpen(open) {
-    panel.dataset.open = String(open);
-    trigger.setAttribute("aria-expanded", String(open));
-    if (open && !ANCHORED) place();
-    if (open && enterOnOpen) buttons()[0]?.focus();
-    if (!open && enterOnOpen) trigger.focus();
-    enterOnOpen = false;
-  }
-  /** Without CSS anchor positioning the popover would sit centred in the viewport: it goes under its trigger instead. */
-  function place() {
-    const box = trigger.getBoundingClientRect();
-    panel.style.position = "fixed";
-    panel.style.inset = "auto";
-    panel.style.margin = "0";
-    panel.style.top = `${Math.round(box.bottom + 6)}px`;
-    panel.style.left = `${Math.max(8, Math.round(box.right - panel.offsetWidth))}px`;
-  }
-
-  if (NATIVE_POPOVER) {
-    // aria-expanded follows the popover itself; focus moves in `toggle` (the `command` event fires before the menu is open).
-    panel.addEventListener("toggle", (event) => setOpen(event.newState === "open"));
-  } else {
-    trigger.addEventListener("click", () => setOpen(!isOpen()));
-    const outside = (event) => {
-      if (isOpen() && !panel.contains(event.target) && !trigger.contains(event.target)) setOpen(false);
-    };
-    removeOutsideListener?.();
-    document.addEventListener("pointerdown", outside);
-    removeOutsideListener = () => document.removeEventListener("pointerdown", outside);
-    panel.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        enterOnOpen = true;
-        setOpen(false);
-      }
-    });
-  }
-  trigger.addEventListener("pointerdown", () => {
-    enterOnOpen = false; // a pointer open keeps focus on the trigger; only the keyboard enters the menu
-  });
-  trigger.addEventListener("keydown", (event) => {
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      enterOnOpen = true;
-      if (isOpen()) buttons()[0]?.focus();
-      else trigger.click();
-    } else if (event.key === "Enter" || event.key === " ") enterOnOpen = true;
-  });
-
-  if (!NATIVE_FOCUSGROUP) {
-    // Fallback for browsers without focusgroup: roles and Up / Down / Home / End by hand.
-    items.setAttribute("role", "menu");
-    for (const button of items.querySelectorAll("button")) button.setAttribute("role", "menuitem");
-    items.addEventListener("keydown", (event) => {
-      if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-      const list = buttons();
-      const at = list.indexOf(document.activeElement);
-      if (at < 0) return;
-      event.preventDefault();
-      list[event.key === "Home" ? 0 : event.key === "End" ? list.length - 1 : (at + (event.key === "ArrowUp" ? -1 : 1) + list.length) % list.length].focus();
-    });
-  }
-
-  const fragment = document.createDocumentFragment();
-  fragment.append(trigger, panel); // the panel right after its trigger: no implicit aria-details
-  return fragment;
+  return menu.fragment;
 }
 
 // --- The header ---------------------------------------------------------------------------------------------------
@@ -168,6 +82,7 @@ export function buildHeader(ctx, w, { worldOpen, facts, onToggleWorld }) {
       h(
         "span",
         { class: "sb-actions" },
+        variantMenu(ctx),
         h("button", { type: "button", class: "chrome-btn", id: "sb-edit", onClick: handlers.onEdit, "aria-disabled": ctx.paused ? "true" : null, title: ctx.paused || null }, icon("edit"), "Edit"),
         moreMenu({ useCaseId: useCase.id, onCopyId: handlers.onCopyId, onDelete: handlers.onDelete }),
       ),
@@ -179,9 +94,13 @@ export function buildHeader(ctx, w, { worldOpen, facts, onToggleWorld }) {
 
 // --- The brief band -----------------------------------------------------------------------------------------------
 
+/** `uc-brief-cell`; `extra.changed`: the variant overrides this part (blue edge and a Changed badge before any trailing icon). */
 function cell(kind, iconName, label, body, extra = {}) {
-  const props = { class: `sb-cell${extra.button ? " sb-cell-button" : ""}`, id: `sb-cell-${kind}`, dataset: { cell: kind }, ...(extra.props ?? {}) };
-  return h(extra.button ? "button" : "section", extra.button ? { ...props, type: "button" } : props, h(extra.button ? "span" : "h3", { class: "sb-cell-label" }, icon(iconName), label, extra.trailing ?? null), h(extra.button ? "span" : "div", { class: "sb-cell-body" }, body));
+  const props = { class: `sb-cell${extra.button ? " sb-cell-button" : ""}`, id: `sb-cell-${kind}`, dataset: { cell: kind, ...(extra.changed ? { change: "changed" } : {}) }, ...(extra.props ?? {}) };
+  const badge = extra.changed ? [h("span", { class: "sb-cell-spacer" }), changeBadge("changed")] : null;
+  // The World cell's own trailing part starts with the spacer: the badge goes right after it.
+  const trailing = extra.trailing && badge ? [extra.trailing[0], badge[1], ...extra.trailing.slice(1)] : (extra.trailing ?? badge);
+  return h(extra.button ? "button" : "section", extra.button ? { ...props, type: "button" } : props, h(extra.button ? "span" : "h3", { class: "sb-cell-label" }, icon(iconName), label, trailing), h(extra.button ? "span" : "div", { class: "sb-cell-body" }, body));
 }
 
 /** Who: every persona the case names or plays, with avatar and role. */
@@ -210,7 +129,7 @@ function whoCell(ctx) {
             );
           }),
         );
-  return cell("who", "group", "Who", body);
+  return cell("who", "group", "Who", body, { changed: ctx.diff?.overridden.has("who") });
 }
 
 /** When: the trigger line with its actor and `via`, or the state conditions and the date; the trigger's warnings sit under it. */
@@ -229,24 +148,25 @@ function whenCell(ctx, w) {
   else if (kids.length === 0) kids.push(h("span", { class: "uc-muted" }, "—"));
   if (t.via !== undefined) kids.push(h("span", { class: "uc-chip sb-via" }, `via ${t.via}`));
   const lines = [warningLine(w.trigger), ...[...w.triggerState.values()].flat().map((x) => x.message)].filter(Boolean);
-  return cell("when", "bolt", "When", [h("span", { class: "sb-trigger" }, kids), lines.map((line) => warnLine(line))]);
+  return cell("when", "bolt", "When", [h("span", { class: "sb-trigger" }, kids), lines.map((line) => warnLine(line))], { changed: ctx.diff?.overridden.has("when") });
 }
 
 function goalCell(ctx) {
   const goal = ctx.bundle.use_case.goal;
-  return cell("goal", "flag", "Goal", goal || h("span", { class: "uc-muted" }, "—"));
+  return cell("goal", "flag", "Goal", goal || h("span", { class: "uc-muted" }, "—"), { changed: ctx.diff?.overridden.has("goal") });
 }
 
 /** World: the constellation summary; a button that toggles the world panel when the case has a world to show (constellations or a starting state). */
 function worldCell(ctx, facts, { worldOpen, onToggleWorld }) {
   const { ids, byId, known, unknown, rows } = facts;
-  if (ids.length === 0 && rows.length === 0) return cell("world", "public", "World", h("span", { class: "uc-muted" }, "No constellations"));
+  const changed = ctx.diff?.overridden.has("world");
+  if (ids.length === 0 && rows.length === 0) return cell("world", "public", "World", h("span", { class: "uc-muted" }, "No constellations"), { changed });
   const parts = [];
   if (ids.length === 1 && known.length === 1) parts.push(byId.get(known[0]).name);
   else if (ids.length > 0) parts.push(plural(ids.length, "constellation"));
   if (unknown > 0) parts.push(`${unknown} not in the pool`);
   if (ids.length === 0) parts.push(plural(rows.length, "starting value"));
-  return cell("world", "public", "World", parts.join(", "), { button: true, trailing: [h("span", { class: "sb-cell-spacer" }), icon(worldOpen ? "expand_less" : "expand_more")], props: { "aria-expanded": String(worldOpen), "aria-controls": WORLD_PANEL_ID, onClick: onToggleWorld } });
+  return cell("world", "public", "World", parts.join(", "), { changed, button: true, trailing: [h("span", { class: "sb-cell-spacer" }), icon(worldOpen ? "expand_less" : "expand_more")], props: { "aria-expanded": String(worldOpen), "aria-controls": WORLD_PANEL_ID, onClick: onToggleWorld } });
 }
 
 // --- The world panel ----------------------------------------------------------------------------------------------

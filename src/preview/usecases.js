@@ -72,6 +72,7 @@ const RELOAD_DEBOUNCE_MS = 120;
  *   onSectionChange?: (section: "cases" | "personas" | "world" | "objects") => void,
  *   onCaseChange?: () => void,
  *   coverageEl?: HTMLElement,
+ *   onShowCoverage?: () => void,
  *   drawerEl?: HTMLElement,
  *   onDrawerChange?: (open: boolean) => void,
  * }} options `drawerEl` is the right slot's section for the step drawer (CHR-1303); `onDrawerChange` asks the shell to open or close it (the shell answers with `setDrawerShown`, or `closeDrawer` when the user closes it)
@@ -777,6 +778,7 @@ export function createUseCasesView(options) {
         onCopyId: () => copy(detail.id, "Id copied."),
         onCopy: (text) => copy(text),
         onAddVariant: () => editUseCase(detail.id, { variants: true, addVariant: true }),
+        onShowCoverage: options.onShowCoverage, // CHR-1308: the variant menu's "Show coverage" opens the shell's Coverage panel
         onOpenPersonas: () => setSection("personas"),
         onDelete: () => deleteUseCase(detail.id),
       },

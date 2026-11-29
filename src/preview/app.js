@@ -752,6 +752,10 @@ const useCases = createUseCasesView({
     syncPanelContext();
   },
   coverageEl: document.getElementById("coverage-panel"),
+  onShowCoverage: () => {
+    pauseFollow(); // opening a panel is the human working, as the tool button's click (ADR-005 pause rule 1)
+    toolPanels.open("coverage");
+  },
   // CHR-1303: the step drawer shares the right slot with the Coverage panel (tool-panels.js id `drawer`).
   drawerEl: document.getElementById("step-drawer-panel"),
   onDrawerChange: (open) => {

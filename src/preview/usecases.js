@@ -210,7 +210,7 @@ export function createUseCasesView(options) {
   });
 
   // The use-case detail is the storyboard (CHR-1302): header, brief band, step cards with live screens, branch lanes, outcome.
-  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender, handlers: { onSelect: () => syncDrawer({ reveal: true }) } });
+  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender, handlers: { onSelect: () => syncDrawer({ reveal: true }) }, onZoomChange: () => options.onZoomChange?.() });
 
   // CHR-1303: the step drawer of the selected step. The storyboard owns the selection, the shell owns the slot, this view joins them.
   const drawer = options.drawerEl
@@ -806,6 +806,11 @@ export function createUseCasesView(options) {
   }
 
   function renderAll() {
+    renderSection();
+    options.onZoomChange?.(); // the content is swapped now: the zoom pill follows what is on screen (a pool, the mapping view or a problem has no flow to zoom)
+  }
+
+  function renderSection() {
     root.dataset.mode = mode;
     root.dataset.section = section;
     sideTitle.textContent = SECTIONS.find((s) => s.id === section)?.label ?? "";
@@ -1278,6 +1283,11 @@ export function createUseCasesView(options) {
     openCase,
     /** No UI entry any more: the storyboard has no "Show on screens", and the stale-mapping actions now live in the step drawer (CHR-1303). The view stays until CHR-1309; the controller tests open it directly. */
     showMapping,
+    /** The zoom of the storyboard's flow, for the shell's zoom pill (CHR-1307): `state()` is null while no flow is on screen. */
+    zoom: {
+      state: () => (caseOnScreen() ? storyboard.zoom.state() : null),
+      set: (zoom) => (caseOnScreen() ? storyboard.zoom.set(zoom) : undefined),
+    },
     /** The left card's parts, for the shell to wire dragging and resizing to (app.js). */
     listCard: { cardEl: listCard.cardEl, gripEl: listCard.gripEl, resizeEl: listCard.resizeEl, liveEl: listCard.liveEl },
     /** What the scale proof reads. */

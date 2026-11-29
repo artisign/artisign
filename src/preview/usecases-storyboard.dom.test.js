@@ -84,7 +84,7 @@ describe("a case with screens", () => {
     const cards = $$("article.sb-step");
     expect(cards.map((c) => c.dataset.step)).toEqual(["tap", "pick", "notify"]);
     expect(cards.every((c) => c.tabIndex === 0)).toBe(true);
-    expect(cards[0].getAttribute("aria-label")).toBe("Step 1, Dana");
+    expect(cards[0].getAttribute("aria-label")).toBe("Step 1, Dana: Taps the step"); // CHR-1307: the full action text is the accessible name (the card clamps it at small sizes)
     expect(text(".sb-n", cards[1])).toBe("2");
     expect(text(".sb-actor", cards[2])).toBe("System");
     expect(text(".sb-via", cards[0])).toBe("via MCP");

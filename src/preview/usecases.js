@@ -66,6 +66,7 @@ const RELOAD_DEBOUNCE_MS = 120;
  *   fetchRender: (screen: string, project: string) => Promise<any>,
  *   fetchScreenNodes: (screen: string, project: string) => Promise<{ ok: boolean, nodes?: { id: string }[] }>,
  *   openScreen: (screen: string, node: string | null) => void,
+ *   onSectionChange?: (section: "cases" | "personas" | "world" | "objects") => void,
  * }} options
  */
 export function createUseCasesView(options) {
@@ -73,6 +74,7 @@ export function createUseCasesView(options) {
   let project = null;
   let visible = false;
   let section = "cases";
+  let reportedSection = "cases"; // the section last passed to `onSectionChange`
   let mode = "detail"; // detail | mapping
   let filters = { ...EMPTY_FILTERS };
   let sort = "group";
@@ -106,8 +108,10 @@ export function createUseCasesView(options) {
 
   // --- DOM skeleton --------------------------------------------------------------------------------------------
 
-  const subnav = h("nav", { class: "uc-subnav", "aria-label": "Use Cases sections" }, SECTIONS.map((s) => h("button", { type: "button", class: "chrome-tab uc-subtab", dataset: { section: s.id }, "aria-pressed": "false", onClick: () => setSection(s.id) }, s.label)), h("span", { class: "uc-map-spacer" }), h("button", { type: "button", class: "chrome-icon-btn", id: "uc-add", onClick: () => addForSection() }, icon("add")));
-  const addButton = subnav.querySelector("#uc-add");
+  // CHR-1304: the sections are tools of the shared tool bar now (app.js); this head only names the section and carries its "+".
+  const sideTitle = h("span", { class: "uc-side-title" });
+  const addButton = h("button", { type: "button", class: "chrome-icon-btn", id: "uc-add", onClick: () => addForSection() }, icon("add"));
+  const sideHead = h("div", { class: "uc-side-head" }, sideTitle, h("span", { class: "uc-map-spacer" }), addButton);
   const personasPanelEl = h("div", { class: "uc-side-panel", dataset: { section: "personas" }, hidden: true });
   const objectsPanelEl = h("div", { class: "uc-side-panel", dataset: { section: "objects" }, hidden: true });
   const worldPanelEl = h("div", { class: "uc-side-panel uc-world-nav", dataset: { section: "world" }, hidden: true });
@@ -119,7 +123,7 @@ export function createUseCasesView(options) {
   const objectSummary = h("div", { class: "uc-result" });
   const objectListEl = h("div", { class: "uc-plist" });
   objectsPanelEl.append(h("div", { class: "uc-search" }, icon("search"), objectSearch), objectSummary, objectListEl);
-  const side = h("aside", { class: "uc-side" }, subnav, personasPanelEl, worldPanelEl, objectsPanelEl);
+  const side = h("aside", { class: "uc-side" }, sideHead, personasPanelEl, worldPanelEl, objectsPanelEl);
   const toast = h("div", { class: "uc-toast", role: "status", hidden: true });
   const notice = h("div", { class: "uc-toast uc-notice", role: "status", hidden: true });
   const content = h("div", { class: "uc-content" });
@@ -129,7 +133,7 @@ export function createUseCasesView(options) {
 
   // CHR-1305: the case list is the Stitch left card (a float card, or the list button while a case is open), not a column of the side bar.
   const listCard = createListCard({
-    parent: rootEl,
+    parent: rootEl.parentElement ?? rootEl, // beside the view, not in it: the view starts right of the tool bar's gutter, the card floats in window coordinates
     onNew: () => addForSection(),
     onFoldChange: (folded) => {
       listFolded = folded;
@@ -760,13 +764,17 @@ export function createUseCasesView(options) {
 
   function renderAll() {
     root.dataset.mode = mode;
-    for (const button of subnav.querySelectorAll(".uc-subtab")) button.setAttribute("aria-pressed", String(button.dataset.section === section));
     root.dataset.section = section;
+    sideTitle.textContent = SECTIONS.find((s) => s.id === section)?.label ?? "";
+    if (reportedSection !== section) {
+      reportedSection = section;
+      options.onSectionChange?.(section);
+    }
     syncListCard();
     personasPanelEl.hidden = section !== "personas";
     objectsPanelEl.hidden = section !== "objects";
     worldPanelEl.hidden = section !== "world";
-    addButton.hidden = section === "world"; // the world is edited in its own dialogs (not part of the read views)
+    addButton.hidden = section === "world" || section === "cases"; // the world is edited in its own dialogs; "+ New use case" is the list card's
     addButton.setAttribute("aria-label", section === "cases" ? "New use case" : section === "personas" ? "New persona" : "New data object");
     // Paused, not disabled: the button stays focusable and says why (a dialog would open on incomplete pools and its save would be refused).
     const paused = pausedReason();
@@ -1116,6 +1124,10 @@ export function createUseCasesView(options) {
       syncListCard();
       closeMenu();
     },
+    /** The section the tab shows (CHR-1304: the tool bar's pool tools read it for their pressed state). */
+    section: () => section,
+    /** Shows a section ("cases" is the case list and the open case). */
+    setSection,
     /** `/`: focus the search field of the current section. Returns whether there was one to focus (not in the mapping view). */
     focusSearch() {
       if (mode === "mapping") return false;

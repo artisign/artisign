@@ -2800,30 +2800,28 @@ li.has-compare > .screen-item {
   background: var(--chrome-sidebar);
 }
 
-.uc-subnav {
+.uc-side-head {
   flex: none;
   display: flex;
-  align-items: stretch;
-  gap: 0;
+  align-items: center;
+  gap: var(--space-sm);
   height: var(--size-bar-main);
-  padding: 0 var(--space-sm);
+  padding: 0 var(--space-lg);
   border-bottom: 1px solid var(--chrome-border);
 }
 
-/* The "+" is never squeezed or pushed out: the four tabs plus it have to fit the 296px sidebar, so the tabs give way (tight padding, then clipping) before the button does. */
-.uc-subnav .chrome-icon-btn {
-  align-self: center;
-  flex: none;
+/* CHR-1304: the section's name; the pools themselves are tools of the tool bar. The "+" is never squeezed or pushed out. */
+.uc-side-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ui-sm);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.uc-subtab {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding: 0 var(--space-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--ui-sm);
-  white-space: nowrap;
+.uc-side-head .chrome-icon-btn {
+  flex: none;
 }
 
 .uc-side-panel {
@@ -8677,13 +8675,13 @@ body {
   --reserve-left: calc(288px + var(--panel-left-extra, 0px));
 }
 
+/* Use Cases has its own list panel and no card; the tool bar floats in the gutter left of it (CHR-1304). */
 #app[data-shell-view="usecases"] {
-  --reserve-left: 0px;
+  --reserve-left: calc(var(--size-toolbar) + 2 * var(--space-xl));
 }
 
-/* No right column in the Design System view and Use Cases: no Agent bar there. */
-#app[data-shell-view="design-system"],
-#app[data-shell-view="usecases"] {
+/* No right column in the Design System view: no Agent bar there. */
+#app[data-shell-view="design-system"] {
   --reserve-right: 16px;
 }
 
@@ -9932,6 +9930,11 @@ body.is-panel-resizing {
   padding-top: var(--shell-top);
 }
 
+/* The right column (Agent bar, a tool panel) takes its width from the view, like the Board's and the mockup view's canvas (CHR-1304). */
+#app[data-shell-view="usecases"] #usecases-view {
+  right: calc(var(--reserve-right) + var(--panel-right-extra, 0px));
+}
+
 /* ==========================================================================================================
    CHR-1268 — the side tool bar (design `tool-bar`, `tool-btn`, `tool-sep`, `hint-tooltip`) and the right
    column's panel (Inspect, Notes, Comments, Compare's Differences).
@@ -9964,9 +9967,15 @@ body.is-panel-resizing {
   left: var(--space-xl);
 }
 
-#app[data-shell-view="usecases"] #tool-bar,
 #app[data-shell-view="design-system"] #tool-bar {
   display: none;
+}
+
+/* Use Cases: the bar sits at the left edge, in the gutter before the list panel (CHR-1304). */
+#app[data-shell-view="usecases"] #tool-bar,
+#app[data-shell-view="usecases"][data-card-folded="true"] #tool-bar {
+  top: var(--shell-top);
+  left: var(--space-xl);
 }
 
 #tool-bar.is-dragging {
@@ -10204,8 +10213,7 @@ body.is-panel-resizing {
   padding-bottom: var(--space-pad);
 }
 
-#app[data-shell-view="design-system"] #agent-bar,
-#app[data-shell-view="usecases"] #agent-bar {
+#app[data-shell-view="design-system"] #agent-bar {
   display: none;
 }
 
@@ -10221,7 +10229,7 @@ body.is-panel-resizing {
   display: none;
 }
 
-/* The Design System view and Use Cases have no Agent bar: the top bar carries the Live chip and the Follow control there, and only there. */
+/* The Design System view has no Agent bar: the top bar carries the Live chip and the Follow control there, and only there. */
 #topbar-agent {
   display: none;
   align-items: center;
@@ -10229,8 +10237,7 @@ body.is-panel-resizing {
   padding: 0 var(--space-md);
 }
 
-#app[data-shell-view="design-system"] #topbar-agent,
-#app[data-shell-view="usecases"] #topbar-agent {
+#app[data-shell-view="design-system"] #topbar-agent {
   display: inline-flex;
 }
 
@@ -13079,34 +13086,58 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   box-shadow: 0 0 0 2px var(--chrome-workspace);
 }
 
-/* Interim, until the tool bar of the Stitch chrome takes the sections (CHR-1304): with the list out of the side bar the section tabs
-   float as a pill beside the card, and the case page leaves room for the card or the button. */
+/* In the cases section the list lives in the card: the side bar column belongs to the pools only. */
 .uc-root[data-section="cases"] .uc-side {
-  position: absolute;
-  z-index: 5;
+  display: none;
+}
+
+/* The tool bar sits with the card (design `usecases-storyboard`, `usecases-storyboard-list`): below the list button while the card is folded, right of the card while it is open. */
+#app[data-shell-view="usecases"]:has(#uc-list-button:not([hidden])) #tool-bar {
+  top: calc(var(--shell-top) + 58px);
+  left: var(--space-xl);
+}
+
+#app[data-shell-view="usecases"]:has(#uc-list-card:not([hidden])) #tool-bar {
   top: var(--shell-top);
-  left: 88px;
-  width: auto;
-  border: 0;
-  border-radius: var(--radius-pill);
-  background: var(--chrome-float);
-  box-shadow: var(--chrome-shadow-card);
+  left: calc(var(--space-xl) + var(--size-nav-card) + var(--space-xl));
 }
 
-.uc-root[data-section="cases"] .uc-subnav {
-  border-bottom: 0;
+/* The list's rows and fields in the card's language (design `usecases-storyboard-list`): the find field, rows inset inside the card with the small radius, no rule under the result line. */
+#uc-list-card .uc-search {
+  padding: var(--space-2xs) var(--space-md) var(--space-md);
 }
 
-.uc-root[data-section="cases"] .uc-main {
-  margin: 52px 0 0 88px;
+#uc-list-card .uc-search .icon {
+  left: calc(var(--space-md) + var(--space-pad));
+  top: calc(var(--space-2xs) + var(--size-field-lg) / 2);
+  transform: translateY(-50%);
 }
 
-/* While the card is open the interim section pill steps aside to the card's right edge. */
-.uc-root[data-section="cases"]:has(+ #uc-list-card:not([hidden])) .uc-side {
-  left: calc(var(--space-xl) + var(--size-nav-card) + var(--space-md));
-}
-
-/* The list's search is the Stitch find field: a pill. */
 #uc-list-card .uc-search-input {
-  border-radius: var(--radius-pill);
+  height: var(--size-field-lg);
+  padding: 0 var(--space-pad) 0 calc(var(--space-pad) + var(--size-icon-sm) + var(--space-md));
+  border: 0;
+  border-radius: var(--radius-md);
+  font-size: var(--ui-sm);
+}
+
+#uc-list-card .uc-filters {
+  padding: 0 var(--space-md) var(--space-md);
+  gap: var(--space-xs);
+}
+
+#uc-list-card .uc-result {
+  padding: 0 var(--space-pad) var(--space-xs) var(--space-lg);
+  border-bottom: 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+#uc-list-card .uc-tree-window {
+  inset: 0 var(--space-md) auto var(--space-md);
+}
+
+#uc-list-card .uc-group-row,
+#uc-list-card .uc-list-row {
+  border-radius: var(--radius-sm);
 }

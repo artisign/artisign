@@ -107,6 +107,12 @@ const openTab = async () => {
   $('[data-view="usecases"]').click();
   await flush();
 };
+/** Shows a section the way a person does (CHR-1304): a pool through its tool in the tool bar, the case list by pressing the open pool's tool again. Pressing the tool of the pool that is open would leave it, so this only presses when the section is not showing. */
+const goTo = (section) => {
+  const open = ["personas", "world", "objects"].find((key) => $(`#${key}-tool-toggle`).getAttribute("aria-pressed") === "true");
+  if (open === section || (open === undefined && section === "cases")) return;
+  $(`#${section === "cases" ? open : section}-tool-toggle`).click();
+};
 const useCaseCalls = () => calls.filter((c) => c.tool && /use_case|personas|delete_entity/.test(c.tool) || c.path === "/api/use-case");
 
 const caseOf = (i, group, status = "draft") => ({ ...rawUseCase, id: `uc-${i}`, title: `Case ${i}`, group, status, variants: undefined });
@@ -290,15 +296,26 @@ describe("with use cases", () => {
       expect(document.activeElement).toBe($("#uc-list-card .uc-search-input"));
     });
 
+    it("there is one New entry for use cases: the card's, not a second one in the side bar", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      expect($("#uc-add").hidden).toBe(true);
+      expect($("#uc-list-card-new")).not.toBe(null);
+      $("#personas-tool-toggle").click();
+      await flush();
+      expect($("#uc-add").hidden).toBe(false); // the pools keep their own "+"
+    });
+
     it("the card and the button belong to the use cases section of the tab only", async () => {
       await import("./app.js");
       await flush();
       await openTab();
-      $$(".uc-subtab")[1].click();
+      $("#personas-tool-toggle").click(); // the Personas tool of the tool bar opens the pool
       await flush();
       expect(card().hidden).toBe(true);
       expect(button().hidden).toBe(true);
-      $$(".uc-subtab")[0].click();
+      $("#personas-tool-toggle").click(); // pressed again: back to the cases
       await flush();
       expect(button().hidden).toBe(false);
       $('[data-view="screens"]').click();
@@ -401,7 +418,7 @@ describe("with use cases", () => {
     expect($(".uc-content").textContent).not.toContain("Select a use case.");
     expect($(".uc-toast").hidden).toBe(true);
     // The pool sections do not look empty either.
-    $$(".uc-subtab")[1].click();
+    goTo("personas");
     await flush();
     expect($(".uc-problem")).not.toBeNull();
     expect($(".uc-content").textContent).not.toContain("No personas yet.");
@@ -461,7 +478,7 @@ describe("with use cases", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $$(".uc-subtab")[1].click();
+    goTo("personas");
     await flush();
     expect($(".uc-plist").textContent).not.toBe("");
     store.failInclude = true;
@@ -472,14 +489,14 @@ describe("with use cases", () => {
     expect($(".uc-plist").textContent).toBe("Personas could not be loaded.");
     expect($("#uc-add").getAttribute("aria-disabled")).toBe("true");
     expect($("#uc-add").dataset.tooltip).toBe("Saving is paused until usecases/personas.json is fixed.");
-    $$(".uc-subtab")[3].click();
+    goTo("objects");
     await flush();
     expect($$(".uc-plist")[1].textContent).toBe("Data objects could not be loaded.");
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     expect($(".uc-world-page tr[data-id=leo]")).not.toBeNull(); // the world read applies although the pool read failed
     store.failInclude = false;
-    $$(".uc-subtab")[0].click();
+    goTo("cases");
     $(".uc-problem [data-action=retry]").click();
     await flush();
     expect($("#uc-add").getAttribute("aria-disabled")).toBe("false");
@@ -532,7 +549,7 @@ describe("with use cases", () => {
       await import("./app.js");
       await flush();
       await openTab();
-      $$(".uc-subtab").find((b) => b.dataset.section === section).click();
+      goTo(section);
       await flush();
     };
     const checkPaused = async (selectors) => {
@@ -567,7 +584,7 @@ describe("with use cases", () => {
       expect($("#uc-add").dataset.tooltip).toBe(worldReason);
       const edit = $$(".uc-actions .chrome-btn").find((b) => b.textContent.includes("Edit"));
       expect(edit.getAttribute("aria-disabled")).toBe("true");
-      $$(".uc-subtab").find((b) => b.dataset.section === "personas").click();
+      goTo("personas");
       await flush();
       const persona = $(".uc-content .uc-persona-new");
       expect(persona.getAttribute("aria-disabled")).toBe("true");
@@ -596,9 +613,9 @@ describe("with use cases", () => {
     const first = $(".uc-problem");
     expect(first.textContent).toContain("fix it (or restore it from git), or ask your agent to");
     expect(first.textContent).not.toContain("Nothing is lost");
-    $$(".uc-subtab")[0].click();
-    $$(".uc-subtab")[1].click();
-    $$(".uc-subtab")[0].click();
+    goTo("cases");
+    goTo("personas");
+    goTo("cases");
     await flush();
     expect($(".uc-problem")).toBe(first);
     expect($(".uc-side-panel[data-section=personas] .uc-result").hidden).toBe(true);
@@ -864,7 +881,7 @@ describe("world pool", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     expect($$(".uc-world-nav-item .uc-world-nav-hint").map((n) => n.textContent)).toEqual(["1 · things with identity", "1 · how participants relate", "2 · starting worlds"]);
     expect($$(".uc-world-page .uc-h2").map((h) => h.firstChild.textContent)).toEqual(["Entities", "Relationship types", "Constellations"]);
@@ -878,7 +895,7 @@ describe("world pool", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "New entity").click();
     await flush();
@@ -906,7 +923,7 @@ describe("world pool", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     const dialogButton = (label) => [...document.querySelectorAll("dialog .uc-foot-actions button")].find((b) => b.textContent === label);
     $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "New relationship type").click();
@@ -939,7 +956,7 @@ describe("world pool", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     $$("#usecases-view .uc-world-page .uc-h2-row button").find((b) => b.textContent === "Generate…").click();
     await flush();
@@ -955,7 +972,7 @@ describe("world pool", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     expect($$(".uc-guide-steps button").map((b) => b.textContent)).toEqual(["addNew entity", "addNew relationship type", "addNew constellation", "Generate constellations"]);
     $$(".uc-guide-steps button").find((b) => b.textContent.endsWith("New constellation")).click();
@@ -973,7 +990,7 @@ describe("world pool", () => {
     await flush();
     expect($(".uc-menu").textContent).toContain("The world could not be read");
     expect($(".uc-menu").textContent).not.toContain("No constellations in the world yet.");
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     expect($(".uc-guide-title").textContent).toBe("The world could not be read");
     expect($("[role=alert]").textContent).toBe("usecases/world.json is not valid JSON");
@@ -984,7 +1001,7 @@ describe("world pool", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $$(".uc-subtab").find((b) => b.dataset.section === "world").click();
+    goTo("world");
     await flush();
     expect($(".uc-guide-title").textContent).toBe("Describe the world your use cases start in");
     expect($(".uc-world-page")).toBeNull();

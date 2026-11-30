@@ -1,7 +1,9 @@
 {
   "notes": "The More menu of the case header open (CHR-1301). Places Copy id and Delete from `src/preview/usecases-detail.js`.\n\n- Build like the variant menu: menu button (`aria-haspopup=\"menu\"`, `aria-expanded`, `commandfor` / `command=\"toggle-popover\"`), panel `popover=\"auto\"` with a nested `<div focusgroup=\"menu nomemory\">` for the items, shell `chrome-menu-panel`, right-aligned under the button. The divider is an `<hr>`.\n- Items: \"Copy id\" (hint shows the id; copies it, toast \"Id copied.\"), `chrome-menu-divider`, \"Delete use case\" (`action-danger`) → `usecases-delete-confirm`.\n- Esc or a click outside closes it → `usecases-storyboard`.",
   "tags": [
-    "chr-1301"
+    "chr-1301",
+    "chr-1330",
+    "chr-1327"
   ],
   "variant_of": "usecases-storyboard",
   "variant_kind": "overlay"

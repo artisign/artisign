@@ -1,0 +1,10 @@
+{
+  "notes": "**Two panes share the right column** (CHR-1321). The Agent bar is open; the user presses Comments in the tool bar.\n\n- A pane opened from the tool bar opens in the right column by default, or where the user last left it (per pane type, per viewer, survives a reload).\n- It would cover the Agent bar, so both share the column height: the **new pane takes 58 %**, the **existing pane 38 %**, the **gap between them 4 %** of the column (column = from the top bar line, 78px, to the bottom margin, 16px; at 900px: 806px → 468 / 306 / 32px). Widths stay as they are.\n- Order: the panes keep their order; the new pane goes below the existing one, so the Agent bar stays on top.\n- Closing one of the two gives the other the full column again (`app-shell`).\n- Dragging a pane onto another pane never stacks it: the drop follows the same rule (the dropped pane is the new one, 58 %).\n- Replaces today's 40 / 60 split of `right-column.js` (`#app[data-stack=\"split\"]`). A folded Agent bar is not part of the split: its head stays, the pane starts below it (unchanged, `comments-panel`).\n- Panes never cover the tool bar, the top bar or the left card (CHR-1323).\n\nThird pane: `panes-three-in-column`.",
+  "tags": [
+    "chr-1330",
+    "chr-1321",
+    "chr-1323"
+  ],
+  "variant_of": "app-shell",
+  "variant_kind": "state"
+}

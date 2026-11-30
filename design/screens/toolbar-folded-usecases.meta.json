@@ -1,0 +1,10 @@
+{
+  "notes": "**Tool bar folded in the Use Cases tab** (CHR-1324, CHR-1327). Drawn over the empty World view; the same in Use cases, Personas, World and Data objects.\n\n- Folded, the bar is the **head pill alone** (grip + chevron, now `keyboard_arrow_down`, `aria-expanded=\"false\"`, label \"Unfold tool bar\"), exactly as on Screens and the Board (`tool-bar` variant `folded`, `toolbar-folded-screens`). All tools hide, including the Use Cases section tool Coverage.\n- The views are not part of the tool bar (CHR-1330): the view switch (`sub-view-bar`) under the view tabs stays as it is — Use cases 41, Personas 9, World 0 (selected), Data objects 17 — so every view stays one click away while the bar is folded.\n- The chevron is the same control as the Agent bar's fold chevron (up = fold, down = unfold) and sits in the same place of the head.\n- The bar keeps its width (52px), so the nav card and the main column do not move; only the height shrinks.\n- The folded state is one per-viewer preference for all tabs (`artisign.tool-bar.collapsed`, as today), restored after a reload.\n- Keyboard: the tool keys keep working while the bar is folded (as today). Tab reaches the fold button.",
+  "tags": [
+    "chr-1330",
+    "chr-1324",
+    "chr-1327"
+  ],
+  "variant_of": "usecases-world-empty",
+  "variant_kind": "state"
+}

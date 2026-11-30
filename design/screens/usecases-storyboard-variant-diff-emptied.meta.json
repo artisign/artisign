@@ -1,7 +1,9 @@
 {
   "notes": "A variant that removes every step of a branch (CHR-1315). **Illustrative sample:** no variant in this project empties a branch; this is `build-world` / `agent-models-world` as if the variant also removed the only step of branch 2A.\n\n**What the data says.** The variant's `remove` ops on branch steps come back as `removed_steps` with a `branch` field; the branch itself stays, with no steps left. The validator warns `branch_empty`; the variant editor says \"Branch X has no steps left in this variant. Remove the branch too, or keep a step.\"\n\n**Design (differs from main, builder follow-ups):**\n- The lane is `uc-lane emptied`: dashed border in the info colour (blue = a change, as Changed), the badge `uc-change-badge emptied` (\"Emptied\", icon `layers_clear`) instead of \"Changed\".\n- Under the conditions a `note` line in the warning colour with the editor's actionable copy: \"No steps left in this variant. Remove the branch too, or keep a step.\" It replaces the raw validator line `branch \"<id>\" has no steps` in the lane.\n- The removed steps sit in the lane as compact struck rows (`uc-ghost-step row`: block icon, \"Actor: action\", title and aria-label \"Removed: … (screen, node)\"), one per removed step, instead of the tall vertical ghost cards. The end chip (rejoin or outcome) stays.\n- Only when the lane has no ghost to show (no `removed_steps` for it) does it fall back to \"The variant removes every step of this branch.\" in the note line.\n- **Summary line** counts it as its own kind: \"N branch(es) emptied\" (`uc-change-badge count-changed`), not as \"branch changed\".\n- Everything else as in `usecases-storyboard-variant-diff`. Ghost row → no target (read-only).",
   "tags": [
-    "chr-1315"
+    "chr-1315",
+    "chr-1330",
+    "chr-1327"
   ],
   "variant_of": "usecases-storyboard-variant-diff",
   "variant_kind": "state"

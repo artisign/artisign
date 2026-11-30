@@ -46,10 +46,10 @@
     {
       "id": "open",
       "actor": "product-owner-pablo",
-      "action": "Opens Personas from the tool bar of the Use Cases tab",
+      "action": "Opens the Personas view from the Use Cases view switch under the view tabs",
       "target": {
         "screen": "usecases-storyboard",
-        "node": "toolbar-side-personas"
+        "node": "view-tab-personas"
       }
     },
     {

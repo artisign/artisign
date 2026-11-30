@@ -59,10 +59,10 @@
     {
       "id": "open-world",
       "actor": "product-owner-pablo",
-      "action": "Opens the World sub-tab of Use Cases",
+      "action": "Opens the World view from the Use Cases view switch under the view tabs",
       "target": {
         "screen": "usecases-world",
-        "node": "sub-world"
+        "node": "view-tab-world"
       }
     },
     {

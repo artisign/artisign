@@ -7,7 +7,9 @@
     "chr-1301",
     "chr-1330",
     "chr-1327",
-    "chr-1323"
+    "chr-1323",
+    "chr-1329",
+    "chr-1326"
   ],
   "variant_of": "usecases-world",
   "variant_kind": "state"

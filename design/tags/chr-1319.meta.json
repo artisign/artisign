@@ -1,0 +1,3 @@
+{
+  "notes": "Use case on the free-moving canvas (CHR-1319). Design: CHR-1329, full rules in the `chr-1329` tag note. Header card, flow row and branch lanes sit as one block on the dotted canvas layer, no frame; chrome fixed above; pan with the canvas gestures of Screens and the Board. Screens: `usecases-storyboard` (100%), `usecases-storyboard-zoomed-in` (200%, content under the chrome), the long-flow Fit states, and every storyboard state (pill without the hint)."
+}

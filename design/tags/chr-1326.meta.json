@@ -1,0 +1,3 @@
+{
+  "notes": "Pools on the canvas (CHR-1326). Design: CHR-1329, rules in the `chr-1329` tag note. Personas, World and Data objects: header section and grid are one block on the canvas with pan and zoom; no inner scroll, no fade, no overflow (CHR-1325). Zoom pill at 764px (as on the Board), the pool opens at 100%. Fit frames header and the whole grid: `usecases-personas-fit` (62%). Chrome fixed: top bar, view switch, nav card, tool bar, Agent bar. Zoom per tab: each tab keeps its own zoom and pan for the session (pending Christian's pick). Screens: `usecases-personas`, `usecases-personas-fit`, `usecases-world`, `usecases-world-empty`, `usecases-data-objects`."
+}

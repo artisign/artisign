@@ -26,6 +26,7 @@
   --sb-ghost: 64px;
   /* CHR-1319: the use case is one block on the canvas layer: it starts at x 84 (beside the tool bar) and y 122 (under the view switch) and is as wide as the free area, so the header card keeps the width it always had. The flow row may be wider and runs past the block's edge; nothing clips it. The pan (usecases-storyboard-zoom.js) is a translate on this element. */
   position: absolute;
+  transform-origin: 0 0; /* pan and zoom (usecases-storyboard-zoom.js) are one transform around the block's top left corner */
   top: var(--content-top-view-switch);
   left: var(--reserve-left);
   width: calc(100% - var(--reserve-left) - var(--sb-free-right));
@@ -77,6 +78,12 @@
 
 #usecases-view:has(> .uc-root .sb) .uc-content {
   min-height: 0;
+}
+
+/* CHR-1320: the zoom pill is centred on the free canvas area (design chr-1329: 622 px with the list folded, about 520 px with a right pane open), not on the window. */
+#app[data-shell-view="usecases"] #zoom-pill-wrap {
+  left: var(--reserve-left);
+  right: var(--sb-free-right);
 }
 
 /* The pan cursor (canvas-input.js sets data-pan on the surface; same look as the Screens and Board canvases in style.css). */
@@ -1173,7 +1180,11 @@
 
 /* --- Fit and zoom (CHR-1307) ------------------------------------------------------------------------------------- */
 
-/* The grid scales as a whole; text is counter-scaled so it stays about as large on screen as the project minimum (9 px), however far out. */
+/* CHR-1320: the whole block scales (usecases-storyboard-zoom.js sets --sb-zoom on it). The header scales with it, as drawn. The flow head and the flow's text are counter-scaled so they stay about as large on screen as the project minimum (9 px), however far out. */
+.sb[data-scaled="true"] .sb-flow-head {
+  zoom: max(1, calc(1 / var(--sb-zoom, 1)));
+}
+
 .sb-flow[data-scaled="true"] {
   --ui-base: max(13px, calc(10px / var(--sb-zoom, 1)));
   --ui-sm: max(12px, calc(9.5px / var(--sb-zoom, 1)));

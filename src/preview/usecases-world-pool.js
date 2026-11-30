@@ -7,7 +7,7 @@
 import { h, icon, fill } from "./usecases-dom.js";
 import { entityAvatar } from "./usecases-world-parts.js";
 import { initials, plural, formatCount, traitCounts } from "./usecases-data.js";
-import { createPoolNav, navSectionHead, poolHeader, poolTabs, poolAction, poolCounts, dimensionHead, scopedDimensionCell } from "./usecases-pool-shell.js";
+import { createPoolNav, navSectionHead, poolHeader, poolAction, dimensionHead, scopedDimensionCell } from "./usecases-pool-shell.js";
 import { worldWarnings } from "./usecases-world-warnings.js";
 import { createUsageLoader } from "./usecases-world-usage.js";
 import { constellationCard, usageText, entityTable, relationshipTypeTable, poolSection, worldGuide } from "./usecases-world-page.js";
@@ -151,8 +151,7 @@ export function createWorldPool({ parent, getPool, handlers }) {
   /** The header: the pool sub-nav and sub line; actions and the dimension band only once the world has something in it. */
   function header(pool, empty) {
     const { world } = pool;
-    const tabs = poolTabs({ current: "world", counts: poolCounts(pool), onGo: handlers.onGo });
-    if (empty) return poolHeader({ title: "World pool", tabs, sub: "Where use cases start: projects, tools and how the personas relate to them." });
+    if (empty) return poolHeader({ title: "World", sub: "Where use cases start: projects, tools and how the personas relate to them." });
     const constellationDimensions = pool.dimensions.filter((d) => scopeOf(d) === "constellations");
     const personaDimensions = pool.dimensions.filter((d) => scopeOf(d) !== "constellations");
     const counts = traitCounts(pool.dimensions, world.constellations);
@@ -162,8 +161,7 @@ export function createWorldPool({ parent, getPool, handlers }) {
       personaDimensions.length > 0 ? otherScopeCell(personaDimensions, handlers.onGo) : null,
     ];
     return poolHeader({
-      title: "World pool",
-      tabs,
+      title: "World",
       sub: "Where use cases start: projects, tools and how the personas relate to them. The world works without a data model; an entity or a relationship type can point at a data object later.",
       actions: [
         poolAction({ label: "Dimension", iconName: "add", variant: "ghost", onClick: () => handlers.onEditDimension(null) }),

@@ -50,7 +50,7 @@ import { icon } from "./icons.js";
 import { createVariantUI, variantContext } from "./variants.js";
 import { renderVariantInspector } from "./variant-inspector.js";
 import { createCompareView } from "./compare.js";
-import { POOL_TOOLS, TOOLS, toolShown, toolStates } from "./tool-states.js";
+import { TOOLS, toolShown, toolStates } from "./tool-states.js";
 import { writingScreen, createAgentBar, IDLE_AFTER_MS } from "./agent-bar.js";
 import { renderMockupList, filterMockups, mockupExpandKey } from "./mockups.js";
 import { renderMockupView, renderColumnChips, markSelectedColumn } from "./mockup-view.js";
@@ -84,6 +84,7 @@ import { updateWarningBadge } from "./warnings.js";
 import { createBoardView } from "./board-view.js";
 import { createBoardComments } from "./board-comments.js";
 import { createUseCasesView } from "./usecases.js";
+import { routeFor, sectionFromRoute } from "./usecases-view-switch.js";
 import {
   MIN_BOARD_ZOOM,
   TOOL_MIN_ZOOM,
@@ -200,7 +201,7 @@ const boardClearPinsBtn = document.getElementById("board-clear-pins-btn");
 const boardClustersToggleBtn = document.getElementById("board-clusters-toggle");
 const boardCollapseAllBtn = document.getElementById("board-collapse-all-btn");
 const toolGroupSepEl = document.getElementById("tool-group-sep");
-const toolPoolSepEl = document.getElementById("tool-pool-sep");
+const toolSectionSepEl = document.getElementById("tool-section-sep");
 const resolvedToggleBtn = document.getElementById("resolved-toggle");
 const toolToastEl = document.getElementById("tool-toast");
 const boardCommentLayerEl = document.getElementById("board-comment-layer");
@@ -741,9 +742,12 @@ const useCases = createUseCasesView({
   getProjectName: () => projectPickerName.textContent ?? "",
   getScreens: () => screens,
   onDataChanged: () => updateScreenUseCases(), // the reverse entry follows `usecases` events
+  viewSwitchParent: document.getElementById("app"), // CHR-1327: the view switch floats under the view tabs, centred on the window,
+  viewSwitchBefore: document.getElementById("body"), // and follows the top bar in the tab order
   onSectionChange: () => {
-    syncToolStates(); // the pool tools of the tool bar are pressed while their pool is open
+    syncToolStates();
     syncZoomUI(); // the zoom pill is there for a case's flow only
+    if (currentView === "usecases") syncRoute(); // the view is part of the URL: back and forward step through the views
   },
   onZoomChange: () => syncZoomUI(), // the storyboard's flow zoomed, or appeared or went (CHR-1307)
   onCaseChange: () => {
@@ -2591,7 +2595,7 @@ function syncPanelContext() {
 const TOOL_NAMES = { comment: "Comment", inspect: "Inspect", notes: "Notes", flow: "Flow" };
 
 /** The tool bar's buttons by tool key (tool-states.js, TOOLS). */
-const TOOL_BUTTONS = { comment: commentModeToggle, inspect: inspectModeToggle, flow: flowModeToggle, clusters: boardClustersToggleBtn, collapseAll: boardCollapseAllBtn, notes: notesToolToggle, comments: commentsToolToggle, showResolved: resolvedToggleBtn, coverage: document.getElementById("coverage-tool-toggle"), personas: document.getElementById("personas-tool-toggle"), world: document.getElementById("world-tool-toggle"), objects: document.getElementById("objects-tool-toggle") };
+const TOOL_BUTTONS = { comment: commentModeToggle, inspect: inspectModeToggle, flow: flowModeToggle, clusters: boardClustersToggleBtn, collapseAll: boardCollapseAllBtn, notes: notesToolToggle, comments: commentsToolToggle, showResolved: resolvedToggleBtn, coverage: document.getElementById("coverage-tool-toggle") };
 
 /** Every tool's pressed state, availability and name, from the current view and modes. A panel whose tool no longer applies closes. */
 function syncToolStates() {
@@ -2612,10 +2616,10 @@ function syncToolStates() {
   document.getElementById("tool-bar").setAttribute("aria-label", onBoard ? "Board tools" : showMockup ? "Mockup tools" : currentView === "usecases" ? "Use case tools" : "Screen tools"); // design: the bar is named for what it works on
   // CHR-1283: a tool without a function in this view is hidden, not greyed (tool-states.js, TOOLS); the bar shrinks with it and the roving tab stop follows what shows. The divider stays only between two groups that both have a tool.
   for (const [key, el] of Object.entries(TOOL_BUTTONS)) el.hidden = !toolShown(key, currentView);
-  // A divider sits in front of a group that shows, when an earlier group shows too (CHR-1304: the pools are the third group).
+  // A divider sits in front of a group that shows, when an earlier group shows too (CHR-1327: the tab's section tools are the last group).
   const groupShown = (group) => TOOLS.some((t) => t.group === group && toolShown(t.key, currentView));
   toolGroupSepEl.hidden = !(groupShown("canvas") && groupShown("panel"));
-  toolPoolSepEl.hidden = !(groupShown("pool") && (groupShown("canvas") || groupShown("panel")));
+  toolSectionSepEl.hidden = !(groupShown("section") && (groupShown("canvas") || groupShown("panel")));
   const named = (key, extra = {}) => ({ ...states[key], name: states[key].name ?? TOOL_NAMES[key], ...extra });
   toolBar.setState(commentModeToggle, { ...named("comment"), pressed: activeMode === "comment" });
   toolBar.setState(inspectModeToggle, { ...named("inspect"), pressed: activeMode === "inspect" });
@@ -2638,8 +2642,6 @@ function syncToolStates() {
     toolBar.setState(resolvedToggleBtn, { ...states.showResolved, name: "Show resolved comments", pressed: showResolvedOn, ...(states.showResolved.disabled ? {} : { hint: `${showResolvedOn ? "Hide" : "Show"} resolved comments (${count})` }) });
   }
   toolBar.setState(TOOL_BUTTONS.coverage, { ...states.coverage, name: states.coverage.name ?? "Coverage", pressed: toolPanels.opened() === "coverage" });
-  // CHR-1304: a pool tool is pressed while its pool is open.
-  if (currentView === "usecases") for (const { key, label } of POOL_TOOLS) toolBar.setState(TOOL_BUTTONS[key], { ...states[key], name: label, pressed: useCases.section() === key });
   if (onBoard) {
     toolBar.setState(boardClustersToggleBtn, { ...states.clusters, pressed: boardClustersOn });
     toolBar.setState(boardCollapseAllBtn, { ...states.collapseAll });
@@ -2648,9 +2650,6 @@ function syncToolStates() {
   for (const id of ["notes", "comments", "coverage"]) if (states[id].disabled && toolPanels.opened() === id) toolPanels.close(false);
   renderAgentBar();
 }
-
-// CHR-1304: pressing a pool tool opens that pool, pressing it again returns to the case list.
-for (const { key } of POOL_TOOLS) TOOL_BUTTONS[key].addEventListener("click", () => useCases.setSection(useCases.section() === key ? "cases" : key));
 
 for (const [id, button] of [["notes", notesToolToggle], ["comments", commentsToolToggle], ["coverage", PANEL_TOOLS.coverage]]) {
   button.addEventListener("click", () => {
@@ -3345,6 +3344,8 @@ function setView(view) {
   if (view === "design-system") loadDesignSystem();
   if (view === "usecases") useCases.show();
   else useCases.hide();
+  if (view === "usecases") syncRoute({ replace: true });
+  else clearRoute();
   if (view === "screens") updateScreenUseCases(); // the reverse entry may have use cases to show now
   if (view === "board") commentCanvas.dismiss(); // the Screens popover must not stay open (and take Esc) behind the Board
   if (view !== "board") {
@@ -3365,6 +3366,34 @@ function setView(view) {
   canvasInsets = null;
   if (view === "screens" && currentMockup === null) updateCanvas();
 }
+
+/**
+ * CHR-1327: the Use Cases view is in the URL (`#/usecases`, `#/usecases/personas`, `#/usecases/world`, `#/usecases/data-objects`), so a reload or a shared link opens it.
+ * @param {{ replace?: boolean }} [opts] `replace`: a view change of the tabs above, not a step of its own in the history
+ */
+function syncRoute({ replace = false } = {}) {
+  const next = routeFor(useCases.section());
+  if (location.hash === next) return;
+  history[replace ? "replaceState" : "pushState"](null, "", location.pathname + location.search + next);
+}
+
+/** Leaving the Use Cases tab takes its route out of the URL. */
+function clearRoute() {
+  if (sectionFromRoute(location.hash) === null) return;
+  history.replaceState(null, "", location.pathname + location.search);
+}
+
+// Back and forward between the Use Cases views. An entry that is not a Use Cases route (the one a tab switch replaced) leaves the tab where it is and writes its own route back into the URL, so the address always names what is on screen.
+window.addEventListener("popstate", () => {
+  const section = sectionFromRoute(location.hash);
+  if (section === null) {
+    if (currentView === "usecases") syncRoute({ replace: true });
+    return;
+  }
+  if (currentView !== "usecases") pauseFollow(); // ADR-005 pause rule 1: a human navigation, like a tab click
+  useCases.setSection(section, { focus: false });
+  if (currentView !== "usecases") setView("usecases");
+});
 
 for (const tab of viewTabs) {
   tab.addEventListener("click", () => {
@@ -3613,7 +3642,10 @@ async function boot() {
   if (activeProjectRoot) {
     await bootScreens();
     const allowedViews = [...viewTabs].map((tab) => tab.dataset.view);
-    const persistedView = parseEnumPref(readStringPref(prefsStorage, "artisign.view", null), allowedViews, currentView);
+    // A Use Cases route in the URL (a reload on a view, a shared link) wins over the last viewed tab.
+    const routed = sectionFromRoute(location.hash);
+    if (routed !== null) useCases.setSection(routed, { focus: false });
+    const persistedView = routed !== null ? "usecases" : parseEnumPref(readStringPref(prefsStorage, "artisign.view", null), allowedViews, currentView);
     if (persistedView !== currentView) setView(persistedView);
     restoreCompare();
   }

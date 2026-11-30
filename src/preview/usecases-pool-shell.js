@@ -1,18 +1,11 @@
 // Use Cases tab — the shell the three pools share (CHR-1312; design `usecases-personas`, decision `chr1301-pool-family`): the nav card on
-// the left, the pool sub-nav and header of the main column. Personas is the first pool to use it; World and Data objects plug into the
+// the left, the header of the main column. Personas is the first pool to use it; World and Data objects plug into the
 // same three pieces (CHR-1313, CHR-1314) and bring their own rows and content. Text always goes in through `h`, never as markup.
 
 import { h, icon } from "./usecases-dom.js";
 import { formatCount, plural } from "./usecases-data.js";
 
-/** The pools in the order of the sub-nav and the tool bar. */
-export const POOLS = [
-  { id: "personas", label: "Personas" },
-  { id: "world", label: "World" },
-  { id: "objects", label: "Data objects" },
-];
-
-/** What the sub-nav counts: personas, world parts (entities, relationship types, constellations), data objects. */
+/** What the view switch counts (usecases-view-switch.js): personas, world parts (entities, relationship types, constellations), data objects. */
 export function poolCounts(pool) {
   const world = pool.world ?? {};
   return {
@@ -23,44 +16,15 @@ export function poolCounts(pool) {
 }
 
 /**
- * `uc-pool-tabs`: the sub-nav of a pool header. A `<nav aria-label="Pools">` of links, the current one `aria-current="page"`; it mirrors the pool
- * tools of the tool bar (the controller makes both change the same section).
- * @param {{ current: "personas" | "world" | "objects", counts: Record<string, number>, onGo: (pool: string) => void }} args
+ * `uc-case-header` (`pool` with a dimension band, `pool-bare` without): the page title (a visible h1, CHR-1327: the view switch under the view
+ * tabs holds the way between the views), the actions, a quiet sub line and the band.
+ * @param {{ title: string, sub?: string, actions?: any[], band?: any[] | null }} args `band: null` is the bare header
  */
-export function poolTabs({ current, counts, onGo }) {
-  return h(
-    "nav",
-    { class: "uc-pool-tabs", "aria-label": "Pools" },
-    POOLS.map((pool) =>
-      h(
-        "a",
-        {
-          class: "uc-pool-tab",
-          href: `#usecases-${pool.id}`,
-          "aria-current": pool.id === current ? "page" : null,
-          dataset: { pool: pool.id },
-          onClick: (event) => {
-            event.preventDefault();
-            if (pool.id !== current) onGo(pool.id);
-          },
-        },
-        pool.label,
-        h("span", { class: "uc-pool-tab-count" }, formatCount(counts[pool.id] ?? 0)),
-      ),
-    ),
-  );
-}
-
-/**
- * `uc-case-header` (`pool` with a dimension band, `pool-bare` without): the page title (visually hidden: the current tab names the page),
- * the sub-nav, the actions, a quiet sub line and the band.
- * @param {{ title: string, tabs: HTMLElement, sub?: string, actions?: any[], band?: any[] | null }} args `band: null` is the bare header
- */
-export function poolHeader({ title, tabs, sub, actions = [], band = null }) {
+export function poolHeader({ title, sub, actions = [], band = null }) {
   return h(
     "header",
     { class: "uc-pool-header", dataset: { variant: band ? "pool" : "pool-bare" } },
-    h("div", { class: "uc-pool-header-row" }, h("h1", { class: "uc-pool-title" }, title), tabs, h("span", { class: "uc-pool-spacer" }), h("div", { class: "uc-pool-actions" }, actions)),
+    h("div", { class: "uc-pool-header-row" }, h("h1", { class: "uc-pool-title" }, title), h("span", { class: "uc-pool-spacer" }), h("div", { class: "uc-pool-actions" }, actions)),
     sub ? h("p", { class: "uc-pool-sub" }, sub) : null,
     band ? h("div", { class: "uc-pool-band" }, band) : null,
   );

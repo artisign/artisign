@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/usecases-storyboard.css" />
     <link rel="stylesheet" href="/usecases-storyboard-diff.css" />
     <link rel="stylesheet" href="/usecases-drawer.css" />
+    <link rel="stylesheet" href="/usecases-view-switch.css" />
     <!-- CHR-910: resolve the chrome theme before first paint so a dark hard reload never flashes light. Mirrors theme.js (same key, same values, "system" = OS preference); app.js re-applies it with the full module afterwards. -->
     <script>
       (function () {
@@ -166,13 +167,9 @@
             </button>
             <!-- CHR-1292: a switch on its own (Screens view and Board): on or off whatever the number of resolved comments. -->
             <button type="button" id="resolved-toggle" class="tool-btn" aria-pressed="false" aria-label="Show resolved comments" data-tool-hint="Show resolved comments" data-shortcut-id="show-resolved"><span class="icon" aria-hidden="true">task_alt</span></button>
-            <!-- CHR-1311: the open use case's Coverage panel (Use Cases view; greyed out elsewhere). -->
+            <!-- CHR-1327: the section's own tools at the bottom, after a separator: on the Use Cases tab that is Coverage (the open use case's panel, CHR-1311; greyed out elsewhere). The Use Cases views are not tools: they live in the view switch under the view tabs. -->
+            <span id="tool-section-sep" class="tool-sep" role="separator" aria-orientation="horizontal"></span>
             <button type="button" id="coverage-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Coverage" data-tool-hint="Coverage"><span class="icon" aria-hidden="true">grid_on</span></button>
-            <!-- CHR-1304: the Use Cases pools (Use Cases view only): pressed while the pool is open, pressing again returns to the case list. -->
-            <span id="tool-pool-sep" class="tool-sep" role="separator" aria-orientation="horizontal" hidden></span>
-            <button type="button" id="personas-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Personas" data-tool-hint="Personas" hidden><span class="icon" aria-hidden="true">group</span></button>
-            <button type="button" id="world-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="World" data-tool-hint="World" hidden><span class="icon" aria-hidden="true">public</span></button>
-            <button type="button" id="objects-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Data objects" data-tool-hint="Data objects" hidden><span class="icon" aria-hidden="true">database</span></button>
           </div>
         </div>
         <!-- CHR-1292: a short, non-blocking hint beside the tool bar (e.g. "No resolved comments on this screen"). -->

@@ -80,11 +80,11 @@ describe("toolStates", () => {
     expect(disabled(toolStates(where({ view: "design-system" })))).toEqual(["comment", "inspect", "notes", "comments", "flow"]);
   });
 
-  it("Use Cases (CHR-1304): Comment, Inspect, Notes, Comments and Flow are greyed out with the hint; the three pool tools work", () => {
+  it("Use Cases (CHR-1304): Comment, Inspect, Notes, Comments and Flow are greyed out with the hint; the views are no tools (CHR-1327)", () => {
     const states = toolStates(where({ view: "usecases" }));
     expect(disabled(states)).toEqual(["comment", "inspect", "notes", "comments", "flow"]);
     for (const key of ["comment", "inspect", "notes", "comments", "flow"]) expect(states[key].reason).toBe("Not available in this view");
-    for (const key of ["personas", "world", "objects"]) expect(states[key]).toEqual({ disabled: false, reason: "" });
+    for (const key of ["personas", "world", "objects"]) expect(states[key]).toBeUndefined();
     expect(states.showResolved).toBeUndefined();
   });
 
@@ -117,9 +117,9 @@ describe("toolStates", () => {
 });
 
 describe("the tool bar config (CHR-1283, CHR-1288)", () => {
-  it("lists the canvas tools first (Comment, Inspect, Flow), then the panel tools", () => {
+  it("lists the canvas tools first (Comment, Inspect, Flow), then the panel tools, the section tool (Coverage) last", () => {
     expect(TOOLS.filter((t) => t.group === "canvas").slice(0, 3).map((t) => t.key)).toEqual(["comment", "inspect", "flow"]);
-    expect(TOOLS.filter((t) => t.group === "panel").map((t) => t.key)).toEqual(["notes", "comments", "showResolved", "coverage"]);
+    expect(TOOLS.filter((t) => t.group === "panel").map((t) => t.key)).toEqual(["notes", "comments", "showResolved"]);
     const groups = TOOLS.map((t) => t.group);
     expect(groups.indexOf("panel")).toBeGreaterThan(groups.lastIndexOf("canvas")); // the divider sits between two blocks, not inside one
   });
@@ -133,12 +133,10 @@ describe("the tool bar config (CHR-1283, CHR-1288)", () => {
     for (const key of ["comment", "inspect", "flow", "notes", "comments"]) expect(["screens", "board"].every((v) => toolShown(key, v))).toBe(true);
   });
 
-  it("the pool tools (Personas, World, Data objects) are a third group and show on Use Cases only; the Board-only tools stay hidden there (CHR-1304)", () => {
-    expect(TOOLS.filter((t) => t.group === "pool").map((t) => t.key)).toEqual(["personas", "world", "objects"]);
-    expect(TOOLS.map((t) => t.group).lastIndexOf("panel")).toBeLessThan(TOOLS.map((t) => t.group).indexOf("pool"));
-    for (const key of ["personas", "world", "objects"]) {
-      expect(["screens", "board", "design-system", "usecases"].filter((v) => toolShown(key, v))).toEqual(["usecases"]);
-    }
+  it("Coverage is the section tool: the last group, after the panel tools; the Use Cases views are no tools (CHR-1327); the Board-only tools stay hidden on Use Cases", () => {
+    expect(TOOLS.filter((t) => t.group === "section").map((t) => t.key)).toEqual(["coverage"]);
+    expect(TOOLS.map((t) => t.group).lastIndexOf("panel")).toBeLessThan(TOOLS.map((t) => t.group).indexOf("section"));
+    expect(TOOLS.map((t) => t.key)).not.toContain("personas");
     for (const key of ["clusters", "collapseAll", "showResolved"]) expect(toolShown(key, "usecases")).toBe(false);
     for (const key of ["comment", "inspect", "flow", "notes", "comments"]) expect(toolShown(key, "usecases")).toBe(true);
   });

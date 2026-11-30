@@ -1,0 +1,114 @@
+/* CHR-1327 — the Use Cases view switch (design `sub-view-bar`, `sub-view-tab`; tag note `chr-1330` section 1) and what moves with it: the main column
+   of every Use Cases view starts at 122px (`size.content-top-view-switch`) so the switch never covers content and the pool headers show their title. Linked after style.css; the nav card, the tool bar and the Agent bar keep their 78px. */
+
+#app {
+  --content-top-view-switch: 122px; /* design token size.content-top-view-switch */
+}
+
+/* ---- The switch: a second floating pill 8px under the view tabs, centred on the window like them ---- */
+
+.uc-view-switch-anchor {
+  position: absolute;
+  z-index: 30;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.uc-view-switch-anchor[hidden] {
+  display: none;
+}
+
+.uc-view-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-xs);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-float);
+  backdrop-filter: blur(10px);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.uc-view-tab {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-sm);
+  height: var(--size-float-control);
+  padding: 0 var(--space-lg) 0 var(--space-pad);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--chrome-text-secondary);
+  font: inherit;
+  font-size: var(--ui-base);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.uc-view-tab .icon {
+  font-size: var(--size-icon-sm);
+  line-height: 1;
+}
+
+.uc-view-tab:hover {
+  color: var(--chrome-text);
+}
+
+.uc-view-tab[aria-selected="true"] {
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-raised);
+  color: var(--chrome-text);
+  font-weight: 600;
+  cursor: default;
+}
+
+.uc-view-tab:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 1px;
+}
+
+/* The count is a neutral number, never the accent badge. */
+.uc-view-tab-count {
+  font-size: var(--ui-2xs);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: var(--chrome-text-tertiary);
+}
+
+.uc-view-tab[aria-selected="true"] .uc-view-tab-count {
+  color: var(--chrome-text-secondary);
+}
+
+/* ---- The main column: 122px from the top in every Use Cases view ---- */
+
+#app[data-shell-view="usecases"] #usecases-view {
+  padding-top: var(--content-top-view-switch);
+}
+
+/* ---- The pool headers show their title (design `uc-case-header` pool / pool-bare) ---- */
+
+.uc-pool-header {
+  padding-left: var(--space-3xl);
+}
+
+.uc-pool-title {
+  position: static;
+  width: auto;
+  height: auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  clip-path: none;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.uc-pool-sub {
+  margin: var(--space-xs) 0 0;
+}

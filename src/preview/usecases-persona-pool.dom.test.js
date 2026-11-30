@@ -81,22 +81,21 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("sub-nav", () => {
-  it("is a Pools nav of links with the three counts; the current one is aria-current, the h1 is the page name", async () => {
+describe("view switch (CHR-1327)", () => {
+  it("has no in-panel tab bar any more; the switch counts the three pools and has the current one selected, the h1 is the page name", async () => {
     await openPool();
-    const nav = $('nav[aria-label="Pools"]');
-    expect($$("a", nav).map((a) => a.textContent)).toEqual(["Personas3", "World0", "Data objects2"]);
-    expect($$("a", nav).every((a) => a.getAttribute("href"))).toBe(true);
-    expect($$('a[aria-current="page"]', nav).map((a) => a.dataset.pool)).toEqual(["personas"]);
-    expect($("h1.uc-pool-title").textContent).toBe("Persona pool");
+    expect($('nav[aria-label="Pools"]')).toBeNull();
+    expect($$("#uc-view-switch [role=tab]").map((t) => t.getAttribute("aria-label"))).toEqual(["Use cases, 0", "Personas, 3", "World, 0", "Data objects, 2"]);
+    expect($$("#uc-view-switch [aria-selected=true]").map((t) => t.dataset.view)).toEqual(["personas"]);
+    expect($("h1.uc-pool-title").textContent).toBe("Personas");
     expect($(".uc-root").dataset.shell).toBe("pool");
   });
 
-  it("a link opens that pool; the current one does nothing", async () => {
+  it("a tab opens that view; the current one does nothing", async () => {
     await openPool();
-    $('a[data-pool="personas"]').click();
+    $("#uc-view-tab-personas").click();
     expect(view.section()).toBe("personas");
-    $('a[data-pool="world"]').click();
+    $("#uc-view-tab-world").click();
     expect(view.section()).toBe("world");
     expect($("#uc-personas-nav").hidden).toBe(true); // the persona nav card leaves with its pool
     expect($(".uc-root").dataset.shell).toBe("pool"); // World is a pool of the same shell
@@ -105,7 +104,7 @@ describe("sub-nav", () => {
   it("counts the world as entities, relationship types and constellations", async () => {
     store.constellations = [{ id: "c", name: "C", traits: {}, relationships: [] }];
     await openPool();
-    expect($('a[data-pool="world"] .uc-pool-tab-count').textContent).toBe("1");
+    expect($("#uc-view-tab-world .uc-view-tab-count").textContent).toBe("1");
   });
 });
 

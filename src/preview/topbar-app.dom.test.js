@@ -75,6 +75,7 @@ beforeEach(() => {
   memoryStorage.clear();
   renderOk = true;
   vi.resetModules();
+  history.replaceState(null, "", location.pathname); // the Use Cases route of an earlier test must not open the tab (CHR-1327)
   document.body.innerHTML = bodyHtml;
   stubDaemon();
 });

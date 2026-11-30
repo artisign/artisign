@@ -257,12 +257,12 @@ describe("canvas comments", () => {
     const bar = $("#tool-bar");
     expect([bar.getAttribute("role"), bar.getAttribute("aria-orientation"), bar.getAttribute("focusgroup")]).toEqual(["toolbar", "vertical", "toolbar wrap block"]);
     const all = [...document.querySelectorAll("#tool-bar-tools .tool-btn")];
-    // The Board's own tools and the Use Cases pools (CHR-1304) are in the bar but hidden here (CHR-1283), so they are neither a tab stop nor an arrow-key stop. Canvas tools first, then the panel tools (CHR-1288); no Design system button (CHR-1284).
-    expect(all.filter((b) => b.hidden).map((b) => b.id)).toEqual(["board-clusters-toggle", "board-collapse-all-btn", "personas-tool-toggle", "world-tool-toggle", "objects-tool-toggle"]);
+    // The Board's own tools are in the bar but hidden here (CHR-1283), so they are neither a tab stop nor an arrow-key stop. Canvas tools first, then the panel tools (CHR-1288); no Design system button (CHR-1284).
+    expect(all.filter((b) => b.hidden).map((b) => b.id)).toEqual(["board-clusters-toggle", "board-collapse-all-btn"]);
     const tools = all.filter((b) => !b.hidden);
     expect(tools.map((b) => b.id)).toEqual(["comment-mode-toggle", "inspect-mode-toggle", "flow-mode-toggle", "notes-tool-toggle", "comments-tool-toggle", "resolved-toggle", "coverage-tool-toggle"]); // Coverage (CHR-1311) is greyed out here, but shows
     expect(document.getElementById("design-system-tool")).toBeNull();
-    expect([...$("#tool-bar-tools").children].map((el) => el.id).filter(Boolean).indexOf("tool-group-sep")).toBe(5); // the divider sits after the canvas group
+    expect([...$("#tool-bar-tools").children].map((el) => el.id).filter(Boolean).indexOf("tool-group-sep")).toBe(5); // the divider sits after the canvas group, a second one (tool-section-sep) in front of the section tools (CHR-1327)
     expect(all.map((b) => b.tabIndex).filter((i) => i === 0)).toHaveLength(1);
     expect(tools.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
     tools[0].focus();

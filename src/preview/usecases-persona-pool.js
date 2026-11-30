@@ -7,7 +7,7 @@ import { h, icon } from "./usecases-dom.js";
 import { avatar } from "./usecases-parts.js";
 import { avatarOf, matchesPersonaQuery, traitCounts, plural, formatCount } from "./usecases-data.js";
 import { actorKind } from "./usecases-world-parts.js";
-import { createPoolNav, navSectionHead, poolHeader, poolTabs, poolAction, poolCounts, dimensionHead, scopedDimensionCell, traitPill } from "./usecases-pool-shell.js";
+import { createPoolNav, navSectionHead, poolHeader, poolAction, dimensionHead, scopedDimensionCell, traitPill } from "./usecases-pool-shell.js";
 
 export const CARD_PAGE = 24;
 export const LIST_PAGE = 60;
@@ -147,8 +147,7 @@ export function createPersonaPool({ parent, getPool, handlers }) {
     const dimensions = [...pool.dimensions.filter((d) => scopeOf(d) === "personas"), ...pool.dimensions.filter((d) => scopeOf(d) !== "personas")];
     const personaDimensions = pool.dimensions.filter((d) => scopeOf(d) === "personas");
     const header = poolHeader({
-      title: "Persona pool",
-      tabs: poolTabs({ current: "personas", counts: poolCounts(pool), onGo: handlers.onGo }),
+      title: "Personas",
       sub: "Who uses the product: people, agents, services and organizations",
       actions: [
         poolAction({ label: "Dimension", iconName: "add", variant: "ghost", onClick: () => handlers.onEditDimension(null) }),

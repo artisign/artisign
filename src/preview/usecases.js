@@ -10,6 +10,8 @@ import { createListPanel } from "./usecases-list.js";
 import { createStoryboard } from "./usecases-storyboard.js";
 import { renderCoverage } from "./usecases-coverage.js";
 import { createStepDrawer } from "./usecases-drawer.js";
+import { createViewSwitch, viewCounts } from "./usecases-view-switch.js";
+import { poolCounts } from "./usecases-pool-shell.js";
 import { createListCard } from "./usecases-list-card.js";
 import { createObjectPool } from "./usecases-object-pool.js";
 import { createPersonaPool } from "./usecases-persona-pool.js";
@@ -129,6 +131,8 @@ export function createUseCasesView(options) {
       renderCoverageSection(); // the Coverage tool does not apply while the list is unfolded
     },
   });
+  // CHR-1327: the way between the four views, a pill under the view tabs. It floats in the app shell (centred on the window like the view tabs), not in this view.
+  const viewSwitch = createViewSwitch({ parent: options.viewSwitchParent ?? rootEl.parentElement ?? rootEl, before: options.viewSwitchBefore ?? null, onGo: (next) => setSection(next, { focus: false }) });
   const casesPanelEl = h("div", { class: "uc-side-panel uc-list-panel", dataset: { section: "cases" } });
   listCard.bodyEl.append(casesPanelEl);
 
@@ -761,6 +765,8 @@ export function createUseCasesView(options) {
     listCard.setFoldable(open);
     listCard.setFolded(listFolded);
     listCard.setCount(list.counts?.use_cases ?? pool.counts?.use_cases ?? list.total);
+    viewSwitch.setShown(visible);
+    viewSwitch.update({ section, counts: viewCounts(list.counts?.use_cases ?? pool.counts?.use_cases ?? list.total, poolCounts(pool)) });
     const paused = pausedReason();
     listCard.setNewPaused(paused, "New use case");
   }
@@ -882,6 +888,7 @@ export function createUseCasesView(options) {
   }
 
   function renderPools() {
+    syncListCard(); // the view switch's counts follow the pools
     if (section === "world") return renderWorld();
     if (section === "personas") renderPersonas();
     else if (section === "objects") renderObjects();
@@ -1091,10 +1098,12 @@ export function createUseCasesView(options) {
     else editObject(null);
   }
 
-  function setSection(next) {
+  /** @param {string} next @param {{ focus?: boolean }} [opts] `focus: false`: leave the focus where it is (the view switch's tabs and the URL keep their own, CHR-1327) */
+  function setSection(next, { focus = true } = {}) {
     section = next;
     closeMenu();
     renderAll();
+    if (!focus) return;
     if (next === "personas") personaPool.focusSearch();
     else if (next === "world") worldPool.focusSearch();
     else if (next === "objects") objectPool.focusSearch();

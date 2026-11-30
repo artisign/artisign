@@ -57,6 +57,7 @@ const openTab = async () => {
 beforeEach(() => {
   memory.clear();
   vi.resetModules();
+  history.replaceState(null, "", location.pathname); // the Use Cases route of an earlier test must not open the tab (CHR-1327)
   document.body.innerHTML = bodyHtml;
   cases = [{ ...rawUseCase, id: "map-step", variants: undefined }];
   stubDaemon();
@@ -80,12 +81,12 @@ describe("the zoom pill on Use Cases", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $("#personas-tool-toggle").click();
+    $("#uc-view-tab-personas").click();
     await flush();
     expect($(".sb-flow")).toBeNull();
     expect(pill().hidden).toBe(true);
     for (const section of ["objects", "world"]) {
-      $(`#${section}-tool-toggle`).click();
+      $(`#uc-view-tab-${section}`).click();
       await flush();
       expect(pill().hidden).toBe(true);
     }
@@ -99,10 +100,10 @@ describe("the zoom pill on Use Cases", () => {
     await import("./app.js");
     await flush();
     await openTab();
-    $("#personas-tool-toggle").click();
+    $("#uc-view-tab-personas").click();
     await flush();
     expect(pill().hidden).toBe(true);
-    $("#personas-tool-toggle").click(); // pressing the pressed tool returns to the case
+    $("#uc-view-tab-cases").click(); // the Use cases tab returns to the case
     await flush();
     expect($(".sb-flow")).not.toBeNull();
     expect(pill().hidden).toBe(false);

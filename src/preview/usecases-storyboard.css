@@ -28,7 +28,7 @@
   flex-direction: column;
   gap: var(--space-2xl);
   min-width: 0;
-  padding: var(--space-2xl);
+  padding: 0 var(--space-2xl) var(--space-2xl); /* CHR-1327: no top padding, the view starts at 122px (the header's top line in the design) */
   font-size: var(--ui-base);
   color: var(--chrome-text);
 }

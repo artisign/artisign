@@ -1,0 +1,9 @@
+{
+  "notes": "CHR-1331 (for CHR-1325). The Data objects pool with long object names, ids, field names and examples (library, insurance, café). Spec: tag note `chr-1325`.\n\n- **Object cards.** Names and descriptions wrap, the mono id ellipsizes. Cards in one grid row share the tallest height (grid `align-items: stretch` instead of `start`).\n- **Field rows (label and value rows).** Long field names wrap; type and example sit on the first line of the field name (baseline alignment). Examples stay one line with an ellipsis; hover shows the full example.\n- **Left pane.** One line per row, name ellipsized, \"N fields\" always visible.",
+  "tags": [
+    "chr-1331",
+    "chr-1325"
+  ],
+  "variant_of": "usecases-data-objects",
+  "variant_kind": "state"
+}

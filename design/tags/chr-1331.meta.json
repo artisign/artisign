@@ -1,0 +1,3 @@
+{
+  "notes": "**CHR-1331: design for long text** in the use case storyboard (CHR-1322) and the three pools (CHR-1325), epic CHR-1318. The per-ticket spec lives in the tag notes `chr-1322` and `chr-1325`; the rules are in the component usage of the changed components and in the decision `chr1331-long-text`.\n\nScreens: `usecases-storyboard-long-text` (chr-1322), `usecases-world-long-text`, `usecases-personas-long-text`, `usecases-data-objects-long-text` (chr-1325). Example values are deliberately long and neutral (library, insurance, café).\n\nStatus: waiting for Christian's approval."
+}

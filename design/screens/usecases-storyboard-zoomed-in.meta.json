@@ -1,0 +1,10 @@
+{
+  "notes": "The storyboard zoomed in to 200% (CHR-1329), drawn around step 2 of `present-ticket-on-board`. Shows that the use case lives on the free-moving canvas layer, the same as Screens and the Board:\n\n- **No frame, no clip.** Step 1 runs under the tool bar and the list button, step 3 under the Agent bar, the branch lane under the zoom pill; the case header is panned out of view above the view switch. The floating chrome stays fixed and on top (its translucent `float` background shows the cards beneath).\n- **One block.** Header card, flow row and branch lanes scale together around the pointer (or the canvas centre for the pill and the keyboard); their layout to each other never changes.\n- Text and shots render sharp at every zoom (vector scale, no bitmap stretch).\n- `zoom-pill` (default) \"200%\" at the bottom centre of the free area, as on `usecases-storyboard`. Fit → back to the whole case (`usecases-storyboard`, or the Fit state `usecases-storyboard-long-flow` for a wide flow).\n- Click a step → `usecases-storyboard-drawer`. Rules: `chr-1329` tag note.",
+  "tags": [
+    "chr-1329",
+    "chr-1319",
+    "chr-1320"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "state"
+}

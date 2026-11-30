@@ -1,0 +1,9 @@
+{
+  "notes": "The persona pool at Fit (CHR-1329, for CHR-1326). Fit frames the header section (title, actions, dimension band) and the whole card grid, including the New persona tile, inside the free canvas area: between the tool bar and the Agent bar, below the view switch, above the zoom pill, with a 16px margin. Drawn at 62%, centred horizontally on the free area, top aligned at 122px.\n\n- `zoom-pill fit-on` (Fit pressed, \"62%\") at left 764px, as on the Board. Zooming or panning turns Fit off.\n- Chrome stays fixed and unscaled: top bar, view switch, nav card, tool bar, Agent bar.\n- World and Data objects work the same way; World (the tallest pool) fits header, Constellations, Entities and Relationship types together.\n- Zoom per view: see the `chr-1329` tag note.",
+  "tags": [
+    "chr-1329",
+    "chr-1326"
+  ],
+  "variant_of": "usecases-personas",
+  "variant_kind": "state"
+}

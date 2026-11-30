@@ -1,9 +1,12 @@
 {
-  "notes": "The long flow at Fit on a narrow canvas (CHR-1315, as built in CHR-1307). Drawn with the Coverage panel open on `add-branch` (Base only), which takes 452px of the canvas; the step drawer narrows it the same way.\n\n**Rule (`usecases-storyboard-zoom.js`).** Fit first solves the zoom with the lanes at full size. If that zoom drops below the readable floor of **40 %**, it tries the lanes at **85 %**, then at **70 %**, and takes the first lane scale that keeps Fit at or above 40 %; if none does, it keeps 70 % and the lowest zoom. The lanes are painted at that scale, the main flow at the Fit zoom.\n- Drawn: Fit 39 % with the lanes at 70 % (334px lanes become 234px). Main flow cards are compact (Fit below 75 %), text clamps; the lanes keep their full layout, only smaller.\n- Text never goes below the project minimum (11.5px on screen); the lane text counter-scales as in the build.\n- The zoom pill shows \"Whole flow in view\", the value and Fit pressed; zooming or panning turns Fit off and the lanes return to full size.\n- Agent bar folded, Coverage tool pressed. Close Coverage or the tool → `usecases-storyboard-long-flow` (wide canvas, lanes at full size). Click a step → the drawer.\n- Matches main; no follow-up.",
+  "notes": "The long flow at Fit on a narrow canvas (CHR-1315, as built in CHR-1307). Drawn with the Coverage panel open on `add-branch` (Base only), which takes 452px of the canvas; the step drawer narrows it the same way.\n\n**Rule (`usecases-storyboard-zoom.js`).** Fit first solves the zoom with the lanes at full size. If that zoom drops below the readable floor of **40 %**, it tries the lanes at **85 %**, then at **70 %**, and takes the first lane scale that keeps Fit at or above 40 %; if none does, it keeps 70 % and the lowest zoom. The lanes are painted at that scale, the main flow at the Fit zoom.\n- Drawn: Fit 39 % with the lanes at 70 % (334px lanes become 234px). Main flow cards are compact (Fit below 75 %), text clamps; the lanes keep their full layout, only smaller.\n- Text never goes below the project minimum (11.5px on screen); the lane text counter-scales as in the build.\n- The zoom pill (`fit-on`, CHR-1329) shows the value and Fit pressed, and the case header scales with the flow; zooming or panning turns Fit off and the lanes return to full size.\n- Agent bar folded, Coverage tool pressed. Close Coverage or the tool → `usecases-storyboard-long-flow` (wide canvas, lanes at full size). Click a step → the drawer.\n- Matches main; no follow-up.",
   "tags": [
     "chr-1315",
     "chr-1330",
-    "chr-1327"
+    "chr-1327",
+    "chr-1329",
+    "chr-1319",
+    "chr-1320"
   ],
   "variant_of": "usecases-storyboard-long-flow",
   "variant_kind": "state"

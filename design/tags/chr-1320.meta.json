@@ -1,0 +1,3 @@
+{
+  "notes": "Zoom and Fit on the use case (CHR-1320). Design: CHR-1329, rules in the `chr-1329` tag note. `zoom-pill` default (zoom out, value with slider 5–200%, zoom in, Fit) and `fit-on` while Fit is active; same position rule, gestures, limits, steps and shortcuts as Screens and the Board. Fit frames header card, flow row and every branch lane (the header scales with the flow): `usecases-storyboard-long-flow` 49%, `-long-flow-narrow` 39%, `-long-flow-drawer` 49%. Zoomed in: `usecases-storyboard-zoomed-in` 200%. Text and shots stay sharp."
+}

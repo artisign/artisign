@@ -3,7 +3,10 @@
   "tags": [
     "chr-1301",
     "chr-1330",
-    "chr-1327"
+    "chr-1327",
+    "chr-1329",
+    "chr-1319",
+    "chr-1320"
   ],
   "variant_of": "usecases-storyboard-variant-diff",
   "variant_kind": "overlay"

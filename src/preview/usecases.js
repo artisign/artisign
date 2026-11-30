@@ -180,7 +180,7 @@ export function createUseCasesView(options) {
   const objectPool = createObjectPool({
     parent: rootEl,
     getPool: () => pool,
-    handlers: { onGo: (next) => setSection(next), onNew: () => editObject(null), onEdit: (id) => editObject(id) },
+    handlers: { onNew: () => editObject(null), onEdit: (id) => editObject(id) },
   });
   objectPool.onRedraw(() => renderObjects());
   // The use-case detail is the storyboard (CHR-1302): header, brief band, step cards with live screens, branch lanes, outcome.

@@ -49,7 +49,7 @@ function objectCard(object, onEdit) {
 }
 
 /**
- * @param {{ parent: HTMLElement, getPool: () => any, handlers: { onGo: (pool: string) => void, onNew: () => void, onEdit: (id: string) => void } }} args
+ * @param {{ parent: HTMLElement, getPool: () => any, handlers: { onNew: () => void, onEdit: (id: string) => void } }} args
  */
 export function createObjectPool({ parent, getPool, handlers }) {
   let query = "";

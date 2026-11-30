@@ -1131,6 +1131,27 @@ describe("the view switch (CHR-1327)", () => {
     await flush();
     expect(location.hash).toBe("");
   });
+
+  it("Back and Forward across a tab switch never leave the Use Cases tab with a bare URL", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    goTo("personas");
+    await flush();
+    $('[data-view="screens"]').click(); // replaces the personas entry with the bare URL
+    await flush();
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r, 50));
+      await flush();
+    };
+    history.back();
+    await settle();
+    expect($('[data-view="usecases"]').getAttribute("aria-pressed")).toBe("true");
+    history.forward(); // the bare entry
+    await settle();
+    expect($('[data-view="usecases"]').getAttribute("aria-pressed")).toBe("true"); // still on screen, so also in the URL
+    expect(location.hash).toMatch(/^#\/usecases/);
+  });
 });
 
 describe("scale", () => {

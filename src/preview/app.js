@@ -3383,10 +3383,14 @@ function clearRoute() {
   history.replaceState(null, "", location.pathname + location.search);
 }
 
-// Back and forward between the Use Cases views (a route that is not Use Cases' leaves the tab where it is).
+// Back and forward between the Use Cases views. An entry that is not a Use Cases route (the one a tab switch replaced) leaves the tab where it is and writes its own route back into the URL, so the address always names what is on screen.
 window.addEventListener("popstate", () => {
   const section = sectionFromRoute(location.hash);
-  if (section === null) return;
+  if (section === null) {
+    if (currentView === "usecases") syncRoute({ replace: true });
+    return;
+  }
+  if (currentView !== "usecases") pauseFollow(); // ADR-005 pause rule 1: a human navigation, like a tab click
   useCases.setSection(section, { focus: false });
   if (currentView !== "usecases") setView("usecases");
 });

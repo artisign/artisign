@@ -1,7 +1,9 @@
 {
   "notes": "A stale mapping, drawer open (CHR-1301). Places the stale-mapping marks of `src/preview/usecases-mapping.js` (warning `mapping_stale`).\n\n- The step card is `uc-step-card stale` (amber outline, warning icon); its foot carries `uc-target-chip stale` with the missing node id struck.\n- Drawer: the shot caption names what is missing (\"element cluster-checkout not found\"); target chips Screen + Stale. Section \"Mapping needs attention\": what happened, plus \"Pick new target\" (→ `usecases-edit-dialog`, step row focused) and \"Leave unmapped\" (removes the node from the step target, keeps the screen; toast \"Use case saved.\"). A missing **screen** shows the `uc-no-shot` placeholder with \"Screen not found\" and the same two actions.\n- Stale never blocks: the rest of the flow renders as usual.\n- Agent bar folded while the drawer is open.",
   "tags": [
-    "chr-1301"
+    "chr-1301",
+    "chr-1330",
+    "chr-1327"
   ],
   "variant_of": "usecases-storyboard",
   "variant_kind": "overlay"

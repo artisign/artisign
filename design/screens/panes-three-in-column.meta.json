@@ -1,0 +1,9 @@
+{
+  "notes": "**Three panes share the right column** (CHR-1321). From `panes-two-in-column` the user presses Notes.\n\n- The newest pane (Notes) takes **58 %** at the bottom of the column. The older panes (Agent bar, Comments) keep their order on top and **share the rest**: each (100 − 58 − 2 × 4) / 2 = **17 %**, with a **4 % gap** between every two panes. At 900px: 137 / 137 / 468px with 32px gaps.\n- An older pane that gets short scrolls its body; its head (grip, title, close or fold) always stays visible.\n- Closing a pane re-splits the rest by the same rule: the most recently opened of the remaining panes takes 58 %; a single pane takes the full column.\n- Comments and Notes are both pressed in the tool bar while their panes show.\n\nOpen: the minimum height of an older pane (today 168px, `CARD_MIN_HEIGHT`) is more than 17 % of a 900px window; see the CHR-1330 tag note.",
+  "tags": [
+    "chr-1330",
+    "chr-1321"
+  ],
+  "variant_of": "app-shell",
+  "variant_kind": "state"
+}

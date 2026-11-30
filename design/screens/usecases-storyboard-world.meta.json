@@ -1,7 +1,9 @@
 {
   "notes": "The world panel open (CHR-1301). Places the World card, Starting state, world warnings and orphan marks of `src/preview/usecases-detail.js` (CHR-1146 world model). Sample: \"Review a premium increase at renewal\" (insurance renewal).\n\n- Entry: the World cell of the brief band is a button (\"3 constellations, 1 not in the pool\", `aria-expanded`); it toggles the panel. The header shows the warning count as `uc-scope-chip warning` (\"2 warnings\").\n- **World panel** (`role=\"dialog\"`, labelled \"World\", non-modal, below the band, over the flow): title, \"Open in World\" (→ `usecases-world`), close. Body: one `uc-constellation-card` per constellation (name, traits, relations, members; click → `usecases-constellation-dialog`); a constellation not in the pool is `uc-constellation-card unknown` (dashed amber, \"Create it in World\" → `usecases-world`). Below: the Starting state table (`uc-state-table` pattern, compact rows); a row whose subject is unknown carries its warning in the row.\n- World warnings stay at their target as in the `chr-1146` tag note (step, branch, state row, trigger, constellation).\n- Edit → `usecases-edit-dialog`. Close or Esc → `usecases-storyboard`.",
   "tags": [
-    "chr-1301"
+    "chr-1301",
+    "chr-1330",
+    "chr-1327"
   ],
   "variant_of": "usecases-storyboard",
   "variant_kind": "state"

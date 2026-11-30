@@ -99,17 +99,50 @@ describe("right column", () => {
     expect(panel.style.left).toBe(""); // dropped on the column
   });
 
-  it("a resize or a wider column never docks a free pane or erases its place", () => {
+  it("a pane that opens onto a free pane docks for display only: the stored place stays", () => {
+    const store = storage();
+    makeCardDraggable({ cardEl: panel, gripEl: panel.firstChild, storage: store, key: "k", label: "P" });
+    agent.style.left = "300px";
+    agent.style.top = "100px";
+    store.map.set("k", "300,100");
+    panel.hidden = false;
+    panel.style.left = "320px"; // what restore() does for a stored place
+    panel.style.top = "150px";
+    column.sync();
+    expect(panel.style.left).toBe("");
+    expect(agent.style.left).toBe("300px");
+    expect(store.map.get("k")).toBe("300,100");
+  });
+
+  it("a column that widens onto a free Agent bar docks the bar for display only", () => {
+    const store = storage();
+    makeCardDraggable({ cardEl: agent, gripEl: agent.firstChild, storage: store, key: "a", label: "Agent bar" });
+    agent.style.left = "920px";
+    agent.style.top = "200px";
+    store.map.set("a", "920,200");
+    panel.hidden = false;
+    column.sync();
+    expect(agent.style.left).toBe("920px");
+    panel.getBoundingClientRect = () => ({ left: 972, top: 76, right: 1424, bottom: 882, width: 452, height: 806 }); // Coverage opens
+    panel.dataset.panel = "coverage";
+    column.sync();
+    expect(agent.style.left).toBe("");
+    expect(store.map.get("a")).toBe("920,200");
+  });
+
+  it("a resize that pushes a free pane onto the column docks it for display only", () => {
     const store = storage();
     makeCardDraggable({ cardEl: panel, gripEl: panel.firstChild, storage: store, key: "k", label: "P" });
     panel.hidden = false;
-    panel.style.left = "1000px";
+    panel.style.left = "900px";
     panel.style.top = "200px";
-    store.map.set("k", "1000,200");
-    window.dispatchEvent(new Event("resize"));
+    store.map.set("k", "900,200");
     column.sync();
-    expect(panel.style.left).toBe("1000px");
-    expect(store.map.get("k")).toBe("1000,200");
+    expect(panel.style.left).toBe("900px");
+    agent.getBoundingClientRect = () => ({ left: 1024, top: 76, right: 1424, bottom: 882, width: 400, height: 806 });
+    window.dispatchEvent(new Event("resize"));
+    expect(panel.style.left).toBe("");
+    expect(store.map.get("k")).toBe("900,200");
   });
 
   it("an arrow key takes a docked pane out of the column, even when the column is wider than the pane", () => {

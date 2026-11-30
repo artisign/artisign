@@ -1,7 +1,7 @@
 // CHR-1321 — the right column as a stack of docked panes: the Agent bar and the tool panel(s). Panes never overlap: they share the column's height.
 //
 // A pane is docked while it has no dragged position (no inline `left`); a dragged pane is free. One docked pane takes the whole column. With more, the newest (the last opened or dropped) sits at the bottom with 58 % of the column, the older ones keep their order above it and share the rest, with a 4 % gap between every two panes. An older pane is never shorter than 120px: the newest gives up the difference. A folded Agent bar is only its head and is not part of the split.
-// A pane dragged or moved onto the column, or onto another pane, docks as the newest pane (the opening rule). The geometry is CSS (`--pane-top`, `--pane-bottom` per card); this module only computes it.
+// A pane dragged or moved onto the column, or onto another pane, docks as the newest pane (the opening rule) and forgets its free place. A pane the layout puts under another (opened onto it, a wider column, a smaller window) docks for display only and keeps its stored place. The geometry is CSS (`--pane-top`, `--pane-bottom` per card); this module only computes it.
 
 import { CARD_PLACED_EVENT, clampCardPosition, placementOf, topBarLimit } from "./float-card.js";
 
@@ -91,13 +91,16 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
     return { left: right - width, right, top: app.top + px("--shell-top", 76), bottom: app.bottom - BOTTOM_GAP };
   }
 
-  /** The user put `el` down (a drag released, an arrow key): when it landed on the column or on another pane it docks as the newest and forgets its free place. Only a user's placement docks a pane: a resize or a wider column never does. */
-  function place(el) {
-    if (!shown(el) || docked(el)) return;
+  /** Whether free pane `el` covers the column or another free pane. */
+  function covers(el) {
     const rect = el.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const covers = intersects(rect, columnRect(el)) || cards.some((other) => other !== el && shown(other) && !docked(other) && other.getBoundingClientRect().width > 0 && intersects(rect, other.getBoundingClientRect()));
-    if (!covers) return;
+    if (rect.width <= 0) return false;
+    return intersects(rect, columnRect(el)) || cards.some((other) => other !== el && shown(other) && !docked(other) && other.getBoundingClientRect().width > 0 && intersects(rect, other.getBoundingClientRect()));
+  }
+
+  /** The user put `el` down (a drag released, an arrow key): when it landed on the column or on another pane it docks as the newest and forgets its free place. */
+  function place(el) {
+    if (!shown(el) || docked(el) || !covers(el)) return;
     el.style.left = "";
     el.style.top = "";
     const placement = placementOf(el);
@@ -106,7 +109,19 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
     sync();
   }
 
+  /** The layout, not the user, put a free pane under another one (a pane opened onto it, the column widened, the window shrank): it docks for display only. Its stored place stays, so it applies again on the next open or after a reload. Never during a drag. */
+  function sweepOverlaps() {
+    if (cards.some((el) => el.classList.contains("is-dragging"))) return;
+    // The tool panel goes first: when it opens onto a free Agent bar, the panel docks.
+    for (const el of [panelEl, agentEl]) {
+      if (!shown(el) || docked(el) || !covers(el)) continue;
+      el.style.left = "";
+      el.style.top = "";
+    }
+  }
+
   function sync() {
+    sweepOverlaps();
     const dockedNow = cards.filter((el) => shown(el) && docked(el));
     // Panes that left the column drop out of the order; a newly docked one joins at the end (the newest).
     order = [...order.filter((el) => dockedNow.includes(el)), ...dockedNow.filter((el) => !order.includes(el))];
@@ -167,8 +182,8 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
 
   const observer = new MutationObserver(sync);
   observer.observe(agentEl, { attributes: true, attributeFilter: ["style", "data-collapsed"] });
-  observer.observe(panelEl, { attributes: true, attributeFilter: ["style", "hidden"] });
-  observer.observe(appEl, { attributes: true, attributeFilter: ["data-shell-view"] });
+  observer.observe(panelEl, { attributes: true, attributeFilter: ["style", "hidden", "data-panel"] });
+  observer.observe(appEl, { attributes: true, attributeFilter: ["data-shell-view", "style"] });
   for (const el of cards) {
     el.addEventListener(CARD_PLACED_EVENT, () => place(el));
     el.addEventListener("keydown", undockOnKey, true);

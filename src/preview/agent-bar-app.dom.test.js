@@ -203,7 +203,7 @@ describe("folding with the right column", () => {
       expect(collapsed()).toBe(false);
       expect($("#tool-panel").hidden).toBe(false);
       await flush(); // the observer
-      expect($("#app").dataset.stack).toBe("split");
+      expect($("#app").dataset.stack).toBe("2");
     }
     expect($("#agent-bar-fold").hasAttribute("aria-disabled")).toBe(false);
   });
@@ -214,14 +214,15 @@ describe("folding with the right column", () => {
     $("#agent-bar-fold").click();
     expect(collapsed()).toBe(true);
     await flush();
-    expect($("#app").dataset.stack).toBe("below");
+    expect($("#app").dataset.stack).toBe("2");
+    expect($("#agent-bar").dataset.collapsed).toBe("true");
     $("#agent-bar-fold").click();
     expect(collapsed()).toBe(false);
     await flush();
-    expect($("#app").dataset.stack).toBe("split");
+    expect($("#app").dataset.stack).toBe("2");
     $("#tool-panel-close").click();
     await flush();
-    expect($("#app").dataset.stack).toBe("none");
+    expect($("#app").dataset.stack).toBe("1");
   });
 
   it("a moved bar is not part of the stack and unfolds beside an open panel", async () => {
@@ -230,7 +231,7 @@ describe("folding with the right column", () => {
     $("#agent-bar").style.top = "200px";
     $("#comments-tool-toggle").click();
     await flush(); // the observer
-    expect($("#app").dataset.stack).toBe("none");
+    expect($("#app").dataset.stack).toBe("1");
     expect(collapsed()).toBe(false);
     $("#agent-bar-fold").click();
     $("#agent-bar-fold").click();

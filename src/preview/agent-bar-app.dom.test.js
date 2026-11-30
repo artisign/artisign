@@ -9,6 +9,7 @@ const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<scrip
 const s = (name) => ({ name, tags: [], notes: "" });
 let sources;
 let screens;
+let observers;
 let mockups;
 
 const memoryStorage = new Map();
@@ -28,7 +29,8 @@ function stubDaemon() {
   vi.stubGlobal("EventSource", class { constructor() { sources.push(this); } close() {} });
   vi.stubGlobal("requestAnimationFrame", (cb) => cb());
   vi.stubGlobal("CSS", { escape: (v) => v });
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  observers = [];
+  vi.stubGlobal("ResizeObserver", class { constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); } observe(el) { this.targets.push(el); } disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", async (url) => {
     const path = String(url).split("?")[0];
@@ -196,14 +198,23 @@ describe("offline", () => {
 });
 
 describe("folding with the right column", () => {
+  it("every tool panel shell is observed, so a docked tool bar moves aside when a pane opens or closes (CHR-1332)", async () => {
+    await boot();
+    const observed = new Set(observers.flatMap((o) => o.targets));
+    for (const id of ["tool-panel", "tool-panel-inspect", "tool-panel-notes", "tool-panel-comments", "tool-panel-compare"]) expect(observed.has($(`#${id}`))).toBe(true);
+    const shellObserver = observers.find((o) => o.targets.includes($("#tool-panel-notes")));
+    expect(() => shellObserver.callback([])).not.toThrow(); // it asks the tool bar to place itself again
+  });
+
   it("an open tool panel does not fold the bar: both are open and the column is split", async () => {
     await boot();
-    for (const id of ["#comments-tool-toggle", "#notes-tool-toggle", "#inspect-mode-toggle"]) {
+    // CHR-1332: each tool opens a pane of its own, so the column holds the Agent bar and one more pane per tool.
+    for (const [index, [id, shell]] of [["#comments-tool-toggle", "#tool-panel-comments"], ["#notes-tool-toggle", "#tool-panel-notes"], ["#inspect-mode-toggle", "#tool-panel-inspect"]].entries()) {
       $(id).click();
       expect(collapsed()).toBe(false);
-      expect($("#tool-panel").hidden).toBe(false);
+      expect($(shell).hidden).toBe(false);
       await flush(); // the observer
-      expect($("#app").dataset.stack).toBe("2");
+      expect($("#app").dataset.stack).toBe(String(index + 2));
     }
     expect($("#agent-bar-fold").hasAttribute("aria-disabled")).toBe(false);
   });
@@ -220,7 +231,7 @@ describe("folding with the right column", () => {
     expect(collapsed()).toBe(false);
     await flush();
     expect($("#app").dataset.stack).toBe("2");
-    $("#tool-panel-close").click();
+    $("#tool-panel-comments-close").click();
     await flush();
     expect($("#app").dataset.stack).toBe("1");
   });
@@ -254,7 +265,7 @@ describe("folding with the right column", () => {
     key("]");
     expect(collapsed()).toBe(false);
     key("]");
-    $("#tool-panel-close").click();
+    $("#tool-panel-notes-close").click();
     expect(collapsed()).toBe(true);
     key("]");
     expect(collapsed()).toBe(false);

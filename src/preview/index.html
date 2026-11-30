@@ -360,14 +360,14 @@
             </div>
           </div>
         </aside>
-        <!-- CHR-1268: the right column's floating panel — Inspect, Notes, Comments or Compare's Differences, one at a time (tool-panels.js). It sits below the Agent bar, which folds to its head above it. The grip drags it (position remembered), the cross closes it. -->
+        <!-- CHR-1268: the right column's floating panel — Inspect, Notes, Comments, Coverage / the step drawer or Compare's Differences; several can be open at once, each in a shell of its own (tool-panels.js copies this one for every panel but Coverage and the drawer) and stacked with the Agent bar in the right column (right-column.js). The grip drags it (position remembered), the cross closes it. -->
         <aside id="tool-panel" class="float-card" hidden aria-labelledby="tool-panel-title">
           <div id="tool-panel-resize" class="panel-resize" data-edge="left" role="separator" aria-orientation="vertical" aria-label="Resize right panels. Use left and right arrow keys; double-click to reset." tabindex="0"></div>
           <div class="float-card-head">
             <button type="button" id="tool-panel-grip" class="float-grip" aria-label="Panel handle. Use arrow keys to move." data-tooltip="Drag to move"><span class="icon" aria-hidden="true">drag_indicator</span></button>
             <h2 id="tool-panel-title" class="float-card-title">Comments</h2>
             <span id="tool-panel-context" class="tool-panel-context"></span>
-            <button type="button" id="tool-panel-close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Close panel" data-tooltip="Close panel"><span class="icon" aria-hidden="true">close</span></button>
+            <button type="button" id="tool-panel-close" data-part="close" class="chrome-icon-btn chrome-icon-btn--sm" aria-label="Close panel" data-tooltip="Close panel"><span class="icon" aria-hidden="true">close</span></button>
           </div>
           <span id="tool-panel-live" class="visually-hidden" role="status" aria-live="polite"></span>
           <div class="float-card-body">

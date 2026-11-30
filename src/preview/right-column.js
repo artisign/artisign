@@ -68,12 +68,15 @@ function intersects(a, b) {
 
 /**
  * Keeps the docked panes stacked, and no pane on top of another.
- * @param {{ appEl: HTMLElement, agentEl: HTMLElement, panelEl: HTMLElement }} args
+ * @param {{ appEl: HTMLElement, agentEl: HTMLElement, panelEls: HTMLElement[] }} args `panelEls`: the tool panels' shells (tool-panels.js), oldest slot first
  */
-export function createRightColumn({ appEl, agentEl, panelEl }) {
-  const cards = [agentEl, panelEl];
+export function createRightColumn({ appEl, agentEl, panelEls }) {
+  const cards = [agentEl, ...panelEls];
   /** @type {HTMLElement[]} the docked, shown panes, oldest first */
   let order = [];
+  /** When each pane came on screen (a counter): when the layout puts a free pane under another, the newest one docks. */
+  const shownAt = new Map();
+  let tick = 0;
 
   const shown = (el) => (el === agentEl ? appEl.dataset.shellView !== "design-system" : !el.hidden);
   const docked = (el) => el.style.left === "";
@@ -112,8 +115,8 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
   /** The layout, not the user, put a free pane under another one (a pane opened onto it, the column widened, the window shrank): it docks for display only. Its stored place stays, so it applies again on the next open or after a reload. Never during a drag. */
   function sweepOverlaps() {
     if (cards.some((el) => el.classList.contains("is-dragging"))) return;
-    // The tool panel goes first: when it opens onto a free Agent bar, the panel docks.
-    for (const el of [panelEl, agentEl]) {
+    // The newest pane docks: a panel that opens onto a free pane, or onto the free Agent bar, is the one to give way.
+    for (const el of [...cards].sort((a, b) => (shownAt.get(b) ?? 0) - (shownAt.get(a) ?? 0))) {
       if (!shown(el) || docked(el) || !covers(el)) continue;
       el.style.left = "";
       el.style.top = "";
@@ -121,6 +124,10 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
   }
 
   function sync() {
+    for (const el of cards) {
+      if (!shown(el)) shownAt.delete(el);
+      else if (!shownAt.has(el)) shownAt.set(el, ++tick);
+    }
     sweepOverlaps();
     const dockedNow = cards.filter((el) => shown(el) && docked(el));
     // Panes that left the column drop out of the order; a newly docked one joins at the end (the newest).
@@ -192,7 +199,7 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
 
   const observer = new MutationObserver(sync);
   observer.observe(agentEl, { attributes: true, attributeFilter: ["style", "data-collapsed"] });
-  observer.observe(panelEl, { attributes: true, attributeFilter: ["style", "hidden", "data-panel"] });
+  for (const el of panelEls) observer.observe(el, { attributes: true, attributeFilter: ["style", "hidden", "data-panel"] });
   observer.observe(appEl, { attributes: true, attributeFilter: ["data-shell-view", "style"] });
   for (const el of cards) {
     el.addEventListener(CARD_PLACED_EVENT, () => place(el));

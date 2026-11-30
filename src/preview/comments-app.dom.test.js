@@ -277,11 +277,11 @@ describe("canvas comments", () => {
     seedThreads();
     await boot("one");
     loadFrame();
-    expect($("#tool-panel").hidden).toBe(true);
+    expect($("#tool-panel-comments").hidden).toBe(true);
     $("#comments-tool-toggle").click();
-    expect($("#tool-panel").hidden).toBe(false);
-    expect($("#tool-panel-title").textContent).toBe("Comments");
-    expect($("#tool-panel-context").textContent).toBe("one");
+    expect($("#tool-panel-comments").hidden).toBe(false);
+    expect($("#tool-panel-comments-title").textContent).toBe("Comments");
+    expect($("#tool-panel-comments-context").textContent).toBe("one");
     expect($("#comments-tool-toggle").getAttribute("aria-pressed")).toBe("true");
     expect($("#comments-count-open").textContent).toBe("2");
     expect($("#comments-count-resolved").textContent).toBe("1");
@@ -338,11 +338,13 @@ describe("canvas comments", () => {
     $("#comments-tool-toggle").click();
     $("#comments-tab-resolved").click();
     expect(pins().map((p) => p.dataset.state)).toContain("resolved");
-    $("#tool-panel-close").click();
+    $("#tool-panel-comments-close").click();
     expect(pins().map((p) => p.dataset.state)).toEqual(["open", "detached"]);
     $("#comments-tool-toggle").click(); // the tab is still Resolved
     expect(pins().map((p) => p.dataset.state)).toContain("resolved");
-    $("#notes-tool-toggle").click(); // another panel replaces it
+    $("#notes-tool-toggle").click(); // another panel opens beside it: the Comments panel stays
+    expect(pins().map((p) => p.dataset.state)).toContain("resolved");
+    $("#comments-tool-toggle").click();
     expect(pins().map((p) => p.dataset.state)).not.toContain("resolved");
   });
 
@@ -397,7 +399,7 @@ describe("canvas comments", () => {
     $('[data-view="design-system"]').click();
     await flush();
     expect($("#inspect-mode-toggle").getAttribute("aria-pressed")).toBe("false");
-    expect($("#tool-panel").hidden).toBe(true);
+    expect([...document.querySelectorAll(".tool-shell")].every((el) => el.hidden)).toBe(true);
     $('[data-view="screens"]').click();
     await flush();
     $("#flow-mode-toggle").click();
@@ -448,9 +450,9 @@ describe("canvas comments", () => {
     press("c");
     expect($("#comment-mode-toggle").getAttribute("aria-pressed")).toBe("true");
     press("n");
-    expect($("#tool-panel-title").textContent).toBe("Notes");
+    expect($("#tool-panel-notes-title").textContent).toBe("Notes");
     press("m");
-    expect($("#tool-panel-title").textContent).toBe("Comments");
+    expect($("#tool-panel-comments-title").textContent).toBe("Comments");
     press("f");
     expect($("#flow-mode-toggle").getAttribute("aria-pressed")).toBe("true");
     press("d"); // CHR-1284: D is unassigned
@@ -461,42 +463,49 @@ describe("canvas comments", () => {
     expect($('[data-view="design-system"]').getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("closing the panel returns focus to its tool; Esc closes it after a mode; one panel at a time", async () => {
+  it("closing a panel returns focus to its tool; Esc closes the newest after a mode; panels stack and each tool toggles only its own", async () => {
     seedThreads();
     await boot("one");
     loadFrame();
     $("#comments-tool-toggle").click();
-    $("#tool-panel-close").click();
-    expect($("#tool-panel").hidden).toBe(true);
+    $("#tool-panel-comments-close").click();
+    expect($("#tool-panel-comments").hidden).toBe(true);
     expect($("#comments-tool-toggle").getAttribute("aria-pressed")).toBe("false");
     expect(document.activeElement).toBe($("#comments-tool-toggle"));
     $("#comments-tool-toggle").click();
-    $("#notes-tool-toggle").click(); // replaces it
-    expect($("#tool-panel-title").textContent).toBe("Notes");
-    expect([$("#comments-panel").hidden, $("#notes-panel").hidden]).toEqual([true, false]);
-    expect([$("#comments-tool-toggle"), $("#notes-tool-toggle")].map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    $("#notes-tool-toggle").click(); // opens beside it
+    expect($("#tool-panel-notes-title").textContent).toBe("Notes");
+    expect([$("#comments-panel").hidden, $("#notes-panel").hidden]).toEqual([false, false]);
+    expect([$("#tool-panel-comments").hidden, $("#tool-panel-notes").hidden]).toEqual([false, false]);
+    expect([$("#comments-tool-toggle"), $("#notes-tool-toggle")].map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "true"]);
+    $("#notes-tool-toggle").click(); // closes only its own
+    expect([$("#tool-panel-comments").hidden, $("#tool-panel-notes").hidden]).toEqual([false, true]);
+    expect([$("#comments-tool-toggle"), $("#notes-tool-toggle")].map((b) => b.getAttribute("aria-pressed"))).toEqual(["true", "false"]);
+    $("#notes-tool-toggle").click();
+    escape(); // the newest first
+    expect([$("#tool-panel-comments").hidden, $("#tool-panel-notes").hidden]).toEqual([false, true]);
     escape();
-    expect($("#tool-panel").hidden).toBe(true);
+    expect($("#tool-panel-comments").hidden).toBe(true);
   });
 
-  it("Inspect is the panel of inspect mode: mode and panel open and close together, and another panel ends the mode", async () => {
+  it("Inspect is the panel of inspect mode: mode and panel open and close together; another panel opens beside it, another mode ends it", async () => {
     await boot("one");
     loadFrame();
     $("#inspect-mode-toggle").click();
-    expect($("#tool-panel-title").textContent).toBe("Inspect");
+    expect($("#tool-panel-inspect-title").textContent).toBe("Inspect");
     expect($("#inspect-panel").hidden).toBe(false);
-    $("#tool-panel-close").click();
+    $("#tool-panel-inspect-close").click();
     expect($("#inspect-mode-toggle").getAttribute("aria-pressed")).toBe("false");
-    expect($("#tool-panel").hidden).toBe(true);
+    expect($("#tool-panel-inspect").hidden).toBe(true);
     $("#inspect-mode-toggle").click();
     $("#notes-tool-toggle").click();
-    expect($("#inspect-mode-toggle").getAttribute("aria-pressed")).toBe("false");
-    expect($("#tool-panel-title").textContent).toBe("Notes");
-    $("#flow-mode-toggle").click(); // modes stay exclusive: flow does not touch the open Notes panel
-    expect($("#tool-panel-title").textContent).toBe("Notes");
+    expect($("#inspect-mode-toggle").getAttribute("aria-pressed")).toBe("true"); // the Notes panel does not end the mode
+    expect([$("#tool-panel-inspect").hidden, $("#tool-panel-notes").hidden]).toEqual([false, false]);
+    $("#flow-mode-toggle").click(); // modes stay exclusive: flow ends inspect mode and its panel, and leaves the open Notes panel alone
+    expect([$("#tool-panel-inspect").hidden, $("#tool-panel-notes").hidden]).toEqual([true, false]);
     $("#inspect-mode-toggle").click();
     expect($("#flow-mode-toggle").getAttribute("aria-pressed")).toBe("false");
-    expect($("#tool-panel-title").textContent).toBe("Inspect");
+    expect($("#tool-panel-inspect").hidden).toBe(false);
   });
 
   it("never writes into the screen document", async () => {
@@ -516,7 +525,7 @@ describe("Notes panel (CHR-1268)", () => {
     await boot("two");
     $("#notes-tool-toggle").click();
     expect($("#notes-panel").hidden).toBe(false);
-    expect($("#tool-panel-context").textContent).toBe("two");
+    expect($("#tool-panel-notes-context").textContent).toBe("two");
     expect([...document.querySelectorAll("#notes-panel-chips .chrome-chip")].map((c) => c.textContent)).toEqual(["alpha", "beta"]);
     expect($("#notes-panel-text").hidden).toBe(true);
     expect($("#notes-panel-empty").hidden).toBe(true);

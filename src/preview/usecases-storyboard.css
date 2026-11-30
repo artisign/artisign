@@ -24,13 +24,74 @@
   --sb-mini-w: 130px;
   --sb-mini-h: 81px;
   --sb-ghost: 64px;
+  /* CHR-1319: the use case is one block on the canvas layer: it starts at x 84 (beside the tool bar) and y 122 (under the view switch) and is as wide as the free area, so the header card keeps the width it always had. The flow row may be wider and runs past the block's edge; nothing clips it. The pan (usecases-storyboard-zoom.js) is a translate on this element. */
+  position: absolute;
+  top: var(--content-top-view-switch);
+  left: var(--reserve-left);
+  width: calc(100% - var(--reserve-left) - var(--sb-free-right));
   display: flex;
   flex-direction: column;
   gap: var(--space-2xl);
-  min-width: 0;
-  padding: 0 var(--space-2xl) var(--space-2xl); /* CHR-1327: no top padding, the view starts at 122px (the header's top line in the design) */
+  padding: 0 0 var(--space-2xl);
   font-size: var(--ui-base);
   color: var(--chrome-text);
+}
+
+/* CHR-1319 — the canvas. While a case is open, the Use Cases view is the window-sized canvas layer under the chrome, like the Board: no solid panel (the dotted workspace of the app shows through), no scroller, no clipping box. `overflow: clip` keeps the layer from ever scrolling by itself (a focused card, a scrollIntoView): only the pan moves the block. The right edge of the free area (where the Agent bar or an open right pane starts) is a variable, so the block keeps its width when the view no longer ends there. */
+#app[data-shell-view="usecases"] {
+  --sb-free-right: calc(var(--reserve-right) + var(--panel-right-extra, 0px));
+}
+
+#app[data-shell-view="usecases"][data-panel="drawer"],
+#app[data-shell-view="usecases"][data-panel="coverage"] {
+  --sb-free-right: calc(var(--size-uc-drawer) + 2 * var(--space-xl));
+}
+
+#app[data-shell-view="usecases"] #usecases-view:has(> .uc-root .sb) {
+  inset: 0;
+  padding-top: 0;
+  background: none;
+  overflow: clip;
+}
+
+#usecases-view:has(> .uc-root .sb) .uc-main {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--content-top-view-switch) 0 0 var(--reserve-left);
+  overflow: visible;
+}
+
+/* A notice or an error toast lies over the top of the block, at its width; it does not push the block (the block is placed by the canvas, not by the flow). */
+#usecases-view:has(> .uc-root .sb) .uc-toast {
+  position: relative;
+  top: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: calc(100% - var(--sb-free-right)); /* the main column's own left padding is the block's left edge */
+  margin: 0;
+}
+
+#usecases-view:has(> .uc-root .sb) .uc-content {
+  min-height: 0;
+}
+
+/* The pan cursor (canvas-input.js sets data-pan on the surface; same look as the Screens and Board canvases in style.css). */
+#usecases-view:has(> .uc-root .sb)[data-pan="grab"] {
+  cursor: grab;
+}
+
+#usecases-view:has(> .uc-root .sb)[data-pan="grabbing"],
+#usecases-view:has(> .uc-root .sb)[data-pan="grabbing"] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+#usecases-view:has(> .uc-root .sb)[data-pan="grabbing"] iframe {
+  pointer-events: none;
 }
 
 /* --- Header ------------------------------------------------------------------------------------------------------ */
@@ -400,11 +461,10 @@
   margin-left: var(--space-sm);
 }
 
-/* The scroller keeps room around the cards so their shadows are not cut off. */
+/* The flow's box. It no longer scrolls or clips (CHR-1319): a flow wider than the free area runs past the block's edge and is reached by panning. */
 .sb-flow-scroll {
   margin: -8px -12px -32px;
   padding: 8px 12px 32px;
-  overflow-x: auto;
 }
 
 /* CHR-1307: the scaled flow. The box takes the grid's scaled size (set in JS); the grid is a transform around its top left corner. */

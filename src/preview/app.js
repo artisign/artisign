@@ -3048,8 +3048,7 @@ function syncZoomUI() {
   if (currentView === "usecases") {
     canvasControlsEl.hidden = flow === null;
     if (flow === null) zoomPill?.close();
-    zoomHintEl.hidden = flow === null;
-    zoomHintEl.textContent = flow?.zoom === "fit" ? "Whole flow in view" : "Click a step for details";
+    zoomHintEl.hidden = true; // CHR-1319: no hint line on Use Cases any more (design chr-1329), the pill is the Screens and Board one
     if (flow !== null) zoomPill?.sync({ zoom: flow.zoom, scale: flow.scale });
     if (zoomFitLabel.textContent !== "Fit") zoomFitLabel.textContent = "Fit";
     return;

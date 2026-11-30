@@ -68,13 +68,13 @@ const pill = () => $("#canvas-controls");
 const press = (init) => document.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
 
 describe("the zoom pill on Use Cases", () => {
-  it("shows over the flow of an open case, with the storyboard hint", async () => {
+  it("shows over the flow of an open case, without a hint line (CHR-1319)", async () => {
     await import("./app.js");
     await flush();
     await openTab();
     expect($(".sb-flow")).not.toBeNull();
     expect(pill().hidden).toBe(false);
-    expect($("#zoom-hint").hidden).toBe(false);
+    expect($("#zoom-hint").hidden).toBe(true);
   });
 
   it("is gone over a pool, and its keys do nothing there: case -> pool", async () => {

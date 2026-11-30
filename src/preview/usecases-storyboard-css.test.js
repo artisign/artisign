@@ -57,3 +57,37 @@ describe("connector colour", () => {
     expect(declarations(selector).get("--chrome-connector")).toBe(tokens[group].connector);
   });
 });
+
+// CHR-1319 — the use case is one block on the free-moving canvas, not a panel with its own scroller.
+describe("the canvas layer", () => {
+  const body = (selector) => {
+    const start = css.indexOf(`\n${selector} {`);
+    expect(start, `rule ${selector}`).toBeGreaterThan(-1);
+    return css.slice(css.indexOf("{", start) + 1, css.indexOf("\n}", start));
+  };
+
+  it("the block starts beside the tool bar and under the view switch, as wide as the free area", () => {
+    const block = body(".sb");
+    expect(block).toMatch(/position:\s*absolute/);
+    expect(block).toMatch(/top:\s*var\(--content-top-view-switch\)/);
+    expect(block).toMatch(/left:\s*var\(--reserve-left\)/);
+    expect(block).toMatch(/width:\s*calc\(100% - var\(--reserve-left\) - var\(--sb-free-right\)\)/);
+  });
+
+  it("the view is a window-sized, unpainted layer that never scrolls by itself", () => {
+    const view = body('#app[data-shell-view="usecases"] #usecases-view:has(> .uc-root .sb)');
+    expect(view).toMatch(/inset:\s*0/);
+    expect(view).toMatch(/background:\s*none/);
+    expect(view).toMatch(/overflow:\s*clip/);
+  });
+
+  it("the flow neither scrolls nor clips", () => {
+    expect(body(".sb-flow-scroll")).not.toMatch(/overflow/);
+    expect(body("#usecases-view:has(> .uc-root .sb) .uc-main")).toMatch(/overflow:\s*visible/);
+  });
+
+  it("the free area ends where the right column or the open pane starts", () => {
+    expect(body('#app[data-shell-view="usecases"]')).toMatch(/--sb-free-right:\s*calc\(var\(--reserve-right\)/);
+    expect(body('#app[data-shell-view="usecases"][data-panel="drawer"],\n#app[data-shell-view="usecases"][data-panel="coverage"]')).toMatch(/--sb-free-right:\s*calc\(var\(--size-uc-drawer\)/);
+  });
+});

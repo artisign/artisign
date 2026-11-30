@@ -184,7 +184,7 @@ export function createUseCasesView(options) {
   });
   objectPool.onRedraw(() => renderObjects());
   // The use-case detail is the storyboard (CHR-1302): header, brief band, step cards with live screens, branch lanes, outcome.
-  const storyboard = createStoryboard({ root: content, fetchRender: options.fetchRender, handlers: { onSelect: () => syncDrawer({ reveal: true }) }, onZoomChange: () => options.onZoomChange?.() });
+  const storyboard = createStoryboard({ root: content, surfaceEl: rootEl, fetchRender: options.fetchRender, handlers: { onSelect: () => syncDrawer({ reveal: true }) }, onZoomChange: () => options.onZoomChange?.() });
 
   // CHR-1303: the step drawer of the selected step. The storyboard owns the selection, the shell owns the slot, this view joins them.
   const drawer = options.drawerEl

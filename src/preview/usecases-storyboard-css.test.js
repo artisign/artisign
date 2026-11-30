@@ -95,10 +95,10 @@ describe("the canvas layer", () => {
     expect(body(".sb")).toMatch(/transform-origin:\s*0 0/);
   });
 
-  it("the zoom pill is centred on the free area (CHR-1320), the text of the flow head is counter-scaled", () => {
-    const wrap = body('#app[data-shell-view="usecases"] #zoom-pill-wrap');
-    expect(wrap).toMatch(/left:\s*var\(--reserve-left\)/);
-    expect(wrap).toMatch(/right:\s*var\(--sb-free-right\)/);
+  it("the zoom pill is centred on the free area (CHR-1320) by moving the pill, not the wrap the tool bar docks against; the flow head is counter-scaled", () => {
+    expect(css).not.toMatch(/#zoom-pill-wrap\s*\{[^}]*(left|right):/);
+    const pill = body('#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #canvas-controls');
+    expect(pill).toMatch(/translateX\(calc\(\(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)\)/);
     expect(body('.sb[data-scaled="true"] .sb-flow-head')).toMatch(/zoom:\s*max\(1, calc\(1 \/ var\(--sb-zoom/);
   });
 });

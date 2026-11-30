@@ -81,10 +81,9 @@
   min-height: 0;
 }
 
-/* CHR-1320: the zoom pill is centred on the free canvas area (design chr-1329: 622 px with the list folded, about 520 px with a right pane open), not on the window. */
-#app[data-shell-view="usecases"] #zoom-pill-wrap {
-  left: var(--reserve-left);
-  right: var(--sb-free-right);
+/* CHR-1320: the zoom pill is centred on the free canvas area (design chr-1329: 622 px with the list folded, about 520 px with a right pane open), not on the window. The wrap keeps the geometry the tool bar's dock code expects (the whole window width, tool-bar.js dockGeometry); only the pill moves, by the distance between the two centres. While a horizontal tool bar is docked beside it (the dock puts paddings on the wrap), the dock owns the pill's place and the pair stays centred as on Screens. */
+#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #canvas-controls {
+  transform: translateX(calc((var(--reserve-left) - var(--sb-free-right)) / 2));
 }
 
 /* The pan cursor (canvas-input.js sets data-pan on the surface; same look as the Screens and Board canvases in style.css). */

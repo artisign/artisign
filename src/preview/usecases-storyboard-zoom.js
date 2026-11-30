@@ -167,10 +167,10 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     onPanChange?.({ ...offset });
   }
 
-  /** Pan by hand: the whole block follows the pointer. Only a human pan (or zoom) turns Fit off; the scale stays where it is. */
+  /** Pan by hand: the whole block follows the pointer. A pan by hand pins the view where it is: Fit goes off, and at the automatic 100 % the view no longer follows the canvas (a pane opening must not throw the pan away). Fit (the pill) hands the decision back. */
   const pan = (dx, dy) => {
     if (dx === 0 && dy === 0) return;
-    if (fitting && manual !== scale) {
+    if (typeof manual !== "number") {
       manual = scale;
       fitting = false;
       notify();

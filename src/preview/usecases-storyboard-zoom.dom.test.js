@@ -340,4 +340,28 @@ describe("the block on the canvas (CHR-1319)", () => {
     const top = 474 - (474 - 122) * grown;
     expect(placed(root)).toBe(`translate(${Math.round(left - 84)}px, ${Math.round(top - 122)}px)`);
   });
+
+  it("a pan at the automatic 100 % pins the view: a pane opening and closing neither refits nor throws the pan away", () => {
+    natural = 800;
+    const root = mount(shortFlow);
+    expect(board.zoom.state()).toEqual({ zoom: 1, scale: 1, manual: null });
+    wheelPan(root, -50, -30);
+    expect(board.zoom.state().manual).toBe(1);
+    resizeTo(600); // the drawer opens: the free area is narrower than the flow
+    expect(board.zoom.state()).toEqual({ zoom: 1, scale: 1, manual: 1 });
+    expect(placed(root)).toBe("translate(50px, 30px)");
+    resizeTo(1000); // and closes
+    expect(board.zoom.state().scale).toBe(1);
+    expect(placed(root)).toBe("translate(50px, 30px)");
+  });
+
+  it("Fit hands the decision back after such a pan", () => {
+    natural = 800;
+    const root = mount(shortFlow);
+    wheelPan(root, -50, -30);
+    board.zoom.set("fit");
+    expect(placed(root)).toBe("");
+    resizeTo(600);
+    expect(board.zoom.state().zoom).toBe("fit");
+  });
 });

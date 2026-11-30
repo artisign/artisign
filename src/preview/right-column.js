@@ -156,6 +156,16 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
       const agentTop = parseFloat(agentEl.style.top);
       if (Number.isFinite(agentTop) && agentTop > maxTop) agentEl.style.top = `${Math.max(0, maxTop)}px`;
     }
+    clearToolBar();
+  }
+
+  /** CHR-1323: a pane that grew over a tool bar the user had moved (Coverage widens the column, a free Agent bar unfolds) never covers it: the bar steps aside. Its stored place stays, so it returns there when the room is free again after a reload. */
+  function clearToolBar() {
+    const bar = appEl.querySelector("#tool-bar");
+    if (!(bar instanceof HTMLElement) || bar.style.left === "" || bar.dataset.orientation === "horizontal") return;
+    const rect = bar.getBoundingClientRect();
+    if (rect.width <= 0 || !cards.some((el) => shown(el) && el.getBoundingClientRect().width > 0 && intersects(rect, el.getBoundingClientRect()))) return;
+    placementOf(bar)?.moveTo({ left: rect.left, top: rect.top });
   }
 
   /** An arrow key on a docked pane's grip takes it out of the column, to the left of it (every arrow does the same; the pane then moves like any free pane). Announced either way. */

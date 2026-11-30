@@ -9,6 +9,7 @@ const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<scrip
 const s = (name) => ({ name, tags: [], notes: "" });
 let sources;
 let screens;
+let observers;
 let mockups;
 
 const memoryStorage = new Map();
@@ -28,7 +29,8 @@ function stubDaemon() {
   vi.stubGlobal("EventSource", class { constructor() { sources.push(this); } close() {} });
   vi.stubGlobal("requestAnimationFrame", (cb) => cb());
   vi.stubGlobal("CSS", { escape: (v) => v });
-  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  observers = [];
+  vi.stubGlobal("ResizeObserver", class { constructor(callback) { this.callback = callback; this.targets = []; observers.push(this); } observe(el) { this.targets.push(el); } disconnect() {} });
   Element.prototype.scrollIntoView = vi.fn();
   vi.stubGlobal("fetch", async (url) => {
     const path = String(url).split("?")[0];
@@ -196,6 +198,14 @@ describe("offline", () => {
 });
 
 describe("folding with the right column", () => {
+  it("every tool panel shell is observed, so a docked tool bar moves aside when a pane opens or closes (CHR-1332)", async () => {
+    await boot();
+    const observed = new Set(observers.flatMap((o) => o.targets));
+    for (const id of ["tool-panel", "tool-panel-inspect", "tool-panel-notes", "tool-panel-comments", "tool-panel-compare"]) expect(observed.has($(`#${id}`))).toBe(true);
+    const shellObserver = observers.find((o) => o.targets.includes($("#tool-panel-notes")));
+    expect(() => shellObserver.callback([])).not.toThrow(); // it asks the tool bar to place itself again
+  });
+
   it("an open tool panel does not fold the bar: both are open and the column is split", async () => {
     await boot();
     // CHR-1332: each tool opens a pane of its own, so the column holds the Agent bar and one more pane per tool.

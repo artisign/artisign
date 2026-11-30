@@ -360,7 +360,7 @@
             </div>
           </div>
         </aside>
-        <!-- CHR-1268: the right column's floating panel — Inspect, Notes, Comments or Compare's Differences, one at a time (tool-panels.js). It sits below the Agent bar, which folds to its head above it. The grip drags it (position remembered), the cross closes it. -->
+        <!-- CHR-1268: the right column's floating panel — Inspect, Notes, Comments, Coverage / the step drawer or Compare's Differences; several can be open at once, each in a shell of its own (tool-panels.js copies this one for every panel but Coverage and the drawer) and stacked with the Agent bar in the right column (right-column.js). The grip drags it (position remembered), the cross closes it. -->
         <aside id="tool-panel" class="float-card" hidden aria-labelledby="tool-panel-title">
           <div id="tool-panel-resize" class="panel-resize" data-edge="left" role="separator" aria-orientation="vertical" aria-label="Resize right panels. Use left and right arrow keys; double-click to reset." tabindex="0"></div>
           <div class="float-card-head">

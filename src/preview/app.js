@@ -2550,6 +2550,11 @@ const toolPanels = createToolPanels({
 });
 
 createRightColumn({ appEl, agentEl: document.getElementById("agent-bar"), panelEls: toolPanels.shellEls() });
+// CHR-1332: a docked tool bar makes way for the panes beside it. The tool bar (created above) saw no panel shell yet, so the shells are observed here: opening, closing or resizing a pane moves the bar's free span.
+if (typeof ResizeObserver === "function") {
+  const shellObserver = new ResizeObserver(() => toolBar.syncDock());
+  for (const el of toolPanels.shellEls()) shellObserver.observe(el);
+}
 
 /** Whether a native popover is open (false where the browser has no Popover API). @param {HTMLElement} el */
 function isPopoverOpen(el) {

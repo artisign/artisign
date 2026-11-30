@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { createRightColumn } from "./right-column.js";
 import { makeCardDraggable, CARD_PLACED_EVENT } from "./float-card.js";
 
-let app, agent, panel, column;
+let app, agent, panel, second, column;
 const rectOf = (el) => () => {
   const left = parseFloat(el.style.left || "1176");
   const top = parseFloat(el.style.top || "76");
@@ -17,17 +17,18 @@ const storage = () => {
 };
 
 beforeEach(() => {
-  document.body.innerHTML = '<div id="app"><aside id="agent-bar" class="float-card" data-collapsed="false"><button class="float-grip"></button></aside><aside id="tool-panel" class="float-card tool-shell" hidden><button class="float-grip"></button></aside></div>';
+  document.body.innerHTML = '<div id="app"><aside id="agent-bar" class="float-card" data-collapsed="false"><button class="float-grip"></button></aside><aside id="tool-panel" class="float-card tool-shell" hidden><button class="float-grip"></button></aside><aside id="second" class="float-card tool-shell" hidden><button class="float-grip"></button></aside></div>';
   app = document.getElementById("app");
   agent = document.getElementById("agent-bar");
   panel = document.getElementById("tool-panel");
+  second = document.getElementById("second");
   Object.defineProperty(app, "clientHeight", { value: 900 });
   app.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900 });
   app.style.setProperty("--shell-top", "76px");
-  for (const el of [agent, panel]) el.getBoundingClientRect = rectOf(el);
+  for (const el of [agent, panel, second]) el.getBoundingClientRect = rectOf(el);
   window.innerWidth = 1440;
   window.innerHeight = 900;
-  column = createRightColumn({ appEl: app, agentEl: agent, panelEls: [panel] });
+  column = createRightColumn({ appEl: app, agentEl: agent, panelEls: [panel, second] });
 });
 
 const pos = (el) => [el.style.getPropertyValue("--pane-top"), el.style.getPropertyValue("--pane-bottom")];
@@ -204,5 +205,18 @@ describe("right column", () => {
     column.sync();
     const left = parseFloat(bar.style.left);
     expect(left + 52 <= 700 || left >= 948).toBe(true);
+  });
+
+  it("when a panel opens onto a free panel, the newest one docks and the older one stays", () => {
+    panel.hidden = false;
+    panel.style.left = "300px";
+    panel.style.top = "100px";
+    column.sync(); // the first panel is on screen, free
+    second.hidden = false;
+    second.style.left = "320px"; // restored onto the first one
+    second.style.top = "150px";
+    column.sync();
+    expect(second.style.left).toBe("");
+    expect(panel.style.left).toBe("300px");
   });
 });

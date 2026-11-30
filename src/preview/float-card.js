@@ -85,14 +85,15 @@ function overlap(a, b) {
 /**
  * Where a card that would cover a reserved area goes instead: the free spot beside it (left, right, below or above, a margin away) nearest to where the card was put. A position that covers nothing stays; when no spot is free (a window too small) the position stays too.
  * @param {{ left: number, top: number }} position
- * @param {{ width: number, height: number }} card
+ * @param {{ width: number, height: number | ((top: number) => number) }} card `height` is a function of the card's top for a card whose bottom is fixed by CSS (it grows when moved up)
  * @param {Area[]} areas
  * @param {{ width: number, height: number }} win
  * @param {{ top?: number, fullyInside?: boolean }} [limits] as `clampCardPosition`
  * @returns {{ left: number, top: number }}
  */
 export function snapOutside(position, card, areas, win, limits = {}) {
-  const area = (p) => ({ left: p.left, top: p.top, right: p.left + card.width, bottom: p.top + card.height });
+  const heightAt = (top) => (typeof card.height === "function" ? card.height(top) : card.height);
+  const area = (p) => ({ left: p.left, top: p.top, right: p.left + card.width, bottom: p.top + heightAt(p.top) });
   const hit = (p) => areas.find((a) => overlap(area(p), a));
   const first = hit(position);
   if (!first) return position;
@@ -102,10 +103,11 @@ export function snapOutside(position, card, areas, win, limits = {}) {
       { left: a.left - CARD_MARGIN - card.width, top: position.top },
       { left: a.right + CARD_MARGIN, top: position.top },
       { left: position.left, top: a.bottom + CARD_MARGIN },
-      { left: position.left, top: a.top - CARD_MARGIN - card.height },
+      { left: position.left, top: a.top - CARD_MARGIN - heightAt(position.top) },
     );
   }
-  const free = candidates.map((c) => clampCardPosition(c, card, win, limits)).filter((c) => !hit(c));
+  const size = { width: card.width, height: heightAt(position.top) };
+  const free = candidates.map((c) => clampCardPosition(c, size, win, limits)).filter((c) => !hit(c));
   if (free.length === 0) return position;
   const distance = (c) => Math.hypot(c.left - position.left, c.top - position.top);
   return free.reduce((best, c) => (distance(c) < distance(best) ? c : best));
@@ -160,7 +162,10 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
     const areas = reservedAreas(cardEl);
     if (areas.length === 0) return;
     const rect = cardEl.getBoundingClientRect();
-    const snapped = snapOutside(next, { width: rect.width, height: rect.height }, areas, win, limits);
+    // A card whose CSS bottom is fixed (the free Agent bar, the Screens card) grows when it moves up: its height is a function of its top.
+    const bottom = parseFloat(getComputedStyle(cardEl).bottom);
+    const height = Number.isFinite(bottom) ? (top) => Math.max(0, win.height - bottom - top) : rect.height;
+    const snapped = snapOutside(next, { width: rect.width, height }, areas, win, limits);
     if (snapped.left !== next.left || snapped.top !== next.top) {
       cardEl.style.left = `${snapped.left}px`;
       cardEl.style.top = `${snapped.top}px`;

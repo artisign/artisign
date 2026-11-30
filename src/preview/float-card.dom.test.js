@@ -231,4 +231,14 @@ describe("reserved areas (CHR-1323)", () => {
     document.getElementById("tool-panel").getBoundingClientRect = () => ({ left: 1176, top: 76, right: 1424, bottom: 882, width: 248, height: 806 });
     expect(reservedAreas(card)).toHaveLength(1);
   });
+
+  it("a card with a fixed CSS bottom grows when moved up: the spot above an area is no spot for it", () => {
+    const bar = { left: 600, top: 848, right: 652, bottom: 892 }; // a tool bar at the window's bottom
+    const fixedBottom = { width: 256, height: (top) => 900 - 18 - top };
+    const plain = { width: 256, height: 182 }; // the same card measured once at the drop position
+    // measured once, "above" looks nearest: it would sit at 848 - 8 - 182 = 658, but there the card is 224px tall and still covers the bar
+    expect(snapOutside({ left: 560, top: 700 }, plain, [bar], win, { top: 68 }).top).toBe(658);
+    const out = snapOutside({ left: 560, top: 700 }, fixedBottom, [bar], win, { top: 68 });
+    expect(out).toEqual({ left: 652 + CARD_MARGIN, top: 700 });
+  });
 });

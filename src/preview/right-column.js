@@ -150,21 +150,21 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
         } else if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
       }
     }
-    clearToolBar();
     // A free Agent bar that unfolds grows down to the window's bottom edge: its top keeps it at least CARD_MIN_HEIGHT tall.
     if (!docked(agentEl) && agentEl.dataset.collapsed === "false") {
       const maxTop = window.innerHeight - BOTTOM_GAP - CARD_MIN_HEIGHT;
       const agentTop = parseFloat(agentEl.style.top);
       if (Number.isFinite(agentTop) && agentTop > maxTop) agentEl.style.top = `${Math.max(0, maxTop)}px`;
     }
+    clearToolBar();
   }
 
-  /** CHR-1323: a pane that grew over a tool bar the user had moved (Coverage widens the column) never covers it: the bar steps aside. Its stored place stays, so it returns there when the room is free again after a reload. */
+  /** CHR-1323: a pane that grew over a tool bar the user had moved (Coverage widens the column, a free Agent bar unfolds) never covers it: the bar steps aside. Its stored place stays, so it returns there when the room is free again after a reload. */
   function clearToolBar() {
     const bar = appEl.querySelector("#tool-bar");
     if (!(bar instanceof HTMLElement) || bar.style.left === "" || bar.dataset.orientation === "horizontal") return;
     const rect = bar.getBoundingClientRect();
-    if (rect.width <= 0 || !order.some((el) => intersects(rect, el.getBoundingClientRect()))) return;
+    if (rect.width <= 0 || !cards.some((el) => shown(el) && el.getBoundingClientRect().width > 0 && intersects(rect, el.getBoundingClientRect()))) return;
     placementOf(bar)?.moveTo({ left: rect.left, top: rect.top });
   }
 

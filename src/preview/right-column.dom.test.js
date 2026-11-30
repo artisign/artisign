@@ -177,4 +177,32 @@ describe("right column", () => {
     expect(parseFloat(bar.style.left) + 52).toBeLessThanOrEqual(972);
     expect(store.map.has("t")).toBe(false);
   });
+
+  it("a free Agent bar that unfolds over a moved tool bar makes the bar step aside", () => {
+    document.getElementById("app").insertAdjacentHTML("beforeend", '<div id="tool-bar" data-orientation="vertical"><button class="float-grip"></button></div>');
+    const bar = document.getElementById("tool-bar");
+    bar.style.left = "800px";
+    bar.style.top = "400px";
+    bar.getBoundingClientRect = () => {
+      const left = parseFloat(bar.style.left);
+      const top = parseFloat(bar.style.top);
+      return { left, top, right: left + 52, bottom: top + 300, width: 52, height: 300 };
+    };
+    makeCardDraggable({ cardEl: bar, gripEl: bar.firstChild, storage: storage(), key: "t", label: "Tool bar" });
+    agent.dataset.collapsed = "true";
+    agent.style.left = "700px";
+    agent.style.top = "100px";
+    agent.getBoundingClientRect = () => {
+      const left = parseFloat(agent.style.left);
+      const top = parseFloat(agent.style.top);
+      const bottom = agent.dataset.collapsed === "true" ? top + 48 : 882;
+      return { left, top, right: left + 248, bottom, width: 248, height: bottom - top };
+    };
+    column.sync();
+    expect(bar.style.left).toBe("800px");
+    agent.dataset.collapsed = "false";
+    column.sync();
+    const left = parseFloat(bar.style.left);
+    expect(left + 52 <= 700 || left >= 948).toBe(true);
+  });
 });

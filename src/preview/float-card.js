@@ -48,6 +48,70 @@ export function topBarLimit(doc = document) {
 }
 
 /**
+ * @typedef {{ left: number, top: number, right: number, bottom: number }} Area
+ */
+
+/** CHR-1323: the areas no movable card covers: the top bar's pills, the Use Cases view switch and the tool bar. A card keeps clear of the other cards too, except that the two right-column panes (Agent bar, tool panel) dock into each other instead (right-column.js, CHR-1321). */
+const RESERVED_SELECTORS = ["#topbar .float-pill", "#uc-view-switch", "#tool-bar"];
+const PANE_SELECTOR = "#agent-bar, #tool-panel";
+
+/**
+ * The shown areas `cardEl` must keep clear of (window pixels).
+ * @param {HTMLElement} cardEl
+ * @param {Document} [doc]
+ * @returns {Area[]}
+ */
+export function reservedAreas(cardEl, doc = document) {
+  const isPane = cardEl.matches(PANE_SELECTOR);
+  const selectors = [...RESERVED_SELECTORS, isPane ? ".float-card:not(#agent-bar):not(#tool-panel)" : ".float-card"];
+  const areas = [];
+  for (const el of doc.querySelectorAll(selectors.join(","))) {
+    if (el === cardEl || cardEl.contains(el) || el.contains(cardEl) || /** @type {HTMLElement} */ (el).hidden) continue;
+    const rect = el.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) areas.push({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom });
+  }
+  return areas;
+}
+
+/**
+ * Whether two areas share any space.
+ * @param {Area} a
+ * @param {Area} b
+ */
+function overlap(a, b) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * Where a card that would cover a reserved area goes instead: the free spot beside it (left, right, below or above, a margin away) nearest to where the card was put. A position that covers nothing stays; when no spot is free (a window too small) the position stays too.
+ * @param {{ left: number, top: number }} position
+ * @param {{ width: number, height: number }} card
+ * @param {Area[]} areas
+ * @param {{ width: number, height: number }} win
+ * @param {{ top?: number, fullyInside?: boolean }} [limits] as `clampCardPosition`
+ * @returns {{ left: number, top: number }}
+ */
+export function snapOutside(position, card, areas, win, limits = {}) {
+  const area = (p) => ({ left: p.left, top: p.top, right: p.left + card.width, bottom: p.top + card.height });
+  const hit = (p) => areas.find((a) => overlap(area(p), a));
+  const first = hit(position);
+  if (!first) return position;
+  const candidates = [];
+  for (const a of areas) {
+    candidates.push(
+      { left: a.left - CARD_MARGIN - card.width, top: position.top },
+      { left: a.right + CARD_MARGIN, top: position.top },
+      { left: position.left, top: a.bottom + CARD_MARGIN },
+      { left: position.left, top: a.top - CARD_MARGIN - card.height },
+    );
+  }
+  const free = candidates.map((c) => clampCardPosition(c, card, win, limits)).filter((c) => !hit(c));
+  if (free.length === 0) return position;
+  const distance = (c) => Math.hypot(c.left - position.left, c.top - position.top);
+  return free.reduce((best, c) => (distance(c) < distance(best) ? c : best));
+}
+
+/**
  * The one drag constraint of every movable card: inside the window minus a margin, and never above `top` (the top bar's lower edge). The head always stays reachable.
  * @param {{ left: number, top: number }} position
  * @param {{ width: number, height: number }} card the card's own size
@@ -88,9 +152,19 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
   };
   const moveTo = (position) => {
     const { card, win } = bounds();
-    const next = clampCardPosition(position, card, win, { top: topBarLimit(), fullyInside });
+    const limits = { top: topBarLimit(), fullyInside };
+    const next = clampCardPosition(position, card, win, limits);
     cardEl.style.left = `${next.left}px`;
     cardEl.style.top = `${next.top}px`;
+    // CHR-1323: never on top of a reserved area. A tall card's height follows its top (its bottom is fixed by CSS), so it is measured after the move.
+    const areas = reservedAreas(cardEl);
+    if (areas.length === 0) return;
+    const rect = cardEl.getBoundingClientRect();
+    const snapped = snapOutside(next, { width: rect.width, height: rect.height }, areas, win, limits);
+    if (snapped.left !== next.left || snapped.top !== next.top) {
+      cardEl.style.left = `${snapped.left}px`;
+      cardEl.style.top = `${snapped.top}px`;
+    }
   };
   /** A short note for screen readers; cleared after a second, like any transient status. */
   let liveTimer;

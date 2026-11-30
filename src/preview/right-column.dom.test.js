@@ -17,7 +17,7 @@ const storage = () => {
 };
 
 beforeEach(() => {
-  document.body.innerHTML = '<div id="app"><aside id="agent-bar" data-collapsed="false"><button class="float-grip"></button></aside><aside id="tool-panel" hidden><button class="float-grip"></button></aside></div>';
+  document.body.innerHTML = '<div id="app"><aside id="agent-bar" class="float-card" data-collapsed="false"><button class="float-grip"></button></aside><aside id="tool-panel" class="float-card" hidden><button class="float-grip"></button></aside></div>';
   app = document.getElementById("app");
   agent = document.getElementById("agent-bar");
   panel = document.getElementById("tool-panel");
@@ -158,5 +158,23 @@ describe("right column", () => {
       expect(agent.style.left).toBe(`${1424 - 452 - 16 - 248}px`);
       expect(store.map.get("a")).toBe(`${1424 - 452 - 16 - 248},76`);
     }
+  });
+
+  it("a pane that widens over a moved tool bar makes the bar step aside, without storing it", () => {
+    const store = storage();
+    document.getElementById("app").insertAdjacentHTML("beforeend", '<div id="tool-bar" data-orientation="vertical"><button class="float-grip"></button></div>');
+    const bar = document.getElementById("tool-bar");
+    bar.style.left = "1000px";
+    bar.style.top = "300px";
+    bar.getBoundingClientRect = () => {
+      const left = parseFloat(bar.style.left);
+      return { left, top: 300, right: left + 52, bottom: 600, width: 52, height: 300 };
+    };
+    makeCardDraggable({ cardEl: bar, gripEl: bar.firstChild, storage: store, key: "t", label: "Tool bar" });
+    panel.hidden = false;
+    panel.getBoundingClientRect = () => ({ left: 972, top: 414, right: 1424, bottom: 882, width: 452, height: 468 }); // Coverage
+    column.sync();
+    expect(parseFloat(bar.style.left) + 52).toBeLessThanOrEqual(972);
+    expect(store.map.has("t")).toBe(false);
   });
 });

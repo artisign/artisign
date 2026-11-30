@@ -2,7 +2,7 @@
 //
 // CHR-1267 — the floating card's grip: pointer and keyboard moves, the position kept per viewer, and the clamp that keeps the grip reachable.
 import { describe, it, expect, beforeEach } from "vitest";
-import { makeCardDraggable, parseCardPosition, clampCardPosition, topBarLimit, CARD_MARGIN, CARD_MIN_VISIBLE, CARD_KEY_STEP } from "./float-card.js";
+import { makeCardDraggable, parseCardPosition, clampCardPosition, topBarLimit, snapOutside, reservedAreas, CARD_MARGIN, CARD_MIN_VISIBLE, CARD_KEY_STEP } from "./float-card.js";
 
 function memoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));
@@ -180,5 +180,55 @@ describe("makeCardDraggable", () => {
     pointer(grip, "pointerdown", 30, 100, { button: 0 });
     pointer(window, "pointerup", 30, 100);
     expect(live.textContent).toBe("Screens card moved");
+  });
+});
+
+describe("reserved areas (CHR-1323)", () => {
+  const win = { width: 1440, height: 900 };
+  const toolBar = { left: 284, top: 76, right: 336, bottom: 384 };
+
+  it("snapOutside leaves a free position alone", () => {
+    expect(snapOutside({ left: 600, top: 200 }, { width: 256, height: 300 }, [toolBar], win)).toEqual({ left: 600, top: 200 });
+  });
+
+  it("snapOutside moves a card that covers an area to the nearest free side, a margin away", () => {
+    // dropped on the right half of the bar: the free spot beside it is on its right
+    expect(snapOutside({ left: 320, top: 200 }, { width: 256, height: 300 }, [toolBar], win, { top: 68 })).toEqual({ left: 336 + CARD_MARGIN, top: 200 });
+    // on the left half: on its left
+    expect(snapOutside({ left: 120, top: 200 }, { width: 256, height: 300 }, [toolBar], win, { top: 68 })).toEqual({ left: 284 - CARD_MARGIN - 256, top: 200 });
+  });
+
+  it("snapOutside falls back to below when the sides are out of the window", () => {
+    const narrow = { width: 400, height: 900 };
+    const out = snapOutside({ left: 100, top: 100 }, { width: 380, height: 200 }, [{ left: 8, top: 76, right: 392, bottom: 130 }], narrow, { top: 68 });
+    expect(out.top).toBe(130 + CARD_MARGIN);
+  });
+
+  it("a card dragged onto the tool bar or the view switch lands beside it", () => {
+    document.body.insertAdjacentHTML("beforeend", '<div id="tool-bar"></div><div id="uc-view-switch"></div>');
+    const bar = document.getElementById("tool-bar");
+    const sw = document.getElementById("uc-view-switch");
+    bar.getBoundingClientRect = () => ({ left: 700, top: 200, right: 752, bottom: 500, width: 52, height: 300 });
+    sw.getBoundingClientRect = () => ({ left: 470, top: 66, right: 970, bottom: 108, width: 500, height: 42 });
+    expect(reservedAreas(card)).toHaveLength(2);
+    const { moveTo } = makeCardDraggable({ cardEl: card, gripEl: grip, storage: memoryStorage(), key: "k" });
+    moveTo({ left: 600, top: 300 });
+    const left = parseFloat(card.style.left);
+    expect(left + 256 <= 700 - CARD_MARGIN || left >= 752 + CARD_MARGIN).toBe(true);
+    moveTo({ left: 600, top: 70 });
+    const top = parseFloat(card.style.top);
+    expect(top >= 108 + CARD_MARGIN || parseFloat(card.style.left) + 256 <= 470 - CARD_MARGIN || parseFloat(card.style.left) >= 970 + CARD_MARGIN).toBe(true);
+  });
+
+  it("the tool bar keeps clear of the cards, not of itself", () => {
+    document.body.insertAdjacentHTML("beforeend", '<aside class="float-card" id="other"></aside>');
+    document.getElementById("other").getBoundingClientRect = () => ({ left: 16, top: 76, right: 272, bottom: 882, width: 256, height: 806 });
+    card.id = "tool-bar";
+    expect(reservedAreas(card)).toHaveLength(1);
+    // a pane keeps clear of the non-pane cards but not of the other pane (it docks into it)
+    card.id = "agent-bar";
+    document.body.insertAdjacentHTML("beforeend", '<aside class="float-card" id="tool-panel"></aside>');
+    document.getElementById("tool-panel").getBoundingClientRect = () => ({ left: 1176, top: 76, right: 1424, bottom: 882, width: 248, height: 806 });
+    expect(reservedAreas(card)).toHaveLength(1);
   });
 });

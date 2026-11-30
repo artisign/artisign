@@ -271,4 +271,32 @@ describe("the block on the canvas (CHR-1319)", () => {
     const dy = Math.round(200 - 100 - ((200 - 100) / before) * after);
     expect(block(root).style.transform).toBe(`translate(${dx}px, ${dy}px)`);
   });
+
+  it("a reveal (a pane opened, a card focused) keeps Fit and follows the narrower free area", () => {
+    const root = mount(longFlow);
+    expect(board.zoom.state().zoom).toBe("fit");
+    available = 700; // the drawer took room: the observer has not fired yet when the reveal runs
+    board.select("s1", { reveal: true });
+    const state = board.zoom.state();
+    expect(state.zoom).toBe("fit");
+    expect(state.manual).toBeNull();
+    expect(state.scale).toBeCloseTo(0.5, 3);
+    expect(block(root).style.transform).toBe("");
+  });
+
+  it("wheel and press over an exempt panel (the World panel) leave the block alone", () => {
+    const root = mount(longFlow);
+    const panel = document.createElement("div");
+    panel.className = "sb-world";
+    const inner = document.createElement("p");
+    panel.append(inner);
+    $(".sb", root).append(panel);
+    inner.dispatchEvent(new WheelEvent("wheel", { deltaX: 5.5, deltaY: 9.5, bubbles: true, cancelable: true }));
+    inner.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
+    pointer(inner, "pointerdown", 10, 10);
+    pointer(inner, "pointermove", 90, 90);
+    pointer(inner, "pointerup", 90, 90);
+    expect(block(root).style.transform).toBe("");
+    expect(board.zoom.state().zoom).toBe("fit");
+  });
 });

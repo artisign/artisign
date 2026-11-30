@@ -32,6 +32,9 @@ const BOTTOM_BAND = 80;
 // The block may be panned far out of the window, but a strip of it stays reachable so it can never be lost.
 const KEEP_VISIBLE = 120;
 
+// Panels inside the block that scroll or select on their own (the World panel, the menus): the canvas leaves pointer and wheel there, like the comment layer on Screens and the Board.
+const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog]";
+
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
 /**
@@ -132,7 +135,15 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
 
   const notify = () => onChange?.(state());
 
-  /** Pan: the whole block follows the pointer. A pan by hand turns Fit off (the scale stays where it is). */
+  /** Moves the block by a delta. Says nothing about Fit: automatic moves (a reveal, the shift of a zoom) use this. */
+  function move(dx, dy) {
+    if (dx === 0 && dy === 0) return;
+    offset = { x: offset.x + dx, y: offset.y + dy };
+    placeBlock();
+    onPanChange?.({ ...offset });
+  }
+
+  /** Pan by hand: the whole block follows the pointer. Only a human pan (or zoom) turns Fit off; the scale stays where it is. */
   const pan = (dx, dy) => {
     if (dx === 0 && dy === 0) return;
     if (fitting && manual !== scale) {
@@ -140,9 +151,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
       fitting = false;
       notify();
     }
-    offset = { x: offset.x + dx, y: offset.y + dy };
-    placeBlock();
-    onPanChange?.({ ...offset });
+    move(dx, dy);
   };
 
   /** Zooms by hand around a client point (kept in place): the wheel, a pinch. */
@@ -156,11 +165,12 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
     const after = listEl.getBoundingClientRect();
     const x = clientX - after.left - ((clientX - before.left) / old) * scale;
     const y = clientY - after.top - ((clientY - before.top) / old) * scale;
-    pan(x, y);
+    move(x, y); // the zoom itself already took Fit off
   }
 
   /** Pans the least that brings an element into the free area of the canvas (the block's own width, below the view switch, above the zoom pill). */
   function reveal(el) {
+    refit(); // the free area may have just changed (a pane opened): Fit follows it first, then the card is placed in the new area. Fit stays on.
     const area = surfaceEl.getBoundingClientRect();
     if (!(area.width > 0)) return;
     const left = area.left + blockEl.offsetLeft;
@@ -170,13 +180,14 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
     const rect = el.getBoundingClientRect();
     const dx = rect.left < left ? left - rect.left : rect.right > right ? Math.max(left - rect.left, right - rect.right) : 0;
     const dy = rect.top < top ? top - rect.top : rect.bottom > bottom ? Math.max(top - rect.top, bottom - rect.bottom) : 0;
-    pan(dx, dy);
+    move(dx, dy);
   }
 
   const input = createCanvasInput({
     surfaceEl,
     isToolActive: () => false,
     canHandle: () => surfaceEl.isConnected && scrollEl.clientWidth > 0,
+    ignoreSelector: IGNORE_SELECTOR,
     onPan: pan,
     onWheelPan: pan,
     onZoom: (factor, x, y) => zoomAt(factor, x, y),

@@ -177,7 +177,7 @@ describe("Fit follows the canvas, a manual zoom does not", () => {
   it("the mouse wheel zooms by hand, around the flow", () => {
     const root = mount(longFlow);
     const before = board.zoom.state().scale;
-    $(".sb-flow-section", root).dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
+    root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, bubbles: true, cancelable: true }));
     const after = board.zoom.state();
     expect(after.scale).toBeGreaterThan(before);
     expect(after.manual).toBe(after.scale);
@@ -190,5 +190,85 @@ describe("Fit follows the canvas, a manual zoom does not", () => {
     expect(changes).toBeGreaterThan(shown);
     board.hide();
     expect(board.zoom.state()).toBeNull();
+  });
+});
+
+// CHR-1319 — the use case lies on the free-moving canvas: the whole block pans with the shared canvas controller, nothing scrolls or clips.
+describe("the block on the canvas (CHR-1319)", () => {
+  const block = (root) => $(".sb", root);
+  const wheelPan = (root, deltaX, deltaY) => root.dispatchEvent(new WheelEvent("wheel", { deltaX, deltaY, bubbles: true, cancelable: true }));
+  const pointer = (target, type, x, y) => target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: type === "pointerup" ? 0 : 1 }));
+
+  it("starts at its place, with no scroller and no transform", () => {
+    const root = mount(longFlow);
+    expect(block(root).style.transform).toBe("");
+    expect($(".sb-flow-scroll", root).scrollLeft).toBe(0);
+  });
+
+  it("a trackpad scroll pans the whole block: header, flow and lanes move together", () => {
+    const root = mount(longFlow);
+    wheelPan(root, -30, -12);
+    expect(block(root).style.transform).toBe("translate(30px, 12px)");
+    wheelPan(root, 10, 2);
+    expect(block(root).style.transform).toBe("translate(20px, 10px)");
+    expect($(".sb-head", root).style.transform).toBe(""); // the pan is on the block, the layout inside it is untouched
+    expect($(".sb-flow", root).style.transform).toBe(`scale(${board.zoom.state().scale})`);
+  });
+
+  it("a left-drag pans, a click stays a click", async () => {
+    const root = mount(longFlow);
+    const card = $("[data-step=s1]", root);
+    pointer(card, "pointerdown", 100, 100);
+    pointer(card, "pointermove", 160, 130);
+    pointer(card, "pointerup", 160, 130);
+    expect(block(root).style.transform).toBe("translate(60px, 30px)");
+    expect(board.selected).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 5)); // the click that closes a drag is swallowed; the next press is a new gesture
+    pointer(card, "pointerdown", 100, 100);
+    pointer(card, "pointerup", 100, 100);
+    card.click();
+    expect(board.selected).toBe("s1");
+  });
+
+  it("panning turns Fit off and keeps the scale", () => {
+    mount(longFlow);
+    const fit = board.zoom.state();
+    expect(fit.zoom).toBe("fit");
+    document.body.firstElementChild.dispatchEvent(new WheelEvent("wheel", { deltaX: 5, deltaY: 5, bubbles: true, cancelable: true }));
+    const after = board.zoom.state();
+    expect(after.zoom).toBe(fit.scale);
+    expect(after.manual).toBe(fit.scale);
+  });
+
+  it("Fit puts the block back at its start position", () => {
+    const root = mount(longFlow);
+    wheelPan(root, -200, -100);
+    expect(block(root).style.transform).not.toBe("");
+    board.zoom.set("fit");
+    expect(block(root).style.transform).toBe("");
+  });
+
+  it("the pan survives a reload of the same case, but not another case", () => {
+    const root = mount(longFlow);
+    wheelPan(root, -40, -20);
+    board.show(ctx({ ...longFlow }));
+    expect(block(root).style.transform).toBe("translate(40px, 20px)");
+    board.show(ctx({ ...longFlow, use_case: { ...longFlow.use_case, id: "another" } }));
+    expect(block(root).style.transform).toBe("");
+  });
+
+  it("a zoom around the pointer moves the block by the shift of the grid, so the point under the pointer stays", () => {
+    const root = mount(longFlow);
+    const rect = (left, top, size) => ({ left, top, right: left + size, bottom: top + size, width: size, height: size, x: left, y: top, toJSON: () => ({}) });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return this.classList.contains("sb-flow") ? rect(100, 100, 100) : rect(0, 0, 0);
+    });
+    const before = board.zoom.state().scale;
+    root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, clientX: 300, clientY: 200, bubbles: true, cancelable: true }));
+    const after = board.zoom.state().scale;
+    expect(after).toBeGreaterThan(before);
+    const dx = Math.round(300 - 100 - ((300 - 100) / before) * after);
+    const dy = Math.round(200 - 100 - ((200 - 100) / before) * after);
+    expect(block(root).style.transform).toBe(`translate(${dx}px, ${dy}px)`);
   });
 });

@@ -24,15 +24,17 @@ import { createFlowZoom } from "./usecases-storyboard-zoom.js";
 /**
  * @param {{
  *   root: HTMLElement,
+ *   surfaceEl?: HTMLElement,
  *   fetchRender: (screen: string, project: string) => Promise<any>,
  *   handlers?: { onSelect?: (stepId: string | null) => void },
  *   onZoomChange?: () => void,
- * }} options `onZoomChange` fires when the flow's zoom state, or whether there is a flow to zoom, changes (the shell's zoom pill follows it).
+ * }} options `surfaceEl` is the canvas the use case lies on (the whole Use Cases view; pan and wheel listen there), `root` by default. `onZoomChange` fires when the flow's zoom state, or whether there is a flow to zoom, changes (the shell's zoom pill follows it).
  */
-export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChange }) {
+export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers = {}, onZoomChange }) {
   let loader = null;
   let flowZoom = null; // the zoom of the flow on screen (usecases-storyboard-zoom.js), null without one
   let manualZoom = null; // what the human chose for this case + variant: survives a reload and a resize, not another case
+  let panned = { x: 0, y: 0 }; // where the human left the block on the canvas (CHR-1319): the same life as the zoom
   let selected = null; // the selected step id: survives a reload of the same case while the step still exists
   let worldOpen = false;
   let shownKey = null; // use case + variant on screen: another one starts without selection and with the world panel closed
@@ -48,7 +50,7 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
   const cards = () => (board ? [...board.querySelectorAll("[data-step]")] : []);
 
   /**
-   * Selects a step (null clears): marks its card and, with `reveal`, scrolls it into view. `notify: false` is for the owner that
+   * Selects a step (null clears): marks its card and, with `reveal`, pans it into view. `notify: false` is for the owner that
    * already knows (the drawer closed).
    * @param {string | null} stepId
    */
@@ -59,7 +61,7 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
       card.classList.toggle("is-selected", on);
       if (on) card.setAttribute("aria-current", "step");
       else card.removeAttribute("aria-current");
-      if (on && reveal) card.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      if (on && reveal) flowZoom?.reveal(card);
     }
     if (notify) handlers.onSelect?.(stepId);
   }
@@ -71,13 +73,12 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
     const key = `${useCase.id}#${variantId ?? ""}`;
     const focusedStep = root.contains(document.activeElement) ? document.activeElement?.closest?.("[data-step]")?.dataset.step : null;
     const variantFocus = root.contains(document.activeElement) && Boolean(document.activeElement?.closest?.("#sb-variant-trigger, #sb-variant-menu")); // picking a variant redraws the header: focus stays on its pill
-    const scroller = root.querySelector(".sb-flow-scroll");
-    const scrollLeft = key === shownKey ? (scroller?.scrollLeft ?? 0) : 0;
     const follow = key !== shownKey && ctx.keepOpen === true ? selected : null; // a pinned drawer stays open: on the same step when the other flow has it, else on the first
     if (key !== shownKey) {
       selected = null;
       worldOpen = false;
       manualZoom = null;
+      panned = { x: 0, y: 0 };
       shownKey = key;
     }
     flowZoom?.destroy();
@@ -130,6 +131,10 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
       const card = event.target.closest?.("[data-step]");
       if (card && next.contains(card)) toggle(card.dataset.step);
     });
+    next.addEventListener("focusin", (event) => {
+      const card = event.target.closest?.("[data-step]"); // a card reached by the keyboard comes into view: the canvas does not scroll, the block pans
+      if (card && next.contains(card) && card.matches(":focus-visible")) flowZoom?.reveal(card);
+    });
     next.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && event.target.matches?.("[data-step]")) {
         event.preventDefault();
@@ -146,9 +151,8 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
     }
     const scrollEl = board.querySelector(".sb-flow-scroll");
     if (scrollEl) {
-      flowZoom = createFlowZoom({ sectionEl: scrollEl.closest(".sb-flow-section"), scrollEl, zoomEl: scrollEl.firstElementChild, listEl: scrollEl.querySelector(".sb-flow"), manual: manualZoom, onChange: (next) => ((manualZoom = next.manual), onZoomChange?.()) });
+      flowZoom = createFlowZoom({ surfaceEl, blockEl: board, scrollEl, zoomEl: scrollEl.firstElementChild, listEl: scrollEl.querySelector(".sb-flow"), manual: manualZoom, pan: panned, onChange: (next) => ((manualZoom = next.manual), onZoomChange?.()), onPanChange: (next) => (panned = next) });
       flowZoom.refit();
-      if (scrollLeft > 0) scrollEl.scrollLeft = scrollLeft;
     }
     onZoomChange?.();
     if (focusedStep) cards().find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
@@ -158,9 +162,10 @@ export function createStoryboard({ root, fetchRender, handlers = {}, onZoomChang
   return {
     show,
     select,
-    /** Scrolls the selected card into view (the drawer took room from the canvas). */
+    /** Pans the selected card into the free area (the drawer took room from the canvas). */
     reveal() {
-      if (selected !== null) cards().find((card) => card.dataset.step === selected)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      const card = selected !== null ? cards().find((el) => el.dataset.step === selected) : null;
+      if (card) flowZoom?.reveal(card);
     },
     /** Moves the focus to a step's card (the drawer closed). @param {string | null} stepId */
     focusStep(stepId) {

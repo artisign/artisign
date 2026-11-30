@@ -15,7 +15,7 @@ const placements = new WeakMap();
 /**
  * The placement handle of a card made draggable: `moveTo` (clamped), `save` (stores where the card is) and `forget` (stores that the card has no own place, so it opens docked), or null.
  * @param {Element} cardEl
- * @returns {{ moveTo: (position: { left: number, top: number }) => void, save: () => void, forget: () => void } | null}
+ * @returns {{ moveTo: (position: { left: number, top: number }) => void, save: () => void, forget: () => void, announce: (text: string) => void } | null}
  */
 export function placementOf(cardEl) {
   return placements.get(cardEl) ?? null;
@@ -125,7 +125,7 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
       cardEl.style.top = "";
     }
   };
-  placements.set(cardEl, { moveTo, save, forget });
+  placements.set(cardEl, { moveTo, save, forget, announce });
   const initial = parseCardPosition(readStringPref(storage, keyNow(), null));
   if (initial && canPlace()) moveTo(initial);
 

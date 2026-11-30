@@ -73,4 +73,57 @@ describe("right column", () => {
     expect(app.dataset.stack).toBe("1");
     expect(pos(panel)).toEqual(["", ""]);
   });
+
+  it("a pane dropped on another free pane docks, the other one stays where it is", () => {
+    agent.style.left = "300px";
+    agent.style.top = "100px";
+    panel.hidden = false;
+    panel.style.left = "320px";
+    panel.style.top = "150px";
+    panel.dispatchEvent(new CustomEvent(CARD_PLACED_EVENT));
+    expect(panel.style.left).toBe("");
+    expect(agent.style.left).toBe("300px");
+  });
+
+  it("a pane being dragged is not docked on the way: only the drop docks", async () => {
+    const store = storage();
+    makeCardDraggable({ cardEl: panel, gripEl: panel.firstChild, storage: store, key: "k", label: "P" });
+    panel.hidden = false;
+    column.sync();
+    panel.firstChild.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, cancelable: true, clientX: 1200, clientY: 400 }));
+    window.dispatchEvent(new MouseEvent("pointermove", { clientX: 1190, clientY: 400 }));
+    await new Promise((r) => setTimeout(r, 0)); // the observer
+    expect(panel.style.left).not.toBe("");
+    expect(app.dataset.stack).toBe("1");
+    window.dispatchEvent(new MouseEvent("pointerup", { clientX: 1190, clientY: 400 }));
+    expect(panel.style.left).toBe(""); // dropped on the column
+  });
+
+  it("a resize or a wider column never docks a free pane or erases its place", () => {
+    const store = storage();
+    makeCardDraggable({ cardEl: panel, gripEl: panel.firstChild, storage: store, key: "k", label: "P" });
+    panel.hidden = false;
+    panel.style.left = "1000px";
+    panel.style.top = "200px";
+    store.map.set("k", "1000,200");
+    window.dispatchEvent(new Event("resize"));
+    column.sync();
+    expect(panel.style.left).toBe("1000px");
+    expect(store.map.get("k")).toBe("1000,200");
+  });
+
+  it("an arrow key takes a docked pane out of the column, even when the column is wider than the pane", () => {
+    const store = storage();
+    makeCardDraggable({ cardEl: agent, gripEl: agent.firstChild, storage: store, key: "a", label: "Agent bar" });
+    panel.hidden = false;
+    panel.getBoundingClientRect = () => ({ left: 972, top: 414, right: 1424, bottom: 882, width: 452, height: 468 }); // Coverage is wider than the column
+    column.sync();
+    for (const key of ["ArrowLeft", "ArrowUp", "ArrowDown", "ArrowRight"]) {
+      agent.style.left = "";
+      agent.style.top = "";
+      agent.firstChild.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+      expect(agent.style.left).toBe(`${1424 - 452 - 16 - 248}px`);
+      expect(store.map.get("a")).toBe(`${1424 - 452 - 16 - 248},76`);
+    }
+  });
 });

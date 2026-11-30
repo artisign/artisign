@@ -3,7 +3,7 @@
 // A pane is docked while it has no dragged position (no inline `left`); a dragged pane is free. One docked pane takes the whole column. With more, the newest (the last opened or dropped) sits at the bottom with 58 % of the column, the older ones keep their order above it and share the rest, with a 4 % gap between every two panes. An older pane is never shorter than 120px: the newest gives up the difference. A folded Agent bar is only its head and is not part of the split.
 // A pane dragged or moved onto the column, or onto another pane, docks as the newest pane (the opening rule). The geometry is CSS (`--pane-top`, `--pane-bottom` per card); this module only computes it.
 
-import { CARD_PLACED_EVENT, placementOf } from "./float-card.js";
+import { CARD_PLACED_EVENT, clampCardPosition, placementOf, topBarLimit } from "./float-card.js";
 
 /** An expanded older pane is never shorter than this (its head plus about 70px of content). */
 export const CARD_MIN_HEIGHT = 120;
@@ -82,32 +82,31 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
     return Number.isFinite(value) ? value : fallback;
   };
 
-  /** The column's area: the width of the widest pane, right-aligned, from the shell's top line to the bottom margin. */
-  function columnRect() {
+  /** The column's area: the width of the widest docked pane (and of `extra`, a pane about to dock), right-aligned, from the shell's top line to the bottom margin. */
+  function columnRect(extra = null) {
     const app = appEl.getBoundingClientRect();
-    const widths = cards.filter(shown).map((el) => el.getBoundingClientRect().width);
+    const widths = cards.filter((el) => shown(el) && (docked(el) || el === extra)).map((el) => el.getBoundingClientRect().width);
     const width = Math.max(0, ...widths);
     const right = app.right - px("--space-xl", 16);
     return { left: right - width, right, top: app.top + px("--shell-top", 76), bottom: app.bottom - BOTTOM_GAP };
   }
 
-  /** A pane that landed on the column or on another pane docks as the newest. */
-  function resolveOverlaps() {
-    const column = columnRect();
-    const free = cards.filter((el) => shown(el) && !docked(el));
-    for (const el of free) {
-      const rect = el.getBoundingClientRect();
-      if (rect.width <= 0) continue;
-      const covers = intersects(rect, column) || cards.some((other) => other !== el && shown(other) && !docked(other) && other.getBoundingClientRect().width > 0 && intersects(rect, other.getBoundingClientRect()));
-      if (!covers) continue;
-      el.style.left = "";
-      el.style.top = "";
-      placementOf(el)?.forget();
-    }
+  /** The user put `el` down (a drag released, an arrow key): when it landed on the column or on another pane it docks as the newest and forgets its free place. Only a user's placement docks a pane: a resize or a wider column never does. */
+  function place(el) {
+    if (!shown(el) || docked(el)) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const covers = intersects(rect, columnRect(el)) || cards.some((other) => other !== el && shown(other) && !docked(other) && other.getBoundingClientRect().width > 0 && intersects(rect, other.getBoundingClientRect()));
+    if (!covers) return;
+    el.style.left = "";
+    el.style.top = "";
+    const placement = placementOf(el);
+    placement?.forget();
+    placement?.announce("Docked in the column");
+    sync();
   }
 
   function sync() {
-    resolveOverlaps();
     const dockedNow = cards.filter((el) => shown(el) && docked(el));
     // Panes that left the column drop out of the order; a newly docked one joins at the end (the newest).
     order = [...order.filter((el) => dockedNow.includes(el)), ...dockedNow.filter((el) => !order.includes(el))];
@@ -144,18 +143,26 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
     }
   }
 
-  /** A docked pane's arrow key takes it out of the column (left only); a free one moves as usual and docks when it touches another pane. */
+  /** An arrow key on a docked pane's grip takes it out of the column, to the left of it (every arrow does the same; the pane then moves like any free pane). Announced either way. */
   function undockOnKey(evt) {
     const el = evt.currentTarget;
     if (!docked(el) || !evt.target.classList?.contains("float-grip")) return;
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(evt.key) || evt.ctrlKey || evt.metaKey || evt.altKey) return;
     evt.preventDefault();
     evt.stopPropagation();
-    if (evt.key !== "ArrowLeft") return;
-    const rect = el.getBoundingClientRect();
     const placement = placementOf(el);
-    placement?.moveTo({ left: rect.left - rect.width - px("--space-xl", 16), top: rect.top });
+    const rect = el.getBoundingClientRect();
+    const column = columnRect();
+    const target = clampCardPosition({ left: column.left - rect.width - px("--space-xl", 16), top: rect.top }, rect, { width: window.innerWidth, height: window.innerHeight }, { top: topBarLimit() });
+    // A window too narrow to put the pane beside the column leaves it docked: moving it onto the column would only dock it again.
+    if (target.left + rect.width > column.left) {
+      placement?.announce("No room beside the column; the pane stays docked");
+      return;
+    }
+    placement?.moveTo(target);
     placement?.save();
+    placement?.announce("Moved out of the column");
+    sync();
   }
 
   const observer = new MutationObserver(sync);
@@ -163,7 +170,7 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
   observer.observe(panelEl, { attributes: true, attributeFilter: ["style", "hidden"] });
   observer.observe(appEl, { attributes: true, attributeFilter: ["data-shell-view"] });
   for (const el of cards) {
-    el.addEventListener(CARD_PLACED_EVENT, sync);
+    el.addEventListener(CARD_PLACED_EVENT, () => place(el));
     el.addEventListener("keydown", undockOnKey, true);
   }
   window.addEventListener("resize", sync);

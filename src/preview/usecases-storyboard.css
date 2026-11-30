@@ -26,6 +26,7 @@
   --sb-ghost: 64px;
   /* CHR-1319: the use case is one block on the canvas layer: it starts at x 84 (beside the tool bar) and y 122 (under the view switch) and is as wide as the free area, so the header card keeps the width it always had. The flow row may be wider and runs past the block's edge; nothing clips it. The pan (usecases-storyboard-zoom.js) is a translate on this element. */
   position: absolute;
+  transform: translate(0, 0); /* an identity transform at rest, so the block's stacking context and containing block do not flip when the script pans or zooms it (guide individual-transform-properties) */
   transform-origin: 0 0; /* pan and zoom (usecases-storyboard-zoom.js) are one transform around the block's top left corner */
   top: var(--content-top-view-switch);
   left: var(--reserve-left);

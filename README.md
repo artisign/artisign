@@ -4,6 +4,8 @@ An artificial artisan for UI design: agents build screens, a design system keeps
 
 Local-first design tool for AI agents: use case specs and UX design. Agents design through MCP, the human reviews and edits use-case data in the browser, state lives in plain files.
 
+[![artisign/artisign MCP server](https://glama.ai/mcp/servers/artisign/artisign/badges/score.svg)](https://glama.ai/mcp/servers/artisign/artisign)
+
 One Node process on `127.0.0.1`. No database, no accounts, no hosting.
 
 **Status:** Stable (`2.3.0`) — CLI, store, parser/model, the MCP surface (30 tools, including the use-case tools), browser preview with live reload/flows/comments, screen variants with side-by-side compare, the design system (tokens, variants, drift warnings, `promote_to_system`), and packaging are all implemented. artisign designs its own browser preview — see [Designed with itself](#designed-with-itself).

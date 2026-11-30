@@ -203,6 +203,7 @@ export function createBoardView({
   // progress; `handleWheel` and `handleClick`/`handleWheel` themselves are
   // named (not inline) so mount()'s teardown can actually remove them.
   let relayoutTimer = null;
+  let unmounted = false; // set by the teardown mount() returns: no relayout is armed or run after it (CHR-1333)
   let lastWheelAt = 0;
   // CHR-1298 — while the Board's view is `hidden` (display: none) nothing in it has a size: a relayout would lay the grid out for a 0 x 0 surface and a tile document that loads then reads 0 as its size. So nothing is measured or laid out while hidden; `unmeasured` holds the tiles whose documents loaded meanwhile (read on the next relayout), `hiddenSeen` says the view was away (the browser drops a hidden element's scroll position, so the pan is put back), `pan` is the last scroll position seen while visible.
   const unmeasured = new Set();
@@ -456,8 +457,14 @@ export function createBoardView({
    * pinching) would silently break that same promise.
    */
   function scheduleRelayout() {
+    if (unmounted) return; // a torn-down view arms nothing (CHR-1333)
     clearTimeout(relayoutTimer);
     relayoutTimer = setTimeout(runRelayoutIfQuiet, RELAYOUT_COALESCE_MS);
+  }
+
+  /** The view's page is gone: the surface left its document, the document's window was closed, or the environment lost the platform the layout needs (`CSS`, which every browser has; a test that unstubbed its globals while the app it started is still alive). Nothing may be laid out then. */
+  function pageGone() {
+    return !surfaceEl.isConnected || Boolean(surfaceEl.ownerDocument.defaultView?.closed) || typeof CSS === "undefined";
   }
 
   /**
@@ -471,6 +478,8 @@ export function createBoardView({
    * that one computed delay).
    */
   function runRelayoutIfQuiet() {
+    relayoutTimer = null;
+    if (unmounted || pageGone()) return; // the timer outlived its view: end it here, do not re-arm (CHR-1333)
     const sinceWheel = performance.now() - lastWheelAt;
     if (sinceWheel < ZOOM_GESTURE_QUIET_MS) {
       relayoutTimer = setTimeout(runRelayoutIfQuiet, ZOOM_GESTURE_QUIET_MS - sinceWheel);
@@ -910,6 +919,7 @@ export function createBoardView({
 
   /** @returns {() => void} teardown for every listener/observer/timer mount() sets up. */
   function mount() {
+    unmounted = false;
     surfaceEl.addEventListener("click", handleSurfaceClick);
     const unmountInput = canvasInput.mount();
     surfaceEl.addEventListener("scroll", handleSurfaceScroll, { passive: true });
@@ -927,7 +937,9 @@ export function createBoardView({
       surfaceEl.removeEventListener("click", handleSurfaceClick);
       unmountInput();
       surfaceEl.removeEventListener("scroll", handleSurfaceScroll);
+      unmounted = true;
       clearTimeout(relayoutTimer);
+      relayoutTimer = null;
       resizeObserver?.disconnect();
     };
   }

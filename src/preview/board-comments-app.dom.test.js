@@ -147,7 +147,7 @@ describe("Board comments in the app", () => {
     expect(comments.getAttribute("aria-pressed")).toBe("false");
     comments.click();
     expect(comments.getAttribute("aria-pressed")).toBe("true");
-    expect($("#tool-panel").hidden).toBe(false);
+    expect($("#tool-panel-comments").hidden).toBe(false);
     const pins = $("#comments-pins-toggle");
     expect(pins.checked).toBe(true);
     expect(resolved.hidden).toBe(false);

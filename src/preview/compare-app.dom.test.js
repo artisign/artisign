@@ -118,8 +118,8 @@ describe("compare mode in the screen view", () => {
     expect(calls.some((u) => u.startsWith("/api/compare?base=family&others=a&"))).toBe(true);
     // the Differences panel opens in the right column
     expect($("#compare-panel").hidden).toBe(false);
-    expect($("#tool-panel").hidden).toBe(false);
-    expect($("#tool-panel-title").textContent).toBe("Differences");
+    expect($("#tool-panel-compare").hidden).toBe(false);
+    expect($("#tool-panel-compare-title").textContent).toBe("Differences");
     expect($("#compare-panel .compare-summary-line").textContent).toMatch(/differ from the base|Comparing/);
     // CHR-1286: the Agent bar stays open, the column splits
     expect($("#agent-bar").dataset.collapsed).toBe("false");
@@ -137,7 +137,7 @@ describe("compare mode in the screen view", () => {
     expect($("#compare-view").hidden).toBe(true);
     expect($("#screens-stage").hidden).toBe(false);
     expect(rowButton("a1").getAttribute("aria-current")).toBe("true");
-    expect($("#tool-panel").hidden).toBe(true);
+    expect($("#tool-panel-compare").hidden).toBe(true);
     expect($("#agent-bar").dataset.collapsed).toBe("false"); // CHR-1269: and the Agent bar is back
   });
 

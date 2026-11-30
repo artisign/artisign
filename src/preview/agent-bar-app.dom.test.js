@@ -198,12 +198,13 @@ describe("offline", () => {
 describe("folding with the right column", () => {
   it("an open tool panel does not fold the bar: both are open and the column is split", async () => {
     await boot();
-    for (const id of ["#comments-tool-toggle", "#notes-tool-toggle", "#inspect-mode-toggle"]) {
+    // CHR-1332: each tool opens a pane of its own, so the column holds the Agent bar and one more pane per tool.
+    for (const [index, [id, shell]] of [["#comments-tool-toggle", "#tool-panel-comments"], ["#notes-tool-toggle", "#tool-panel-notes"], ["#inspect-mode-toggle", "#tool-panel-inspect"]].entries()) {
       $(id).click();
       expect(collapsed()).toBe(false);
-      expect($("#tool-panel").hidden).toBe(false);
+      expect($(shell).hidden).toBe(false);
       await flush(); // the observer
-      expect($("#app").dataset.stack).toBe("2");
+      expect($("#app").dataset.stack).toBe(String(index + 2));
     }
     expect($("#agent-bar-fold").hasAttribute("aria-disabled")).toBe(false);
   });
@@ -220,7 +221,7 @@ describe("folding with the right column", () => {
     expect(collapsed()).toBe(false);
     await flush();
     expect($("#app").dataset.stack).toBe("2");
-    $("#tool-panel-close").click();
+    $("#tool-panel-comments-close").click();
     await flush();
     expect($("#app").dataset.stack).toBe("1");
   });
@@ -254,7 +255,7 @@ describe("folding with the right column", () => {
     key("]");
     expect(collapsed()).toBe(false);
     key("]");
-    $("#tool-panel-close").click();
+    $("#tool-panel-notes-close").click();
     expect(collapsed()).toBe(true);
     key("]");
     expect(collapsed()).toBe(false);

@@ -8355,7 +8355,8 @@ body.is-panel-resizing {
 
 /* ---- The right column's panel ---- */
 
-#tool-panel {
+/* CHR-1332: every tool panel is a shell of its own (`.tool-shell`, tool-panels.js); `#tool-panel` is the one that hosts Coverage and the step drawer. */
+.tool-shell {
   position: absolute;
   z-index: 20;
   /* CHR-1321: a docked pane's place in the column comes from right-column.js (--pane-top / --pane-bottom); without it the pane takes the whole column. */

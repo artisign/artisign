@@ -201,10 +201,10 @@ describe("the Board's tool bar", () => {
   it("the Comments panel stays open across the view switch and lists the Board's threads there (CHR-1295)", async () => {
     await boot();
     $("#comments-tool-toggle").click();
-    expect($("#tool-panel").hidden).toBe(false);
+    expect($("#tool-panel-comments").hidden).toBe(false);
     $('.view-tab[data-view="board"]').click();
     await flush();
-    expect($("#tool-panel").hidden).toBe(false);
+    expect($("#tool-panel-comments").hidden).toBe(false);
     expect($("#comments-pins-row").hidden).toBe(false);
     $('.view-tab[data-view="screens"]').click();
     expect($("#comments-pins-row").hidden).toBe(true);

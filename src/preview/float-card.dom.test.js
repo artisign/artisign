@@ -227,7 +227,7 @@ describe("reserved areas (CHR-1323)", () => {
     expect(reservedAreas(card)).toHaveLength(1);
     // a pane keeps clear of the non-pane cards but not of the other pane (it docks into it)
     card.id = "agent-bar";
-    document.body.insertAdjacentHTML("beforeend", '<aside class="float-card" id="tool-panel"></aside>');
+    document.body.insertAdjacentHTML("beforeend", '<aside class="float-card tool-shell" id="tool-panel"></aside>');
     document.getElementById("tool-panel").getBoundingClientRect = () => ({ left: 1176, top: 76, right: 1424, bottom: 882, width: 248, height: 806 });
     expect(reservedAreas(card)).toHaveLength(1);
   });

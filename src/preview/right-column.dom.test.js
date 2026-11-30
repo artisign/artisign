@@ -17,7 +17,7 @@ const storage = () => {
 };
 
 beforeEach(() => {
-  document.body.innerHTML = '<div id="app"><aside id="agent-bar" class="float-card" data-collapsed="false"><button class="float-grip"></button></aside><aside id="tool-panel" class="float-card" hidden><button class="float-grip"></button></aside></div>';
+  document.body.innerHTML = '<div id="app"><aside id="agent-bar" class="float-card" data-collapsed="false"><button class="float-grip"></button></aside><aside id="tool-panel" class="float-card tool-shell" hidden><button class="float-grip"></button></aside></div>';
   app = document.getElementById("app");
   agent = document.getElementById("agent-bar");
   panel = document.getElementById("tool-panel");
@@ -27,7 +27,7 @@ beforeEach(() => {
   for (const el of [agent, panel]) el.getBoundingClientRect = rectOf(el);
   window.innerWidth = 1440;
   window.innerHeight = 900;
-  column = createRightColumn({ appEl: app, agentEl: agent, panelEl: panel });
+  column = createRightColumn({ appEl: app, agentEl: agent, panelEls: [panel] });
 });
 
 const pos = (el) => [el.style.getPropertyValue("--pane-top"), el.style.getPropertyValue("--pane-bottom")];

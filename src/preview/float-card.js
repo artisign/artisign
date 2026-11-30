@@ -53,7 +53,7 @@ export function topBarLimit(doc = document) {
 
 /** CHR-1323: the areas no movable card covers: the top bar's pills, the Use Cases view switch and the tool bar. A card keeps clear of the other cards too, except that the two right-column panes (Agent bar, tool panel) dock into each other instead (right-column.js, CHR-1321). */
 const RESERVED_SELECTORS = ["#topbar .float-pill", "#uc-view-switch", "#tool-bar"];
-const PANE_SELECTOR = "#agent-bar, #tool-panel";
+const PANE_SELECTOR = "#agent-bar, .tool-shell";
 
 /**
  * The shown areas `cardEl` must keep clear of (window pixels).
@@ -63,7 +63,7 @@ const PANE_SELECTOR = "#agent-bar, #tool-panel";
  */
 export function reservedAreas(cardEl, doc = document) {
   const isPane = cardEl.matches(PANE_SELECTOR);
-  const selectors = [...RESERVED_SELECTORS, isPane ? ".float-card:not(#agent-bar):not(#tool-panel)" : ".float-card"];
+  const selectors = [...RESERVED_SELECTORS, isPane ? ".float-card:not(#agent-bar):not(.tool-shell)" : ".float-card"];
   const areas = [];
   for (const el of doc.querySelectorAll(selectors.join(","))) {
     if (el === cardEl || cardEl.contains(el) || el.contains(cardEl) || /** @type {HTMLElement} */ (el).hidden) continue;

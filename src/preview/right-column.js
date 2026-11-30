@@ -68,10 +68,10 @@ function intersects(a, b) {
 
 /**
  * Keeps the docked panes stacked, and no pane on top of another.
- * @param {{ appEl: HTMLElement, agentEl: HTMLElement, panelEl: HTMLElement }} args
+ * @param {{ appEl: HTMLElement, agentEl: HTMLElement, panelEls: HTMLElement[] }} args `panelEls`: the tool panels' shells (tool-panels.js), oldest slot first
  */
-export function createRightColumn({ appEl, agentEl, panelEl }) {
-  const cards = [agentEl, panelEl];
+export function createRightColumn({ appEl, agentEl, panelEls }) {
+  const cards = [agentEl, ...panelEls];
   /** @type {HTMLElement[]} the docked, shown panes, oldest first */
   let order = [];
 
@@ -112,8 +112,8 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
   /** The layout, not the user, put a free pane under another one (a pane opened onto it, the column widened, the window shrank): it docks for display only. Its stored place stays, so it applies again on the next open or after a reload. Never during a drag. */
   function sweepOverlaps() {
     if (cards.some((el) => el.classList.contains("is-dragging"))) return;
-    // The tool panel goes first: when it opens onto a free Agent bar, the panel docks.
-    for (const el of [panelEl, agentEl]) {
+    // The tool panels go first: when one opens onto a free Agent bar, the panel docks.
+    for (const el of [...panelEls].reverse().concat(agentEl)) {
       if (!shown(el) || docked(el) || !covers(el)) continue;
       el.style.left = "";
       el.style.top = "";
@@ -192,7 +192,7 @@ export function createRightColumn({ appEl, agentEl, panelEl }) {
 
   const observer = new MutationObserver(sync);
   observer.observe(agentEl, { attributes: true, attributeFilter: ["style", "data-collapsed"] });
-  observer.observe(panelEl, { attributes: true, attributeFilter: ["style", "hidden", "data-panel"] });
+  for (const el of panelEls) observer.observe(el, { attributes: true, attributeFilter: ["style", "hidden", "data-panel"] });
   observer.observe(appEl, { attributes: true, attributeFilter: ["data-shell-view", "style"] });
   for (const el of cards) {
     el.addEventListener(CARD_PLACED_EVENT, () => place(el));

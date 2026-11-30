@@ -221,7 +221,6 @@ const flowModeToggle = document.getElementById("flow-mode-toggle");
 const commentModeToggle = document.getElementById("comment-mode-toggle");
 const notesToolToggle = document.getElementById("notes-tool-toggle");
 const commentsToolToggle = document.getElementById("comments-tool-toggle");
-const toolPanelEl = document.getElementById("tool-panel");
 const canvasControlsEl = document.getElementById("canvas-controls");
 const zoomButtons = document.querySelectorAll(".zoom-button");
 const zoomTrigger = document.getElementById("zoom-trigger");
@@ -718,7 +717,7 @@ async function loadBoardComments() {
   boardComments.setData({ comments: result.comments, threads: result.threads });
   boardCanvas.setData({ scope: "board", comments: result.comments, threads: result.threads });
   latestBoardComments = { comments: result.comments, threads: result.threads };
-  if (currentView === "board" && toolPanels.shown() === "comments") renderCommentsList();
+  if (currentView === "board" && toolPanels.isShown("comments")) renderCommentsList();
   renderBoardStatus();
 }
 
@@ -766,7 +765,7 @@ const useCases = createUseCasesView({
     if (open) {
       pauseFollow(); // picking a step is the human working on the case
       toolPanels.open("drawer");
-    } else if (toolPanels.opened() === "drawer") toolPanels.close(true);
+    } else if (toolPanels.isOpen("drawer")) toolPanels.closeOne("drawer", true);
   },
   fetchRender,
   fetchScreenNodes,
@@ -1077,7 +1076,7 @@ function resetProjectState() {
   screenViewports = new Map();
   tagNotes = []; // else one project's tag notes leak into the panel of the next
   latestComments = { comments: [], threads: [] };
-  toolPanels.close(false);
+  toolPanels.closeAll(false);
   currentScreen = null;
   // screenFilter/pinnedScreens are deliberately NOT reset here (CHR-624) —
   // they're daemon-held, per-project state now, not local-only; loadBoardState()
@@ -2454,7 +2453,7 @@ const commentCanvas = createCommentCanvas({
   fallbackFocus: (threadId) => {
     const row = threadId ? document.querySelector(`#comments-list .comment-row[data-thread="${CSS.escape(threadId)}"]`) : null;
     if (row) return row;
-    return toolPanels.opened() === "comments" ? commentsToolToggle : commentModeToggle;
+    return toolPanels.isOpen("comments") ? commentsToolToggle : commentModeToggle;
   },
   actions: {
     setMode: (on) => {
@@ -2489,7 +2488,7 @@ const toolBar = createToolBar({
   liveEl: document.getElementById("tool-bar-live"),
   storage: prefsStorage,
   mac: macPlatform,
-  dock: { pillEl: document.getElementById("canvas-controls"), wrapEl: document.getElementById("zoom-pill-wrap"), panelEls: () => [sidebarScreensEl, document.getElementById("agent-bar"), document.getElementById("tool-panel")] },
+  dock: { pillEl: document.getElementById("canvas-controls"), wrapEl: document.getElementById("zoom-pill-wrap"), panelEls: () => [sidebarScreensEl, document.getElementById("agent-bar"), ...document.querySelectorAll(".tool-shell")] },
 });
 
 /** The tool button that opens each panel. */
@@ -2505,8 +2504,8 @@ const agentBar = createAgentBar({
   onSelect: handleActivityFeedSelect,
   // CHR-1303: unfolding the Agent bar closes the step drawer that folded it.
   onUnfoldWhileAutoFolded: () => {
-    if (toolPanels.opened() !== "drawer") return false;
-    toolPanels.close(false);
+    if (!toolPanels.isOpen("drawer")) return false;
+    toolPanels.closeOne("drawer", false);
     return true;
   },
 });
@@ -2516,12 +2515,7 @@ setInterval(() => {
 }, Math.min(IDLE_AFTER_MS, 15_000));
 
 const toolPanels = createToolPanels({
-  panelEl: toolPanelEl,
-  titleEl: document.getElementById("tool-panel-title"),
-  contextEl: document.getElementById("tool-panel-context"),
-  closeEl: document.getElementById("tool-panel-close"),
-  gripEl: document.getElementById("tool-panel-grip"),
-  liveEl: document.getElementById("tool-panel-live"),
+  panelEl: document.getElementById("tool-panel"),
   sections: {
     inspect: document.getElementById("inspect-panel"),
     notes: document.getElementById("notes-panel"),
@@ -2540,21 +2534,22 @@ const toolPanels = createToolPanels({
   },
   onLeaveCompare: () => leaveCompare(),
   onChange: (shown) => {
-    appEl.dataset.panelOpen = String(shown !== null);
-    appEl.dataset.panel = shown ?? ""; // CHR-1311: the wide Coverage panel changes what the Use Cases view reserves
+    const has = (id) => shown.includes(id);
+    appEl.dataset.panelOpen = String(shown.length > 0);
+    appEl.dataset.panel = ["coverage", "drawer"].find(has) ?? shown[0] ?? ""; // CHR-1311: the wide Coverage panel changes what the Use Cases view reserves
     syncPanelContext();
-    useCases.setCoverageShown(shown === "coverage"); // CHR-1311: the use-case view draws the matrix into its section
-    useCases.setDrawerShown(shown === "drawer"); // CHR-1303: and the step drawer into its own
-    agentBar.setAutoFolded(shown === "coverage" || shown === "drawer"); // the Agent bar folds to its head while the wide panel takes the column
-    if (shown === "notes") updateNotesPanel();
-    if (shown === "comments") renderCommentsList();
+    useCases.setCoverageShown(has("coverage")); // CHR-1311: the use-case view draws the matrix into its section
+    useCases.setDrawerShown(has("drawer")); // CHR-1303: and the step drawer into its own
+    agentBar.setAutoFolded(has("coverage") || has("drawer")); // the Agent bar folds to its head while the wide panel takes the column
+    if (has("notes")) updateNotesPanel();
+    if (has("comments")) renderCommentsList();
     syncResolvedPins();
     syncToolStates();
     refitActivePane(); // the column takes width from the canvas
   },
 });
 
-createRightColumn({ appEl, agentEl: document.getElementById("agent-bar"), panelEl: toolPanelEl });
+createRightColumn({ appEl, agentEl: document.getElementById("agent-bar"), panelEls: toolPanels.shellEls() });
 
 /** Whether a native popover is open (false where the browser has no Popover API). @param {HTMLElement} el */
 function isPopoverOpen(el) {
@@ -2575,20 +2570,20 @@ function screenContext(name) {
 
 /** The right-hand side of the panel's title line. */
 function syncPanelContext() {
-  const shown = toolPanels.shown();
-  if (shown === null) return;
-  if (shown === "coverage") {
-    toolPanels.setContext(useCases.openCaseId() ?? "");
-  } else if (shown === "compare") {
-    const { reference, selected } = compare.state();
-    toolPanels.setContext(reference ? `${selected.join(", ")} vs. ${reference}` : "");
-  } else if (currentView === "board") {
-    toolPanels.setContext(shown === "inspect" && boardInspectScreen !== null ? screenContext(boardInspectScreen) : ""); // the Inspect panel names the inspected tile's screen
-  } else if (currentMockup !== null) {
-    toolPanels.setContext(`${mockupColumns.length} variant${mockupColumns.length === 1 ? "" : "s"}`); // design: the card's scope reads "3 variants"
-  } else if (currentScreen !== null) {
-    toolPanels.setContext(shown === "notes" ? currentScreen : screenContext(currentScreen));
-  } else toolPanels.setContext("");
+  for (const shown of toolPanels.shownIds()) {
+    if (shown === "coverage") {
+      toolPanels.setContext(shown, useCases.openCaseId() ?? "");
+    } else if (shown === "compare") {
+      const { reference, selected } = compare.state();
+      toolPanels.setContext(shown, reference ? `${selected.join(", ")} vs. ${reference}` : "");
+    } else if (currentView === "board") {
+      toolPanels.setContext(shown, shown === "inspect" && boardInspectScreen !== null ? screenContext(boardInspectScreen) : ""); // the Inspect panel names the inspected tile's screen
+    } else if (currentMockup !== null) {
+      toolPanels.setContext(shown, `${mockupColumns.length} variant${mockupColumns.length === 1 ? "" : "s"}`); // design: the card's scope reads "3 variants"
+    } else if (currentScreen !== null) {
+      toolPanels.setContext(shown, shown === "notes" ? currentScreen : screenContext(currentScreen));
+    } else toolPanels.setContext(shown, "");
+  }
 }
 
 /** The tools' names outside the Board (the Board names its own, in the design's words). */
@@ -2623,11 +2618,11 @@ function syncToolStates() {
   const named = (key, extra = {}) => ({ ...states[key], name: states[key].name ?? TOOL_NAMES[key], ...extra });
   toolBar.setState(commentModeToggle, { ...named("comment"), pressed: activeMode === "comment" });
   toolBar.setState(inspectModeToggle, { ...named("inspect"), pressed: activeMode === "inspect" });
-  toolBar.setState(notesToolToggle, { ...named("notes"), pressed: toolPanels.opened() === "notes" });
+  toolBar.setState(notesToolToggle, { ...named("notes"), pressed: toolPanels.isOpen("notes") });
   const boardCommentCount = boardNow ? boardComments.summary(boardNow.visibleNames).open : 0;
   toolBar.setState(commentsToolToggle, {
     ...states.comments,
-    pressed: toolPanels.opened() === "comments",
+    pressed: toolPanels.isOpen("comments"),
     name: states.comments.name ?? (openCommentCount === 0 ? "Comments" : `Comments, ${openCommentCount} open`),
   });
   // The badge counts open threads; on the Board it shows while the pins are off (design: the pressed tool has none).
@@ -2641,13 +2636,13 @@ function syncToolStates() {
     const count = resolvedCommentCount();
     toolBar.setState(resolvedToggleBtn, { ...states.showResolved, name: "Show resolved comments", pressed: showResolvedOn, ...(states.showResolved.disabled ? {} : { hint: `${showResolvedOn ? "Hide" : "Show"} resolved comments (${count})` }) });
   }
-  toolBar.setState(TOOL_BUTTONS.coverage, { ...states.coverage, name: states.coverage.name ?? "Coverage", pressed: toolPanels.opened() === "coverage" });
+  toolBar.setState(TOOL_BUTTONS.coverage, { ...states.coverage, name: states.coverage.name ?? "Coverage", pressed: toolPanels.isOpen("coverage") });
   if (onBoard) {
     toolBar.setState(boardClustersToggleBtn, { ...states.clusters, pressed: boardClustersOn });
     toolBar.setState(boardCollapseAllBtn, { ...states.collapseAll });
   }
   toolBar.syncRoving();
-  for (const id of ["notes", "comments", "coverage"]) if (states[id].disabled && toolPanels.opened() === id) toolPanels.close(false);
+  for (const id of ["notes", "comments", "coverage"]) if (states[id].disabled && toolPanels.isOpen(id)) toolPanels.closeOne(id, false);
   renderAgentBar();
 }
 
@@ -2669,7 +2664,7 @@ function setCommentsTab(tab, focus = false) {
 }
 function syncResolvedPins() {
   // The Resolved tab shows the pins while it is open; the tool bar's switch shows them whatever tab is up (CHR-1292).
-  const on = showResolvedOn || (toolPanels.shown() === "comments" && commentsTab === "resolved");
+  const on = showResolvedOn || (toolPanels.isShown("comments") && commentsTab === "resolved");
   commentCanvas.setShowResolved(on);
   boardComments.setShowResolved(on);
 }
@@ -2743,7 +2738,7 @@ const CARD_GAP = 16;
 function measureCanvasInsets() {
   const cards = [];
   let dockedTop = null; // CHR-1287: a bar docked at the bottom takes from the bottom inset, not from a side
-  for (const el of [sidebarScreensEl.dataset.collapsed === "true" ? null : sidebarScreensEl, document.getElementById("tool-bar"), document.getElementById("agent-bar"), toolPanelEl]) {
+  for (const el of [sidebarScreensEl.dataset.collapsed === "true" ? null : sidebarScreensEl, document.getElementById("tool-bar"), document.getElementById("agent-bar"), ...toolPanels.shellEls()]) {
     if (!el || el.hidden) continue;
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0) continue;
@@ -2930,8 +2925,8 @@ let rightPanel = null;
 /** What a panel may take: the window minus the other panel and the room the canvas keeps. Unlimited before the first layout. */
 const panelRoom = (other, otherDefault) => (appEl.clientWidth > 0 ? appEl.clientWidth - (other?.getWidth() ?? otherDefault) - MIN_CANVAS_SPACE : Infinity);
 rightPanel = makePanelResizable({
-  handleEls: [document.getElementById("agent-bar-resize"), document.getElementById("tool-panel-resize")],
-  cardEls: [document.getElementById("agent-bar"), toolPanelEl],
+  handleEls: [document.getElementById("agent-bar-resize"), ...toolPanels.shellEls().map((el) => el.querySelector(".panel-resize"))],
+  cardEls: [document.getElementById("agent-bar"), ...toolPanels.shellEls()],
   edge: "left",
   ...RIGHT_PANEL,
   storage: prefsStorage,
@@ -3154,7 +3149,7 @@ function setMode(next) {
   activeMode = resulting;
   // Inspect mode and the Inspect panel are one thing: the panel is the mode's list.
   if (activeMode === "inspect") toolPanels.open("inspect");
-  else if (toolPanels.opened() === "inspect") toolPanels.close(false);
+  else if (toolPanels.isOpen("inspect")) toolPanels.closeOne("inspect", false);
   syncToolStates();
   syncCommentModes();
   applyActiveMode();
@@ -3336,7 +3331,7 @@ function setView(view) {
     syncPanelContext();
   }
   syncCommentModes();
-  if (toolPanels.shown() === "comments") renderCommentsList();
+  if (toolPanels.isShown("comments")) renderCommentsList();
   // The Flow tool is the flow arrows on the Board: the flow mode does not come along.
   if (view === "board" && activeMode === "flow") setMode("flow");
   // None of the three modes has a Use Cases or Design System counterpart either (their tools are greyed out there): leaving them also closes inspect's panel.

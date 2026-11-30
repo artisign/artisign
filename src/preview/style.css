@@ -8358,15 +8358,11 @@ body.is-panel-resizing {
 #tool-panel {
   position: absolute;
   z-index: 20;
-  top: var(--shell-top);
+  /* CHR-1321: a docked pane's place in the column comes from right-column.js (--pane-top / --pane-bottom); without it the pane takes the whole column. */
+  top: var(--pane-top, var(--shell-top));
   right: var(--space-xl);
-  bottom: 18px;
+  bottom: var(--pane-bottom, 18px);
   width: var(--panel-right-w, var(--size-agent-bar));
-}
-
-/* The Agent bar above it is folded to its head, so the panel starts a gap below it (right-column.js sets data-stack). */
-#app[data-stack="below"] #tool-panel {
-  top: calc(var(--shell-top) + var(--agent-folded-height) + var(--space-md));
 }
 
 /* ---- The Agent bar (CHR-1269): status, Follow, Activity, note ---- */
@@ -8374,9 +8370,9 @@ body.is-panel-resizing {
 #agent-bar {
   position: absolute;
   z-index: 20;
-  top: var(--shell-top);
+  top: var(--pane-top, var(--shell-top));
   right: var(--space-xl);
-  bottom: 18px;
+  bottom: var(--pane-bottom, 18px);
   width: var(--panel-right-w, var(--size-agent-bar));
 }
 
@@ -8384,23 +8380,8 @@ body.is-panel-resizing {
   bottom: auto;
 }
 
-/* CHR-1286 — Agent bar and a panel open in the docked column share its height: 40 % / 60 % of what is left after the gap, each at least a head plus ~120px. A free card is not part of the stack. */
-#app[data-stack="split"] {
-  --stack-agent-h: max(calc((100% - var(--shell-top) - 18px - var(--space-md)) * 0.4), 168px);
-}
-
-#app[data-stack="split"] #agent-bar {
-  bottom: auto;
-  height: var(--stack-agent-h);
-}
-
-#app[data-stack="split"] #tool-panel {
-  top: calc(var(--shell-top) + var(--stack-agent-h) + var(--space-md));
-  min-height: 168px;
-}
-
 #agent-bar[data-collapsed="false"] {
-  min-height: 168px;
+  min-height: 120px; /* CHR-1321: the older-pane minimum */
 }
 
 /* Folded, the bar is its head alone (the panel below starts a gap under it). */

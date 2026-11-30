@@ -9,6 +9,21 @@ export const CARD_MIN_VISIBLE = 48;
 /** An arrow key on the grip moves the card this far; Shift multiplies it. */
 export const CARD_KEY_STEP = 16;
 
+/** CHR-1321: what the right column needs of a card's drag, looked up by element. */
+const placements = new WeakMap();
+
+/**
+ * The placement handle of a card made draggable: `moveTo` (clamped), `save` (stores where the card is) and `forget` (stores that the card has no own place, so it opens docked), or null.
+ * @param {Element} cardEl
+ * @returns {{ moveTo: (position: { left: number, top: number }) => void, save: () => void, forget: () => void } | null}
+ */
+export function placementOf(cardEl) {
+  return placements.get(cardEl) ?? null;
+}
+
+/** Fired on a card after the user placed it (a drag released, an arrow key): the right column then checks it does not cover another pane. */
+export const CARD_PLACED_EVENT = "float-card:placed";
+
 /**
  * Parses a stored "left,top" position.
  * @param {string | null} raw
@@ -54,7 +69,7 @@ export function clampCardPosition({ left, top }, card, win, { top: topLimit = 0,
  *   cardEl: HTMLElement,
  *   gripEl: HTMLElement,
  *   storage: Storage,
- *   key: string,
+ *   key: string | (() => string),
  *   label?: string,
  *   liveEl?: HTMLElement,
  *   fullyInside?: boolean,
@@ -64,7 +79,7 @@ export function clampCardPosition({ left, top }, card, win, { top: topLimit = 0,
  *   onDragEnd?: (info: { x: number, y: number }) => boolean | void,
  *   onKeyMove?: (direction: "left" | "right" | "up" | "down", rect: DOMRect) => boolean | "ignored",
  * }} args `label` and `liveEl` (a visually hidden `aria-live` region) announce a move to screen readers. `fullyInside`: the whole card, not only its head, stays inside the window (the tool bar). `canPlace` false: the card's place is not its own (a docked bar), so nothing is restored, clamped on resize or saved. The hooks let an owner react to a drag: `onDragMove` returns true when it changed the card's layout (the grab point is then re-anchored on the grip); `onDragEnd` returns true when it placed the card itself (nothing is saved); `onKeyMove` returns true when it handled the arrow key (announced), "ignored" when it swallowed the key without any move (not announced).
- * @returns {{ moveTo: (position: { left: number, top: number }) => void, save: () => void, reclamp: () => void }}
+ * @returns {{ moveTo: (position: { left: number, top: number }) => void, save: () => void, reclamp: () => void, restore: () => void }} `key` may be a function (the stored place depends on what the card shows: CHR-1321 keeps one per pane type); `restore` applies the place stored under the current key: a stored place moves the card there, none leaves it docked (no own left/top).
  */
 export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card", liveEl, fullyInside = false, canPlace = () => true, onDragStart, onDragMove, onDragEnd, onKeyMove }) {
   const bounds = () => {
@@ -85,10 +100,15 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
     clearTimeout(liveTimer);
     liveTimer = setTimeout(() => (liveEl.textContent = ""), 1000);
   };
+  const keyNow = () => (typeof key === "function" ? key() : key);
   const save = () => {
+    // A docked card (no own place) is where the column puts it: nothing to remember.
+    if (cardEl.style.left === "") return;
     const rect = cardEl.getBoundingClientRect();
-    writeStringPref(storage, key, `${Math.round(rect.left)},${Math.round(rect.top)}`);
+    writeStringPref(storage, keyNow(), `${Math.round(rect.left)},${Math.round(rect.top)}`);
   };
+  const forget = () => writeStringPref(storage, keyNow(), "");
+  const placed = () => cardEl.dispatchEvent(new CustomEvent(CARD_PLACED_EVENT, { bubbles: false }));
   /** Clamps a card that has an own place again: after a window resize, a change of the top bar's size, a saved position from another window. */
   const reclamp = () => {
     if (cardEl.style.left === "" || !canPlace()) return;
@@ -96,8 +116,18 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
     moveTo({ left: rect.left, top: rect.top });
   };
 
-  const stored = parseCardPosition(readStringPref(storage, key, null));
-  if (stored && canPlace()) moveTo(stored);
+  const restore = () => {
+    if (!canPlace()) return;
+    const stored = parseCardPosition(readStringPref(storage, keyNow(), null));
+    if (stored) moveTo(stored);
+    else {
+      cardEl.style.left = "";
+      cardEl.style.top = "";
+    }
+  };
+  placements.set(cardEl, { moveTo, save, forget });
+  const initial = parseCardPosition(readStringPref(storage, keyNow(), null));
+  if (initial && canPlace()) moveTo(initial);
 
   // The move and release listeners live on the window for the length of one drag: they keep working when the pointer leaves the small grip, with or without pointer capture.
   let drag = null;
@@ -126,6 +156,7 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
     window.removeEventListener("pointercancel", end);
     if (onDragEnd?.({ x: evt?.clientX ?? 0, y: evt?.clientY ?? 0 }) !== true) save();
     announce(`${label} moved`);
+    placed();
   };
   gripEl.addEventListener("pointerdown", (evt) => {
     if (evt.button !== 0) return;
@@ -160,6 +191,7 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
     moveTo({ left: rect.left + delta[0] * step, top: rect.top + delta[1] * step });
     save();
     announce(`${label} moved ${direction}`);
+    placed();
   });
 
   // A window that shrank must not strand the card outside it, nor under the top bar.
@@ -167,5 +199,5 @@ export function makeCardDraggable({ cardEl, gripEl, storage, key, label = "Card"
   const topBarEl = document.getElementById("topbar");
   if (topBarEl && typeof ResizeObserver === "function") new ResizeObserver(reclamp).observe(topBarEl);
 
-  return { moveTo, save, reclamp };
+  return { moveTo, save, reclamp, restore };
 }

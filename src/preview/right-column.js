@@ -1,49 +1,171 @@
-// CHR-1286 — the right column as a stack of docked cards: the Agent bar and the tool panel. A card is docked while it has no dragged position (no inline `left`); a dragged card is free and independent of the other.
+// CHR-1321 — the right column as a stack of docked panes: the Agent bar and the tool panel(s). Panes never overlap: they share the column's height.
 //
-// Both docked and both open: the column splits 40 % Agent bar / 60 % panel (CSS, keyed on `#app[data-stack="split"]`). The Agent bar folded: the panel starts below its head (`below`). Anything else (a free card, no panel, no Agent bar in this view): `none`, every card keeps its own place. This module only decides the mode; the geometry is CSS.
+// A pane is docked while it has no dragged position (no inline `left`); a dragged pane is free. One docked pane takes the whole column. With more, the newest (the last opened or dropped) sits at the bottom with 58 % of the column, the older ones keep their order above it and share the rest, with a 4 % gap between every two panes. An older pane is never shorter than 120px: the newest gives up the difference. A folded Agent bar is only its head and is not part of the split.
+// A pane dragged or moved onto the column, or onto another pane, docks as the newest pane (the opening rule). The geometry is CSS (`--pane-top`, `--pane-bottom` per card); this module only computes it.
 
-/** An expanded card is never shorter than this (its head plus about 120px of content). */
-export const CARD_MIN_HEIGHT = 168;
+import { CARD_PLACED_EVENT, placementOf } from "./float-card.js";
+
+/** An expanded older pane is never shorter than this (its head plus about 70px of content). */
+export const CARD_MIN_HEIGHT = 120;
+/** The newest pane's share of the column, and the gap between two panes (fractions of the space the split divides). */
+export const NEWEST_SHARE = 0.58;
+export const GAP_SHARE = 0.04;
 /** The cards' bottom edge (CSS `bottom`). */
 const BOTTOM_GAP = 18;
 
-/** @typedef {"split" | "below" | "none"} StackMode */
-
 /**
- * @param {{ agentDocked: boolean, agentShown: boolean, agentFolded: boolean, panelDocked: boolean, panelShown: boolean }} state
- * @returns {StackMode}
+ * The height of every docked pane, top to bottom.
+ * @param {number} height the column's height
+ * @param {{ folded: boolean }[]} panes in column order (oldest first, newest last)
+ * @param {{ foldedHeight: number, foldedGap: number }} metrics a folded pane's height (its head) and the gap under it
+ * @returns {{ top: number, height: number }[]} one entry per pane
  */
-export function stackMode({ agentDocked, agentShown, agentFolded, panelDocked, panelShown }) {
-  if (!agentShown || !agentDocked || !panelShown || !panelDocked) return "none";
-  return agentFolded ? "below" : "split";
+export function stackLayout(height, panes, { foldedHeight, foldedGap }) {
+  const open = panes.filter((pane) => !pane.folded).length;
+  const foldedTotal = panes.length - open;
+  // A folded pane is its head alone; the split divides what is left.
+  const room = Math.max(0, height - foldedTotal * (foldedHeight + foldedGap));
+  const gap = open > 1 ? Math.round(room * GAP_SHARE) : 0;
+  const older = open - 1;
+  /** @type {number[]} the heights of the open panes, in order */
+  const sizes = [];
+  if (open === 1) sizes.push(room);
+  else if (open > 1) {
+    const gaps = older * gap;
+    let newest = Math.ceil(room * NEWEST_SHARE);
+    let each = (room - newest - gaps) / older;
+    if (each < CARD_MIN_HEIGHT) {
+      each = CARD_MIN_HEIGHT;
+      newest = room - gaps - older * each;
+    }
+    // A window too short for every pane at its minimum: the newest keeps a head and a little body, the older ones share the rest.
+    if (newest < CARD_MIN_HEIGHT) {
+      newest = Math.min(CARD_MIN_HEIGHT, room - gaps);
+      each = Math.max(0, (room - gaps - newest) / older);
+    }
+    each = Math.floor(each);
+    for (let i = 0; i < older; i++) sizes.push(each);
+    sizes.push(room - gaps - older * each); // the newest takes the rounding, so the column ends exactly at its bottom
+  }
+  let cursor = 0;
+  let openIndex = 0;
+  return panes.map((pane) => {
+    const size = pane.folded ? foldedHeight : sizes[openIndex++];
+    const top = cursor;
+    cursor += size + (pane.folded ? foldedGap : gap);
+    return { top, height: size };
+  });
 }
 
 /**
- * Keeps `#app[data-stack]` current and an expanded free Agent bar inside the window.
+ * Whether two rectangles share any area.
+ * @param {{ left: number, right: number, top: number, bottom: number }} a
+ * @param {{ left: number, right: number, top: number, bottom: number }} b
+ */
+function intersects(a, b) {
+  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * Keeps the docked panes stacked, and no pane on top of another.
  * @param {{ appEl: HTMLElement, agentEl: HTMLElement, panelEl: HTMLElement }} args
  */
 export function createRightColumn({ appEl, agentEl, panelEl }) {
-  function sync() {
-    const agentDocked = agentEl.style.left === "";
-    const mode = stackMode({
-      agentDocked,
-      agentShown: appEl.dataset.shellView !== "design-system",
-      agentFolded: agentEl.dataset.collapsed === "true",
-      panelDocked: panelEl.style.left === "",
-      panelShown: !panelEl.hidden,
-    });
-    if (appEl.dataset.stack !== mode) appEl.dataset.stack = mode;
-    // A free Agent bar that unfolds grows down to the window's bottom edge: its top keeps it at least CARD_MIN_HEIGHT tall.
-    if (!agentDocked && agentEl.dataset.collapsed === "false") {
-      const maxTop = window.innerHeight - BOTTOM_GAP - CARD_MIN_HEIGHT;
-      const top = parseFloat(agentEl.style.top);
-      if (Number.isFinite(top) && top > maxTop) agentEl.style.top = `${Math.max(0, maxTop)}px`;
+  const cards = [agentEl, panelEl];
+  /** @type {HTMLElement[]} the docked, shown panes, oldest first */
+  let order = [];
+
+  const shown = (el) => (el === agentEl ? appEl.dataset.shellView !== "design-system" : !el.hidden);
+  const docked = (el) => el.style.left === "";
+  const px = (name, fallback) => {
+    const value = parseFloat(getComputedStyle(appEl).getPropertyValue(name));
+    return Number.isFinite(value) ? value : fallback;
+  };
+
+  /** The column's area: the width of the widest pane, right-aligned, from the shell's top line to the bottom margin. */
+  function columnRect() {
+    const app = appEl.getBoundingClientRect();
+    const widths = cards.filter(shown).map((el) => el.getBoundingClientRect().width);
+    const width = Math.max(0, ...widths);
+    const right = app.right - px("--space-xl", 16);
+    return { left: right - width, right, top: app.top + px("--shell-top", 76), bottom: app.bottom - BOTTOM_GAP };
+  }
+
+  /** A pane that landed on the column or on another pane docks as the newest. */
+  function resolveOverlaps() {
+    const column = columnRect();
+    const free = cards.filter((el) => shown(el) && !docked(el));
+    for (const el of free) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0) continue;
+      const covers = intersects(rect, column) || cards.some((other) => other !== el && shown(other) && !docked(other) && other.getBoundingClientRect().width > 0 && intersects(rect, other.getBoundingClientRect()));
+      if (!covers) continue;
+      el.style.left = "";
+      el.style.top = "";
+      placementOf(el)?.forget();
     }
   }
+
+  function sync() {
+    resolveOverlaps();
+    const dockedNow = cards.filter((el) => shown(el) && docked(el));
+    // Panes that left the column drop out of the order; a newly docked one joins at the end (the newest).
+    order = [...order.filter((el) => dockedNow.includes(el)), ...dockedNow.filter((el) => !order.includes(el))];
+    const stack = String(order.length);
+    if (appEl.dataset.stack !== stack) appEl.dataset.stack = stack;
+
+    const top = px("--shell-top", 76);
+    const height = appEl.clientHeight - top - BOTTOM_GAP;
+    const foldedHeight = px("--agent-folded-height", 48);
+    const layout = stackLayout(
+      Math.max(0, height),
+      order.map((el) => ({ folded: el === agentEl && agentEl.dataset.collapsed === "true" })),
+      { foldedHeight, foldedGap: px("--space-md", 8) },
+    );
+    const total = Math.max(0, height);
+    for (const el of cards) {
+      const index = order.indexOf(el);
+      const topValue = index < 0 ? null : `${top + layout[index].top}px`;
+      const bottomValue = index < 0 ? null : `${BOTTOM_GAP + total - layout[index].top - layout[index].height}px`;
+      for (const [name, value] of [
+        ["--pane-top", topValue],
+        ["--pane-bottom", bottomValue],
+      ]) {
+        if (value === null) {
+          if (el.style.getPropertyValue(name) !== "") el.style.removeProperty(name);
+        } else if (el.style.getPropertyValue(name) !== value) el.style.setProperty(name, value);
+      }
+    }
+    // A free Agent bar that unfolds grows down to the window's bottom edge: its top keeps it at least CARD_MIN_HEIGHT tall.
+    if (!docked(agentEl) && agentEl.dataset.collapsed === "false") {
+      const maxTop = window.innerHeight - BOTTOM_GAP - CARD_MIN_HEIGHT;
+      const agentTop = parseFloat(agentEl.style.top);
+      if (Number.isFinite(agentTop) && agentTop > maxTop) agentEl.style.top = `${Math.max(0, maxTop)}px`;
+    }
+  }
+
+  /** A docked pane's arrow key takes it out of the column (left only); a free one moves as usual and docks when it touches another pane. */
+  function undockOnKey(evt) {
+    const el = evt.currentTarget;
+    if (!docked(el) || !evt.target.classList?.contains("float-grip")) return;
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(evt.key) || evt.ctrlKey || evt.metaKey || evt.altKey) return;
+    evt.preventDefault();
+    evt.stopPropagation();
+    if (evt.key !== "ArrowLeft") return;
+    const rect = el.getBoundingClientRect();
+    const placement = placementOf(el);
+    placement?.moveTo({ left: rect.left - rect.width - px("--space-xl", 16), top: rect.top });
+    placement?.save();
+  }
+
   const observer = new MutationObserver(sync);
   observer.observe(agentEl, { attributes: true, attributeFilter: ["style", "data-collapsed"] });
   observer.observe(panelEl, { attributes: true, attributeFilter: ["style", "hidden"] });
   observer.observe(appEl, { attributes: true, attributeFilter: ["data-shell-view"] });
+  for (const el of cards) {
+    el.addEventListener(CARD_PLACED_EVENT, sync);
+    el.addEventListener("keydown", undockOnKey, true);
+  }
   window.addEventListener("resize", sync);
   sync();
   return { sync };

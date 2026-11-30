@@ -38,7 +38,8 @@ export function createToolPanels({ panelEl, titleEl, contextEl, closeEl, gripEl,
   /** @type {PanelId | null} */
   let shown = null;
 
-  makeCardDraggable({ cardEl: panelEl, gripEl, storage, key: "artisign.tool-panel.position", label: "Panel", liveEl });
+  // CHR-1321: the place is remembered per pane type (a docked pane stores none and opens in the right column).
+  const drag = makeCardDraggable({ cardEl: panelEl, gripEl, storage, key: () => `artisign.tool-panel.position.${shown ?? "none"}`, label: "Panel", liveEl });
 
   function effective() {
     return opened ?? (comparing ? "compare" : null);
@@ -53,6 +54,7 @@ export function createToolPanels({ panelEl, titleEl, contextEl, closeEl, gripEl,
     if (next === null) delete panelEl.dataset.panel;
     else panelEl.dataset.panel = next;
     for (const [id, section] of Object.entries(sections)) section.hidden = id !== next;
+    if (next !== null) drag.restore();
     if (next !== null) {
       titleEl.textContent = PANELS[next].title;
       contextEl.textContent = "";

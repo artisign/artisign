@@ -74,6 +74,7 @@ const nativeAddEventListener = document.addEventListener.bind(document);
 beforeEach(() => {
   memoryStorage.clear();
   vi.resetModules();
+  history.replaceState(null, "", location.pathname); // the Use Cases route of an earlier test must not open the tab (CHR-1327)
   document.body.innerHTML = bodyHtml;
   documentListeners = [];
   document.addEventListener = (type, fn, opts) => {

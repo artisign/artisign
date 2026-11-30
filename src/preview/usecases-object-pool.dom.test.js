@@ -77,11 +77,12 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-describe("page and sub-nav", () => {
-  it("shows the Data objects tab as the current one under a bare header with New data object", async () => {
+describe("page", () => {
+  it("shows the Data objects view under a bare header with a visible h1 and New data object; the view switch has it selected", async () => {
     await openPool();
-    expect($$('nav[aria-label="Pools"] a[aria-current="page"]').map((a) => a.dataset.pool)).toEqual(["objects"]);
-    expect($("h1.uc-pool-title").textContent).toBe("Data objects pool");
+    expect($$("#uc-view-switch [aria-selected=true]").map((t) => t.dataset.view)).toEqual(["objects"]);
+    expect($('nav[aria-label="Pools"]')).toBeNull(); // CHR-1327: the in-panel tab bar is gone
+    expect($("h1.uc-pool-title").textContent).toBe("Data objects");
     expect($(".uc-pool-header").dataset.variant).toBe("pool-bare");
     expect($(".uc-pool-band")).toBeNull();
     expect($(".uc-root").dataset.shell).toBe("pool");

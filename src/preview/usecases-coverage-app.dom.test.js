@@ -61,6 +61,7 @@ const escape = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: 
 beforeEach(() => {
   memory.clear();
   vi.resetModules();
+  history.replaceState(null, "", location.pathname); // the Use Cases route of an earlier test must not open the tab (CHR-1327)
   document.body.innerHTML = bodyHtml;
   cases = [{ ...rawUseCase, id: "map-step", variants: undefined }];
   stubDaemon();
@@ -68,7 +69,7 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("the Coverage tool's states", () => {
-  it("is a toggle button with the grid_on icon, after Show resolved and before the pools", async () => {
+  it("is a toggle button with the grid_on icon, at the bottom, after Show resolved and the section separator", async () => {
     await import("./app.js");
     await flush();
     const tools = $$("#tool-bar-tools > *").map((el) => el.id);
@@ -76,7 +77,8 @@ describe("the Coverage tool's states", () => {
     expect(tool().querySelector(".icon").textContent).toBe("grid_on");
     expect(tool().textContent.trim()).toBe("grid_on"); // icon only
     expect(tools.indexOf("coverage-tool-toggle")).toBeGreaterThan(tools.indexOf("resolved-toggle"));
-    expect(tools.indexOf("coverage-tool-toggle")).toBeLessThan(tools.indexOf("personas-tool-toggle"));
+    expect(tools.indexOf("tool-section-sep")).toBe(tools.indexOf("coverage-tool-toggle") - 1); // CHR-1327: the section's tools come after a separator
+    expect(tools.at(-1)).toBe("coverage-tool-toggle");
   });
 
   it("is greyed out on Screens and on the Board: only on Use Cases", async () => {
@@ -111,7 +113,7 @@ describe("the Coverage tool's states", () => {
     $("#uc-list-card-fold").click();
     await flush();
     expect(tool().hasAttribute("aria-disabled")).toBe(false);
-    $("#personas-tool-toggle").click();
+    $("#uc-view-tab-personas").click();
     await flush();
     expect(tool().getAttribute("aria-disabled")).toBe("true");
   });

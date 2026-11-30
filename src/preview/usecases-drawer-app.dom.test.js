@@ -83,6 +83,7 @@ const coverageTool = () => $("#coverage-tool-toggle");
 beforeEach(() => {
   memory.clear();
   vi.resetModules();
+  history.replaceState(null, "", location.pathname); // the Use Cases route of an earlier test must not open the tab (CHR-1327)
   installDialogStubs();
   document.body.innerHTML = bodyHtml;
   calls = [];
@@ -224,7 +225,7 @@ describe("closing", () => {
 
   it("opening a pool closes it", async () => {
     await openDrawer("one-a");
-    $("#personas-tool-toggle").click();
+    $("#uc-view-tab-personas").click();
     await flush();
     expect($("#tool-panel").hidden).toBe(true);
   });

@@ -113,11 +113,9 @@ const openTab = async () => {
   $('[data-view="usecases"]').click();
   await flush();
 };
-/** Shows a section the way a person does (CHR-1304): a pool through its tool in the tool bar, the case list by pressing the open pool's tool again. Pressing the tool of the pool that is open would leave it, so this only presses when the section is not showing. */
+/** Shows a section the way a person does (CHR-1327): through its tab of the view switch under the view tabs. */
 const goTo = (section) => {
-  const open = ["personas", "world", "objects"].find((key) => $(`#${key}-tool-toggle`).getAttribute("aria-pressed") === "true");
-  if (open === section || (open === undefined && section === "cases")) return;
-  $(`#${section === "cases" ? open : section}-tool-toggle`).click();
+  $(`#uc-view-tab-${section}`).click(); // the selected tab does nothing
 };
 const useCaseCalls = () => calls.filter((c) => c.tool && /use_case|personas|delete_entity/.test(c.tool) || c.path === "/api/use-case");
 
@@ -126,6 +124,7 @@ const caseOf = (i, group, status = "draft") => ({ ...rawUseCase, id: `uc-${i}`, 
 beforeEach(() => {
   memoryStorage.clear();
   vi.resetModules();
+  history.replaceState(null, "", location.pathname); // the Use Cases route of an earlier test must not open the tab (CHR-1327)
   document.body.innerHTML = bodyHtml;
   screens = [{ name: "editor", tags: [], notes: "" }];
   store = null;
@@ -217,14 +216,15 @@ describe("with use cases", () => {
     const card = () => $("#uc-list-card");
     const button = () => $("#uc-list-button");
 
-    it("with a case open the card is folded to the list button with the total count", async () => {
+    it("with a case open the card is folded to the icon-only list button", async () => {
       await import("./app.js");
       await flush();
       await openTab();
       expect(card().hidden).toBe(true);
       expect(button().hidden).toBe(false);
-      expect(button().textContent).toBe("format_list_bulleted3");
-      expect(button().getAttribute("aria-label")).toBe("Use cases, 3. Unfold the list");
+      expect(button().textContent).toBe("format_list_bulleted"); // icon only: the count is on the Use cases tab of the view switch
+      expect(button().getAttribute("aria-label")).toBe("Unfold the use case list");
+      expect($("#uc-view-tab-cases").getAttribute("aria-label")).toBe("Use cases, 3");
       expect(button().getAttribute("aria-controls")).toBe("uc-list-card");
       expect(button().getAttribute("aria-expanded")).toBe("false");
       expect($("#usecases-view .uc-side .uc-side-panel[data-section=cases]")).toBe(null); // no longer a column of the side bar
@@ -323,7 +323,7 @@ describe("with use cases", () => {
       await openTab();
       expect($("#uc-add").hidden).toBe(true);
       expect($("#uc-list-card-new")).not.toBe(null);
-      $("#personas-tool-toggle").click();
+      $("#uc-view-tab-personas").click();
       await flush();
       expect($("#uc-add").hidden).toBe(false); // the pools keep their own "+"
     });
@@ -332,11 +332,11 @@ describe("with use cases", () => {
       await import("./app.js");
       await flush();
       await openTab();
-      $("#personas-tool-toggle").click(); // the Personas tool of the tool bar opens the pool
+      $("#uc-view-tab-personas").click(); // the Personas tab of the view switch opens the pool
       await flush();
       expect(card().hidden).toBe(true);
       expect(button().hidden).toBe(true);
-      $("#personas-tool-toggle").click(); // pressed again: back to the cases
+      $("#uc-view-tab-cases").click(); // the Use cases tab: back to the cases
       await flush();
       expect(button().hidden).toBe(false);
       $('[data-view="screens"]').click();
@@ -1027,55 +1027,130 @@ describe("world pool", () => {
   });
 });
 
-describe("pool sub-nav and the tool bar (CHR-1312)", () => {
+describe("the view switch (CHR-1327)", () => {
   beforeEach(() => {
     store = { personas, dimensions, objects, cases: [caseOf(1, "mapping/elements")] };
   });
-  const pressed = () => ["personas", "world", "objects"].filter((key) => $(`#${key}-tool-toggle`).getAttribute("aria-pressed") === "true");
+  const selected = () => [...document.querySelectorAll("#uc-view-switch [role=tab]")].filter((t) => t.getAttribute("aria-selected") === "true").map((t) => t.dataset.view);
 
-  it("a link of the sub-nav presses the matching tool, and the other way round", async () => {
+  it("is a tablist of four tabs under the view tabs, on the Use Cases tab only, each with its count and the current one selected", async () => {
     await import("./app.js");
     await flush();
+    expect($("#uc-view-switch-anchor").hidden).toBe(true);
     await openTab();
-    goTo("personas");
+    expect($("#uc-view-switch-anchor").hidden).toBe(false);
+    const bar = $("#uc-view-switch");
+    expect(bar.getAttribute("role")).toBe("tablist");
+    expect(bar.getAttribute("aria-label")).toBe("Use Cases views");
+    expect(bar.getAttribute("focusgroup")).toBe("tablist inline nomemory");
+    expect([...bar.querySelectorAll("[role=tab]")].map((t) => t.getAttribute("aria-label"))).toEqual(["Use cases, 1", `Personas, ${personas.length}`, "World, 0", `Data objects, ${objects.length}`]);
+    expect(selected()).toEqual(["cases"]);
+    expect([...bar.querySelectorAll("[role=tab]")].map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]); // one tab stop
+    $('[data-view="screens"]').click();
     await flush();
-    expect(pressed()).toEqual(["personas"]);
-    expect($('nav[aria-label="Pools"] a[aria-current="page"]').dataset.pool).toBe("personas");
-    $('nav[aria-label="Pools"] a[data-pool="objects"]').click();
-    await flush();
-    expect(pressed()).toEqual(["objects"]);
-    goTo("personas");
-    await flush();
-    expect($('nav[aria-label="Pools"] a[aria-current="page"]').dataset.pool).toBe("personas");
-    expect($("#uc-personas-nav").hidden).toBe(false);
+    expect($("#uc-view-switch-anchor").hidden).toBe(true);
   });
 
-  it("pressing the pressed tool again returns to the storyboard (the case), and the pool shell goes away", async () => {
+  it("a tab opens its view and selects it; the selected tab does nothing; Use cases brings the open case back", async () => {
     await import("./app.js");
     await flush();
     await openTab();
     goTo("personas");
     await flush();
-    $("#personas-tool-toggle").click();
+    expect(selected()).toEqual(["personas"]);
+    expect($("h1.uc-pool-title").textContent).toBe("Personas");
+    expect($("#uc-personas-nav").hidden).toBe(false);
+    expect($('nav[aria-label="Pools"]')).toBeNull(); // the in-panel tab bar is gone
+    goTo("objects");
     await flush();
-    expect(pressed()).toEqual([]);
+    expect(selected()).toEqual(["objects"]);
+    expect($("#uc-view-tab-objects").tabIndex).toBe(0);
+    const before = $(".uc-root").innerHTML;
+    $("#uc-view-tab-objects").click();
+    await flush();
+    expect($(".uc-root").innerHTML).toBe(before);
+    goTo("cases");
+    await flush();
+    expect(selected()).toEqual(["cases"]);
     expect($("#uc-personas-nav").hidden).toBe(true);
     expect($(".uc-root").dataset.shell).toBe("");
     expect($(".sb-title")).not.toBeNull(); // the open case is back
   });
 
-  it("the nav card follows the tab: hidden with the Use Cases tab", async () => {
+  it("arrow keys move between the tabs without activating them; Home and End jump", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    const tab = (id) => $(`#uc-view-tab-${id}`);
+    tab("cases").focus();
+    tab("cases").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement).toBe(tab("personas"));
+    expect(selected()).toEqual(["cases"]);
+    tab("personas").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(document.activeElement).toBe(tab("objects"));
+    tab("objects").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement).toBe(tab("cases")); // wraps
+    tab("objects").click();
+    await flush();
+    expect(selected()).toEqual(["objects"]);
+    expect(document.activeElement).not.toBe($("#uc-pool-find")); // the tabs keep the focus
+  });
+
+  it("keeps each view's state: the search of a pool survives a trip through the other views", async () => {
     await import("./app.js");
     await flush();
     await openTab();
     goTo("personas");
     await flush();
-    expect($("#uc-personas-nav").hidden).toBe(false);
+    const find = $("#uc-personas-nav input[type=search]");
+    find.value = "zzz";
+    find.dispatchEvent(new Event("input", { bubbles: true }));
+    goTo("world");
+    await flush();
+    goTo("personas");
+    await flush();
+    expect($("#uc-personas-nav input[type=search]").value).toBe("zzz");
+  });
+
+  it("puts the view in the URL, so a reload or a link opens it; back steps to the previous view", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    expect(location.hash).toBe("#/usecases");
+    goTo("world");
+    await flush();
+    expect(location.hash).toBe("#/usecases/world");
+    goTo("objects");
+    await flush();
+    expect(location.hash).toBe("#/usecases/data-objects");
+    history.back();
+    await new Promise((r) => setTimeout(r, 50));
+    await flush();
+    expect(selected()).toEqual(["world"]);
     $('[data-view="screens"]').click();
     await flush();
-    expect($("#uc-personas-nav").hidden).toBe(true);
+    expect(location.hash).toBe("");
+  });
+
+  it("Back and Forward across a tab switch never leave the Use Cases tab with a bare URL", async () => {
+    await import("./app.js");
+    await flush();
     await openTab();
-    expect($("#uc-personas-nav").hidden).toBe(false);
+    goTo("personas");
+    await flush();
+    $('[data-view="screens"]').click(); // replaces the personas entry with the bare URL
+    await flush();
+    const settle = async () => {
+      await new Promise((r) => setTimeout(r, 50));
+      await flush();
+    };
+    history.back();
+    await settle();
+    expect($('[data-view="usecases"]').getAttribute("aria-pressed")).toBe("true");
+    history.forward(); // the bare entry
+    await settle();
+    expect($('[data-view="usecases"]').getAttribute("aria-pressed")).toBe("true"); // still on screen, so also in the URL
+    expect(location.hash).toMatch(/^#\/usecases/);
   });
 });
 

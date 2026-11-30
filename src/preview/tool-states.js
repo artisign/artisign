@@ -1,9 +1,9 @@
 // CHR-1268 — which tools of the side tool bar apply where. A tool that is meant for the current view but cannot act right now is greyed out (`aria-disabled`, still focusable) and its hint says why. A tool that has no function in the view at all is hidden (CHR-1283: `views`). Pure: app.js hands in the view state and applies the answer.
 
 /**
- * The tool bar's config (CHR-1283, CHR-1288), in display order. `group: "canvas"` is for tools that act on the elements of the canvas (the top section), `group: "panel"` for tools that open a panel or switch what a panel shows, `group: "pool"` for the Use Cases view's pools (CHR-1304: they switch which section the view shows); a divider sits between the groups. `views` lists the views a tool shows in; without it the tool shows everywhere (greyed where it cannot act). A new tool goes into one of the two groups by the same rule.
- * @typedef {"comment" | "inspect" | "flow" | "clusters" | "collapseAll" | "notes" | "comments" | "showResolved" | "coverage" | "personas" | "world" | "objects"} ToolKey
- * @type {readonly { key: ToolKey, group: "canvas" | "panel" | "pool", views?: readonly string[] }[]}
+ * The tool bar's config (CHR-1283, CHR-1288), in display order. `group: "canvas"` is for tools that act on the elements of the canvas (the top section), `group: "panel"` for tools that open a panel or switch what a panel shows, `group: "section"` for the tools of the current tab's own section, at the bottom after a separator (CHR-1327: Coverage on Use Cases; the Use Cases views are no tools, they live in the view switch under the view tabs); a divider sits between the groups. `views` lists the views a tool shows in; without it the tool shows everywhere (greyed where it cannot act). A new tool goes into one of the two groups by the same rule.
+ * @typedef {"comment" | "inspect" | "flow" | "clusters" | "collapseAll" | "notes" | "comments" | "showResolved" | "coverage"} ToolKey
+ * @type {readonly { key: ToolKey, group: "canvas" | "panel" | "section", views?: readonly string[] }[]}
  */
 export const TOOLS = [
   { key: "comment", group: "canvas" },
@@ -14,18 +14,8 @@ export const TOOLS = [
   { key: "notes", group: "panel" },
   { key: "comments", group: "panel" },
   { key: "showResolved", group: "panel", views: ["screens", "board"] },
-  { key: "coverage", group: "panel" },
-  { key: "personas", group: "pool", views: ["usecases"] },
-  { key: "world", group: "pool", views: ["usecases"] },
-  { key: "objects", group: "pool", views: ["usecases"] },
+  { key: "coverage", group: "section" },
 ];
-
-/** The Use Cases pools a tool opens: the tool's key is the section id of src/preview/usecases.js, its label the tool's name. */
-export const POOL_TOOLS = /** @type {const} */ ([
-  { key: "personas", label: "Personas" },
-  { key: "world", label: "World" },
-  { key: "objects", label: "Data objects" },
-]);
 
 /**
  * Whether a tool shows in a view; a hidden tool takes no space and no key.
@@ -84,7 +74,7 @@ function coverageToolState({ view, coverageAvailable = false }) {
 
 /**
  * @param {{ view: string, showMockup: boolean, comparing: boolean, hasScreen: boolean, board?: BoardToolView, coverageAvailable?: boolean }} where `showMockup`: a mockup shows in the Screens view; `comparing`: Compare is on; `hasScreen`: a screen is open; `board`: the Board's state (only read there); `coverageAvailable`: a use case is open in the storyboard (only read in Use Cases)
- * @returns {Record<"comment" | "inspect" | "notes" | "comments" | "flow" | "coverage", ToolState> & Partial<Record<"showResolved" | "clusters" | "collapseAll" | "personas" | "world" | "objects", ToolState>>}
+ * @returns {Record<"comment" | "inspect" | "notes" | "comments" | "flow" | "coverage", ToolState> & Partial<Record<"showResolved" | "clusters" | "collapseAll", ToolState>>}
  */
 export function toolStates(where) {
   return { ...viewToolStates(where), coverage: coverageToolState(where) };
@@ -93,8 +83,7 @@ export function toolStates(where) {
 function viewToolStates({ view, showMockup, comparing, hasScreen, board }) {
   if (view === "usecases" || view === "design-system") {
     const reason = "Not available in this view";
-    const greyed = { comment: no(reason), inspect: no(reason), notes: no(reason), comments: no(reason), flow: no(reason) };
-    return view === "usecases" ? { ...greyed, personas: OK, world: OK, objects: OK } : greyed;
+    return { comment: no(reason), inspect: no(reason), notes: no(reason), comments: no(reason), flow: no(reason) };
   }
   if (view === "board") return boardToolStates(board ?? { commentsOn: false, tileCount: 0, openCount: 0, edgesOn: true, clustersOn: true, anyExpanded: false });
   if (showMockup) {

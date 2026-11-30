@@ -1,4 +1,4 @@
-// CHR-1305 — the Use Cases tab's left card (design `nav-card` of `usecases-storyboard-list`, `list-button` of `usecases-storyboard`). Unfolded it is a floating card with the list (search, filters, sort, tree) in its body; folded it is the list button with the case count. The card only owns its frame and its fold state; the list panel fills `bodyEl`, the controller (usecases.js) decides when the card folds.
+// CHR-1305 — the Use Cases tab's left card (design `nav-card` of `usecases-storyboard-list`, `list-button` of `usecases-storyboard`). Unfolded it is a floating card with the list (search, filters, sort, tree) in its body; folded it is the list button (icon only: the case count is on the Use cases tab of the view switch, CHR-1327). The card only owns its frame and its fold state; the list panel fills `bodyEl`, the controller (usecases.js) decides when the card folds.
 
 import { h, icon } from "./usecases-dom.js";
 
@@ -29,11 +29,10 @@ export function createListCard({ parent, onNew, onFoldChange }) {
     live,
     bodyEl,
   );
-  const badge = h("span", { class: "uc-list-button-count", "aria-hidden": "true" }, "0");
   const buttonEl = h("button", { type: "button", class: "uc-list-button", id: "uc-list-button", "aria-controls": "uc-list-card", "aria-expanded": "false", hidden: true, onClick: () => {
       onFoldChange(false);
       api.focusList();
-    } }, icon("format_list_bulleted", "uc-list-button-icon"), badge);
+    } }, icon("format_list_bulleted", "uc-list-button-icon"));
   parent.append(cardEl, buttonEl);
 
   function draw() {
@@ -42,11 +41,10 @@ export function createListCard({ parent, onNew, onFoldChange }) {
     cardEl.dataset.collapsed = "false";
     buttonEl.hidden = !(shown && folded && foldable);
     foldButton.hidden = !foldable;
-    const label = `Use cases, ${count}. Unfold the list`;
+    const label = "Unfold the use case list";
     buttonEl.setAttribute("aria-label", label);
     buttonEl.setAttribute("data-tooltip", label);
     countEl.textContent = String(count);
-    badge.textContent = String(count);
     // The folded button sits where the card was left (dragged or not).
     if (!buttonEl.hidden) {
       buttonEl.style.left = cardEl.style.left;

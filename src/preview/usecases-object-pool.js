@@ -5,7 +5,7 @@
 
 import { h, icon } from "./usecases-dom.js";
 import { plural, formatCount, fieldTypeLabel, formatValue } from "./usecases-data.js";
-import { createPoolNav, poolHeader, poolTabs, poolAction, poolCounts } from "./usecases-pool-shell.js";
+import { createPoolNav, poolHeader, poolAction } from "./usecases-pool-shell.js";
 
 /** What the find field searches: id, name, description and the field names. */
 export function matchesObjectQuery(object, query) {
@@ -49,7 +49,7 @@ function objectCard(object, onEdit) {
 }
 
 /**
- * @param {{ parent: HTMLElement, getPool: () => any, handlers: { onGo: (pool: string) => void, onNew: () => void, onEdit: (id: string) => void } }} args
+ * @param {{ parent: HTMLElement, getPool: () => any, handlers: { onNew: () => void, onEdit: (id: string) => void } }} args
  */
 export function createObjectPool({ parent, getPool, handlers }) {
   let query = "";
@@ -81,8 +81,7 @@ export function createObjectPool({ parent, getPool, handlers }) {
     const pool = getPool();
     const matches = pool.objects.filter((o) => matchesObjectQuery(o, query));
     const header = poolHeader({
-      title: "Data objects pool",
-      tabs: poolTabs({ current: "objects", counts: poolCounts(pool), onGo: handlers.onGo }),
+      title: "Data objects",
       sub: "What your use cases read and write. Inputs, outputs and step data point at these objects, and an entity or relationship type can too.",
       actions: [poolAction({ label: "New data object", iconName: "add_circle", variant: "confirm", onClick: () => handlers.onNew() })],
     });

@@ -1,0 +1,8 @@
+{
+  "notes": "Comment mode (C) on the storyboard, pane closed (Comments shows a badge with the open count). Existing pins dim to 45%.\n\n- Hover over a card: card hover outline with the card label (here Outcome).\n- Click a card: card-target outline plus a new-thread popover with the readable anchor label (Step 3 · Dana).\n- Only cards with a stored id are targets: case header, step, outcome, branch lane, branch step. Text inside a card is not a separate target.\n- The comment-mode banner sits above the zoom pill. Esc or C leaves the mode.\n- The Agent bar shows the agent waiting for the answer on its open question.",
+  "tags": [
+    "chr-1336"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "state"
+}

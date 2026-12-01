@@ -1,0 +1,8 @@
+{
+  "notes": "Comments on the Data objects pool, with a detached thread open. Pane scope \"Data objects\".\n\n- Anchor: data object card `data_object:<id>`. Pins centre on the card's top-right corner, outside the edit button.\n- Detached (the data object was deleted or its id changed): the pin moves to the pool header's top-left, the row uses the `detached` variant, and the popover shows the raw anchor struck through with the comment-detached-alert and \"Pick card\". Pick card enters comment mode; the next card clicked becomes the new anchor.\n- Detached rows sort first in the pane.\n- On the use case storyboard the detached pin sits on the case header's top-left instead.",
+  "tags": [
+    "chr-1336"
+  ],
+  "variant_of": "usecases-data-objects",
+  "variant_kind": "state"
+}

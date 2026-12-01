@@ -1,0 +1,8 @@
+{
+  "notes": "Comments on the World pool. Pane scope \"World\".\n\n- Anchors: constellation card `constellation:<id>`, entity row `entity:<id>`, relationship type row `relationship_type:<id>`, Project size cell `dimension:<id>`.\n- Table rows put the pin inside the row's trailing end, vertically centred (the top-right corner would cover the row above). The focused row gets the full-width `target-agent` outline.\n- The \"Persona dimensions\" summary cell has no stored id of its own and is not commentable; comment mode skips it.\n- Labels: Constellation · <name>, Entity · shop, Relationship · reviews. The node chip truncates the name, never the kind; the row's title carries the full label.",
+  "tags": [
+    "chr-1336"
+  ],
+  "variant_of": "usecases-world",
+  "variant_kind": "state"
+}

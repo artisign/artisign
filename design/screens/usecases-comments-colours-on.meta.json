@@ -1,0 +1,8 @@
+{
+  "notes": "Same state as usecases-comments with the setting \"Colour comments by author\" on (CHR-1335). Only the `--comment-*` / `--chrome-comment-*` bindings on the root change; layout, labels and pins are identical.",
+  "tags": [
+    "chr-1336"
+  ],
+  "variant_of": "usecases-comments",
+  "variant_kind": "state"
+}

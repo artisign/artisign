@@ -276,7 +276,7 @@ export async function fetchCompare(base, others, project) {
  * ("reanchor" | "reopen" | "delete") and `comment_id` it applies a thread
  * event instead; reanchor also takes `screen` and the DOM `node_id`.
  * Agents use the `reply_comment` / `create_comment` MCP tools.
- * @param {{ screen: string, node_id: string | null, text: string } | { mockup: string, variant: string, node_id: string | null, text: string } | { item: string, node_id: string, text: string } | { parent_id: string, text: string, resolved?: boolean } | { action: "reanchor" | "reopen" | "delete", comment_id: string, screen?: string, mockup?: string, variant?: string, item?: string, node_id?: string }} input
+ * @param {{ screen: string, node_id: string | null, text: string, offsets?: Record<string, { x: number, y: number }> } | { mockup: string, variant: string, node_id: string | null, text: string, offsets?: Record<string, { x: number, y: number }> } | { item: string, node_id: string, text: string } | { parent_id: string, text: string, resolved?: boolean } | { action: "reanchor" | "reopen" | "delete", comment_id: string, screen?: string, mockup?: string, variant?: string, item?: string, node_id?: string, offsets?: Record<string, { x: number, y: number }> }} input
  * @param {string} project see fetchScreens's own note — required here too.
  * @returns {Promise<{ ok: true } | { ok: false, message: string }>}
  */

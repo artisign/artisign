@@ -422,6 +422,70 @@ describe("/api/comments", () => {
     });
   });
 
+  // CHR-1344 / ADR-014 — the click point inside the anchor node.
+  describe("pin offsets", () => {
+    beforeEach(async () => {
+      await writeMockup(store, { mockup: "cart-options", variant: "a", mode: "create", html: `<section id="cart"><li id="item-1">Tea</li></section>` });
+    });
+
+    const threadsOf = async (q: string) => (await get(`/api/comments?${q}`)).json.threads as Array<{ offset?: { x: number; y: number } }>;
+
+    it("stores the offset of the clicked node, clamped and rounded, and GET returns it only when present", async () => {
+      const a = await post("/api/comments", { screen: "home", node_id: "n2", text: "a", offsets: { n2: { x: 0.123456, y: 4 }, n1: { x: 0.5, y: 0.5 } } });
+      expect(a.status).toBe(201);
+      expect(a.json.offset).toEqual({ x: 0.123, y: 1 });
+      await post("/api/comments", { screen: "home", node_id: "n1", text: "none" });
+      const threads = await threadsOf("screen=home");
+      expect(threads[0]!.offset).toEqual({ x: 0.123, y: 1 });
+      expect(threads[1]).not.toHaveProperty("offset");
+    });
+
+    it("uses the entry of the node the click maps to (an instance or slot owner), not the clicked id", async () => {
+      const a = await post("/api/comments", { screen: "pick", node_id: "chip-a", text: "a", offsets: { "chip-a": { x: 0.9, y: 0.9 }, picker: { x: 0.2, y: 0.3 } } });
+      expect(a.json.node_id).toBe("pick.picker");
+      expect(a.json.offset).toEqual({ x: 0.2, y: 0.3 });
+      const b = await post("/api/comments", { screen: "pick", node_id: "chip-a", text: "b", offsets: { "chip-a": { x: 0.9, y: 0.9 } } });
+      expect(b.status).toBe(201);
+      expect(b.json).not.toHaveProperty("offset");
+    });
+
+    it("stores a mockup node offset", async () => {
+      const a = await post("/api/comments", { mockup: "cart-options", variant: "a", node_id: "item-1", text: "a", offsets: { "item-1": { x: 0.5, y: 0.25 }, cart: { x: 0.1, y: 0.1 } } });
+      expect(a.json.offset).toEqual({ x: 0.5, y: 0.25 });
+      expect((await threadsOf("mockup=cart-options"))[0]!.offset).toEqual({ x: 0.5, y: 0.25 });
+    });
+
+    it("refuses a non-object, a non-numeric or non-finite value, and offsets without a node, on a reply or on an item", async () => {
+      const base = { screen: "home", node_id: "n2", text: "a" };
+      for (const offsets of ["x", [], null, { n2: 3 }, { n2: { x: "0.1", y: 0.1 } }, { n2: { x: 0.1 } }, { n2: { x: null, y: 0.1 } }]) {
+        expect((await post("/api/comments", { ...base, offsets })).status, JSON.stringify(offsets)).toBe(400);
+      }
+      const ok = { n2: { x: 0.1, y: 0.1 } };
+      expect((await post("/api/comments", { screen: "home", node_id: null, text: "a", offsets: ok })).status).toBe(400);
+      expect((await post("/api/comments", { screen: "home", text: "a", offsets: ok })).status).toBe(400);
+      const root = await post("/api/comments", base);
+      expect((await post("/api/comments", { parent_id: root.json.id, text: "r", offsets: ok })).status).toBe(400);
+      expect((await post("/api/comments", { item: "persona:member-ana", text: "q", offsets: ok })).status).toBe(400);
+    });
+
+    it("a preview reanchor stores the new click offset; a reanchor without one clears it", async () => {
+      const root = await post("/api/comments", { screen: "home", node_id: "n2", text: "a", offsets: { n2: { x: 0.2, y: 0.2 } } });
+      const id = root.json.id as string;
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, screen: "home", node_id: "n1", offsets: { n1: { x: 0.7, y: 0.6 } } })).status).toBe(200);
+      expect((await threadsOf("screen=home"))[0]!.offset).toEqual({ x: 0.7, y: 0.6 });
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, screen: "home", node_id: "n2" })).status).toBe(200);
+      expect((await threadsOf("screen=home"))[0]).not.toHaveProperty("offset");
+    });
+
+    it("refuses bad offsets on a reanchor, and offsets on other actions", async () => {
+      const root = await post("/api/comments", { screen: "home", node_id: "n2", text: "a" });
+      const id = root.json.id as string;
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, screen: "home", node_id: "n1", offsets: { n1: { x: Number.NaN, y: 1 } } })).status).toBe(400);
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, screen: "home", node_id: "n1", offsets: 4 })).status).toBe(400);
+      expect((await post("/api/comments", { action: "reopen", comment_id: id, offsets: { n1: { x: 0, y: 0 } } })).status).toBe(400);
+    });
+  });
+
   // CHR-1337 / ADR-013 — use-case item threads and the scope=usecases selector.
   describe("use-case item threads", () => {
     beforeEach(async () => {

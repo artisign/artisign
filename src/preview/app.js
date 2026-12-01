@@ -556,7 +556,7 @@ const boardCanvas = createCommentCanvas({
     setMode: (on) => {
       if (on !== (activeMode === "comment")) setMode("comment");
     },
-    create: (nodeId, text, screen) => (screen === null ? Promise.resolve({ ok: false, message: "No screen is open." }) : boardCommentAction({ screen, node_id: nodeId, text })),
+    create: (nodeId, text, screen, offsets) => (screen === null ? Promise.resolve({ ok: false, message: "No screen is open." }) : boardCommentAction({ screen, node_id: nodeId, text, ...(offsets ? { offsets } : {}) })),
     reply: (rootId, text) => boardCommentAction({ parent_id: rootId, text }),
     resolve: (rootId) => boardCommentAction({ parent_id: rootId, text: "", resolved: true }),
     reopen: (rootId) => boardCommentAction({ action: "reopen", comment_id: rootId }),
@@ -594,7 +594,7 @@ const boardPicker = createBoardPicker({
   },
   onPick: (hit, el) => {
     if (activeMode === "comment") {
-      if (hit && el) boardCanvas.pick(hit.screen, commentTarget(hit.doc, el)); // empty board space does nothing
+      if (hit && el) boardCanvas.pick(hit.screen, commentTarget(hit.doc, el), { x: hit.x, y: hit.y }); // empty board space does nothing
     } else if (activeMode === "inspect") {
       if (boardZoom < TOOL_MIN_ZOOM) return;
       const target = hit ? inspectTarget(hit.doc, el) : null;
@@ -2485,19 +2485,20 @@ const commentCanvas = createCommentCanvas({
     setMode: (on) => {
       if (on !== (activeMode === "comment")) setMode("comment");
     },
-    create: (nodeId, text, variant) => {
-      if (currentMockup !== null && variant !== null) return commentAction({ mockup: currentMockup, variant, node_id: nodeId, text });
+    create: (nodeId, text, variant, offsets) => {
+      const extra = offsets ? { offsets } : {};
+      if (currentMockup !== null && variant !== null) return commentAction({ mockup: currentMockup, variant, node_id: nodeId, text, ...extra });
       if (!currentScreen) return Promise.resolve({ ok: false, message: "No screen is open." });
-      return commentAction({ screen: currentScreen, node_id: nodeId, text });
+      return commentAction({ screen: currentScreen, node_id: nodeId, text, ...extra });
     },
     reply: (rootId, text) => commentAction({ parent_id: rootId, text }),
     resolve: (rootId) => commentAction({ parent_id: rootId, text: "", resolved: true }),
     reopen: (rootId) => commentAction({ action: "reopen", comment_id: rootId }),
     remove: (rootId) => commentAction({ action: "delete", comment_id: rootId }),
-    reanchor: (rootId, domId, variant) =>
+    reanchor: (rootId, domId, variant, offsets) =>
       currentMockup !== null && variant !== null
-        ? commentAction({ action: "reanchor", comment_id: rootId, mockup: currentMockup, variant, node_id: domId })
-        : commentAction({ action: "reanchor", comment_id: rootId, screen: currentScreen ?? "", node_id: domId }),
+        ? commentAction({ action: "reanchor", comment_id: rootId, mockup: currentMockup, variant, node_id: domId, ...(offsets ? { offsets } : {}) })
+        : commentAction({ action: "reanchor", comment_id: rootId, screen: currentScreen ?? "", node_id: domId, ...(offsets ? { offsets } : {}) }),
     copy: (text) => {
       void navigator.clipboard?.writeText(text).catch(() => {});
     },

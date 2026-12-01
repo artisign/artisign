@@ -15,7 +15,7 @@
 // answer and the actions.
 
 import { icon } from "./icons.js";
-import { authorLabel, bareId, numberThreads, pinnedThreads, placePopover, relativeTime, threadKind } from "./comment-canvas.js";
+import { authorLabel, bareId, offsetSpot, numberThreads, pinnedThreads, placePopover, relativeTime, threadKind } from "./comment-canvas.js";
 import { OVERVIEW_ZOOM_BELOW } from "./board.js";
 
 const PIN_SIZE = 24;
@@ -80,7 +80,7 @@ function plural(n, noun) {
 // ---------------------------------------------------------------------------
 
 /**
- * @typedef {{ id: string, screen: string, node_id: string | null, author: "human" | "agent", agent?: string, status: "open" | "resolved", detached: boolean, reply_count: number }} BoardThread
+ * @typedef {{ id: string, screen: string, node_id: string | null, offset?: { x: number, y: number }, author: "human" | "agent", agent?: string, status: "open" | "resolved", detached: boolean, reply_count: number }} BoardThread
  * @typedef {{ id: string, screen?: string, node_id: string | null, text: string, author: "human" | "agent", agent?: string, parent_id: string | null, resolved: boolean, ts: string }} BoardRecord
  * @typedef {{ type: "list", screen: string }} Active the thread list a count dot opens
  */
@@ -197,10 +197,12 @@ export function createBoardComments({ layerEl, surfaceEl, geometry, onOpenInScre
         const id = bareId(t.node_id);
         const eb = elementBox(g, tile, id);
         if (!eb) continue; // not in the tile's document (yet): the next layout() places it
-        const index = perElement.get(id) ?? 0;
-        perElement.set(id, index + 1);
+        // ADR-014: a pin with a click offset sits at that point of the element's box and takes no place in the corner stack.
+        const index = t.offset ? 0 : (perElement.get(id) ?? 0);
+        if (!t.offset) perElement.set(id, index + 1);
+        const spot = t.offset ? offsetSpot(eb, t.offset) : { x: eb.right - index * STACK_STEP, y: eb.top };
         // An element on the tile's top edge would put its pin into the name row above (chips, label): the pin stays inside the tile.
-        placed.push({ t, x: eb.right - index * STACK_STEP, y: Math.max(eb.top, box.top + PIN_SIZE / 2) });
+        placed.push({ t, x: spot.x, y: Math.max(spot.y, box.top + PIN_SIZE / 2) });
       }
       const open = placed.filter((p) => !p.t.detached);
       const groups = groupPins(open);

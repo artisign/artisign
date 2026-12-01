@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Store } from "../store/index.js";
-import { applyThreadAction, createComment, detachedRootIds, groupThreads, isItemTarget, isMockupTarget, isScreenTarget, readCommentRecordsWithStats, type CommentAnchor, type Thread } from "../tools/comments.js";
+import { applyThreadAction, type PinOffset, createComment, detachedRootIds, groupThreads, isItemTarget, isMockupTarget, isScreenTarget, readCommentRecordsWithStats, type CommentAnchor, type Thread } from "../tools/comments.js";
 import { resolveItemAnchor } from "../tools/comment-items.js";
 import { MOCKUP_NAME_RE, readVariantIds } from "../tools/mockup-ids.js";
 import { formatNodeRef } from "../tools/node-ref.js";
@@ -10,9 +10,27 @@ import { findFillById } from "../tools/patch.js";
 import type { ScreenDocument } from "../model/index.js";
 import { sendJson, readJsonBody, PayloadTooLargeError } from "./json.js";
 
-type CreateCommentBody = { item?: unknown; screen?: unknown; mockup?: unknown; variant?: unknown; node_id?: unknown; text?: unknown; parent_id?: unknown; resolved?: unknown; action?: unknown; comment_id?: unknown };
+type CreateCommentBody = { item?: unknown; screen?: unknown; mockup?: unknown; variant?: unknown; node_id?: unknown; text?: unknown; parent_id?: unknown; resolved?: unknown; action?: unknown; comment_id?: unknown; offsets?: unknown };
 
 const THREAD_ACTIONS = new Set(["reanchor", "reopen", "delete"]);
+
+/**
+ * ADR-014: validates the optional `offsets` map ({<domId>: {x, y}}) of a new
+ * node root or a `reanchor`. Undefined when absent; a string is the 400 message.
+ */
+function parseOffsets(raw: unknown): Map<string, PinOffset> | undefined | string {
+  if (raw === undefined) return undefined;
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "offsets must be an object of {x, y} per DOM id";
+  const out = new Map<string, PinOffset>();
+  for (const [id, v] of Object.entries(raw)) {
+    const o = v as { x?: unknown; y?: unknown } | null;
+    if (typeof o !== "object" || o === null || typeof o.x !== "number" || typeof o.y !== "number" || !Number.isFinite(o.x) || !Number.isFinite(o.y)) {
+      return `offsets["${id}"] needs finite numeric x and y`;
+    }
+    out.set(id, { x: o.x, y: o.y });
+  }
+  return out;
+}
 
 /**
  * Maps the DOM id comment mode clicked to the screen node a comment anchors
@@ -85,6 +103,7 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
         id: t.root.id,
         ...entryTarget(t),
         node_id: t.root.node_id,
+        ...(t.root.offset ? { offset: t.root.offset } : {}),
         author: t.root.author,
         ...(t.root.agent ? { agent: t.root.agent } : {}),
         status: t.status,
@@ -153,6 +172,11 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
     sendJson(res, 400, { code: "validation_failed", message: "parent_id must be a string" });
     return true;
   }
+  const offsets = parseOffsets(body.offsets);
+  if (typeof offsets === "string" || (offsets !== undefined && (hasParent || isItemRoot || body.node_id === undefined || body.node_id === null))) {
+    sendJson(res, 400, { code: "validation_failed", message: typeof offsets === "string" ? offsets : "offsets belongs to a new screen or mockup node comment (needs node_id; not item, not parent_id)" });
+    return true;
+  }
   if (body.resolved !== undefined && typeof body.resolved !== "boolean") {
     sendJson(res, 400, { code: "validation_failed", message: "resolved must be a boolean" });
     return true;
@@ -164,6 +188,7 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
     // target checked here — otherwise a typo'd screen/node id leaves an
     // orphaned record in the append-only log forever.
     let nodeId = (body.node_id as string | null | undefined) ?? null;
+    const clickedId = nodeId;
     if (isItemRoot) {
       // Use-case comments anchor to the §6 refs; node_id left out is the item itself (ADR-013).
       nodeId = (await resolveItemAnchor(store, { item: body.item as string, node: nodeId })).node_id;
@@ -191,6 +216,8 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
       text: typeof body.text === "string" ? body.text : "",
       parent_id: (body.parent_id as string | undefined) ?? null,
       resolved: body.resolved as boolean | undefined,
+      // ADR-014: the offset of the stored node — the clicked id, or the ancestor it mapped to.
+      ...(offsets && nodeId !== null && !hasParent && !isItemRoot ? offsetFor(offsets, isMockupRoot ? clickedId : nodeId) : {}),
     });
     sendJson(res, 201, comment);
   } catch (err) {
@@ -203,6 +230,11 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
   return true;
 }
 
+function offsetFor(offsets: Map<string, PinOffset>, id: string | null): { offset?: PinOffset } {
+  const o = id === null ? undefined : offsets.get(id);
+  return o ? { offset: o } : {};
+}
+
 async function handleThreadAction(res: ServerResponse, store: Store, body: CreateCommentBody): Promise<void> {
   if (typeof body.action !== "string" || !THREAD_ACTIONS.has(body.action)) {
     sendJson(res, 400, { code: "validation_failed", message: "action must be reanchor, reopen or delete" });
@@ -213,8 +245,14 @@ async function handleThreadAction(res: ServerResponse, store: Store, body: Creat
     return;
   }
   const action = body.action as "reanchor" | "reopen" | "delete";
+  const offsets = parseOffsets(body.offsets);
+  if (typeof offsets === "string" || (offsets !== undefined && (action !== "reanchor" || body.item !== undefined))) {
+    sendJson(res, 400, { code: "validation_failed", message: typeof offsets === "string" ? offsets : "offsets belongs to a screen or mockup reanchor" });
+    return;
+  }
   try {
     let anchor: CommentAnchor | undefined;
+    let offset: PinOffset | undefined;
     if (action === "reanchor") {
       if (typeof body.node_id !== "string" || (body.screen !== undefined && body.mockup !== undefined) || (body.item !== undefined && (body.screen !== undefined || body.mockup !== undefined))) {
         sendJson(res, 400, { code: "validation_failed", message: "reanchor needs node_id and either screen, mockup + variant, or item" });
@@ -233,17 +271,19 @@ async function handleThreadAction(res: ServerResponse, store: Store, body: Creat
         }
         const nodeId = await checkMockupNode(store, body.mockup, body.variant, body.node_id);
         anchor = { mockup: body.mockup, variant: body.variant, node_id: formatNodeRef(`mockup:${body.mockup}#${body.variant}`, nodeId!) };
+        offset = offsets?.get(body.node_id);
       } else if (typeof body.screen === "string") {
         const { doc } = await loadScreen(store, body.screen);
         const anchorId = resolveAnchorId(doc, body.node_id);
         if (anchorId === undefined) throw new ToolError("not_found", `node "${body.node_id}" was not found on screen "${body.screen}"`);
         anchor = { screen: body.screen, node_id: formatNodeRef(body.screen, anchorId) };
+        offset = offsets?.get(anchorId);
       } else {
         sendJson(res, 400, { code: "validation_failed", message: "reanchor needs node_id and either screen or mockup + variant" });
         return;
       }
     }
-    sendJson(res, 200, await applyThreadAction(store, { comment_id: body.comment_id, action, anchor }));
+    sendJson(res, 200, await applyThreadAction(store, { comment_id: body.comment_id, action, anchor, offset }));
   } catch (err) {
     if (err instanceof ToolError) {
       sendJson(res, err.code === "not_found" ? 404 : 400, { code: err.code, message: err.message });

@@ -75,6 +75,19 @@ describe("pins and chips", () => {
     expect(p[0].style.top).toBe("38px");
   });
 
+  it("puts a pin with a click offset at that point of the element's box, takes it out of the corner stack, and keeps an offset-less one in the corner (CHR-1344)", () => {
+    const board = setup();
+    board.setData({
+      comments: [],
+      threads: [thread("a", "one", "btn-a", { offset: { x: 0.5, y: 0.5 } }), thread("b", "one", "btn-a"), thread("c", "one", "btn-a", { offset: { x: 0, y: 1 } })],
+    });
+    // Tile "one" is half scale: btn-a is 50..100 x 50..70 on screen.
+    const at = (i) => [pins()[i].style.left, pins()[i].style.top];
+    expect(at(0)).toEqual(["63px", "48px"]); // centre (75, 60)
+    expect(at(1)).toEqual(["88px", "38px"]); // corner, index 0 (the offset pin took no place)
+    expect(at(2)).toEqual(["38px", "58px"]); // bottom-left (50, 70)
+  });
+
   it("shows no pin for resolved threads until Show resolved is on, and the resolved chip says they are hidden", () => {
     const board = setup();
     board.setData({ comments: [], threads: [thread("a", "one", "btn-a", { status: "resolved" }), thread("b", "one", "btn-b", { status: "resolved" })] });

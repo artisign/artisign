@@ -1,3 +1,5 @@
+import { AGENT_HEADER, BRIDGE_ID_HEADER, CLIENT_HEADER, cleanLabel } from "./agent-identity.js";
+
 /** One reachable daemon: the port its `/mcp` listens on. */
 export type BridgeDaemon = { port: number };
 
@@ -10,11 +12,22 @@ export type BridgeDeps = {
   /** Diagnostics — stderr only, stdout belongs to MCP. */
   warn: (line: string) => void;
   version: string;
+  /** One id per bridge process, minted at start; sent on every request so the daemon can tell agents apart. */
+  bridgeId: string;
+  /** `ARTISIGN_AGENT` from the MCP configuration, if set. */
+  agent?: string;
 };
 
 type JsonRpcId = string | number | null;
 
-const REQUEST_HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+const BASE_HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+
+/** The MCP client's name from the `initialize` request, or undefined for any other message. */
+function initializeClientName(message: { method?: unknown; params?: unknown }): string | undefined {
+  if (message.method !== "initialize") return undefined;
+  const info = (message.params as { clientInfo?: { name?: unknown } } | undefined)?.clientInfo;
+  return cleanLabel(info?.name);
+}
 
 const SEPARATOR = /\r?\n\r?\n/;
 
@@ -62,6 +75,11 @@ function createSseSplitter(onData: (data: string) => void): (text: string) => vo
 export function createBridge(deps: BridgeDeps): { handleMessage: (line: string) => Promise<void> } {
   let daemon: Promise<BridgeDaemon> | undefined;
   const warnedVersions = new Set<string>();
+  let clientName: string | undefined;
+  const agent = cleanLabel(deps.agent);
+  if (deps.agent !== undefined && deps.agent !== "" && agent === undefined) {
+    deps.warn("artisign: ARTISIGN_AGENT is ignored — use at most 64 printable ASCII characters");
+  }
 
   const connect = (): Promise<BridgeDaemon> => {
     daemon ??= deps.ensureDaemon().then(
@@ -95,7 +113,12 @@ export function createBridge(deps: BridgeDeps): { handleMessage: (line: string) 
 
   const post = async (line: string): Promise<Response> => {
     const { port } = await connect();
-    return deps.fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers: REQUEST_HEADERS, body: line });
+    return deps.fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers: {
+        ...BASE_HEADERS,
+        [BRIDGE_ID_HEADER]: deps.bridgeId,
+        ...(agent ? { [AGENT_HEADER]: agent } : {}),
+        ...(clientName ? { [CLIENT_HEADER]: clientName } : {}),
+      }, body: line });
   };
 
   const relay = async (res: Response): Promise<void> => {
@@ -119,7 +142,9 @@ export function createBridge(deps: BridgeDeps): { handleMessage: (line: string) 
     if (line.trim() === "") return;
     let id: JsonRpcId | undefined;
     try {
-      id = (JSON.parse(line) as { id?: JsonRpcId }).id;
+      const message = JSON.parse(line) as { id?: JsonRpcId; method?: unknown; params?: unknown };
+      id = message.id;
+      clientName = initializeClientName(message) ?? clientName;
     } catch {
       deps.warn("artisign: ignoring a line on stdin that is not JSON");
       return;

@@ -107,6 +107,22 @@ Replace `/opt/homebrew/bin` with the directory `which npx` shows. Quit and reope
 
 `artisign mcp` is a stdio bridge: it forwards every MCP message to the running background process and starts it if it is not running, so it is the same backend whichever client connects. It takes no project directory — the project is named in each tool call.
 
+**Naming the agent.** Every `artisign mcp` process mints one id when it starts and sends it with each request, so the preview can show one avatar per connected agent. The name next to it is the `ARTISIGN_AGENT` environment variable of that entry, or the MCP client's name when it is not set:
+
+```json
+{
+  "mcpServers": {
+    "artisign": {
+      "command": "npx",
+      "args": ["-y", "artisign@<version>", "mcp"],
+      "env": { "ARTISIGN_AGENT": "designer" }
+    }
+  }
+}
+```
+
+A client that connects to `http://127.0.0.1:<port>/mcp` directly, without the bridge, can send the name as a header (`"headers": { "x-artisign-agent": "designer" }`); it gets a name but no id. Names are limited to 64 printable ASCII characters. A subagent that refers to the `artisign` server by name shares its parent's bridge and shows up as the parent; to give a subagent its own avatar, define the server inline in its `mcpServers` with its own `ARTISIGN_AGENT`.
+
 **State and ports.** The port comes from `~/.artisign/config.json` or `--port N` on `start` and `serve` (a `settings.port` in a project's `artisign.json` is deprecated and ignored). Daemon-level state — that config plus the `daemon.lock` holding the running pid and port — lives in `~/.artisign`. Set `ARTISIGN_HOME` to move it somewhere else; that, together with `--port`, is what lets a second daemon run fully isolated from the first, which is worth doing before you try anything destructive against projects you care about.
 
 **Just trying it.** `npx artisign` runs it once without installing.

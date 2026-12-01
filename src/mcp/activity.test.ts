@@ -17,14 +17,31 @@ describe("deriveActivityEvent", () => {
     expect(evt.kind).toBe("write");
   });
 
-  it("classifies the use-case reads, a dry-run generate_personas as read, and the use-case writes as write, all without a target", () => {
+  it("classifies the use-case reads, a dry-run generate_personas as read, and the use-case writes as write, all without a target when the call is broad", () => {
     for (const tool of ["list_use_cases", "get_use_case", "suggest_use_case_variants"]) {
-      expect(deriveActivityEvent(tool, { id: "x" }, true, {})).toMatchObject({ kind: "read", target: null, nodes: [] });
+      expect(deriveActivityEvent(tool, {}, true, {})).toMatchObject({ kind: "read", target: null, nodes: [] });
     }
     expect(deriveActivityEvent("generate_personas", { dry_run: true }, true, {}).kind).toBe("read");
     expect(deriveActivityEvent("generate_personas", {}, true, {}).kind).toBe("write");
     expect(deriveActivityEvent("set_use_cases", {}, true, {})).toMatchObject({ kind: "write", target: null });
     expect(deriveActivityEvent("delete_entity", { kind: "persona", name: "ana" }, true, {})).toMatchObject({ kind: "write", target: null });
+  });
+
+  it("reports a use-case, persona or data-object target when a use-case tool addresses exactly one", () => {
+    expect(deriveActivityEvent("get_use_case", { id: "borrow-book", variant: "v1" }, true, {}).target).toEqual({ kind: "use_case", name: "borrow-book", variant: "v1" });
+    expect(deriveActivityEvent("suggest_use_case_variants", { id: "borrow-book" }, true, {}).target).toEqual({ kind: "use_case", name: "borrow-book" });
+    expect(deriveActivityEvent("list_use_cases", { persona: "reader" }, true, {}).target).toEqual({ kind: "persona", name: "reader" });
+    expect(deriveActivityEvent("list_use_cases", { group: "lending" }, true, {}).target).toBeNull();
+    expect(deriveActivityEvent("set_use_cases", { use_cases: [{ id: "borrow-book" }] }, true, {}).target).toEqual({ kind: "use_case", name: "borrow-book" });
+    expect(deriveActivityEvent("set_use_cases", { personas: [{ id: "reader" }] }, true, {}).target).toEqual({ kind: "persona", name: "reader" });
+    expect(deriveActivityEvent("set_use_cases", { data_objects: [{ id: "loan" }] }, true, {}).target).toEqual({ kind: "data_object", name: "loan" });
+  });
+
+  it("keeps broad use-case calls target-less", () => {
+    expect(deriveActivityEvent("set_use_cases", { use_cases: [{ id: "a" }, { id: "b" }] }, true, {}).target).toBeNull();
+    expect(deriveActivityEvent("set_use_cases", { personas: [{ id: "a" }], use_cases: [{ id: "b" }] }, true, {}).target).toBeNull();
+    expect(deriveActivityEvent("set_use_cases", { dimensions: [{ id: "a" }] }, true, {}).target).toBeNull();
+    expect(deriveActivityEvent("generate_personas", {}, true, {}).target).toBeNull();
   });
 
   it("stamps every event with type \"activity\" and an epoch-ms `at`", () => {

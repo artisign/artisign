@@ -4,8 +4,9 @@
 // the `/api/tools/*` browser path (tools-api.ts) never goes through.
 
 import { parseNodeRef, formatNodeRef } from "../tools/node-ref.js";
+import type { AgentIdentity } from "./agent-identity.js";
 
-export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern";
+export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern" | "use_case" | "persona" | "data_object";
 export type ActivityTarget = { kind: ActivityTargetKind; name?: string; variant?: string } | null;
 
 export type ActivityEvent = {
@@ -16,6 +17,8 @@ export type ActivityEvent = {
   nodes: string[];
   ok: boolean;
   at: number;
+  /** Who made the call — set by the daemon from the request, never by a tool; absent when the caller said nothing. */
+  agent?: AgentIdentity;
 };
 
 /**
@@ -57,6 +60,8 @@ function toolKind(tool: string, input: Record<string, unknown>): "read" | "write
   if (tool === "generate_personas" && input.dry_run === true) return "read";
   return READ_TOOLS.has(tool) ? "read" : "write";
 }
+
+const SET_USE_CASE_KINDS: Record<string, ActivityTargetKind | undefined> = { use_cases: "use_case", personas: "persona", data_objects: "data_object" };
 
 const NONE: { target: ActivityTarget; nodes: string[] } = { target: null, nodes: [] };
 
@@ -199,6 +204,28 @@ function deriveTargetAndNodes(tool: string, input: Record<string, unknown>, resu
       }
       return NONE;
     }
+    case "get_use_case":
+    case "suggest_use_case_variants": {
+      const id = str(input.id);
+      if (!id) return NONE;
+      const variant = tool === "get_use_case" ? str(input.variant) : undefined;
+      return { target: { kind: "use_case", name: id, ...(variant ? { variant } : {}) }, nodes: [] };
+    }
+    case "list_use_cases": {
+      // Only a persona filter addresses one thing; every other filter is a broad read.
+      const persona = str(input.persona);
+      return persona ? { target: { kind: "persona", name: persona }, nodes: [] } : NONE;
+    }
+    case "set_use_cases": {
+      // One item in the whole call is a call about that item; dimensions, entities etc. have no target kind.
+      const lists = Object.entries(input).filter((e): e is [string, unknown[]] => Array.isArray(e[1]) && e[1].length > 0);
+      const only = lists.length === 1 ? lists[0] : undefined;
+      if (!only || only[1].length !== 1) return NONE;
+      const kind = SET_USE_CASE_KINDS[only[0]];
+      const id = str((only[1][0] as Record<string, unknown> | null)?.id);
+      return kind && id ? { target: { kind, name: id }, nodes: [] } : NONE;
+    }
+    // generate_personas — expands whole dimensions, never one persona.
     // get_project, find_nodes, get_design_system, list_comments, get_guide —
     // broad reads: feed-only per ADR-005, never a navigation target — also
     // `list_comments` when filtered to one screen or node.

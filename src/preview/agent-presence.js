@@ -67,20 +67,25 @@ export function createFlag({ name, slot = 1, stack = false }) {
   return el;
 }
 
-/** The group's contents: the "+n", up to three avatars (newest rightmost, on top) and the flag. */
-function buildGroup(spot) {
+/**
+ * The group's contents: the "+n", up to three avatars (newest rightmost, on top) and, unless `flag` is false, the name flag. The entry points (CHR-1343) draw the avatars alone.
+ * @param {{ shown: object[], more: number, agents: object[], flag: string }} spot a spot of agent-registry.js `buildSpots`
+ * @param {{ flag?: boolean }} [options]
+ * @returns {HTMLElement[]}
+ */
+export function createAvatarGroup(spot, { flag = true } = {}) {
   const parts = [];
   if (spot.more > 0) parts.push(createAvatar({ initial: `+${spot.more}`, slot: 1, variant: "more" }));
   // In a group only the newest avatar keeps its badge.
   spot.shown.forEach((agent, index) => parts.push(createAvatar({ initial: agent.initial, slot: agent.slot, variant: index === spot.shown.length - 1 ? agent.variant : "present" })));
   parts.forEach((part, index) => part.style.setProperty("--stack-index", String(index + 1)));
   const single = spot.agents.length === 1;
-  parts.push(createFlag({ name: spot.flag, slot: spot.agents[spot.agents.length - 1].slot, stack: !single }));
+  if (flag) parts.push(createFlag({ name: spot.flag, slot: spot.agents[spot.agents.length - 1].slot, stack: !single }));
   return parts;
 }
 
 /** What a spot looks like, so the DOM is rebuilt only when it changed (a badge, a name, who is in the group). */
-function signature(spot) {
+export function signature(spot) {
   return `${spot.label}|${spot.agents.map((a) => `${a.key}:${a.variant}:${a.slot}`).join(",")}`;
 }
 
@@ -124,7 +129,7 @@ export function createPresenceLayer(layerEl, { onFrame = false, reducedMotion = 
 
   function fill(rec, spot) {
     rec.el.setAttribute("aria-label", spot.label);
-    rec.el.replaceChildren(...buildGroup(spot));
+    rec.el.replaceChildren(...createAvatarGroup(spot));
     rec.sig = signature(spot);
   }
 

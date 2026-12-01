@@ -157,6 +157,7 @@ export function createListPanel(el, handlers) {
     if (active) tree.setAttribute("aria-activedescendant", active);
     else tree.removeAttribute("aria-activedescendant");
     windowEl.dataset.rendered = String(end - start);
+    handlers.onDrawn?.(); // CHR-1343
   }
 
   function drawFilters() {

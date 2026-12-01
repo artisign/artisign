@@ -7,6 +7,8 @@ import {
   activityVariant,
   activityIsActionable,
   describeActivity,
+  describeSubject,
+  describeNode,
   activityTargetExists,
   activityIsNavigable,
   canFollowNavigate,
@@ -360,5 +362,39 @@ describe("followAwaitsTarget (CHR-779)", () => {
     expect(followAwaitsTarget({ tool: "get_project", target: null }, following, lists)).toBe(false);
     expect(followAwaitsTarget(screenEvent("fresh", "delete_entity"), following, lists)).toBe(false);
     expect(followAwaitsTarget(screenEvent("fresh"), { enabled: true, paused: true }, lists)).toBe(false);
+  });
+});
+
+describe("describeActivity — naming the agent (CHR-1343)", () => {
+  const event = (over) => ({ tool: "write_html", kind: "write", ok: true, target: { kind: "screen", name: "home" }, nodes: [], ...over });
+  const said = (text) => `${text.agent ?? ""}|${text.before}|${text.name ?? ""}|${text.after}`;
+
+  it("puts the agent first, in the present, the past, or as a failure", () => {
+    expect(said(describeActivity(event(), { agent: "ux", progressive: true }))).toBe("ux|is writing |home|");
+    expect(said(describeActivity(event(), { agent: "ux" }))).toBe("ux|wrote |home|");
+    expect(said(describeActivity(event({ ok: false }), { agent: "ux" }))).toBe("ux|could not write |home|");
+    expect(said(describeActivity(event({ tool: "get_screen", kind: "read" }), { agent: "builder", progressive: true }))).toBe("builder|is reading |home|");
+  });
+
+  it("keeps the target words, the node and the gone note", () => {
+    expect(said(describeActivity(event({ tool: "patch_html", nodes: ["home.btn"] }), { agent: "ux", progressive: true }))).toBe("ux|is updating |home|, btn");
+    expect(said(describeActivity(event({ tool: "get_screen", kind: "read" }), { agent: "ux", gone: true }))).toBe("ux|read |home|, which no longer exists");
+    expect(said(describeActivity(event({ tool: "get_design_system", kind: "read", target: null }), { agent: "pm", progressive: true }))).toBe("pm|is reading the design system||");
+    expect(said(describeActivity(event({ tool: "create_comment", target: null }), { agent: "pm" }))).toBe("pm|commented||");
+  });
+
+  it("without an agent the words are what they were", () => {
+    expect(said(describeActivity(event(), { progressive: true }))).toBe("|Writing |home|");
+    expect(said(describeActivity(event({ ok: false })))).toBe("|Could not write |home|");
+  });
+
+  it("describeSubject is what a call is about, without the verb; describeNode the one node", () => {
+    expect(describeSubject(event())).toBe("home");
+    expect(describeSubject(event({ target: { kind: "mockup", name: "m", variant: "b" } }))).toBe("mockup m");
+    expect(describeSubject(event({ target: null, tool: "set_tokens" }))).toBe("the design system tokens");
+    expect(describeSubject(event({ target: null, tool: "create_comment" }))).toBe("the project");
+    expect(describeNode(event({ tool: "patch_html", nodes: ["home.btn"] }))).toBe("btn");
+    expect(describeNode(event({ nodes: ["a.b", "a.c"] }))).toBeNull();
+    expect(describeNode(event({ tool: "write_html", nodes: ["home.root"] }))).toBeNull();
   });
 });

@@ -260,6 +260,17 @@ describe("initTooltips", () => {
     expect([tip().style.left, tip().style.top]).toEqual(["46px", "114px"]);
   });
 
+  it("sits below the element a trigger names with data-tooltip-anchor (CHR-1343: the avatar hanging under a tab), not below the trigger", () => {
+    document.body.insertAdjacentHTML("beforeend", '<button id="t" data-tooltip="ux is reading x" data-tooltip-anchor="av">tab</button><span id="av"></span>');
+    document.getElementById("t").getBoundingClientRect = () => ({ left: 100, right: 200, top: 10, bottom: 46 });
+    document.getElementById("av").getBoundingClientRect = () => ({ left: 140, right: 160, top: 40, bottom: 66 });
+    over(document.getElementById("t"));
+    vi.advanceTimersByTime(OPEN_DELAY);
+    // tooltip size 0 in jsdom: centred on the avatar (150), 4px under its bottom (66 + 4)
+    expect([tip().style.left, tip().style.top]).toEqual(["150px", "70px"]);
+    expect(tip().textContent).toContain("ux is reading x");
+  });
+
   it("measures at the origin, so the previous tooltip's position cannot squeeze the next one", () => {
     const seen = [];
     const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetWidth");

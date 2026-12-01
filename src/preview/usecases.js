@@ -166,6 +166,7 @@ export function createUseCasesView(options) {
       list.activeKey = key;
     },
     onNeedMore: () => loadMore(null),
+    onDrawn: () => options.onPresenceChange?.(), // CHR-1343: the rows are drawn again (scroll, filter): their avatars with them
     onRetry: (path) => loadMore(path),
   });
 
@@ -772,10 +773,12 @@ export function createUseCasesView(options) {
     viewSwitch.update({ section, counts: viewCounts(list.counts?.use_cases ?? pool.counts?.use_cases ?? list.total, poolCounts(pool)) });
     const paused = pausedReason();
     listCard.setNewPaused(paused, "New use case");
+    options.onPresenceChange?.(); // CHR-1343: the fold moved the list rows or the list button
   }
 
   function renderAll() {
     renderSection();
+    options.onPresenceChange?.(); // CHR-1343: the section or the open case changed what an agent's avatar hangs on
     options.onZoomChange?.(); // the content is swapped now: the zoom pill follows what is on screen (a pool or a problem has no flow to zoom)
   }
 
@@ -1179,6 +1182,23 @@ export function createUseCasesView(options) {
     },
     /** The section the tab shows (CHR-1304: the tool bar's pool tools read it for their pressed state). */
     section: () => section,
+    /**
+     * CHR-1343: what the agent avatars need to know about this tab — the section, the open case, whether the list is folded to its button, whether a case has a row in the list right now, and whether the open case shows a persona or data object (the rule `agent-entries.js` `entryAnchor` applies).
+     */
+    presence() {
+      const useCase = detail?.view?.use_case;
+      return {
+        section,
+        openCaseId: detail?.id ?? null,
+        listFolded: listCard.isFolded(),
+        hasCaseRow: (id) => [...casesPanelEl.querySelectorAll("[data-key]")].some((row) => /** @type {HTMLElement} */ (row).dataset.key === `c:${id}`),
+        caseShows: (kind, id) => {
+          if (!useCase) return false;
+          if (kind === "persona") return (useCase.personas ?? []).includes(id) || (useCase.steps ?? []).some((step) => step.actor === id);
+          return (useCase.outputs ?? []).some((output) => output.object === id) || (useCase.steps ?? []).some((step) => (step.data ?? []).some((d) => d.object === id));
+        },
+      };
+    },
     /** Shows a section ("cases" is the case list and the open case). */
     setSection,
     /** CHR-1311: whether the Coverage tool applies, and the id of the case it would show. */

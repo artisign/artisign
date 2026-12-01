@@ -1,4 +1,4 @@
-// Shared tooltip (CHR-910, CHR-1285): one floating element for every `[data-tooltip]` trigger — the only tooltip in the shell chrome, no native `title`. Timing follows the Radix / Figma model: it opens after the pointer rests on a trigger for OPEN_DELAY, opens at once when moving between triggers (while one shows, and for SKIP_DELAY after the last one closed), at once on `:focus-visible`, and closes immediately on pointer leave, click and Escape. While shown it is linked to its trigger with `aria-describedby`; the trigger keeps its own accessible name (`aria-label`). `data-shortcut` fills the optional key slot; `data-tooltip-side` ("end" | "top") keeps the tooltip off the trigger's neighbours (tool bar).
+// Shared tooltip (CHR-910, CHR-1285): one floating element for every `[data-tooltip]` trigger — the only tooltip in the shell chrome, no native `title`. Timing follows the Radix / Figma model: it opens after the pointer rests on a trigger for OPEN_DELAY, opens at once when moving between triggers (while one shows, and for SKIP_DELAY after the last one closed), at once on `:focus-visible`, and closes immediately on pointer leave, click and Escape. While shown it is linked to its trigger with `aria-describedby`; the trigger keeps its own accessible name (`aria-label`). `data-shortcut` fills the optional key slot; `data-tooltip-side` ("end" | "top") keeps the tooltip off the trigger's neighbours (tool bar); `data-tooltip-anchor` (an element id) puts it below that element instead of the trigger.
 
 const GAP = 4;
 const SIDE_GAP = 8;
@@ -112,8 +112,10 @@ export function initTooltips(doc) {
     tip.style.top = "0px";
     const view = doc.defaultView;
     const side = target.closest("[data-tooltip-side]")?.getAttribute("data-tooltip-side");
+    // `data-tooltip-anchor` names an element the tooltip sits below instead of the trigger itself (CHR-1343: the agent avatar that hangs under a tab).
+    const anchorEl = target.dataset.tooltipAnchor ? doc.getElementById(target.dataset.tooltipAnchor) : null;
     const pos = placeTooltip(
-      target.getBoundingClientRect(),
+      (anchorEl ?? target).getBoundingClientRect(),
       { width: tip.offsetWidth, height: tip.offsetHeight },
       { width: view.innerWidth, height: view.innerHeight },
       side === "end" || side === "top" ? side : "bottom",

@@ -29,7 +29,10 @@ export function createAvatar({ initial, slot, variant = "present" }) {
     el.style.setProperty("--agent-color", `var(--chrome-agent-${n})`);
     el.style.setProperty("--agent-on", `var(--chrome-agent-${n}-on)`);
   }
-  el.textContent = initial;
+  const letter = document.createElement("span");
+  letter.className = "agent-avatar-initial";
+  letter.textContent = initial;
+  el.append(letter);
   if (variant === "reading" || variant === "writing" || variant === "failed") {
     const badge = document.createElement("span");
     badge.className = "agent-avatar-badge";

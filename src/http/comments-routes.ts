@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Store } from "../store/index.js";
-import { applyThreadAction, createComment, detachedRootIds, groupThreads, isMockupTarget, readCommentRecordsWithStats, type CommentAnchor, type Thread } from "../tools/comments.js";
+import { applyThreadAction, createComment, detachedRootIds, groupThreads, isItemTarget, isMockupTarget, isScreenTarget, readCommentRecordsWithStats, type CommentAnchor, type Thread } from "../tools/comments.js";
+import { resolveItemAnchor } from "../tools/comment-items.js";
 import { MOCKUP_NAME_RE, readVariantIds } from "../tools/mockup-ids.js";
 import { formatNodeRef } from "../tools/node-ref.js";
 import { ToolError } from "../tools/types.js";
@@ -9,7 +10,7 @@ import { findFillById } from "../tools/patch.js";
 import type { ScreenDocument } from "../model/index.js";
 import { sendJson, readJsonBody, PayloadTooLargeError } from "./json.js";
 
-type CreateCommentBody = { screen?: unknown; mockup?: unknown; variant?: unknown; node_id?: unknown; text?: unknown; parent_id?: unknown; resolved?: unknown; action?: unknown; comment_id?: unknown };
+type CreateCommentBody = { item?: unknown; screen?: unknown; mockup?: unknown; variant?: unknown; node_id?: unknown; text?: unknown; parent_id?: unknown; resolved?: unknown; action?: unknown; comment_id?: unknown };
 
 const THREAD_ACTIONS = new Set(["reanchor", "reopen", "delete"]);
 
@@ -46,6 +47,10 @@ function resolveAnchorId(doc: ScreenDocument, domId: string): string | undefined
  * their own. `POST` with `action` ("reanchor" | "reopen" | "delete") and
  * `comment_id` applies a thread event; reanchor takes `node_id` (a DOM id on
  * the thread's screen, mapped like a new comment's).
+ *
+ * ADR-013: `scope=usecases` returns the use-case item threads; a new root takes
+ * `item` + `node_id` (an anchor ref, default the item), and `reanchor` takes
+ * `item` + `node_id` the same way — both through `resolveItemAnchor`.
  */
 export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResponse, store: Store): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
@@ -56,21 +61,24 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
     const scope = url.searchParams.get("scope");
     const mockup = url.searchParams.get("mockup");
     const selectors = [screen, scope, mockup].filter((v) => v !== null && v !== "").length;
-    if (selectors !== 1 || (scope !== null && scope !== "" && scope !== "screens")) {
-      sendJson(res, 400, { code: "validation_failed", message: "pass exactly one of screen=<name>, scope=screens or mockup=<name>" });
+    if (selectors !== 1 || (scope !== null && scope !== "" && scope !== "screens" && scope !== "usecases")) {
+      sendJson(res, 400, { code: "validation_failed", message: "pass exactly one of screen=<name>, scope=screens, scope=usecases or mockup=<name>" });
       return true;
     }
     const { records, skippedMalformedLines } = await readCommentRecordsWithStats(store);
     const all = groupThreads(records);
     const threads = screen
-      ? all.filter((t) => !isMockupTarget(t.root) && t.root.screen === screen)
+      ? all.filter((t) => isScreenTarget(t.root) && t.root.screen === screen)
       : mockup
         ? all.filter((t) => isMockupTarget(t.root) && t.root.mockup === mockup)
-        : all.filter((t) => !isMockupTarget(t.root));
+        : scope === "usecases"
+          ? all.filter((t) => isItemTarget(t.root))
+          : all.filter((t) => isScreenTarget(t.root));
     const detached = await detachedRootIds(store, threads);
     // The board (scope=screens) names each thread's screen, the compare view (mockup=) its variant.
+    // A use-case thread (scope=usecases, ADR-013) names its item.
     const entryTarget = (t: Thread): Record<string, string> =>
-      isMockupTarget(t.root) ? { variant: t.root.variant } : scope ? { screen: t.root.screen } : {};
+      isMockupTarget(t.root) ? { variant: t.root.variant } : isItemTarget(t.root) ? { item: t.root.item } : scope && isScreenTarget(t.root) ? { screen: t.root.screen } : {};
     const body: Record<string, unknown> = {
       comments: threads.flatMap((t) => [{ ...t.root, resolved: t.status === "resolved" }, ...t.replies]),
       threads: threads.map((t) => ({
@@ -109,6 +117,15 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
   }
 
   const hasParent = body.parent_id !== undefined && body.parent_id !== null;
+  if (body.item !== undefined && (body.screen !== undefined || body.mockup !== undefined)) {
+    sendJson(res, 400, { code: "validation_failed", message: "pass either item, screen, or mockup + variant, not several" });
+    return true;
+  }
+  const isItemRoot = !hasParent && body.item !== undefined;
+  if (isItemRoot && typeof body.item !== "string") {
+    sendJson(res, 400, { code: "validation_failed", message: "item must be a string" });
+    return true;
+  }
   if (body.screen !== undefined && body.mockup !== undefined) {
     sendJson(res, 400, { code: "validation_failed", message: "pass either screen or mockup + variant, not both" });
     return true;
@@ -118,7 +135,7 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
     sendJson(res, 400, { code: "validation_failed", message: "mockup and variant are required and must match ^[\\w-]+$" });
     return true;
   }
-  if (!hasParent && !isMockupRoot && (typeof body.screen !== "string" || body.screen.length === 0)) {
+  if (!hasParent && !isMockupRoot && !isItemRoot && (typeof body.screen !== "string" || body.screen.length === 0)) {
     sendJson(res, 400, { code: "validation_failed", message: "screen (or mockup + variant) is required" });
     return true;
   }
@@ -147,7 +164,10 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
     // target checked here — otherwise a typo'd screen/node id leaves an
     // orphaned record in the append-only log forever.
     let nodeId = (body.node_id as string | null | undefined) ?? null;
-    if (isMockupRoot) {
+    if (isItemRoot) {
+      // Use-case comments anchor to the §6 refs; node_id left out is the item itself (ADR-013).
+      nodeId = (await resolveItemAnchor(store, { item: body.item as string, node: nodeId })).node_id;
+    } else if (isMockupRoot) {
       // Mockup comments anchor to authored ids, taken as the DOM gave them — no `--` instance mapping.
       nodeId = await checkMockupNode(store, body.mockup as string, body.variant as string, nodeId);
     } else if (!hasParent) {
@@ -162,7 +182,11 @@ export async function handleCommentsRoutes(req: IncomingMessage, res: ServerResp
     }
 
     const comment = await createComment(store, {
-      ...(isMockupRoot ? { mockup: body.mockup as string, variant: body.variant as string } : { screen: typeof body.screen === "string" ? body.screen : "" }),
+      ...(isItemRoot
+        ? { item: body.item as string }
+        : isMockupRoot
+          ? { mockup: body.mockup as string, variant: body.variant as string }
+          : { screen: typeof body.screen === "string" ? body.screen : "" }),
       node_id: nodeId,
       text: typeof body.text === "string" ? body.text : "",
       parent_id: (body.parent_id as string | undefined) ?? null,
@@ -192,11 +216,17 @@ async function handleThreadAction(res: ServerResponse, store: Store, body: Creat
   try {
     let anchor: CommentAnchor | undefined;
     if (action === "reanchor") {
-      if (typeof body.node_id !== "string" || (body.screen !== undefined && body.mockup !== undefined)) {
-        sendJson(res, 400, { code: "validation_failed", message: "reanchor needs node_id and either screen or mockup + variant" });
+      if (typeof body.node_id !== "string" || (body.screen !== undefined && body.mockup !== undefined) || (body.item !== undefined && (body.screen !== undefined || body.mockup !== undefined))) {
+        sendJson(res, 400, { code: "validation_failed", message: "reanchor needs node_id and either screen, mockup + variant, or item" });
         return;
       }
-      if (body.mockup !== undefined) {
+      if (body.item !== undefined) {
+        if (typeof body.item !== "string") {
+          sendJson(res, 400, { code: "validation_failed", message: "item must be a string" });
+          return;
+        }
+        anchor = await resolveItemAnchor(store, { item: body.item, node: body.node_id });
+      } else if (body.mockup !== undefined) {
         if (typeof body.mockup !== "string" || typeof body.variant !== "string" || !MOCKUP_NAME_RE.test(body.mockup) || !MOCKUP_NAME_RE.test(body.variant)) {
           sendJson(res, 400, { code: "validation_failed", message: "reanchor needs mockup and variant matching ^[\\w-]+$" });
           return;

@@ -18,7 +18,7 @@ function declarations(selector) {
 }
 const norm = (value) => value.replaceAll(/\s+/g, " ").trim().toLowerCase();
 
-const CHROME = ["workspace", "workspace-dot", "float", "shadow-card", "shadow-frame", "shadow-raised", "hint", "hint-text", "agent", "agent-subtle", "cluster"];
+const CHROME = ["workspace", "workspace-dot", "float", "shadow-card", "shadow-frame", "shadow-raised", "hint", "hint-text", "agent", "agent-subtle", "cluster", ...[1, 2, 3, 4, 5].flatMap((n) => [`agent-${n}`, `agent-${n}-on`])];
 
 describe.each([
   ["light", ":root", "chrome-light"],
@@ -36,8 +36,13 @@ describe("themeless chrome scales", () => {
   it.each(["card", "item", "frame", "inset"])("--radius-%s mirrors radius.%s", (role) => {
     expect(vars.get(`--radius-${role}`)).toBe(tokens.radius[role]);
   });
-  it.each(["tool", "toolbar", "float-control", "field-lg", "tag", "nav-card", "agent-bar", "dot-grid"])("--size-%s mirrors size.%s", (role) => {
+  it.each(["tool", "toolbar", "float-control", "field-lg", "tag", "nav-card", "agent-bar", "dot-grid", "presence"])("--size-%s mirrors size.%s", (role) => {
     expect(vars.get(`--size-${role}`)).toBe(tokens.size[role]);
+  });
+  // CHR-1342 — how an agent avatar moves (design `motion.agent-*`, `motion.ease-*`).
+  it.each(["agent-glide", "agent-fade", "ease-glide", "ease-fade"])("--motion-%s mirrors motion.%s", (role) => {
+    expect(tokens.motion[role], `motion.${role} in the design system`).toBeDefined();
+    expect(norm(vars.get(`--motion-${role}`) ?? "")).toBe(norm(tokens.motion[role]));
   });
 });
 

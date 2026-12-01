@@ -406,14 +406,15 @@ const WRITE_NODE_STYLE = "outline: 2px dashed #7c3aed; outline-offset: 1px; back
  * @param {Document} doc
  * @param {string[]} bareNodeIds
  * @param {"read" | "write"} kind
+ * @param {number} [durationMs] how long it shows (CHR-1342: what is left of it after a re-render)
  * @returns {() => void}
  */
-export function highlightNodes(doc, bareNodeIds, kind) {
+export function highlightNodes(doc, bareNodeIds, kind, durationMs = highlightDurationMs(kind)) {
   const style = kind === "write" ? WRITE_NODE_STYLE : READ_NODE_STYLE;
   const ids = bareNodeIds.length > 0 ? bareNodeIds : [null];
   const cleanups = ids.map((id) => highlightSelection(doc, id, style));
   const clearAll = () => cleanups.forEach((fn) => fn());
-  const timer = setTimeout(clearAll, highlightDurationMs(kind));
+  const timer = setTimeout(clearAll, durationMs);
   return () => {
     clearTimeout(timer);
     clearAll();

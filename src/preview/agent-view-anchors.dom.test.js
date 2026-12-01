@@ -72,12 +72,14 @@ describe("resolveMockupAnchor", () => {
 describe("resolveUseCasesAnchor", () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="root">
+      <div class="sb-step" data-step="s2"></div>
       <header id="sb-head"><span class="sb-person" data-persona="member"><i></i><b>Mara</b></span></header>
       <div class="sb-produces" data-object="loan"><span class="sb-produces-name">Loan</span><span class="sb-hit">status: open</span></div>
       <div class="uc-persona-card" data-persona="member"></div><button class="uc-persona-row" data-persona="leo"></button>
       <div class="uc-object-card" data-object="loan"></div>
     </div>`;
     at($("#sb-head"), rect(110, 220, 1000, 150));
+    at($(".sb-step"), rect(360, 400, 260, 280));
     stubRanges(document);
     at($(".sb-person"), rect(110, 300, 400, 16), rect(110, 300, 90, 16)); // stretched over its whole row, the text ends well before
     at($(".sb-produces"), rect(210, 500, 300, 40));
@@ -94,6 +96,14 @@ describe("resolveUseCasesAnchor", () => {
     expect(anchor.placement.noFlag).toBeUndefined();
     expect(anchor.outline).toEqual({ key: "usecases:case:borrow", kind: "write", left: 100 - 4, top: 200 - 4, width: 1008, height: 158 });
     expect(run(null).placement.where).toBe("the open use case");
+  });
+
+  it("a use case call naming a step hangs at that step's card with an outline; a step the case does not show falls back to the header", () => {
+    const anchor = run({ kind: "use_case", name: "borrow", step: "s2" });
+    expect(anchor.placement).toMatchObject({ anchorId: "step:borrow/s2", where: "step s2 of use case borrow", x: 350 + 12, y: 380 - 15, align: "start" });
+    expect(anchor.outline).toEqual({ key: "usecases:step:borrow/s2", kind: "write", left: 346, top: 376, width: 268, height: 288 });
+    expect(run({ kind: "use_case", name: "borrow", step: "gone" }).placement.anchorId).toBe("case:borrow");
+    expect(run({ kind: "use_case", name: "borrow", step: 's"2' }).placement.anchorId).toBe("case:borrow");
   });
 
   it("a persona hangs after its line in the Who cell (the text's end, not the stretched row's), with no name flag", () => {
@@ -128,11 +138,12 @@ describe("resolveUseCasesAnchor", () => {
 describe("resolveDesignSystemAnchor", () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="root">
-      <section class="ds-section" data-section="tokens"></section>
+      <section class="ds-section" data-section="tokens"><div class="ds-swatch" data-token="color.accent"></div><div class="ds-swatch" data-token="color.text"></div></section>
       <section class="ds-section"><div class="ds-component" data-component-name="dialog"><h3>dialog</h3></div></section>
     </div>`;
     at($(".ds-section"), rect(110, 120, 900, 400));
     at($(".ds-component"), rect(120, 640, 880, 200));
+    at($('[data-token="color.accent"]'), rect(120, 300, 150, 24));
     stubRanges(document);
     at($("h3"), rect(120, 640, 880, 18), rect(120, 640, 36, 18)); // a block heading, its text 36 px wide
   });
@@ -147,6 +158,13 @@ describe("resolveDesignSystemAnchor", () => {
   it("a call on the tokens (no target) hangs on the Tokens card's top edge", () => {
     expect(run(null).placement).toMatchObject({ anchorId: "tokens", where: "the design system tokens", x: 100 + 12, y: 100 - 15 });
     expect(run(null).outline).toBeNull();
+  });
+
+  it("a call on one token hangs above its row with an outline round it; a token the view does not list falls back to the Tokens card", () => {
+    const anchor = run({ kind: "token", name: "color.accent" }, { variant: "reading" });
+    expect(anchor.placement).toMatchObject({ anchorId: "token:color.accent", where: "the token color.accent", x: 110 - 4, y: 280 - 25, align: "start" });
+    expect(anchor.outline).toEqual({ key: "design-system:token:color.accent", kind: "read", left: 108, top: 278, width: 154, height: 28 });
+    expect(run({ kind: "token", name: "color.ghost" }).placement.anchorId).toBe("tokens");
   });
 
   it("is null for an entry the view does not list, a target of another kind, no Tokens card", () => {

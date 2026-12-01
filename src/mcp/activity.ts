@@ -6,8 +6,12 @@
 import { parseNodeRef, formatNodeRef } from "../tools/node-ref.js";
 import type { AgentIdentity } from "./agent-identity.js";
 
-export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern" | "use_case" | "persona" | "data_object";
-export type ActivityTarget = { kind: ActivityTargetKind; name?: string; variant?: string } | null;
+export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern" | "use_case" | "persona" | "data_object" | "token";
+/**
+ * `step`: a use_case target only — the id of the one step (main flow or branch) the call addresses; absent for a call on the case as a whole.
+ * A `token` target names one token path (`color.accent`) in `name`; a call on the token file as a whole has no target.
+ */
+export type ActivityTarget = { kind: ActivityTargetKind; name?: string; variant?: string; step?: string } | null;
 
 export type ActivityEvent = {
   type: "activity";
@@ -88,6 +92,33 @@ function fromNodeRef(ref: string): { target: ActivityTarget; nodes: string[] } {
   } catch {
     return NONE;
   }
+}
+
+/** The flattened `<bucket>.<member>` paths of a `set_tokens` input: dotted keys and nested objects both, the way the tool reads them. */
+function tokenInputPaths(tokens: unknown): string[] {
+  const paths: string[] = [];
+  function walk(path: string, value: unknown): void {
+    if (value !== null && typeof value === "object") for (const [key, child] of Object.entries(value)) walk(`${path}.${key}`, child);
+    else paths.push(path);
+  }
+  if (tokens !== null && typeof tokens === "object") for (const [key, value] of Object.entries(tokens)) walk(key, value);
+  return paths;
+}
+
+/**
+ * The one step a `set_use_cases` use case item addresses, or undefined. Only a variant's step ops name steps one at a time; a `steps` or `branches`
+ * array on the item replaces the whole list, and any other key (title, goal, ...) is a call on the case — those stay at case level.
+ */
+function onlyStepOf(item: Record<string, unknown> | null): string | undefined {
+  if (!item || Object.keys(item).some((key) => key !== "id" && key !== "variants")) return undefined;
+  const variants = item.variants;
+  if (!Array.isArray(variants) || variants.length !== 1) return undefined;
+  const ops = (variants[0] as Record<string, unknown> | null)?.steps;
+  if (!Array.isArray(ops) || ops.length !== 1) return undefined;
+  const op = ops[0] as Record<string, unknown> | null;
+  if (op?.op === "replace" || op?.op === "remove") return str(op.step_id);
+  if (op?.op === "insert_after" || op?.op === "append") return str((op.step as Record<string, unknown> | null)?.id);
+  return undefined;
 }
 
 /**
@@ -222,14 +253,23 @@ function deriveTargetAndNodes(tool: string, input: Record<string, unknown>, resu
       const only = lists.length === 1 ? lists[0] : undefined;
       if (!only || only[1].length !== 1) return NONE;
       const kind = SET_USE_CASE_KINDS[only[0]];
-      const id = str((only[1][0] as Record<string, unknown> | null)?.id);
-      return kind && id ? { target: { kind, name: id }, nodes: [] } : NONE;
+      const item = only[1][0] as Record<string, unknown> | null;
+      const id = str(item?.id);
+      if (!kind || !id) return NONE;
+      const step = kind === "use_case" ? onlyStepOf(item) : undefined;
+      return { target: { kind, name: id, ...(step ? { step } : {}) }, nodes: [] };
     }
     // generate_personas — expands whole dimensions, never one persona.
     // get_project, find_nodes, get_design_system, list_comments, get_guide —
     // broad reads: feed-only per ADR-005, never a navigation target — also
     // `list_comments` when filtered to one screen or node.
-    // set_tokens — rewrites across many screens/components/patterns at once.
+    case "set_tokens": {
+      // Patch mode touches exactly the given paths: one path is a call about that token. A replace rewrites whole buckets (members not
+      // given are dropped), so it stays at the whole file, as does a call with several paths.
+      if (input.mode !== "patch") return NONE;
+      const paths = tokenInputPaths(input.tokens);
+      return paths.length === 1 ? { target: { kind: "token", name: paths[0] }, nodes: [] } : NONE;
+    }
     // init_project, reply_comment, create_comment — no target shape this event models fits.
     // set_board_state (CHR-624) — the Board's filter/pins aren't a single
     // screen/mockup/component/pattern; `toolKind` tells its read form apart.

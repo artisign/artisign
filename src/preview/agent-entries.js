@@ -39,7 +39,7 @@ const KIND_SECTION = { use_case: "cases", persona: "personas", data_object: "obj
 export function viewOfEvent(event) {
   const kind = event.target?.kind;
   if (kind === "screen" || kind === "mockup") return "screens";
-  if (kind === "component" || kind === "pattern") return "design-system";
+  if (kind === "component" || kind === "pattern" || kind === "token") return "design-system";
   if (kind === "use_case" || kind === "persona" || kind === "data_object") return "usecases";
   return TOOL_VIEW[event.tool] ?? null;
 }

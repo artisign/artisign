@@ -164,6 +164,9 @@ describe("describeActivity — use-case targets", () => {
   };
   it("names the kind of a use case, persona or data object target", () => {
     expect(text({ tool: "get_use_case", kind: "read", target: { kind: "use_case", name: "borrow-book", variant: "v1" } })).toBe("Read use case borrow-book, variant v1");
+    expect(text({ tool: "set_use_cases", kind: "write", target: { kind: "use_case", name: "borrow-book", step: "s2" } })).toBe("Updated use case borrow-book, step s2");
+    expect(text({ tool: "set_use_cases", kind: "write", target: { kind: "use_case", name: "borrow-book", variant: "v1", step: "s2" } })).toBe("Updated use case borrow-book, variant v1, step s2");
+    expect(text({ tool: "set_tokens", kind: "write", target: { kind: "token", name: "color.accent" } })).toBe("Updated token color.accent");
     expect(text({ tool: "set_use_cases", kind: "write", target: { kind: "persona", name: "member" } })).toBe("Updated persona member");
     expect(text({ tool: "set_use_cases", kind: "write", target: { kind: "data_object", name: "loan" } })).toBe("Updated data object loan");
   });

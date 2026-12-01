@@ -80,6 +80,30 @@ describe("activity events carry the agent", () => {
     expect(events[0]).not.toHaveProperty("agent");
   });
 
+  it("names the token and the step on the event and leaves the tool responses byte-identical (CHR-1347)", async () => {
+    const withSink = await connect({ name: "ux" });
+    const ucInput = { use_cases: [{ id: "borrow-book", title: "Borrow a book", inputs: [{ name: "x", type: "string" }] }] };
+    await client!.callTool({ name: "set_use_cases", arguments: ucInput });
+    const calls = [
+      { name: "set_tokens", arguments: { tokens: { "color.accent": "#123456" }, mode: "patch" } },
+      { name: "set_use_cases", arguments: { use_cases: [{ id: "borrow-book", variants: [{ id: "v1", title: "V", when: { a: ["b"] }, steps: [{ op: "remove", step_id: "s2" }] }] }] } },
+    ];
+    const seen: string[] = [];
+    for (const c of calls) seen.push(JSON.stringify(await client!.callTool(c)));
+    expect(withSink.at(-2)?.target).toEqual({ kind: "token", name: "color.accent" });
+    expect(withSink.at(-1)?.target).toEqual({ kind: "use_case", name: "borrow-book", step: "s2" });
+    await client!.close();
+    await fx.cleanup();
+
+    fx = await setupProject();
+    const plain = createMcpServer(fx.store);
+    const [c, s] = InMemoryTransport.createLinkedPair();
+    client = new Client({ name: "test-client", version: "0.1.0" });
+    await Promise.all([client.connect(c), plain.connect(s)]);
+    await client.callTool({ name: "set_use_cases", arguments: ucInput });
+    for (const [i, call] of calls.entries()) expect(JSON.stringify(await client.callTool(call))).toBe(seen[i]);
+  });
+
   it("uses the resolved identity name as the author of an agent comment", async () => {
     const events = await connect({ id: ID_A, name: "ux" });
     await fx.store.writeScreen("home", '<div id="root">x</div>');

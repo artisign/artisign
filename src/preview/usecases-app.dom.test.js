@@ -265,7 +265,7 @@ describe("with use cases", () => {
       expect(menu.style.top).toBe("272px");
     });
 
-    it("picking a case from the unfolded list opens it and folds the card; a search does not fold it", async () => {
+    it("picking a case from the unfolded list opens it and leaves the card unfolded with the focus in the list; a search does not fold it", async () => {
       await import("./app.js");
       await flush();
       await openTab();
@@ -285,11 +285,19 @@ describe("with use cases", () => {
         $$("#uc-list-card .uc-group-row").find((row) => row.querySelector(".uc-group-name").textContent === name)?.click();
         await flush();
       }
-      $$("#uc-list-card .uc-list-row").find((row) => row.textContent.includes("Case 2")).click();
+      const row2 = $$("#uc-list-card .uc-list-row").find((row) => row.textContent.includes("Case 2"));
+      row2.focus?.();
+      row2.click();
       await flush();
       expect($(".sb-title").textContent).toBe("Case 2");
-      expect(card().hidden).toBe(true);
-      expect(button().hidden).toBe(false);
+      expect(card().hidden).toBe(false); // CHR-1346: the card stays unfolded after a pick
+      expect(button().hidden).toBe(true);
+      expect($("#uc-list-card").contains(document.activeElement)).toBe(true); // the focus stays in the list, not on the list button
+      expect(document.activeElement).not.toBe(button());
+      $$("#uc-list-card .uc-list-row").find((row) => row.textContent.includes("Case 3")).click(); // a second pick behaves the same
+      await flush();
+      expect($(".sb-title").textContent).toBe("Case 3");
+      expect(card().hidden).toBe(false);
     });
 
     it("with no use case at all the card shows the list and cannot fold", async () => {

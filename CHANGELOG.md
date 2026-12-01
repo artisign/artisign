@@ -44,6 +44,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Bugfixes
 
+- **Picking a use case keeps the list open (CHR-1346):** choosing a case in the unfolded left list opens it in the storyboard and leaves the list card unfolded, with the keyboard focus still in the list. The fold button still folds it.
 - **Comment pins sit where you clicked (CHR-1344):** a pin on a large element no longer floats at the element's top-right corner. A click in comment mode (or a re-anchor pick) stores where inside the element it landed, as fractions of the element's box, and the pin is drawn at that point on the Screens canvas, in the mockup columns and on the Board, following pan, zoom, a moved screen and a changed layout. Threads written before this, and threads agents create or re-anchor, keep the corner placement. `POST /api/comments` takes an optional `offsets` map and `GET /api/comments` returns `offset` on a thread that has one; the MCP tools are unchanged.
 
 ## [2.3.0] - 2026-11-21

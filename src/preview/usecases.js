@@ -88,7 +88,7 @@ export function createUseCasesView(options) {
   let sort = "group";
   let reloadTimer = null;
   let loadedFor = null;
-  let listFolded = false; // the left card is folded to the list button (a case was picked); an unfolded list stays until the next pick
+  let listFolded = false; // the left card is folded to the list button (a case was picked); an unfolded list stays unfolded when a case is picked
   let autoSelected = false;
   let drawerShown = false; // the step drawer is open in the right slot (the shell tells: setDrawerShown)
   let coverageOpen = false; // the Coverage panel (CHR-1311) is shown in the right column; the shell tells (setCoverageShown), this view draws into `options.coverageEl`
@@ -155,10 +155,7 @@ export function createUseCasesView(options) {
     },
     onSortMenu: openSortMenu,
     onOpenCase: (id) => {
-      listFolded = true; // picking a case folds the card again, focus goes to the button that stands in for it
-      const opening = openCase(id); // sets the open case (and so the button) before its first await
-      listCard.buttonEl.focus();
-      return opening;
+      return openCase(id); // CHR-1346: picking a case leaves the card unfolded and the focus in the list
     },
     onToggleGroup: toggleGroup,
     onMore: loadMore,

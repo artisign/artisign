@@ -37,21 +37,6 @@ describe("deriveActivityEvent", () => {
     expect(deriveActivityEvent("set_use_cases", { data_objects: [{ id: "loan" }] }, true, {}).target).toEqual({ kind: "data_object", name: "loan" });
   });
 
-  it("names the step when a use case call addresses exactly one", () => {
-    const one = (steps: unknown[], extra: Record<string, unknown> = {}) =>
-      deriveActivityEvent("set_use_cases", { use_cases: [{ id: "borrow-book", variants: [{ id: "v1", ...extra, steps }] }] }, true, {}).target;
-    expect(one([{ op: "replace", step_id: "s2", step: { id: "s2" } }])).toEqual({ kind: "use_case", name: "borrow-book", step: "s2" });
-    expect(one([{ op: "remove", step_id: "s3" }])).toEqual({ kind: "use_case", name: "borrow-book", step: "s3" });
-    expect(one([{ op: "insert_after", step_id: "s1", step: { id: "s1b" } }])).toEqual({ kind: "use_case", name: "borrow-book", step: "s1b" });
-    expect(one([{ op: "append", step: { id: "s9" } }])).toEqual({ kind: "use_case", name: "borrow-book", step: "s9" });
-    // broad: several ops, a branch op, other keys on the item, a whole steps array
-    expect(one([{ op: "remove", step_id: "s3" }, { op: "remove", step_id: "s4" }])).toEqual({ kind: "use_case", name: "borrow-book" });
-    expect(one([{ op: "remove_branch", branch_id: "b1" }])).toEqual({ kind: "use_case", name: "borrow-book" });
-    const withTitle = deriveActivityEvent("set_use_cases", { use_cases: [{ id: "a", title: "T", variants: [{ id: "v", steps: [{ op: "remove", step_id: "s1" }] }] }] }, true, {}).target;
-    expect(withTitle).toEqual({ kind: "use_case", name: "a" });
-    expect(deriveActivityEvent("set_use_cases", { use_cases: [{ id: "a", steps: [{ id: "s1" }] }] }, true, {}).target).toEqual({ kind: "use_case", name: "a" });
-  });
-
   it("keeps broad use-case calls target-less", () => {
     expect(deriveActivityEvent("set_use_cases", { use_cases: [{ id: "a" }, { id: "b" }] }, true, {}).target).toBeNull();
     expect(deriveActivityEvent("set_use_cases", { personas: [{ id: "a" }], use_cases: [{ id: "b" }] }, true, {}).target).toBeNull();

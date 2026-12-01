@@ -7,11 +7,8 @@ import { parseNodeRef, formatNodeRef } from "../tools/node-ref.js";
 import type { AgentIdentity } from "./agent-identity.js";
 
 export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern" | "use_case" | "persona" | "data_object" | "token";
-/**
- * `step`: a use_case target only — the id of the one step (main flow or branch) the call addresses; absent for a call on the case as a whole.
- * A `token` target names one token path (`color.accent`) in `name`; a call on the token file as a whole has no target.
- */
-export type ActivityTarget = { kind: ActivityTargetKind; name?: string; variant?: string; step?: string } | null;
+/** A `token` target names one token path (`color.accent`) in `name`; a call on the token file as a whole has no target. */
+export type ActivityTarget = { kind: ActivityTargetKind; name?: string; variant?: string } | null;
 
 export type ActivityEvent = {
   type: "activity";
@@ -103,22 +100,6 @@ function tokenInputPaths(tokens: unknown): string[] {
   }
   if (tokens !== null && typeof tokens === "object") for (const [key, value] of Object.entries(tokens)) walk(key, value);
   return paths;
-}
-
-/**
- * The one step a `set_use_cases` use case item addresses, or undefined. Only a variant's step ops name steps one at a time; a `steps` or `branches`
- * array on the item replaces the whole list, and any other key (title, goal, ...) is a call on the case — those stay at case level.
- */
-function onlyStepOf(item: Record<string, unknown> | null): string | undefined {
-  if (!item || Object.keys(item).some((key) => key !== "id" && key !== "variants")) return undefined;
-  const variants = item.variants;
-  if (!Array.isArray(variants) || variants.length !== 1) return undefined;
-  const ops = (variants[0] as Record<string, unknown> | null)?.steps;
-  if (!Array.isArray(ops) || ops.length !== 1) return undefined;
-  const op = ops[0] as Record<string, unknown> | null;
-  if (op?.op === "replace" || op?.op === "remove") return str(op.step_id);
-  if (op?.op === "insert_after" || op?.op === "append") return str((op.step as Record<string, unknown> | null)?.id);
-  return undefined;
 }
 
 /**
@@ -253,11 +234,8 @@ function deriveTargetAndNodes(tool: string, input: Record<string, unknown>, resu
       const only = lists.length === 1 ? lists[0] : undefined;
       if (!only || only[1].length !== 1) return NONE;
       const kind = SET_USE_CASE_KINDS[only[0]];
-      const item = only[1][0] as Record<string, unknown> | null;
-      const id = str(item?.id);
-      if (!kind || !id) return NONE;
-      const step = kind === "use_case" ? onlyStepOf(item) : undefined;
-      return { target: { kind, name: id, ...(step ? { step } : {}) }, nodes: [] };
+      const id = str((only[1][0] as Record<string, unknown> | null)?.id);
+      return kind && id ? { target: { kind, name: id }, nodes: [] } : NONE;
     }
     // generate_personas — expands whole dimensions, never one persona.
     // get_project, find_nodes, get_design_system, list_comments, get_guide —

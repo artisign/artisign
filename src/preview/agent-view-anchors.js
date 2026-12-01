@@ -62,7 +62,7 @@ export function resolveMockupAnchor(view, { columns, origin, resolveNode }) {
 }
 
 /**
- * The Use Cases view. A use case call that names one step (CHR-1347) hangs at that step's card, outlined, when the open case shows it; otherwise (and for a call on the use cases in general) at the open case's header; a persona or data object at its line in the open case or on its card in the pool page.
+ * The Use Cases view. The events name no step, so a use case (or a call on the use cases in general) hangs at the open case's header; a persona or data object at its line in the open case or on its card in the pool page.
  * @param {{ event: { target: { kind: string, name: string } | null } } & object} view
  * @param {{ root: HTMLElement, section: "cases" | "personas" | "world" | "objects", origin: { left: number, top: number } }} deps
  * @returns {Anchor | null}
@@ -74,11 +74,6 @@ export function resolveUseCasesAnchor(view, { root, section, origin }) {
   if (section === "cases" && (!target || kind === "use_case")) {
     const head = find("#sb-head");
     if (!head) return null;
-    const stepCard = target?.step ? find(`[data-step="${quote(target.step)}"]`) : null;
-    if (stepCard) {
-      const rect = stepCard.getBoundingClientRect();
-      return { placement: { view, surface: "usecases", anchorId: `step:${target.name}/${target.step}`, where: `step ${target.step} of use case ${target.name}`, ...cardPoint(rect, origin) }, outline: outlineOf(view, `usecases:step:${target.name}/${target.step}`, rect, origin) };
-    }
     const rect = head.getBoundingClientRect();
     const id = target?.name ?? "";
     return { placement: { view, surface: "usecases", anchorId: `case:${id}`, where: id ? `use case ${id}` : "the open use case", ...cardPoint(rect, origin) }, outline: outlineOf(view, `usecases:case:${id}`, rect, origin) };

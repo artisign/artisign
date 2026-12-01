@@ -208,7 +208,7 @@ function subjectParts(event) {
   } else if (target.kind === "use_case" || target.kind === "persona" || target.kind === "data_object" || target.kind === "token") {
     pre = target.kind.replace("_", " ");
     name = target.name;
-    post = [target.variant ? `variant ${target.variant}` : "", target.step ? `step ${target.step}` : ""].filter(Boolean).map((part) => `, ${part}`).join("");
+    post = target.variant ? `, variant ${target.variant}` : "";
   } else {
     name = target.name;
     const node = nodeLabel(event);

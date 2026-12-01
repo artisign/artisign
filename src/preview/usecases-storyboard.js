@@ -151,7 +151,7 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
     }
     const scrollEl = board.querySelector(".sb-flow-scroll");
     if (scrollEl) {
-      flowZoom = createFlowZoom({ surfaceEl, blockEl: board, scrollEl, zoomEl: scrollEl.firstElementChild, listEl: scrollEl.querySelector(".sb-flow"), manual: manualZoom, pan: panned, onChange: (next) => ((manualZoom = next.manual), onZoomChange?.()), onPanChange: (next) => (panned = next) });
+      flowZoom = createFlowZoom({ surfaceEl, blockEl: board, scrollEl, listEl: scrollEl.querySelector(".sb-flow"), manual: manualZoom, pan: panned, onChange: (next) => ((manualZoom = next.manual), onZoomChange?.()), onPanChange: (next) => (panned = next) });
       flowZoom.refit();
     }
     onZoomChange?.();

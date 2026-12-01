@@ -7912,20 +7912,6 @@ body.is-panel-resizing {
   display: none;
 }
 
-.sb-flow-section[data-pan="grab"] {
-  cursor: grab;
-}
-
-.sb-flow-section[data-pan="grabbing"],
-.sb-flow-section[data-pan="grabbing"] * {
-  cursor: grabbing !important;
-  user-select: none;
-}
-
-.sb-flow-section[data-pan="grabbing"] iframe {
-  pointer-events: none;
-}
-
 .zoom-pill-divider {
   flex: none;
   width: 1px;

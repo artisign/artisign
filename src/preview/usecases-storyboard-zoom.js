@@ -1,17 +1,17 @@
-// Use Cases tab — the zoom of the storyboard's flow (CHR-1307, design chr-1301: usecases-storyboard-long-flow) and the pan of the whole
-// block on the free-moving canvas (CHR-1319, design chr-1329).
+// Use Cases tab — zoom, Fit and pan of the use case block on the free-moving canvas (CHR-1307, CHR-1319, CHR-1320; design chr-1329).
 //
-// The use case is one block (header, flow head, flow row, lanes, outcome) on the canvas layer of the window: no frame, no scroller,
-// no clipping box. Pan moves the block with a translate; the layout inside it never changes. The pan runs through the shared canvas
-// controller (canvas-input.js: left-drag, Space + drag, middle button, trackpad scroll), like Screens and the Board.
+// The use case is one block (header, flow head, flow row, lanes, outcome) on the canvas layer of the window: no frame, no scroller, no
+// clipping box. Pan and zoom are one transform on the block, `translate(pan) scale(zoom)` around its top left corner, so header, flow and
+// lanes keep their layout relative to each other. Pointer, wheel, pinch and Space/middle-button pan run through the shared canvas
+// controller (canvas-input.js), the pill and the keys through `set()`; limits (5-200 %) are the pill's.
 //
-// A flow that does not fit the canvas at full card size opens at Fit: the whole flow (main steps, outcome and the branch lanes under
-// their fork step) scales down until its width fits. A short flow opens at 100 %. The human can zoom by hand (the zoom pill, the
-// keys, the wheel); from then on the zoom stays where they put it, also across a resize — only Fit (the pill's button) hands the
-// decision back. The scale is a transform on the flow grid, so the lanes stay under their fork step by construction; the text is
-// counter-scaled in CSS (--sb-zoom) so it never drops below a readable size, and the cards turn compact and, far out, drop their text.
+// Fit frames the whole block, header included, inside the free area (the block's own width, below the view switch, above the zoom pill),
+// horizontally and vertically. A block that fits at full size opens at 100 % at its start position. The human zooms or pans by hand; from
+// then on the view stays where they put it, also across a resize — only Fit (the pill's button) hands the decision back. Text is
+// counter-scaled in CSS (--sb-zoom) so it never drops below a readable size, the branch lanes keep their full size on screen while the
+// main flow shrinks, and the cards turn compact and, far out, drop their text. A vector scale otherwise: text and shots stay sharp.
 
-import { createCanvasInput } from "./canvas-input.js";
+import { createCanvasInput, anchoredPosition } from "./canvas-input.js";
 import { MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT } from "./zoom-pill.js";
 
 export const MIN_SCALE = MIN_ZOOM_PERCENT / 100;
@@ -20,18 +20,16 @@ export const MAX_SCALE = MAX_ZOOM_PERCENT / 100;
 export const COMPACT_BELOW = 0.75;
 /** Below this scale the text would be unreadable even counter-scaled: the card keeps its number, avatar and shot. */
 export const TINY_BELOW = 0.3;
-// The text counter-scale makes the grid a little wider as it shrinks, so the fit is solved by a few passes.
+// The text counter-scale makes the block a little larger as it shrinks, so the fit is solved by a few passes.
 const FIT_PASSES = 8;
 // The branch lanes keep their full size on screen while the main flow shrinks (design usecases-storyboard-long-flow). When that would
 // push Fit below READABLE_FIT (a narrow canvas, a right panel open), the lanes give up size step by step, never below the last entry.
 const LANE_SCALES = [1, 0.85, 0.7];
 const READABLE_FIT = 0.4;
-// The zoom pill and the bottom margin of the window: the block is kept above them when an element is revealed (size.content-top-view-switch is the top, --shell-bottom here).
-const BOTTOM_BAND = 80;
-
 // The block may be panned far out of the window, but a strip of it stays reachable so it can never be lost.
 const KEEP_VISIBLE = 120;
-
+// The bottom of the free area: the zoom pill (18 px from the window's bottom, 40 px high) and a 16 px margin above it.
+const BOTTOM_BAND = 74;
 // Panels inside the block that scroll or select on their own (the World panel, the menus): the canvas leaves pointer and wheel there, like the comment layer on Screens and the Board.
 const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog]";
 
@@ -42,72 +40,94 @@ const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
  *   surfaceEl: HTMLElement,
  *   blockEl: HTMLElement,
  *   scrollEl: HTMLElement,
- *   zoomEl: HTMLElement,
  *   listEl: HTMLElement,
  *   manual?: "fit" | number | null,
  *   pan?: { x: number, y: number },
  *   onChange?: (state: { zoom: "fit" | number, scale: number, manual: "fit" | number | null }) => void,
  *   onPanChange?: (pan: { x: number, y: number }) => void,
- * }} args `surfaceEl` is the canvas (pointer and wheel listen there, the whole window), `blockEl` the use case block that pan moves, `scrollEl` the flow's box (its width is the width the flow may fill: the free area), `zoomEl` the box that takes the scaled size, `listEl` the flow grid that is scaled. `manual`: what the human chose earlier (null = nothing, the Fit decision is automatic). `pan`: where the human left the block (px from its start position).
+ * }} args `surfaceEl` is the canvas (pointer and wheel listen there, the whole window), `blockEl` the use case block that pan and zoom move, `scrollEl` the flow's box (its width is the width the flow may fill: the free area), `listEl` the flow grid. `manual`: what the human chose earlier (null = nothing, the Fit decision is automatic). `pan`: where the human left the block (px from its start position).
  */
-export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, manual: initial = null, pan: initialPan = { x: 0, y: 0 }, onChange, onPanChange }) {
+export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: initial = null, pan: initialPan = { x: 0, y: 0 }, onChange, onPanChange }) {
   /** @type {"fit" | number | null} */
   let manual = initial;
   let scale = 1;
   let fitting = false;
   let offset = { x: initialPan.x, y: initialPan.y };
-
-  /** Moves the block to `offset`, kept inside the canvas so a strip of it stays in the window. */
-  function placeBlock() {
-    const area = surfaceEl.getBoundingClientRect();
-    if (area.width > 0 && area.height > 0) {
-      const w = Math.max(blockEl.offsetWidth, blockEl.scrollWidth);
-      const h = Math.max(blockEl.offsetHeight, blockEl.scrollHeight);
-      const keepX = Math.min(KEEP_VISIBLE, w);
-      const keepY = Math.min(KEEP_VISIBLE, h);
-      offset = {
-        x: Math.min(area.width - keepX - blockEl.offsetLeft, Math.max(keepX - w - blockEl.offsetLeft, offset.x)),
-        y: Math.min(area.height - keepY - blockEl.offsetTop, Math.max(keepY - h - blockEl.offsetTop, offset.y)),
-      };
-    }
-    const x = Math.round(offset.x);
-    const y = Math.round(offset.y);
-    blockEl.style.transform = x === 0 && y === 0 ? "" : `translate(${x}px, ${y}px)`;
-  }
-  placeBlock();
+  let fitPlaced = false; // the automatic Fit wrote the offset (the block is centred): going back to 100 % on its own puts the block back at its start position
 
   const padX = () => {
     const style = getComputedStyle(scrollEl);
     return (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
   };
 
-  /** Applies a scale to the grid; the wrapper takes the grid's scaled size so the scroller scrolls the real extent. */
+  /** The free area in client coordinates: the block's own width, from its start line down to above the zoom pill. */
+  function freeArea() {
+    const area = surfaceEl.getBoundingClientRect();
+    const left = area.left + blockEl.offsetLeft;
+    const top = area.top + blockEl.offsetTop;
+    return { left, right: left + blockEl.offsetWidth, top, bottom: area.bottom - BOTTOM_BAND, known: area.width > 0 && area.height > 0 };
+  }
+
+  /** The block's natural (unscaled) extent: header width at least, the flow row and the lanes may run past it. */
+  const naturalSize = () => ({ w: Math.max(blockEl.offsetWidth, blockEl.scrollWidth, listEl.scrollWidth), h: Math.max(blockEl.offsetHeight, blockEl.scrollHeight) });
+
+  /** Puts the block at `offset` and `scale`; the offset is kept inside the canvas so a strip of the block stays in the window. */
+  function placeBlock() {
+    const area = surfaceEl.getBoundingClientRect();
+    if (area.width > 0 && area.height > 0) {
+      const { w, h } = naturalSize();
+      const drawnW = w * scale;
+      const drawnH = h * scale;
+      const keepX = Math.min(KEEP_VISIBLE, drawnW);
+      const keepY = Math.min(KEEP_VISIBLE, drawnH);
+      offset = {
+        x: Math.min(area.width - keepX - blockEl.offsetLeft, Math.max(keepX - drawnW - blockEl.offsetLeft, offset.x)),
+        y: Math.min(area.height - keepY - blockEl.offsetTop, Math.max(keepY - drawnH - blockEl.offsetTop, offset.y)),
+      };
+    }
+    const x = Math.round(offset.x);
+    const y = Math.round(offset.y);
+    const parts = [x !== 0 || y !== 0 ? `translate(${x}px, ${y}px)` : "", scale !== 1 ? `scale(${scale})` : ""].filter(Boolean);
+    blockEl.style.transform = parts.join(" ");
+  }
+
+  /** Sets what the CSS needs to size the text and the cards for a scale (and the lanes' share of it). The transform follows in placeBlock. */
   function paint(next, lane = 1) {
-    listEl.style.setProperty("--sb-zoom", String(next));
-    listEl.style.setProperty("--sb-lane", String(lane));
-    listEl.style.transform = next === 1 ? "" : `scale(${next})`;
+    blockEl.style.setProperty("--sb-zoom", String(next));
+    blockEl.style.setProperty("--sb-lane", String(lane));
+    blockEl.dataset.scaled = String(next < 1);
     listEl.dataset.size = next < TINY_BELOW ? "tiny" : next < COMPACT_BELOW ? "compact" : "full";
     listEl.dataset.scaled = String(next < 1);
   }
-  function size(next) {
-    zoomEl.style.width = `${Math.ceil(listEl.scrollWidth * next)}px`;
-    zoomEl.style.height = `${Math.ceil(listEl.scrollHeight * next)}px`;
-  }
 
   const state = () => ({ zoom: fitting ? "fit" : scale, scale, manual });
+  const notify = () => onChange?.(state());
 
-  /** The largest scale (at most 1) at which the grid fits `available` px with the lanes at `lane`. */
-  function solve(lane, available) {
+  /** The largest scale (at most 1) at which the whole block fits `available` px wide and `availableH` px high (0 = unknown) with the lanes at `lane`. */
+  function solve(lane, available, availableH) {
+    const ratio = () => {
+      const wide = listEl.scrollWidth > available ? available / listEl.scrollWidth : 1;
+      const high = availableH > 0 && blockEl.offsetHeight > availableH ? availableH / blockEl.offsetHeight : 1;
+      return Math.min(wide, high);
+    };
     paint(1, lane);
-    const natural = listEl.scrollWidth;
-    let fit = natural > available ? clampScale(available / natural) : 1;
+    let fit = clampScale(ratio());
     for (let pass = 0; pass < FIT_PASSES && fit < 1; pass++) {
       paint(fit, lane);
-      const width = listEl.scrollWidth * fit;
-      if (width <= available + 0.5) break;
-      fit = clampScale(available / listEl.scrollWidth);
+      const next = ratio();
+      if (next >= fit - 0.001) break;
+      fit = clampScale(next);
     }
     return fit;
+  }
+
+  /** Where Fit puts a block drawn at `z`: its start position when it is not shrunk, else centred in the free area on the axis that has room left. */
+  function fitOffset(z) {
+    if (z >= 1) return { x: 0, y: 0 };
+    const area = freeArea();
+    if (!area.known) return { x: 0, y: 0 };
+    const { w, h } = naturalSize();
+    return { x: Math.max(0, (area.right - area.left - w * z) / 2), y: Math.max(0, (area.bottom - area.top - h * z) / 2) };
   }
 
   /** Decides and paints the scale. A hidden or unmeasured canvas (width 0) keeps what it had. */
@@ -116,24 +136,35 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
     if (typeof manual === "number") {
       scale = clampScale(manual);
       fitting = false;
+      fitPlaced = false;
       paint(scale);
     } else {
       if (available <= 0) return;
+      const area = freeArea();
+      const availableH = area.known ? area.bottom - area.top : 0;
       let fit = 1;
       let lane = 1;
       for (const candidate of LANE_SCALES) {
         lane = candidate;
-        fit = solve(candidate, available);
+        fit = solve(candidate, available, availableH);
         if (fit >= READABLE_FIT) break;
       }
       paint(fit, lane);
       scale = fit;
       fitting = manual === "fit" || fit < 1;
+      if (fitting) {
+        scale = fit;
+        offset = fitOffset(fit);
+        fitPlaced = true;
+        onPanChange?.({ ...offset });
+      } else if (fitPlaced) {
+        offset = { x: 0, y: 0 }; // back at 100 % on its own (a pane closed): the start position, nobody moved the block
+        fitPlaced = false;
+        onPanChange?.({ ...offset });
+      }
     }
-    size(scale);
+    placeBlock();
   }
-
-  const notify = () => onChange?.(state());
 
   /** Moves the block by a delta. Says nothing about Fit: automatic moves (a reveal, the shift of a zoom) use this. */
   function move(dx, dy) {
@@ -143,10 +174,10 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
     onPanChange?.({ ...offset });
   }
 
-  /** Pan by hand: the whole block follows the pointer. Only a human pan (or zoom) turns Fit off; the scale stays where it is. */
+  /** Pan by hand: the whole block follows the pointer. A pan by hand pins the view where it is: Fit goes off, and at the automatic 100 % the view no longer follows the canvas (a pane opening must not throw the pan away). Fit (the pill) hands the decision back. */
   const pan = (dx, dy) => {
     if (dx === 0 && dy === 0) return;
-    if (fitting && manual !== scale) {
+    if (typeof manual !== "number") {
       manual = scale;
       fitting = false;
       notify();
@@ -154,32 +185,30 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
     move(dx, dy);
   };
 
-  /** Zooms by hand around a client point (kept in place): the wheel, a pinch. */
-  function zoomAt(factor, clientX, clientY) {
-    const before = listEl.getBoundingClientRect();
+  /** Zooms to `next` around a client point that stays where it is. */
+  function zoomTo(next, clientX, clientY) {
+    const before = blockEl.getBoundingClientRect();
     const old = scale;
-    manual = clampScale(old * factor);
+    manual = clampScale(next);
     layout();
     notify();
     if (scale === old || !(old > 0)) return;
-    const after = listEl.getBoundingClientRect();
-    const x = clientX - after.left - ((clientX - before.left) / old) * scale;
-    const y = clientY - after.top - ((clientY - before.top) / old) * scale;
-    move(x, y); // the zoom itself already took Fit off
+    const left = anchoredPosition({ pointer: clientX, position: before.left, oldScale: old, newScale: scale });
+    const top = anchoredPosition({ pointer: clientY, position: before.top, oldScale: old, newScale: scale });
+    move(left - before.left, top - before.top);
   }
 
-  /** Pans the least that brings an element into the free area of the canvas (the block's own width, below the view switch, above the zoom pill). */
+  /** Zooms by hand around a client point: the wheel, a pinch. */
+  const zoomAt = (factor, clientX, clientY) => zoomTo(scale * factor, clientX, clientY);
+
+  /** Pans the least that brings an element into the free area of the canvas. */
   function reveal(el) {
     refit(); // the free area may have just changed (a pane opened): Fit follows it first, then the card is placed in the new area. Fit stays on.
-    const area = surfaceEl.getBoundingClientRect();
-    if (!(area.width > 0)) return;
-    const left = area.left + blockEl.offsetLeft;
-    const right = left + blockEl.offsetWidth;
-    const top = area.top + blockEl.offsetTop;
-    const bottom = area.bottom - BOTTOM_BAND;
+    const area = freeArea();
+    if (!area.known) return;
     const rect = el.getBoundingClientRect();
-    const dx = rect.left < left ? left - rect.left : rect.right > right ? Math.max(left - rect.left, right - rect.right) : 0;
-    const dy = rect.top < top ? top - rect.top : rect.bottom > bottom ? Math.max(top - rect.top, bottom - rect.bottom) : 0;
+    const dx = rect.left < area.left ? area.left - rect.left : rect.right > area.right ? Math.max(area.left - rect.left, area.right - rect.right) : 0;
+    const dy = rect.top < area.top ? area.top - rect.top : rect.bottom > area.bottom ? Math.max(area.top - rect.top, area.bottom - rect.bottom) : 0;
     move(dx, dy);
   }
 
@@ -196,6 +225,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
 
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => refit()) : null;
   observer?.observe(scrollEl);
+  observer?.observe(surfaceEl);
 
   /** Recomputes the scale for the canvas as it is now; a zoom the human chose stays. */
   function refit() {
@@ -205,21 +235,25 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, zoomEl, listEl, m
     if (before.zoom !== after.zoom || before.scale !== after.scale) notify();
   }
 
+  placeBlock();
+
   return {
     state,
     refit,
     zoomAt,
     reveal,
-    /** @param {"fit" | number} zoom what the pill, a key or a preset asks for (a scale, 1 = 100 %) */
+    /** @param {"fit" | number} zoom what the pill, a key or a preset asks for (a scale, 1 = 100 %); a scale zooms around the centre of the free area */
     set(zoom) {
-      manual = zoom === "fit" ? "fit" : clampScale(zoom);
-      layout();
       if (zoom === "fit") {
-        offset = { x: 0, y: 0 }; // Fit frames the block at its start position
-        placeBlock();
-        onPanChange?.({ ...offset });
+        manual = "fit";
+        layout();
+        notify();
+        return;
       }
-      notify();
+      const area = freeArea();
+      const corner = blockEl.getBoundingClientRect();
+      if (area.known) zoomTo(zoom, (area.left + area.right) / 2, (area.top + area.bottom) / 2);
+      else zoomTo(zoom, corner.left, corner.top); // an unmeasured canvas (hidden): keep the corner
     },
     destroy() {
       observer?.disconnect();

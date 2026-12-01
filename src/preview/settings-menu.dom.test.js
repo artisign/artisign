@@ -158,7 +158,7 @@ describe("settings trigger", () => {
     expect($$("#settings-menu .float-popover-label").map((l) => l.textContent)).toEqual(["App settings", "MCP setup", "About artisign"]);
     expect($("#settings-theme-label").textContent).toBe("Theme");
     expect($$(".settings-seg-button").map((b) => b.textContent.replace(/^[a-z_]+/, ""))).toEqual(["System", "Light", "Dark"]);
-    expect($$(".settings-toggle-row").map((b) => b.textContent)).toEqual(["Follow the agent by default", "Clusters on the Board", "Flow arrows on the Board", "Tags in the screen list"]);
+    expect($$(".settings-toggle-row").map((b) => b.textContent)).toEqual(["Follow the agent by default", "Clusters on the Board", "Flow arrows on the Board", "Tags in the screen list", "Colour comments by author"]);
     expect($("#settings-mcp .settings-item-label").textContent).toBe("Connect AI tools…");
     expect($("#settings-whats-new .settings-item-label").textContent).toBe("What's New");
     expect(menu().textContent).not.toMatch(/variant map/i);
@@ -205,14 +205,14 @@ describe("menu structure and keyboard", () => {
     await boot();
     expect(menu().getAttribute("role")).toBe("menu");
     expect($$(".settings-seg-button").map((b) => b.getAttribute("role"))).toEqual(["menuitemradio", "menuitemradio", "menuitemradio"]);
-    expect($$(".settings-toggle-row").map((b) => b.getAttribute("role"))).toEqual(Array(4).fill("menuitemcheckbox"));
+    expect($$(".settings-toggle-row").map((b) => b.getAttribute("role"))).toEqual(Array(5).fill("menuitemcheckbox"));
     expect($("#settings-mcp").getAttribute("role")).toBe("menuitem");
   });
 
   it("Up and Down walk the rows with the theme control as one stop; Home and End jump", async () => {
     await boot();
     await openMenu();
-    const order = ["follow", "clusters", "edges", "sidebar-tags"];
+    const order = ["follow", "clusters", "edges", "sidebar-tags", "comment-colours"];
     for (const name of order) {
       press("ArrowDown");
       expect(document.activeElement).toBe(row(name));
@@ -285,10 +285,10 @@ describe("theme", () => {
 
 describe("toggles", () => {
   it("show the current state when the menu opens", async () => {
-    settings = fakeSettings({ prefs: { "artisign.boardClusters": "false", "artisign.sidebarTags": "false", "artisign.followEnabled": "true" }, migrated: true });
+    settings = fakeSettings({ prefs: { "artisign.boardClusters": "false", "artisign.sidebarTags": "false", "artisign.followEnabled": "true", "artisign.commentColours": "true" }, migrated: true });
     await boot();
     await openMenu();
-    expect($$(".settings-toggle-row").map((b) => b.getAttribute("aria-checked"))).toEqual(["true", "false", "true", "false"]);
+    expect($$(".settings-toggle-row").map((b) => b.getAttribute("aria-checked"))).toEqual(["true", "false", "true", "false", "true"]);
   });
 
   it("Follow agent by default does what the Follow switch does", async () => {
@@ -344,6 +344,29 @@ describe("toggles", () => {
     expect($("#screen-tags-toggle").getAttribute("aria-pressed")).toBe("false");
     await flush();
     expect(settings.prefs["artisign.sidebarTags"]).toBe("false");
+  });
+
+  it("Colour comments by author is off by default and switches the root class (CHR-1334)", async () => {
+    await boot();
+    expect(document.documentElement.classList.contains("comment-colours")).toBe(false);
+    await openMenu();
+    expect(row("comment-colours").getAttribute("aria-checked")).toBe("false");
+    expect(row("comment-colours").textContent).toBe("Colour comments by author");
+    row("comment-colours").click();
+    expect(row("comment-colours").getAttribute("aria-checked")).toBe("true");
+    expect(document.documentElement.classList.contains("comment-colours")).toBe(true);
+    await flush();
+    expect(settings.prefs["artisign.commentColours"]).toBe("true");
+    row("comment-colours").click();
+    expect(document.documentElement.classList.contains("comment-colours")).toBe(false);
+    await flush();
+    expect(settings.prefs["artisign.commentColours"]).toBe("false");
+  });
+
+  it("a stored choice is applied at boot, before the menu opens (CHR-1334)", async () => {
+    settings = fakeSettings({ prefs: { "artisign.commentColours": "true" }, migrated: true });
+    await boot();
+    expect(document.documentElement.classList.contains("comment-colours")).toBe(true);
   });
 
   it("Space and Enter toggle (a click on the focused button)", async () => {

@@ -72,7 +72,7 @@ export function createObjectPool({ parent, getPool, handlers }) {
     nav.listEl.replaceChildren(
       matches.length === 0
         ? h("p", { class: "uc-list-status" }, pool.objects.length === 0 ? "No data objects yet." : "No data object matches.")
-        : h("div", { class: "uc-pool-group-rows" }, matches.map((o) => h("button", { type: "button", class: "uc-persona-row uc-object-row", dataset: { object: o.id }, onClick: () => handlers.onEdit(o.id) }, icon("data_object", "uc-object-row-icon"), h("span", { class: "uc-persona-row-name" }, o.name), h("span", { class: "uc-persona-row-role" }, plural((o.fields ?? []).length, "field"))))),
+        : h("div", { class: "uc-pool-group-rows" }, matches.map((o) => h("button", { type: "button", class: "uc-persona-row uc-object-row", dataset: { object: o.id }, title: `${o.name}, ${plural((o.fields ?? []).length, "field")}`, onClick: () => handlers.onEdit(o.id) }, icon("data_object", "uc-object-row-icon"), h("span", { class: "uc-persona-row-name" }, o.name), h("span", { class: "uc-persona-row-role" }, plural((o.fields ?? []).length, "field"))))),
     );
   }
 

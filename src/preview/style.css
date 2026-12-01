@@ -11538,11 +11538,25 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   white-space: nowrap;
 }
 
+/* The tag on the right (type, "Generated", "N fields") is always visible: it keeps its text up to 45% of the row and ellipsizes only beyond that (CHR-1325). */
 .uc-persona-row-role {
   flex: none;
+  max-width: 45%;
+  overflow: hidden;
   font-size: var(--ui-2xs);
   color: var(--chrome-text-tertiary);
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Every row has the same indentation: the icon slot is one fixed width (size.icon), whatever icon or avatar sits in it (CHR-1325). */
+.uc-persona-row > .uc-avatar,
+.uc-persona-row > .uc-row-icon,
+.uc-persona-row > .uc-object-row-icon {
+  flex: none;
+  box-sizing: border-box;
+  width: var(--size-icon);
+  text-align: center;
 }
 
 .uc-persona-row[aria-disabled="true"],
@@ -11864,7 +11878,7 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-card-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start; /* the avatar or icon stays on the name's first line (CHR-1325) */
   gap: var(--space-md);
   min-width: 0;
 }
@@ -11885,9 +11899,10 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-card-name {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--space-xs);
   min-width: 0;
+  overflow-wrap: anywhere; /* a long name wraps, never clipped (CHR-1325) */
   margin: 0;
   font-size: var(--ui-md, 14px);
   font-weight: 600;
@@ -11904,16 +11919,8 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.uc-pool-card.is-generated .uc-persona-open {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .uc-persona-open::after {
@@ -11955,20 +11962,25 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 /* `uc-trait-chip` (`any`, `changed` as the warning) */
 .uc-pool-trait {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline; /* the value wraps on the label's first baseline (CHR-1325) */
   gap: var(--space-xs);
-  flex: none;
-  height: var(--size-icon);
-  padding: 0 7px;
-  border-radius: var(--radius-pill);
+  min-width: 0;
+  max-width: 100%;
+  min-height: var(--size-icon);
+  padding: 2px 7px;
+  box-sizing: border-box;
+  border-radius: var(--radius-md);
   background: var(--chrome-field);
   color: var(--chrome-text);
   font-size: var(--ui-chip);
-  white-space: nowrap;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
 }
 
 .uc-pool-trait-dim {
+  flex: none;
   color: var(--chrome-text-tertiary);
+  white-space: nowrap;
 }
 
 .uc-pool-trait.is-any {
@@ -12417,7 +12429,7 @@ dialog.uc-float-dialog {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-lg);
-  align-items: start;
+  align-items: stretch; /* the cards of a row share the tallest height (CHR-1325) */
 }
 
 .uc-object-empty {
@@ -12447,7 +12459,7 @@ dialog.uc-float-dialog {
 
 .uc-object-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-md);
   min-width: 0;
   padding: var(--space-lg) var(--space-lg) var(--space-md);
@@ -12475,11 +12487,9 @@ dialog.uc-float-dialog {
 
 .uc-object-name {
   margin: 0;
-  overflow: hidden;
   font-size: var(--ui-md, 14px);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere; /* the name wraps (CHR-1325); the mono id below keeps one line */
 }
 
 .uc-object-code {
@@ -12531,17 +12541,15 @@ dialog.uc-float-dialog {
 .uc-object-table tbody td {
   padding: var(--space-sm) var(--space-lg);
   border-top: 1px solid var(--chrome-border);
-  vertical-align: middle;
+  vertical-align: baseline; /* the cells sit on the baseline of the wrapped field name's first line (CHR-1325) */
 }
 
 .uc-object-table tbody th {
-  overflow: hidden;
   font-family: ui-monospace, Menlo, monospace;
   font-size: var(--ui-xs);
   font-weight: 500;
   color: var(--chrome-text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 /* An enum's values wrap under the type. */

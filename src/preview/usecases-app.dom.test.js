@@ -167,7 +167,7 @@ describe("optionality", () => {
     expect($("#sidebar-screens").hidden).toBe(true);
     expect($("#screens-view").hidden).toBe(true);
     expect($("#flow-mode-toggle").getAttribute("aria-disabled")).toBe("true");
-    expect($("#comment-mode-toggle").getAttribute("aria-disabled")).toBe("true");
+    expect($("#comment-mode-toggle").getAttribute("aria-disabled")).not.toBe("true"); // CHR-1328: the cards take comments
     expect($("#inspect-mode-toggle").getAttribute("aria-disabled")).toBe("true");
     $('[data-view="screens"]').click();
     await flush();

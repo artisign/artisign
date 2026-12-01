@@ -132,6 +132,15 @@ export async function fetchScreenComments(project) {
   return fetchCommentsAt("scope=screens", project);
 }
 
+/**
+ * CHR-1328 — every thread on a use-case card (the four Use Cases views), human- and agent-opened, in one request; the view on screen takes its share.
+ * Same shape as fetchComments, each thread and comment also naming its `item` (ADR-013), its `node_id` the card's anchor ref.
+ * @param {string} project see fetchScreens's own note — required here too.
+ */
+export async function fetchUseCaseComments(project) {
+  return fetchCommentsAt("scope=usecases", project);
+}
+
 /** @param {string} selector @param {string} project */
 async function fetchCommentsAt(selector, project) {
   try {
@@ -267,7 +276,7 @@ export async function fetchCompare(base, others, project) {
  * ("reanchor" | "reopen" | "delete") and `comment_id` it applies a thread
  * event instead; reanchor also takes `screen` and the DOM `node_id`.
  * Agents use the `reply_comment` / `create_comment` MCP tools.
- * @param {{ screen: string, node_id: string | null, text: string } | { mockup: string, variant: string, node_id: string | null, text: string } | { parent_id: string, text: string, resolved?: boolean } | { action: "reanchor" | "reopen" | "delete", comment_id: string, screen?: string, mockup?: string, variant?: string, node_id?: string }} input
+ * @param {{ screen: string, node_id: string | null, text: string } | { mockup: string, variant: string, node_id: string | null, text: string } | { item: string, node_id: string, text: string } | { parent_id: string, text: string, resolved?: boolean } | { action: "reanchor" | "reopen" | "delete", comment_id: string, screen?: string, mockup?: string, variant?: string, item?: string, node_id?: string }} input
  * @param {string} project see fetchScreens's own note — required here too.
  * @returns {Promise<{ ok: true } | { ok: false, message: string }>}
  */

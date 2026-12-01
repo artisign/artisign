@@ -24,7 +24,7 @@ const BOTTOM_BAND = 74;
 // Shell controls inside the surface that keep their own pointer and wheel: the nav card and the menus. The tables that scroll sideways are not
 // among them: only a sideways scroll over a table that can scroll stays with it (see `keepTableScroll`); a pinch, Ctrl/Cmd + wheel, a vertical
 // scroll and a drag over a table belong to the canvas, so the browser's page zoom never happens over a pool.
-const IGNORE_SELECTOR = ".uc-pool-nav, .uc-menu, [role=menu], [role=dialog]";
+const IGNORE_SELECTOR = ".uc-pool-nav, .uc-menu, [role=menu], [role=dialog], #usecases-comment-layer *"; // the last one: a comment's pin, count dot and popover (CHR-1328) are not the canvas
 
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
@@ -234,6 +234,22 @@ export function createPoolsZoom({ surfaceEl, onChange }) {
       const dx = rect.left < area.left ? area.left - rect.left : rect.right > area.right ? Math.max(area.left - rect.left, area.right - rect.right) : 0;
       const dy = rect.top < area.top ? area.top - rect.top : rect.bottom > area.bottom ? Math.max(area.top - rect.top, area.bottom - rect.bottom) : 0;
       move(dx, dy);
+    },
+    /** Brings a card to the middle of the free area at 100 %, or at the zoom the human is already at when that is larger (a comment's card, CHR-1328). One jump, no animation. */
+    focusOn(el) {
+      if (!blockEl) return;
+      const area = freeArea();
+      if (!area.known) return;
+      const v = view();
+      const before = el.getBoundingClientRect();
+      if (v.scale < 1) zoomTo(1, before.left + before.width / 2, before.top + before.height / 2);
+      else if (typeof v.manual !== "number") {
+        v.manual = v.scale;
+        v.fitting = false;
+        notify();
+      }
+      const rect = el.getBoundingClientRect();
+      move((area.left + area.right) / 2 - (rect.left + rect.width / 2), (area.top + area.bottom) / 2 - (rect.top + rect.height / 2));
     },
     destroy() {
       surfaceEl.removeEventListener("wheel", keepTableScroll, true);

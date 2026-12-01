@@ -80,10 +80,12 @@ describe("toolStates", () => {
     expect(disabled(toolStates(where({ view: "design-system" })))).toEqual(["comment", "inspect", "notes", "comments", "flow"]);
   });
 
-  it("Use Cases (CHR-1304): Comment, Inspect, Notes, Comments and Flow are greyed out with the hint; the views are no tools (CHR-1327)", () => {
+  it("Use Cases (CHR-1328): Comment and Comments apply to the cards; Inspect, Notes and Flow are greyed out with the hint; the views are no tools (CHR-1327)", () => {
     const states = toolStates(where({ view: "usecases" }));
-    expect(disabled(states)).toEqual(["comment", "inspect", "notes", "comments", "flow"]);
-    for (const key of ["comment", "inspect", "notes", "comments", "flow"]) expect(states[key].reason).toBe("Not available in this view");
+    expect(disabled(states)).toEqual(["inspect", "notes", "flow"]);
+    expect(states.comment).toEqual({ disabled: false, reason: "" });
+    expect(states.comments).toEqual({ disabled: false, reason: "" });
+    for (const key of ["inspect", "notes", "flow"]) expect(states[key].reason).toBe("Not available in this view");
     for (const key of ["personas", "world", "objects"]) expect(states[key]).toBeUndefined();
     expect(states.showResolved).toBeUndefined();
   });

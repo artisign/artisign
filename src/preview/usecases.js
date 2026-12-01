@@ -1275,6 +1275,13 @@ export function createUseCasesView(options) {
       state: () => (caseOnScreen() ? storyboard.zoom.state() : poolOnScreen() ? poolsZoom.state() : null),
       set: (zoom) => (caseOnScreen() ? storyboard.zoom.set(zoom) : poolOnScreen() ? poolsZoom.set(zoom) : undefined),
     },
+    /** CHR-1328: the card comments need — the view the cards are in, the section and the case on screen, and a jump to one card (pan, and zoom to 100 % unless already higher). */
+    comments: {
+      rootEl,
+      section: () => section,
+      caseId: () => (caseOnScreen() ? detail.id : null),
+      focusCard: (el) => (caseOnScreen() ? storyboard.focusOn(el) : poolOnScreen() ? poolsZoom.focusOn(el) : undefined),
+    },
     /** The left card's parts, for the shell to wire dragging and resizing to (app.js). */
     listCard: { cardEl: listCard.cardEl, gripEl: listCard.gripEl, resizeEl: listCard.resizeEl, liveEl: listCard.liveEl },
     /** What the scale proof reads. */

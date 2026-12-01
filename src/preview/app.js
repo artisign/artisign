@@ -11,6 +11,7 @@ import {
   fetchComments,
   fetchMockupComments,
   fetchScreenComments,
+  fetchUseCaseComments,
   fetchFlows,
   fetchTags,
   fetchScreenNodes,
@@ -83,6 +84,7 @@ import { computeCanvasInsets, clampBarCenter } from "./canvas-insets.js";
 import { updateWarningBadge } from "./warnings.js";
 import { createBoardView } from "./board-view.js";
 import { createBoardComments } from "./board-comments.js";
+import { createUseCaseComments, itemOf } from "./usecases-comments.js";
 import { createUseCasesView } from "./usecases.js";
 import { routeFor, sectionFromRoute } from "./usecases-view-switch.js";
 import {
@@ -189,6 +191,8 @@ const screensViewEl = document.getElementById("screens-view");
 const designSystemViewEl = document.getElementById("design-system-view");
 const boardViewEl = document.getElementById("board-view");
 const usecasesViewEl = document.getElementById("usecases-view");
+const usecasesCommentLayerEl = document.getElementById("usecases-comment-layer");
+const usecasesCommentBannerEl = document.getElementById("usecases-comment-banner");
 const boardSurfaceEl = document.getElementById("board-surface");
 const boardCanvasEl = document.getElementById("board-canvas");
 const boardCanvasInnerEl = document.getElementById("board-canvas-inner");
@@ -634,7 +638,8 @@ function syncBoardInspectOverlay() {
 
 /** Comment mode belongs to the canvas of the view that shows: the Screens view's or the Board's. */
 function syncCommentModes() {
-  commentCanvas.setMode(activeMode === "comment" && currentView !== "board");
+  commentCanvas.setMode(activeMode === "comment" && currentView !== "board" && currentView !== "usecases");
+  useCaseComments.setMode(activeMode === "comment" && currentView === "usecases");
   syncBoardTools();
 }
 
@@ -1093,6 +1098,8 @@ function resetProjectState() {
   boardComments.setData({ comments: [], threads: [] });
   boardCanvas.setData({ scope: null, comments: [], threads: [] });
   latestBoardComments = { comments: [], threads: [] };
+  useCaseCommentsRequestId++; // an answer still on its way belongs to the project we just left
+  useCaseComments.setData({ comments: [], threads: [] });
   boardInspectScreen = null;
   boardInspectHover = null;
   activeMode = "none";
@@ -1148,6 +1155,7 @@ async function switchToProject(root) {
   if (root) {
     await bootScreens();
     restoreCompare();
+    if (currentView === "usecases") void loadUseCaseComments(); // the tab stays on its view across the switch: the new project's card threads
   }
 }
 
@@ -1290,6 +1298,7 @@ async function resyncCurrentProject() {
   if (currentView === "design-system") loadDesignSystem();
   if (boardBuilt) loadBoard();
   useCases.resync();
+  if (currentView === "usecases") loadUseCaseComments();
 }
 
 /** Falls back from a currentMockup selection that no longer exists (deleted on disk) to the first available screen — same as boot's "nothing persisted" path — or, if the project has no screens either, just refreshes the sidebar/main state around the now-empty selection. Shared by the SSE mockup handler and resyncCurrentProject. */
@@ -1373,6 +1382,7 @@ async function handleChangeEvent(event) {
     if (currentView === "design-system") await loadDesignSystem();
   } else if (event.kind === "usecases") {
     useCases.onChange(event); // personas, data-objects, cases/<id>: the tab reloads what it shows (nothing happens while it is closed)
+    if (currentView === "usecases") await loadUseCaseComments(); // a thread is detached when its card's id is gone: the flag comes from the server
   } else if (event.kind === "design_system_meta") {
     if (currentView === "design-system") await loadDesignSystem();
   } else if (event.kind === "mockup") {
@@ -1389,6 +1399,7 @@ async function handleChangeEvent(event) {
   } else if (event.kind === "comments") {
     await loadComments(); // refreshes the panel and, if comment mode is active, the open-thread markers
     if (boardBuilt) await loadBoardComments();
+    if (currentView === "usecases") await loadUseCaseComments();
   } else if (event.kind === "flows") {
     // The single-screen view reads data-flow-target straight off the
     // rendered HTML (see flows.js), which a "screen" event above already
@@ -2333,7 +2344,7 @@ function renderCommentCount(threads) {
 
 /** Marks the open thread's row in place — rebuilding the list on every open or close would remove the very row a press is on before its click lands. */
 function markActiveCommentRow() {
-  const active = (currentView === "board" ? boardCanvas : commentCanvas).activeThread();
+  const active = (currentView === "board" ? boardCanvas : currentView === "usecases" ? useCaseComments.canvas : commentCanvas).activeThread();
   for (const row of document.querySelectorAll("#comments-list .comment-row")) {
     const on = row.dataset.thread === active;
     row.classList.toggle("is-active", on);
@@ -2356,6 +2367,7 @@ function openBoardThread(id) {
 /** The Comments panel's list: the shown scope's threads, the tab's half of them; a row opens its pin's popover. */
 function renderCommentsList() {
   const onBoard = currentView === "board";
+  const onCards = currentView === "usecases";
   commentsPinsRowEl.hidden = !onBoard;
   commentsPinsToggleEl.checked = boardCommentsOn;
   renderCommentsPanel(
@@ -2369,13 +2381,14 @@ function renderCommentsList() {
       footEl: document.getElementById("comments-foot"),
     },
     {
-      threads: onBoard ? latestBoardComments.threads : latestComments.threads,
-      comments: onBoard ? latestBoardComments.comments : latestComments.comments,
+      threads: onCards ? useCaseComments.shown().threads : onBoard ? latestBoardComments.threads : latestComments.threads,
+      comments: onCards ? useCaseComments.shown().comments : onBoard ? latestBoardComments.comments : latestComments.comments,
       tab: commentsTab,
-      activeId: (onBoard ? boardCanvas : commentCanvas).activeThread(),
-      variantLabel: currentMockup === null || onBoard ? undefined : (variant) => mockupColumns.find((c) => c.variantId === variant)?.letter ?? variant,
+      activeId: (onCards ? useCaseComments.canvas : onBoard ? boardCanvas : commentCanvas).activeThread(),
+      variantLabel: currentMockup === null || onBoard || onCards ? undefined : (variant) => mockupColumns.find((c) => c.variantId === variant)?.letter ?? variant,
       perScreen: onBoard,
-      onOpen: onBoard ? openBoardThread : (id) => commentCanvas.openThread(id),
+      nodeLabel: onCards ? (ref) => useCaseComments.labelOf(ref) : undefined,
+      onOpen: onCards ? (id) => useCaseComments.openThread(id) : onBoard ? openBoardThread : (id) => commentCanvas.openThread(id),
     },
   );
 }
@@ -2488,6 +2501,68 @@ const commentCanvas = createCommentCanvas({
   },
 });
 
+// --- CHR-1328: comments on the cards of the four Use Cases views. One request serves them all (GET /api/comments?scope=usecases); the view on screen takes its share. ---
+let useCaseCommentsRequestId = 0;
+/** Posts one thread action from a card's popover; the threads reload at once (the SSE "comments" event would a moment later). @param {Parameters<typeof postComment>[0]} input */
+async function useCaseCommentAction(input) {
+  const result = await postComment(input, activeProjectRoot);
+  if (result.ok) await loadUseCaseComments();
+  return result;
+}
+
+const useCaseComments = createUseCaseComments({
+  rootEl: usecasesViewEl,
+  layerEl: usecasesCommentLayerEl,
+  bannerEl: usecasesCommentBannerEl,
+  section: () => useCases.comments.section(),
+  scale: () => useCases.zoom.state()?.scale ?? 1,
+  // The view runs under the right column; a popover stays left of it.
+  freeRight: () => {
+    const column = document.getElementById("agent-bar")?.getBoundingClientRect();
+    return column && column.width > 0 ? column.left : null;
+  },
+  focusCard: (el) => useCases.comments.focusCard(el),
+  onActiveChange: () => markActiveCommentRow(),
+  // The pane lists what the view shows: it, the badge and the panel's scope follow the threads of the view on screen.
+  onChange: () => syncUseCaseCommentsView(),
+  fallbackFocus: (threadId) => {
+    const row = threadId ? document.querySelector(`#comments-list .comment-row[data-thread="${CSS.escape(threadId)}"]`) : null;
+    if (row) return row;
+    return toolPanels.isOpen("comments") ? commentsToolToggle : commentModeToggle;
+  },
+  actions: {
+    setMode: (on) => {
+      if (on !== (activeMode === "comment")) setMode("comment");
+    },
+    create: (anchor, text) => (anchor === null ? Promise.resolve({ ok: false, message: "Pick a card." }) : useCaseCommentAction({ item: itemOf(anchor), node_id: anchor, text })),
+    reply: (rootId, text) => useCaseCommentAction({ parent_id: rootId, text }),
+    resolve: (rootId) => useCaseCommentAction({ parent_id: rootId, text: "", resolved: true }),
+    reopen: (rootId) => useCaseCommentAction({ action: "reopen", comment_id: rootId }),
+    remove: (rootId) => useCaseCommentAction({ action: "delete", comment_id: rootId }),
+    reanchor: (rootId, anchor) => (anchor === null ? Promise.resolve({ ok: false, message: "Pick a card." }) : useCaseCommentAction({ action: "reanchor", comment_id: rootId, item: itemOf(anchor), node_id: anchor })),
+    copy: (text) => {
+      void navigator.clipboard?.writeText(text).catch(() => {});
+    },
+  },
+});
+
+async function loadUseCaseComments() {
+  const requestId = ++useCaseCommentsRequestId;
+  const project = activeProjectRoot;
+  if (!project) return;
+  const result = await fetchUseCaseComments(project);
+  if (requestId !== useCaseCommentsRequestId || project !== activeProjectRoot) return; // a newer request or a project switch moved on
+  useCaseComments.setData(result);
+}
+
+/** The Comments tool, its badge and its panel follow the threads of the Use Cases view on screen. */
+function syncUseCaseCommentsView() {
+  if (currentView !== "usecases") return;
+  renderCommentCount(useCaseComments.shown().threads);
+  if (toolPanels.isShown("comments")) renderCommentsList();
+  syncPanelContext();
+}
+
 // --- CHR-1268: the side tool bar and the right column's panel ---------------------------------
 
 const toolBar = createToolBar({
@@ -2591,6 +2666,8 @@ function syncPanelContext() {
     } else if (shown === "compare") {
       const { reference, selected } = compare.state();
       toolPanels.setContext(shown, reference ? `${selected.join(", ")} vs. ${reference}` : "");
+    } else if (currentView === "usecases" && shown === "comments") {
+      toolPanels.setContext(shown, { cases: useCases.comments.caseId() ?? "", personas: "Personas", world: "World", objects: "Data objects" }[useCases.comments.section()]); // the pane's scope: the open use case, or the pool
     } else if (currentView === "board") {
       toolPanels.setContext(shown, shown === "inspect" && boardInspectScreen !== null ? screenContext(boardInspectScreen) : ""); // the Inspect panel names the inspected tile's screen
     } else if (currentMockup !== null) {
@@ -2682,6 +2759,7 @@ function syncResolvedPins() {
   const on = showResolvedOn || (toolPanels.isShown("comments") && commentsTab === "resolved");
   commentCanvas.setShowResolved(on);
   boardComments.setShowResolved(on);
+  useCaseComments.canvas.setShowResolved(toolPanels.isShown("comments") && commentsTab === "resolved"); // the Use Cases views have no Show resolved tool: only the open Resolved tab
 }
 for (const tab of ["open", "resolved"]) commentTabEls[tab].addEventListener("click", () => setCommentsTab(tab));
 document.getElementById("comments-tabs").addEventListener("keydown", (evt) => {
@@ -3349,10 +3427,15 @@ function setView(view) {
   // The Flow tool is the flow arrows on the Board: the flow mode does not come along.
   if (view === "board" && activeMode === "flow") setMode("flow");
   // None of the three modes has a Use Cases or Design System counterpart either (their tools are greyed out there): leaving them also closes inspect's panel.
-  if ((view === "usecases" || view === "design-system") && activeMode !== "none") setMode(activeMode);
+  if ((view === "usecases" && activeMode !== "none" && activeMode !== "comment") || (view === "design-system" && activeMode !== "none")) setMode(activeMode);
   if (view === "design-system") loadDesignSystem();
   if (view === "usecases") useCases.show();
   else useCases.hide();
+  useCaseComments.setHidden(view !== "usecases"); // the layer and its banner belong to the Use Cases views
+  if (view === "usecases") {
+    void loadUseCaseComments();
+    syncUseCaseCommentsView();
+  } else useCaseComments.canvas.dismiss();
   if (view === "usecases") syncRoute({ replace: true });
   else clearRoute();
   if (view === "screens") updateScreenUseCases(); // the reverse entry may have use cases to show now
@@ -3592,7 +3675,7 @@ function runShortcut(id) {
       return true;
     case "leave":
       // The comment layer's Escape first cancels a re-anchor pick or closes the popover; the next one leaves comment mode.
-      if ((currentView === "board" ? boardCanvas : commentCanvas).handleEscape()) return true;
+      if ((currentView === "board" ? boardCanvas : currentView === "usecases" ? useCaseComments.canvas : commentCanvas).handleEscape()) return true;
       // Inspect mode's Escape first clears the focused element, the next one leaves the mode.
       if (activeMode === "inspect" && inspectorPanel.getFocusedDomId()) clearInspectFocus();
       else if (activeMode !== "none") setMode(activeMode);

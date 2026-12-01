@@ -194,6 +194,10 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
       const card = selected !== null ? cards().find((el) => el.dataset.step === selected) : null;
       if (card) flowZoom?.reveal(card);
     },
+    /** Brings a card to the middle of the free area (a comment's card, CHR-1328). @param {Element} el */
+    focusOn(el) {
+      flowZoom?.focusOn(el);
+    },
     /** Moves the focus to a step's card (the drawer closed). @param {string | null} stepId */
     focusStep(stepId) {
       if (stepId !== null) cards().find((card) => card.dataset.step === stepId)?.focus({ preventScroll: true });

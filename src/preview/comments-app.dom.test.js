@@ -173,6 +173,33 @@ describe("canvas comments", () => {
     expect($(".comment-popover-alert").hidden).toBe(false); // the detached thread offers Pick element
   });
 
+  it("colours by author (CHR-1334): the popover takes the opener's colour, each message its own author's; state follows resolved / detached", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    pins()[0].click();
+    expect([popover().dataset.kind, popover().dataset.state]).toEqual(["human", "open"]);
+    expect([...document.querySelectorAll(".comment-message")].map((m) => [m.dataset.kind, m.dataset.state ?? null])).toEqual([["human", null], ["agent", null]]);
+    pins()[1].click();
+    expect([popover().dataset.kind, popover().dataset.state]).toEqual(["agent", "detached"]);
+    expect(pins()[1].dataset.kind).toBe("agent");
+  });
+
+  it("a resolved thread greys its popover and message cards and says Resolved with a check (CHR-1334)", async () => {
+    seedThreads();
+    await boot("one");
+    loadFrame();
+    $("#comments-tool-toggle").click();
+    $("#comments-tab-resolved").click();
+    const row = document.querySelector("#comments-list .comment-row");
+    expect([row.dataset.kind, row.dataset.state]).toEqual(["human", "resolved"]);
+    pins()[2].click();
+    expect([popover().dataset.kind, popover().dataset.state]).toEqual(["human", "resolved"]);
+    expect($(".comment-message").dataset.state).toBe("resolved");
+    expect($(".comment-badge--resolved .icon").textContent).toBe("check");
+    expect($(".comment-badge--resolved").textContent).toBe("checkResolved");
+  });
+
   it("Enter sends a reply, Shift+Enter does not; Esc closes and returns focus to the pin", async () => {
     seedThreads();
     await boot("one");

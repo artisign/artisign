@@ -40,3 +40,64 @@ describe("themeless chrome scales", () => {
     expect(vars.get(`--size-${role}`)).toBe(tokens.size[role]);
   });
 });
+
+// CHR-1334 — comment colours by author (design CHR-1335): the setting is off by default. The base binds the neutral values; `:root.comment-colours` rebinds the same names to the themeless `comment.*` author colours.
+describe("comment colours, setting off (the base)", () => {
+  const OFF_CHROME = {
+    human: "comment-off", agent: "comment-off", "human-resolved": "comment-off", "agent-resolved": "comment-off",
+    "human-tint": "comment-off-tint", "agent-tint": "comment-off-tint", "resolved-tint": "comment-off-tint",
+    "human-edge": "comment-off-edge", "agent-edge": "comment-off-edge", "resolved-edge": "comment-off-edge",
+    "human-frame": "comment-off-frame", "agent-frame": "comment-off-frame", "resolved-frame": "comment-off-frame",
+    text: "comment-off-text", icon: "comment-off-icon", "on-edge": "comment-off-on-edge",
+    field: "comment-off-field", "field-border": "comment-off-field-border", placeholder: "comment-off-placeholder",
+  };
+  describe.each([
+    ["light", ":root", "chrome-light"],
+    ["dark", ':root[data-theme="dark"]', "chrome-dark"],
+  ])("--chrome-comment-*, %s", (_name, selector, group) => {
+    const vars = declarations(selector);
+    it.each(Object.entries(OFF_CHROME))("--chrome-comment-%s mirrors the group's %s", (name, role) => {
+      expect(tokens[group][role], `${group}.${role}`).toBeDefined();
+      expect(norm(vars.get(`--chrome-comment-${name}`) ?? ""), `--chrome-comment-${name}`).toBe(norm(tokens[group][role]));
+    });
+  });
+
+  const PINS_OFF = {
+    "--comment-human": "off", "--comment-agent": "off", "--comment-human-edge": "off-edge", "--comment-agent-edge": "off-edge",
+    "--comment-human-resolved": "off-resolved", "--comment-agent-resolved": "off-resolved",
+    "--comment-human-resolved-edge": "off-resolved-edge", "--comment-agent-resolved-edge": "off-resolved-edge",
+    "--comment-on": "on", "--comment-ring": "ring",
+  };
+  it.each(Object.entries(PINS_OFF))("%s mirrors comment.%s", (name, role) => {
+    // The first `:root` rule is the chrome block; the pin variables are in the comment block further down.
+    const pinRule = css.slice(css.indexOf("\n:root {\n  --comment-human:"));
+    const value = pinRule.match(new RegExp(`${name}:\\s*(.+?);`))?.[1] ?? "";
+    expect(norm(value), name).toBe(norm(tokens.comment[role]));
+  });
+});
+
+describe("comment colours, setting on (:root.comment-colours)", () => {
+  const vars = declarations(":root.comment-colours");
+  const ON = {
+    "--comment-human": "human", "--comment-agent": "agent", "--comment-human-edge": "human-edge", "--comment-agent-edge": "agent-edge",
+    "--comment-human-resolved": "human-resolved", "--comment-agent-resolved": "agent-resolved",
+    "--comment-human-resolved-edge": "human-resolved-edge", "--comment-agent-resolved-edge": "agent-resolved-edge",
+    "--chrome-comment-human": "human", "--chrome-comment-agent": "agent",
+    "--chrome-comment-human-tint": "human-tint", "--chrome-comment-agent-tint": "agent-tint",
+    "--chrome-comment-human-edge": "human-edge", "--chrome-comment-agent-edge": "agent-edge",
+    "--chrome-comment-human-frame": "human-frame", "--chrome-comment-agent-frame": "agent-frame",
+    "--chrome-comment-human-resolved": "human-resolved", "--chrome-comment-agent-resolved": "agent-resolved",
+    "--chrome-comment-resolved-tint": "resolved-tint", "--chrome-comment-resolved-edge": "human-resolved-edge",
+    "--chrome-comment-resolved-frame": "resolved-frame", "--chrome-comment-text": "on", "--chrome-comment-icon": "icon",
+    "--chrome-comment-on-edge": "on-edge", "--chrome-comment-field": "field", "--chrome-comment-field-border": "field-border",
+    "--chrome-comment-placeholder": "placeholder",
+  };
+  it.each(Object.entries(ON))("%s mirrors comment.%s", (name, role) => {
+    expect(tokens.comment[role], `comment.${role}`).toBeDefined();
+    expect(norm(vars.get(name) ?? ""), name).toBe(norm(tokens.comment[role]));
+  });
+
+  it("is declared after the dark theme block, so equal specificity resolves to the author colours", () => {
+    expect(css.indexOf("\n:root.comment-colours {")).toBeGreaterThan(css.indexOf('\n:root[data-theme="dark"] {'));
+  });
+});

@@ -455,6 +455,8 @@ export function createBoardComments({ layerEl, surfaceEl, geometry, onOpenInScre
     const row = document.createElement("button");
     row.type = "button";
     row.className = "board-comment-row";
+    row.dataset.kind = t.author; // CHR-1334: the opener's colour, resolved greyed
+    row.dataset.state = t.status === "resolved" ? "resolved" : t.detached ? "detached" : "open";
     row.setAttribute("role", "listitem");
     const no = document.createElement("span");
     no.className = "board-comment-row-no";

@@ -80,6 +80,14 @@ describe("use case panes on the activity event (CHR-1349)", () => {
     expect(last().nodes).toEqual(["use_case:borrow-book.goal", "persona:reader"]);
   });
 
+  it("puts the starting state on the World pane, where the storyboard shows it", async () => {
+    await connect();
+    await set({ data_objects: [{ id: "loan", name: "Loan", fields: [{ name: "status", type: "string" }] }], use_cases: [book()] });
+    await set({ use_cases: [book({ state: [{ subject: "loan", property: "status", value: "none" }] })] });
+    expect(last().ok, JSON.stringify(last())).toBe(true);
+    expect(last().nodes).toEqual(["use_case:borrow-book.world"]);
+  });
+
   it("names the panes of a variant", async () => {
     await connect();
     const variant = (goal: string) => ({ id: "late", title: "Late", when: { speed: ["slow"] }, goal, steps: [{ op: "replace", step_id: "scan", step: step("scan", goal) }] });

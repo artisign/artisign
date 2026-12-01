@@ -67,7 +67,11 @@ export function parsePaneRef(ref) {
  */
 export function useCaseSubject(event) {
   const target = event.target;
-  if (target && USE_CASE_KINDS.has(target.kind)) return /** @type {any} */ ({ kind: target.kind, name: target.name, ...(target.variant ? { variant: target.variant } : {}) });
+  if (target && USE_CASE_KINDS.has(target.kind)) {
+    // A write names its variant only in its panes (`use_case:x#late.goal`): the target has none, so follow takes it from the first pane of that case.
+    const variant = target.variant ?? (target.kind === "use_case" ? (event.nodes ?? []).map(parsePaneRef).find((pane) => pane?.kind === "use_case" && pane.name === target.name)?.variant : undefined);
+    return /** @type {any} */ ({ kind: target.kind, name: target.name, ...(variant ? { variant } : {}) });
+  }
   for (const ref of event.nodes ?? []) {
     const pane = parsePaneRef(ref);
     if (pane) return { kind: pane.kind, name: pane.name, ...(pane.variant ? { variant: pane.variant } : {}) };

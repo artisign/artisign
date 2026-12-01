@@ -1798,7 +1798,7 @@ function viewAnchors(views, ctx, now) {
       layer === "mockup"
         ? resolveMockupAnchor(view, { columns: mockupColumns, origin, resolveNode: (surface, doc) => nodeOrPrevious("mockup", view, doc, now, surface) })
         : layer === "usecases"
-          ? resolveUseCasesAnchor(view, { root: document.getElementById("usecases-view"), section: useCases.section(), origin, openCaseId: useCases.presence().openCaseId })
+          ? resolveUseCasesAnchor(view, { root: document.getElementById("usecases-view"), section: useCases.section(), origin, openCaseId: useCases.presence().openCaseId, openVariantId: useCases.presence().openVariantId })
           : resolveDesignSystemAnchor(view, { root: designSystemViewEl, origin });
     if (resolved) found.set(view.key, resolved);
   }

@@ -423,6 +423,12 @@ describe("the use cases (CHR-1349)", () => {
     expect(useCaseSubject(ev("list_use_cases", null))).toBeNull();
   });
 
+  it("a write names its variant only in its panes: the subject takes it from the first pane of that case", () => {
+    expect(useCaseSubject(ev("set_use_cases", { kind: "use_case", name: "a" }, ["use_case:b#x.goal", "use_case:a#late.step:s1"]))).toEqual({ kind: "use_case", name: "a", variant: "late" });
+    expect(useCaseSubject(ev("set_use_cases", { kind: "use_case", name: "a" }, ["use_case:a.goal"]))).toEqual({ kind: "use_case", name: "a" });
+    expect(useCaseSubject(ev("get_use_case", { kind: "use_case", name: "a", variant: "v" }, ["use_case:a#w.goal"]))).toEqual({ kind: "use_case", name: "a", variant: "v" });
+  });
+
   it("follow takes a use case, a persona and a data object to the Use Cases view", () => {
     expect(resolveFollowNavigation(ev("get_use_case", { kind: "use_case", name: "a", variant: "v" }, [], { kind: "read" }), following, lists)).toEqual({ kind: "use_case", name: "a", variant: "v" });
     expect(resolveFollowNavigation(ev("set_use_cases", { kind: "persona", name: "mia" }), following, lists)).toEqual({ kind: "persona", name: "mia" });

@@ -94,10 +94,10 @@ function paneBox(root, pane) {
 /**
  * The Use Cases view. A write names the panes it changed (`nodes`, src/mcp/use-case-panes.ts): the avatar sits at the first of them on the open case and every one is outlined, like the nodes of a screen write. Without a pane (a read, a call on the use cases in general) a use case hangs at the open case's header; a persona or data object at its line in the open case or on its card in the pool page.
  * @param {{ event: { tool?: string, nodes?: string[], target: { kind: string, name: string } | null } } & object} view
- * @param {{ root: HTMLElement, section: "cases" | "personas" | "world" | "objects", origin: { left: number, top: number }, openCaseId?: string | null }} deps `openCaseId`: the case on screen, the one whose panes can be drawn
+ * @param {{ root: HTMLElement, section: "cases" | "personas" | "world" | "objects", origin: { left: number, top: number }, openCaseId?: string | null }} deps `openCaseId` and `openVariantId`: the case and the variant on screen, the ones whose panes can be drawn (a ref without `#<variant>` is the base flow's)
  * @returns {Anchor | null}
  */
-export function resolveUseCasesAnchor(view, { root, section, origin, openCaseId = null }) {
+export function resolveUseCasesAnchor(view, { root, section, origin, openCaseId = null, openVariantId = null }) {
   const subject = useCaseSubject(view.event);
   const kind = subject?.kind;
   const find = (selector) => root.querySelector(selector);
@@ -107,7 +107,7 @@ export function resolveUseCasesAnchor(view, { root, section, origin, openCaseId 
     const seen = new Set();
     for (const ref of view.event.nodes ?? []) {
       const parsed = parsePaneRef(ref);
-      if (parsed?.kind !== "use_case" || parsed.name !== openCaseId || parsed.pane === null) continue;
+      if (parsed?.kind !== "use_case" || parsed.name !== openCaseId || parsed.pane === null || (parsed.variant ?? null) !== openVariantId) continue;
       const box = paneBox(root, parsed.pane);
       if (!box || seen.has(box.el)) continue; // two panes that are one element (the inputs and the header line) are drawn once
       seen.add(box.el);

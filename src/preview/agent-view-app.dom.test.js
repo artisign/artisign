@@ -5,7 +5,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import html from "./index.html?raw";
 import { IDLE_AFTER_MS } from "./agent-bar.js";
 import { FADE_MS } from "./agent-presence.js";
-import { rawUseCase, personas, dimensions, objects, baseBundle } from "./usecases.test-helper.js";
+import { rawUseCase, personas, dimensions, objects, baseBundle, variantBundle } from "./usecases.test-helper.js";
 
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
 const MOCKUPS = [
@@ -54,7 +54,7 @@ function stubDaemon() {
     }
     if (path === "/api/tools/get_use_case") {
       useCaseReads.push(body);
-      return json(baseBundle);
+      return json(body.variant ? variantBundle : baseBundle);
     }
     if (path === "/api/tools/suggest_use_case_variants") return json({ suggestions: [] });
     if (path === "/api/use-case") return json({ use_case: rawUseCase });
@@ -374,5 +374,35 @@ describe("follow in the Use Cases view (CHR-1349)", () => {
     call(UX, "delete_entity", "write", { kind: "use_case", name: "map-step" });
     await flush();
     expect(view()).toBe("screens");
+  });
+});
+
+describe("variants in pane refs (CHR-1349 review)", () => {
+  it("a pane of another variant is not outlined on the base flow: the call falls back to the case header", async () => {
+    await openUseCase();
+    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step#agent.step:pick", "use_case:map-step#agent.goal"]);
+    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing use case map-step"]);
+    expect($$("#usecases-agent-outlines .agent-outline")).toHaveLength(1); // the header, not the two panes
+    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step.step:pick"]);
+    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing step pick of use case map-step"]);
+  });
+
+  it("follow opens the variant its panes name and outlines the step there; a base pane is not the variant's", async () => {
+    await boot();
+    $("#follow-switch").click();
+    await flush();
+    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step#agent.step:pick"]);
+    await flush();
+    await flush();
+    expect(useCaseReads.some((body) => body.id === "map-step" && body.variant === "agent")).toBe(true);
+    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing step pick of use case map-step"]);
+    const reads = useCaseReads.length;
+    await new Promise((r) => setTimeout(r, 350));
+    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step#agent.step:time"]);
+    await flush();
+    expect(useCaseReads.length).toBe(reads); // already on that variant: no reload
+    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing step time of use case map-step"]);
+    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step.step:tap"]);
+    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing use case map-step"]);
   });
 });

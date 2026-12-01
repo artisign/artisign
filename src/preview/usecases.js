@@ -1187,6 +1187,7 @@ export function createUseCasesView(options) {
       return {
         section,
         openCaseId: detail?.id ?? null,
+        openVariantId: detail?.variantId ?? null,
         listFolded: listCard.isFolded(),
         hasCaseRow: (id) => [...casesPanelEl.querySelectorAll("[data-key]")].some((row) => /** @type {HTMLElement} */ (row).dataset.key === `c:${id}`),
         caseShows: (kind, id) => {

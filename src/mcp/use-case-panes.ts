@@ -40,7 +40,7 @@ const differs = (a: unknown, b: unknown): boolean => stable(a) !== stable(b);
 
 /**
  * What the stored use case data of a write call looks like right now — null for a tool that changes none of it (and for a dry run).
- * Reads only the entries the call names (so a concurrent call on other entries never shows up in this one's panes).
+ * Reads only the entries the call names, so a concurrent call on other entries does not show up in this one's panes. It is a best effort, not an isolation: two concurrent writes to the same entry can each be credited with the other's panes, and `generate_personas` names no persona up front, so it snapshots the whole persona pool and another agent's persona write during that call can be credited to it.
  */
 export async function snapshotForPanes(store: Store, tool: string, input: Record<string, unknown>): Promise<PaneSnapshot | null> {
   if (tool === "generate_personas") {
@@ -74,7 +74,7 @@ type Pane = string;
 
 /** The panes a change of the fields of a case (or of one of its variants) touches. */
 const PANE_OF_FIELD: Record<string, Pane> = {
-  title: "header", group: "header", tags: "header", status: "header", state: "header", description: "header", when: "header",
+  title: "header", group: "header", tags: "header", status: "header", state: "world", description: "header", when: "header",
   personas: "who", actors: "who",
   constellations: "world",
   trigger: "when", goal: "goal", outcome: "outcome", inputs: "inputs", outputs: "outputs",

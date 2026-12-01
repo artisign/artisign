@@ -12,24 +12,21 @@ A redesigned browser preview, comments you can pin to any element, and agents th
 
 ### Features
 
-- **Comments on elements:** start a conversation on exactly the element you mean, on a screen, in a mockup variant or on a use-case card. Threads show as numbered pins on the canvas and on the Board, open in a popover next to the element, and are listed in a Comments panel. Turn on Comment mode (C), click an element, and write; reply, resolve, reopen or @-mention an agent from the same popover. Agents start threads of their own with the new `create_comment` tool and read them with `list_comments`. If a rewrite removes the element, the thread is kept and marked detached instead of vanishing, and you can attach it to another element. Existing comments keep working. An optional setting colours comments by author.
+- **Comments on elements:** start a conversation on exactly the element you mean, on a screen, in a mockup variant or on a use-case card. Threads show as numbered pins on the canvas and on the Board, open in a popover next to the element, and are listed in a Comments panel. Turn on Comment mode (C), click an element, and write; the pin sits where you clicked; reply, resolve, reopen or @-mention an agent from the same popover. Agents start threads of their own with the new `create_comment` tool and read them with `list_comments`. If a rewrite removes the element, the thread is kept and marked detached instead of vanishing, and you can attach it to another element. Existing comments keep working. An optional setting colours comments by author.
 - **Agent avatars:** every agent that works shows as its own avatar, with a badge for what it is doing now: reading, writing, or a failed call. The avatar sits at the element it touched, on the canvas, on the Board, in mockups, in Use Cases and in the Design System view. When the element is not on your screen, it sits where you would click to see it: a screen in the list, a view under its tab. Several agents are told apart by colour and name, and nothing moves your view unless you have Follow turned on.
 - **New preview shell:** the browser preview is a floating layout on a dotted workspace: a top bar, a left card with the screen and mockup lists, a tool bar, and one right-hand column that stacks the Agent bar and the panels you open (Inspect, Notes, Comments, Differences). Pan by dragging, zoom with the wheel. The Board, the Mockups tab, dialogs and settings follow the same look. Comment and Inspect now also work on the Board. The view keys are now 1 Screens, 2 Board, 3 Design System, 4 Use Cases.
-- **Use cases as a storyboard:** a use case opens as a storyboard of step cards with its branches, outcome and variants. A click on a step opens a drawer with the mapped screen at full size, the state and the data change. A Coverage panel shows which screens and elements a use case reaches. Personas, World and Data objects are pages of their own on the same canvas, with the same pan and zoom.
+- **Use cases as a storyboard:** a use case opens as a storyboard of step cards with its branches, outcome and variants. A click on a step opens a drawer with a larger view of the mapped screen, the state and the data change. A Coverage panel shows which persona and world traits the base flow and each variant cover, and where gaps are. Personas, World and Data objects are pages of their own on the same canvas, with the same pan and zoom.
 - **Links inside components:** the links of a component, such as the tabs of a tab bar, can now navigate. `set_flow` accepts component nodes, and `data-flow-target` in a component definition is kept instead of ignored.
 
 ### Improvements
 
 - The Use Cases list lives in the left card and folds to a button; picking a use case keeps the list open.
-- Long text in step cards and pool cards wraps or is shortened instead of overflowing.
-- Tooltips appear after a short delay, also for keyboard focus.
-- The Agent bar always folds and unfolds, and the open panels share the column with it.
+- The left card and the right column can be resized, and the tool bar can be docked at the bottom of the window.
 
 ### Bugfixes
 
 - Follow takes you to the Use Cases view when an agent works on a use case, persona or data object, and the changed parts of the case are outlined.
-- Comment pins sit where you clicked inside an element, not at its corner.
-- The Board lays out only while it is visible, and keeps its pan.
+- The Board keeps its layout and its pan when you come back to it from another view.
 - A `data-flow-target` in a pattern or mockup, which cannot become a link, now returns a warning instead of being dropped silently.
 
 ## [2.3.0] - 2026-11-21

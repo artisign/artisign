@@ -618,7 +618,7 @@ function renderTemplateNode(
   // instance's flow first, as the instance's attributes always win there.
   const templateFlow = templateDoc.flows.find((f) => f.triggerNodeId === node.id);
   if (node.kind === "component_instance") {
-    return renderComponentInstance(node, ctx, templateFlow, { path: expansionPath, idPrefix: rootId }, renderedId);
+    return renderComponentInstance(node, ctx, isRoot ? (flow ?? templateFlow) : templateFlow, { path: expansionPath, idPrefix: rootId }, renderedId);
   }
 
   const tag = node.tag ?? "div";
@@ -657,19 +657,20 @@ export type InstanceFlow = { owner: string; flow: Flow };
  * The flows an instance contributes to its screen (CHR-1348): the
  * `data-flow-*` authored on nodes inside the definition's variant the instance
  * expands to, keyed by the ids the render gives those nodes. Mirrors the
- * render's own walk: a node a slot override replaces contributes nothing, a
- * nested instance expands under its rendered id, a recursive one stops. An
- * instance's own flow on the screen wins over the definition root's, so it is
- * never re-emitted here (the screen's `doc.flows` already holds it). Instances
- * inside slot fills expand in the render too, but their ids come from the fill
- * machinery and carry no edge.
+ * render's own walk: a node a slot override replaces contributes nothing (the
+ * override's content is walked instead, with the render's fill ids), a nested
+ * instance expands under its rendered id, a recursive one stops. An
+ * instance's own flow wins on the expansion root, including when that root is
+ * itself a nested instance, and is never re-emitted when the screen already
+ * records it (`doc.flows` / the screen's fills).
  */
 export function collectInstanceFlows(doc: ScreenDocument, ctx: Pick<RenderContext, "registry" | "componentDefs">): InstanceFlow[] {
   const out: InstanceFlow[] = [];
 
-  const expand = (instance: InstanceSource, rootId: string, path: ReadonlySet<string>, ownFlow: Flow | undefined, owner: string, nested: boolean): void => {
+  /** `ownFlow` is the flow the caller applies to the expansion root; `recorded` says the screen already holds it. */
+  const expand = (instance: InstanceSource, rootId: string, origin: Origin, ownFlow: Flow | undefined, recorded: boolean, owner: string): void => {
     const componentName = instance.refs.component ?? "";
-    if (path.has(componentName)) return;
+    if (origin.path.has(componentName)) return;
     const def = ctx.componentDefs.get(componentName);
     if (!def) return;
     const variantName = instance.refs.variant ?? def.defaultVariant;
@@ -679,34 +680,60 @@ export function collectInstanceFlows(doc: ScreenDocument, ctx: Pick<RenderContex
     if (errors.some((e) => e.code === "malformed_html")) return;
 
     const substitutions = resolveSlotSubstitutions(templateDoc, instance);
-    const nextPath = new Set(path);
+    const nextPath = new Set(origin.path);
     nextPath.add(componentName);
+    const fillIds: FillIds = { base: rootId, count: 0 };
 
     const visit = (nodeId: string): void => {
-      if (substitutions.has(nodeId)) return;
+      const override = substitutions.get(nodeId);
+      if (override !== undefined) {
+        walkFill(override, origin, fillIds, owner);
+        return;
+      }
       const node = templateDoc.nodes[nodeId];
       if (!node || node.kind === "text") return;
       const isRoot = nodeId === templateDoc.rootNodeId;
       const renderedId = isRoot ? rootId : `${rootId}--${node.id}`;
       const templateFlow = templateDoc.flows.find((f) => f.triggerNodeId === node.id);
+      // The root takes the caller's flow first, a nested instance root as well as a plain element root.
+      const flow = isRoot ? (ownFlow ?? templateFlow) : templateFlow;
+      const flowRecorded = isRoot && ownFlow !== undefined && recorded;
       if (node.kind === "component_instance") {
-        expand(node, renderedId, nextPath, templateFlow, owner, true);
+        expand(node, renderedId, { path: nextPath, idPrefix: rootId }, flow, flowRecorded, owner);
         return;
       }
-      // The root takes the instance's flow first; a screen instance's own flow is already in `doc.flows`.
-      const flow = isRoot ? (ownFlow ?? templateFlow) : templateFlow;
-      const alreadyOnScreen = isRoot && ownFlow !== undefined && !nested;
-      if (flow && !alreadyOnScreen) out.push({ owner, flow: { ...flow, triggerNodeId: renderedId } });
+      if (flow && !flowRecorded) out.push({ owner, flow: { ...flow, triggerNodeId: renderedId } });
       for (const childId of node.childIds) visit(childId);
     };
     visit(templateDoc.rootNodeId);
+  };
+
+  /** Slot-fill content, walked like `renderSubtree` so the allocated fill ids agree. */
+  const walkFill = (sub: NodeSubtree, origin: Origin, fillIds: FillIds, owner: string): void => {
+    if (sub.kind === "text") return;
+    if (sub.kind === "component_instance") {
+      const id = fillInstanceId(sub, origin, fillIds);
+      const { flow } = flowFromAttributes(id, sub.attributes);
+      // Fills authored on the screen with an id are recorded by `collectFillFlows`; ones inside a definition never are.
+      expand(sub, id, origin, flow, origin.idPrefix === undefined && sub.id !== undefined, owner);
+      return;
+    }
+    const authoredId = fillAuthoredId(sub, origin);
+    if (authoredId !== undefined && origin.idPrefix !== undefined) {
+      const { flow } = flowFromAttributes(authoredId, sub.attributes);
+      if (flow) out.push({ owner, flow });
+    }
+    for (const child of sub.children) walkFill(child, origin, fillIds, owner);
   };
 
   const flowByTrigger = new Map(doc.flows.map((f) => [f.triggerNodeId, f]));
   const walk = (nodeId: string): void => {
     const node = doc.nodes[nodeId];
     if (!node || node.kind === "text") return;
-    if (node.kind === "component_instance") expand(node, node.id, SCREEN_ORIGIN.path, flowByTrigger.get(node.id), node.id, false);
+    if (node.kind === "component_instance") {
+      const flow = flowByTrigger.get(node.id);
+      expand(node, node.id, SCREEN_ORIGIN, flow, true, node.id);
+    }
     for (const childId of node.childIds) walk(childId);
   };
   walk(doc.rootNodeId);

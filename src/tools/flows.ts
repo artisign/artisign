@@ -155,7 +155,7 @@ export async function syncScreenFlows(store: Store, doc: ScreenDocument): Promis
  * Re-derives the flows.json entries of every screen whose expanded edges
  * changed — what a component definition write calls (CHR-1348), since a
  * definition's flows live in the definition and reach each screen through its
- * instances. A screen that no longer parses keeps its records; one whose
+ * instances. A screen that cannot be read or has malformed markup keeps its records; one whose
  * records are unchanged stays where it is in the file.
  */
 export async function syncAllScreenFlows(store: Store): Promise<void> {
@@ -163,12 +163,15 @@ export async function syncAllScreenFlows(store: Store): Promise<void> {
   const expansion = await loadExpansionContext(store);
   let next = all;
   for (const screen of await store.listScreens()) {
-    let doc: ScreenDocument;
+    let parsed: ReturnType<typeof parseScreen>;
     try {
-      doc = parseScreen(await store.readScreen(screen), screen, expansion.registry).doc;
+      parsed = parseScreen(await store.readScreen(screen), screen, expansion.registry);
     } catch {
       continue;
     }
+    // A partial doc (e.g. a second top-level element) would drop records of everything it lost.
+    if (parsed.errors.some((e) => e.code === "malformed_html")) continue;
+    const doc = parsed.doc;
     const fresh = freshScreenRecords(doc, hasInstances(doc) ? expansion : null);
     const current = next.filter((record) => belongsToScreen(record, screen));
     if (JSON.stringify(current) === JSON.stringify(fresh)) continue;

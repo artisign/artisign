@@ -98,8 +98,8 @@ async function variantFlowWarnings(store: Store, registry: DesignSystemRegistry,
  * definition's own markup, the single source of truth — the same as a screen —
  * and `syncAllScreenFlows` then derives the per-instance edges. A component's
  * variants are alternatives of one element, so the flow lands on the node in
- * every variant that has it (the response lists them); a node that exists in
- * one variant only gets it there only.
+ * every variant that has an element with that explicit id (the response lists
+ * them); a node without an explicit id gets it in the addressed variant only.
  */
 export async function setDefinitionFlow(store: Store, ref: ComponentNodeRef, input: SetFlowInput): Promise<Record<string, unknown>> {
   const nodeRef = formatNodeRef(ref.address, ref.nodeId);
@@ -108,9 +108,11 @@ export async function setDefinitionFlow(store: Store, ref: ComponentNodeRef, inp
 
   if (!readDefinitionNodeAttrs(html, registry, ref.nodeId, ref.variant)) throw new ToolError("not_found", `node "${nodeRef}" was not found`);
 
+  // Only an authored id names the same element in every variant; a derived id is a position counter of one variant's own tree.
+  const explicit = explicitNodeIds(html, ref.variant).has(ref.nodeId);
   const variants: string[] = [];
   for (const variant of parseComponentDefinition(ref.name, html).variants) {
-    if (!readDefinitionNodeAttrs(html, registry, ref.nodeId, variant.name)) continue;
+    if (explicit ? !explicitNodeIds(html, variant.name).has(ref.nodeId) : variant.name !== ref.variant) continue;
     const trigger = input.flow && input.flow.event !== "tap" ? input.flow.event : null;
     const ops: PatchDefinitionOperation[] = [
       { op: "set_attr", name: "data-flow-target", value: input.flow ? input.flow.to : null },
@@ -125,7 +127,15 @@ export async function setDefinitionFlow(store: Store, ref: ComponentNodeRef, inp
 
   const warnings: Warning[] = [];
   const missingId = missingIdWarning(await readDefinitionHtml(store, ref), ref.variant, nodeRef, ref.nodeId);
-  if (missingId) warnings.push(missingId);
+  if (missingId) {
+    warnings.push(missingId);
+    warnings.push({
+      kind: "missing_id",
+      target: nodeRef,
+      message: `the flow was written to variant "${ref.variant}" only: a node without an explicit id is not matched across variants`,
+      suggestion: `add id="${ref.nodeId}" to this element in every variant that has it to set one flow for all of them`,
+    });
+  }
 
   await writeDefinitionHtml(store, ref, html);
   await syncAllScreenFlows(store);

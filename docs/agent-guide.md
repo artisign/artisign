@@ -406,8 +406,10 @@ fixed links): `set_flow` on `component:<name>#<variant>.<id>`, or
 is stored once, in the definition, and every screen using the component gets an
 edge from its instance (`<screen>.<instance-id>--<node-id>`, which `get_screen`
 counts and `find_nodes` `has_flow` finds on the instance); the preview
-navigates on click. `set_flow` writes the node in every variant that has it, so
-a tab bar's four variants need one call per link. The `unknown_flow_target`
+navigates on click. `set_flow` writes the node in every variant that has an element with the
+same explicit `id` (give the links ids), so a tab bar's four variants need one
+call per link; a node without an explicit id is written in the addressed
+variant only, with a warning. The `unknown_flow_target`
 warning applies as on screens. A pattern is never expanded into a screen, so
 `set_flow` refuses a pattern node and `data-flow-target` in a pattern or
 mockup returns a `suspicious_attr` warning instead of being dropped silently.

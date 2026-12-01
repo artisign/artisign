@@ -8,26 +8,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [2.4.0] - 2026-12-01
 
-A redesigned browser preview, comments you can pin to any element, and agents that show up as avatars where they work.
+A redesigned browser preview, comments on any element, and agents that show up as avatars where they work.
 
 ### Features
 
-- **Comments on elements:** start a conversation on exactly the element you mean, on a screen, in a mockup variant or on a use-case card. Threads show as numbered pins on the canvas and on the Board, open in a popover next to the element, and are listed in a Comments panel. Turn on Comment mode (C), click an element, and write; the pin sits where you clicked; reply, resolve, reopen or @-mention an agent from the same popover. Agents start threads of their own with the new `create_comment` tool and read them with `list_comments`. If a rewrite removes the element, the thread is kept and marked detached instead of vanishing, and you can attach it to another element. Existing comments keep working. An optional setting colours comments by author.
-- **Agent avatars:** every agent that works shows as its own avatar, with a badge for what it is doing now: reading, writing, or a failed call. The avatar sits at the element it touched, on the canvas, on the Board, in mockups, in Use Cases and in the Design System view. When the element is not on your screen, it sits where you would click to see it: a screen in the list, a view under its tab. Several agents are told apart by colour and name, and nothing moves your view unless you have Follow turned on.
-- **New preview shell:** the browser preview is a floating layout on a dotted workspace: a top bar, a left card with the screen and mockup lists, a tool bar, and one right-hand column that stacks the Agent bar and the panels you open (Inspect, Notes, Comments, Differences). Pan by dragging, zoom with the wheel. The Board, the Mockups tab, dialogs and settings follow the same look. Comment and Inspect now also work on the Board. The view keys are now 1 Screens, 2 Board, 3 Design System, 4 Use Cases.
-- **Use cases as a storyboard:** a use case opens as a storyboard of step cards with its branches, outcome and variants. A click on a step opens a drawer with a larger view of the mapped screen, the state and the data change. A Coverage panel shows which persona and world traits the base flow and each variant cover, and where gaps are. Personas, World and Data objects are pages of their own on the same canvas, with the same pan and zoom.
-- **Links inside components:** the links of a component, such as the tabs of a tab bar, can now navigate. `set_flow` accepts component nodes, and `data-flow-target` in a component definition is kept instead of ignored.
+- **Comments on elements:** pin a comment thread to any element on a screen, a mockup variant or a use-case card, and reply, resolve or @-mention an agent right there. Agents can start threads too, with the new `create_comment` tool.
+- **Agent avatars:** every working agent shows as an avatar at the element it is reading or writing. Several agents are told apart by colour and name.
+- **New preview shell:** the browser preview has a new floating layout with a tool bar, a left card for screens and mockups, and one right-hand column for the Agent bar and panels. The view keys are now 1 Screens, 2 Board, 3 Design System, 4 Use Cases.
+- **Use cases as a storyboard:** a use case opens as a storyboard of step cards, with a Coverage panel that shows which persona and world traits it covers. Personas, World and Data objects get pages of their own.
+- **Links inside components:** links inside a component, such as the tabs of a tab bar, can now navigate.
 
 ### Improvements
 
-- The Use Cases list lives in the left card and can be folded to a button that shows the number of use cases.
-- The left card and the right column can be resized, and the tool bar can be docked at the bottom of the window.
+- Comment and Inspect also work on the Board.
+- Comments can be coloured by author (a setting, off by default).
+- The Use Cases list lives in the left card and can be folded.
+- The left card and the right column can be resized, and the tool bar can be docked at the bottom.
 
 ### Bugfixes
 
-- Follow takes you to the Use Cases view when an agent works on a use case, persona or data object, and the changed parts of the case are outlined.
-- The Board keeps its layout and its pan when you come back to it from another view.
-- A `data-flow-target` in a pattern or mockup, which cannot become a link, now returns a warning instead of being dropped silently.
+- Follow now takes you to the Use Cases view when an agent works there.
+- The Board keeps its layout and its pan when you return to it.
+- A flow target in a pattern or mockup now returns a warning instead of being ignored.
 
 ## [2.3.0] - 2026-11-21
 

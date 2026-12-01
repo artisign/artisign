@@ -1,5 +1,5 @@
 {
-  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Dark theme of `agent-presence-follow`. The root binds `--chrome-*` from `chrome-dark.*`. The canvas avatar group rebinds `--chrome-raised` to light, so it matches the white screen frame.",
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Dark theme of `agent-presence-follow`. The root binds `--chrome-*` from `chrome-dark.*`. The canvas avatar group rebinds `--chrome-raised` to light, so it matches the white screen frame.",
   "tags": [
     "chr-1340",
     "agent-presence",

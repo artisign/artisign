@@ -1,5 +1,5 @@
 {
-  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Dark theme of `agent-presence-mockups`. Mockup variants stay white, so `presence-mockup-node` rebinds `--chrome-raised` to `chrome-light.raised`. The list-row avatar keeps the dark ring.",
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Dark theme of `agent-presence-mockups`. Mockup variants stay white, so `presence-mockup-node` rebinds `--chrome-raised` to `chrome-light.raised`. The list-row avatar keeps the dark ring.",
   "tags": [
     "chr-1340",
     "agent-presence",

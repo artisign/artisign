@@ -1,5 +1,5 @@
 {
-  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Dark theme of `agent-presence-stack`. The root binds `--chrome-*` from `chrome-dark.*`.\n\n- On the canvas, `presence-node` rebinds `raised`, `text`, `field` and `shadow-raised` to `chrome-light`. The stack flag then reads as light on the white screen frame.\n- `presence-screen` sits on the dark workspace above the frame and keeps the dark values.",
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Dark theme of `agent-presence-stack`. The root binds `--chrome-*` from `chrome-dark.*`.\n\n- On the canvas, `presence-node` rebinds `raised`, `text`, `field` and `shadow-raised` to `chrome-light`. The stack flag then reads as light on the white screen frame.\n- `presence-screen` sits on the dark workspace above the frame and keeps the dark values.",
   "tags": [
     "chr-1340",
     "agent-presence",

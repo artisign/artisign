@@ -1,5 +1,5 @@
 {
-  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Dark theme of `agent-presence-board`. The root binds `--chrome-*` from `chrome-dark.*`, including `cluster`. `presence-board-node` sits on the white tile, so it rebinds `--chrome-raised` to `chrome-light.raised`; the tile-edge stack sits on the dark workspace and keeps the dark ring.",
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Dark theme of `agent-presence-board`. The root binds `--chrome-*` from `chrome-dark.*`, including `cluster`. `presence-board-node` sits on the white tile, so it rebinds `--chrome-raised` to `chrome-light.raised`; the tile-edge stack sits on the dark workspace and keeps the dark ring.",
   "tags": [
     "chr-1340",
     "agent-presence",

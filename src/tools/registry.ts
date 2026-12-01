@@ -13,6 +13,7 @@ import {
 import { writeHtml, patchHtml, updateRefs, setTokens, setFlow } from "./writes.js";
 import { initProjectTool, listProjects, importHtml, promoteToSystem, deleteEntity } from "./lifecycle.js";
 import { replyComment, createAgentComment } from "./comments.js";
+import { ANCHOR_TYPES } from "./comment-items.js";
 import { getScreenshot } from "./screenshot.js";
 import { inspectNode } from "./inspect-node.js";
 import { BROWSER_KINDS } from "./browser.js";
@@ -176,11 +177,13 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "list_comments",
-    "Comment threads on screens and mockup variants, filtered by screen, mockup (+ variant), node or status. A thread is anchored to a node, never to coordinates: each root carries screen, or mockup and variant, and node (as get_node / patch_html take it), author (human|agent) plus agent, and detached: true when its node no longer exists. status \"detached\" lists open threads that lost their node.",
+    "Comment threads on screens, mockup variants and use-case cards, filtered by screen, mockup (+ variant), use_case, kind (card type), node or status. A thread is anchored to a node, never to coordinates: each root carries screen, or mockup and variant, or item (a card), and node (a node ref; on a card its ref, e.g. use_case:<id>/<step-id>), author (human|agent) plus agent, and detached: true when its node no longer exists. status \"detached\" lists open threads that lost their node.",
     {
       screen: z.string().optional(),
       mockup: z.string().optional(),
       variant: z.string().optional(),
+      use_case: z.string().optional(),
+      kind: z.enum(ANCHOR_TYPES).optional(),
       node: z.string().optional(),
       status: z.enum(["open", "resolved", "detached", "any"]).optional(),
       include_replies: z.boolean().optional(),
@@ -450,14 +453,14 @@ export const TOOLS: ToolDefinition[] = [
   // Comments ---------------------------------------------------------------
   tool(
     "reply_comment",
-    "Answer a comment thread. Accepts any id from list_comments (root or reply); the answer lands on the thread root. resolve / reopen change its status; reanchor (a node ref of the thread's kind, or a bare id on its screen / variant) moves it to another node, e.g. a detached thread to the node that replaced its own; never between a screen and a mockup. body may be left out when only resolving, reopening or re-anchoring. agent: your name, default the MCP client's.",
+    "Answer a comment thread. Accepts any id from list_comments (root or reply); the answer lands on the thread root. resolve / reopen change its status; reanchor (a node ref of the thread's kind, or a bare id on its screen / variant; on a use-case card a full ref like use_case:<id>/<step-id>) moves it to another node (a detached thread to its replacement); a thread never changes kind. body may be left out when only resolving, reopening or re-anchoring. agent: your name, default the MCP client's.",
     { comment_id: z.string(), body: z.string().optional(), resolve: z.boolean().optional(), reopen: z.boolean().optional(), reanchor: z.string().optional(), agent: z.string().optional() },
     (store, input, ctx) => replyComment(store, input as never, ctx?.clientName),
   ),
   tool(
     "create_comment",
-    "Start a comment thread for the human to see as a pin: on a screen (screen) or a mockup variant (mockup + variant). node: a node ref or a bare id on the target; leave it out for a whole-screen / whole-variant thread. Anchor to an authored id: a generated one may change on rewrite and detach the thread; mockups take authored ids only. agent: your name, default the MCP client's.",
-    { screen: z.string().optional(), mockup: z.string().optional(), variant: z.string().optional(), node: z.string().optional(), body: z.string(), agent: z.string().optional() },
+    "Start a comment thread for the human to see as a pin: on a screen (screen), a mockup variant (mockup + variant) or a use-case card (item, e.g. persona:<id>, use_case:<id>). node: a node ref or a bare id; on a card a full ref under item (use_case:<id>/<step-id>, /branch:<id>, /field:outcome). Leave it out for a whole-screen / variant / card thread. Anchor to an authored id: a generated one may change on rewrite and detach the thread. agent: your name, default the MCP client's.",
+    { screen: z.string().optional(), mockup: z.string().optional(), variant: z.string().optional(), item: z.string().optional(), node: z.string().optional(), body: z.string(), agent: z.string().optional() },
     (store, input, ctx) => createAgentComment(store, input as never, ctx?.clientName),
   ),
 ];

@@ -5,14 +5,19 @@ import type { CommitSkippedReason } from "../store/index.js";
 import { formatNodeRef, parseNodeRef } from "./node-ref.js";
 import { loadScreen } from "./context.js";
 import { MOCKUP_NAME_RE, readVariantIds } from "./mockup-ids.js";
+import { ITEM_GRAMMAR, ItemReader, isValidItemLine, looksLikeItemRef, parseAnchorRef, resolveItemAnchor } from "./comment-items.js";
 
 /**
- * What a thread hangs on (ADR-012): a screen, or one variant of a mockup. A
- * line carries `screen` or `mockup` + `variant`, never both; `node_id` is the
- * full node ref of that target, or `null` for the whole screen / variant.
+ * What a thread hangs on: a screen, one variant of a mockup (ADR-012), or a
+ * use-case item (ADR-013). A line carries `screen`, `mockup` + `variant` or
+ * `item`, never more than one; `node_id` is the full node ref of that target,
+ * or `null` for the whole screen / variant. On an item line it is the anchor
+ * ref (the item itself or under it) and never null.
  */
-export type CommentTarget = { screen: string } | { mockup: string; variant: string };
+export type CommentTarget = { screen: string } | { mockup: string; variant: string } | { item: string };
 export type MockupTarget = { mockup: string; variant: string };
+export type ScreenTarget = { screen: string };
+export type ItemTarget = { item: string };
 
 /** A target plus the node ref inside it — what a re-anchor event carries. */
 export type CommentAnchor = CommentTarget & { node_id: string | null };
@@ -21,17 +26,36 @@ export function isMockupTarget(target: CommentTarget): target is MockupTarget {
   return "mockup" in target;
 }
 
+export function isItemTarget(target: CommentTarget): target is ItemTarget {
+  return "item" in target;
+}
+
+export function isScreenTarget(target: CommentTarget): target is ScreenTarget {
+  return "screen" in target;
+}
+
+export type TargetKind = "screen" | "mockup" | "item";
+
+export function targetKind(target: CommentTarget): TargetKind {
+  return isMockupTarget(target) ? "mockup" : isItemTarget(target) ? "item" : "screen";
+}
+
 export function targetOf(record: CommentTarget): CommentTarget {
-  return isMockupTarget(record) ? { mockup: record.mockup, variant: record.variant } : { screen: record.screen };
+  if (isMockupTarget(record)) return { mockup: record.mockup, variant: record.variant };
+  if (isItemTarget(record)) return { item: record.item };
+  return { screen: record.screen };
 }
 
 function sameTarget(a: CommentTarget, b: CommentTarget): boolean {
-  return isMockupTarget(a) ? isMockupTarget(b) && a.mockup === b.mockup && a.variant === b.variant : !isMockupTarget(b) && a.screen === b.screen;
+  if (isMockupTarget(a)) return isMockupTarget(b) && a.mockup === b.mockup && a.variant === b.variant;
+  if (isItemTarget(a)) return isItemTarget(b) && a.item === b.item;
+  return isScreenTarget(b) && a.screen === b.screen;
 }
 
-/** The address a node ref of this target starts with: the screen name, or `mockup:<name>#<variant>`. */
+/** The address a node ref of this target starts with: the screen name, `mockup:<name>#<variant>`, or the item ref. */
 export function targetAddress(target: CommentTarget): string {
-  return isMockupTarget(target) ? `mockup:${target.mockup}#${target.variant}` : target.screen;
+  if (isMockupTarget(target)) return `mockup:${target.mockup}#${target.variant}`;
+  return isItemTarget(target) ? target.item : target.screen;
 }
 
 /**
@@ -96,10 +120,11 @@ export async function readCommentRecordsWithStats(store: Store): Promise<Comment
   for (const line of lines) {
     try {
       const value: unknown = JSON.parse(line);
-      // A line is a mockup line (`mockup` + `variant`), else a screen line;
-      // one with neither is as unusable as one that does not parse (ADR-012).
+      // A line is a mockup line (`mockup` + `variant`), else a screen line, else
+      // a use-case line (`item` with `node_id` equal to it or under it, ADR-013);
+      // one with none is as unusable as one that does not parse.
       const r = typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {};
-      const hasTarget = (typeof r.mockup === "string" && typeof r.variant === "string") || typeof r.screen === "string";
+      const hasTarget = (typeof r.mockup === "string" && typeof r.variant === "string") || typeof r.screen === "string" || isValidItemLine(r.item, r.node_id);
       if (hasTarget) records.push(value as CommentRecord);
       else skippedMalformedLines += 1;
     } catch {
@@ -176,11 +201,12 @@ export function groupThreads(records: CommentRecord[]): Thread[] {
 /** The record with another anchor: the old target's keys are replaced, not merged. */
 function withAnchor(record: CommentRecord, target: CommentTarget, nodeId: string | null): CommentRecord {
   const copy: Record<string, unknown> = { ...record, ...target, node_id: nodeId };
-  if (isMockupTarget(target)) delete copy.screen;
-  else {
+  if (!isScreenTarget(target)) delete copy.screen;
+  if (!isMockupTarget(target)) {
     delete copy.mockup;
     delete copy.variant;
   }
+  if (!isItemTarget(target)) delete copy.item;
   return copy as CommentRecord;
 }
 
@@ -206,7 +232,9 @@ export function threadStatus(thread: Thread): "open" | "resolved" {
  * is no longer an authored `id` attribute of that file; a thread on the whole
  * variant is detached only with the file. Computed on every read, never
  * stored — a node that comes back makes the thread attached again.
- * Screen-level threads (no node) never detach.
+ * Screen-level threads (no node) never detach. A use-case thread (ADR-013) is
+ * detached when its anchor id is gone from `usecases/`; a file that exists but
+ * cannot be read does not detach it, and only the files the threads name are read.
  */
 export async function detachedRootIds(store: Store, threads: Thread[]): Promise<Set<string>> {
   const byScreen = new Map<string, Thread[]>();
@@ -220,12 +248,19 @@ export async function detachedRootIds(store: Store, threads: Thread[]): Promise<
       byVariant.set(key, entry);
       continue;
     }
+    if (isItemTarget(root)) continue;
     if (root.node_id === null) continue;
     const list = byScreen.get(root.screen) ?? [];
     list.push(thread);
     byScreen.set(root.screen, list);
   }
   const detached = new Set<string>();
+  const items = new ItemReader(store);
+  for (const thread of threads) {
+    if (!isItemTarget(thread.root)) continue;
+    const anchor = parseAnchorRef(thread.root.node_id ?? "");
+    if (!anchor || (await items.check(anchor)).state === "detached") detached.add(thread.root.id);
+  }
   for (const [screen, list] of byScreen) {
     let nodes: Record<string, unknown> | undefined;
     try {
@@ -262,7 +297,7 @@ export function toPublicComment(record: CommentRecord, replyCount: number, threa
   return {
     id: record.id,
     parent_id: record.parent_id,
-    ...(isMockupTarget(record) ? { mockup: record.mockup, variant: record.variant } : { screen: record.screen }),
+    ...targetOf(record),
     node: record.node_id,
     author: record.author,
     ...(record.agent ? { agent: record.agent } : {}),
@@ -331,6 +366,8 @@ export type CreateCommentInput = {
   screen?: string;
   mockup?: string;
   variant?: string;
+  /** A use-case item (ADR-013): `node_id` is then the already-resolved anchor ref, stored as given. */
+  item?: string;
   /**
    * A bare element id — exactly what the browser has on hand (`el.id`),
    * never a `<screen>.<node-id>` ref. `createComment` normalizes it, so
@@ -357,8 +394,13 @@ export type CreateCommentResult = CommentRecord & { reply_count: number; commit:
  * threads with `create_comment` (`createAgentComment` below, CHR-1254).
  */
 export async function createComment(store: Store, input: CreateCommentInput): Promise<CreateCommentResult> {
-  let target: CommentTarget = input.mockup !== undefined && input.variant !== undefined ? { mockup: input.mockup, variant: input.variant } : { screen: input.screen ?? "" };
-  let nodeId = input.node_id ? formatNodeRef(targetAddress(target), input.node_id) : null;
+  let target: CommentTarget =
+    input.item !== undefined
+      ? { item: input.item }
+      : input.mockup !== undefined && input.variant !== undefined
+        ? { mockup: input.mockup, variant: input.variant }
+        : { screen: input.screen ?? "" };
+  let nodeId = input.node_id ? (isItemTarget(target) ? input.node_id : formatNodeRef(targetAddress(target), input.node_id)) : null;
   let parentId = input.parent_id ?? null;
 
   if (input.parent_id) {
@@ -402,7 +444,7 @@ export type ReplyCommentInput = {
   resolve?: boolean;
   /** Reopens a resolved thread (CHR-1249). */
   reopen?: boolean;
-  /** Moves the thread to another node of the same kind: a `<screen>.<node-id>` ref, or a `mockup:<name>#<variant>.<id>` ref; a bare id lands on the thread's own screen / variant (CHR-1254, ADR-012). */
+  /** Moves the thread to another node of the same kind: a `<screen>.<node-id>` ref, a `mockup:<name>#<variant>.<id>` ref (a bare id lands on the thread's own screen / variant, CHR-1254, ADR-012), or on a use-case thread a full use-case anchor ref (ADR-013). */
   reanchor?: string;
   /** The answering agent's name; defaults to the MCP client's name. */
   agent?: string;
@@ -457,9 +499,20 @@ export async function replyComment(store: Store, input: ReplyCommentInput, clien
   if (input.reanchor) {
     const root = thread.root;
     // A thread never changes kind: promote_mockup is the only bridge between mockups and screens.
-    const target = isMockupTarget(root)
-      ? await resolveMockupAnchor(store, root.mockup, root.variant, input.reanchor)
-      : await resolveCommentAnchor(store, root.screen, input.reanchor);
+    let target: CommentAnchor;
+    if (isItemTarget(root)) {
+      if (!looksLikeItemRef(input.reanchor)) {
+        throw new ToolError("validation_failed", `a use-case thread re-anchors to a use-case anchor only — "${input.reanchor}" is not one; ${ITEM_GRAMMAR}`);
+      }
+      const resolved = await resolveItemAnchor(store, { node: input.reanchor });
+      target = { item: resolved.item, node_id: resolved.node_id };
+    } else if (looksLikeItemRef(input.reanchor)) {
+      throw new ToolError("validation_failed", `a ${isMockupTarget(root) ? "mockup" : "screen"} thread cannot move to a use-case anchor — a thread never changes kind`);
+    } else {
+      target = isMockupTarget(root)
+        ? await resolveMockupAnchor(store, root.mockup, root.variant, input.reanchor)
+        : await resolveCommentAnchor(store, root.screen, input.reanchor);
+    }
     lines.push(eventRecord(thread, "reanchor", "agent", agent, target));
     anchor = target;
   }
@@ -497,11 +550,12 @@ export async function replyComment(store: Store, input: ReplyCommentInput, clien
 }
 
 export type CreateAgentCommentInput = {
-  /** Exactly one target: `screen`, or `mockup` + `variant` (ADR-012). */
+  /** Exactly one target: `screen`, `mockup` + `variant` (ADR-012), or a use-case `item` (ADR-013). */
   screen?: string;
   mockup?: string;
   variant?: string;
-  /** A node ref or a bare id on the target; left out for a screen-level / whole-variant thread. */
+  item?: string;
+  /** A node ref or a bare id on the target; left out for a screen-level / whole-variant thread. On an item: a full anchor ref equal to the item or under it; left out = the item itself. */
   node?: string;
   body: string;
   agent?: string;
@@ -510,6 +564,7 @@ export type CreateAgentCommentInput = {
 export type CreateAgentCommentResult = (
   | { comment_id: string; screen: string }
   | { comment_id: string; mockup: string; variant: string }
+  | { comment_id: string; item: string }
 ) & {
   node: string | null;
   status: "open";
@@ -518,18 +573,26 @@ export type CreateAgentCommentResult = (
   commit_skipped_reason?: CommitSkippedReason;
 };
 
-/** C2 create_comment — an agent starts a thread anchored to a node of a screen or a mockup variant (CHR-1254, ADR-012). */
+/** C2 create_comment — an agent starts a thread anchored to a node of a screen, a mockup variant (CHR-1254, ADR-012) or a use-case item (ADR-013). */
 export async function createAgentComment(store: Store, input: CreateAgentCommentInput, clientName?: string): Promise<CreateAgentCommentResult> {
   const body = input.body.trim();
   if (!body) throw new ToolError("validation_failed", "body is required");
+  if (input.item !== undefined && (input.screen !== undefined || input.mockup !== undefined)) {
+    throw new ToolError("validation_failed", "pass exactly one target: screen, mockup + variant, or item");
+  }
+  if (input.item !== undefined && input.variant !== undefined) throw new ToolError("validation_failed", "variant belongs to mockup, not to item");
   if (input.screen !== undefined && input.mockup !== undefined) throw new ToolError("validation_failed", "pass either screen or mockup + variant, not both");
-  if (input.screen === undefined && input.mockup === undefined) {
-    throw new ToolError("validation_failed", input.variant !== undefined ? "variant needs mockup" : "pass a target: screen, or mockup + variant");
+  if (input.screen === undefined && input.mockup === undefined && input.item === undefined) {
+    throw new ToolError("validation_failed", input.variant !== undefined ? "variant needs mockup" : "pass a target: screen, mockup + variant, or item");
   }
   if (input.screen !== undefined && input.variant !== undefined) throw new ToolError("validation_failed", "variant belongs to mockup, not to screen");
   let target: CommentTarget;
   let nodeId: string | null;
-  if (input.mockup !== undefined) {
+  if (input.item !== undefined) {
+    const anchor = await resolveItemAnchor(store, { item: input.item, node: input.node });
+    target = { item: anchor.item };
+    nodeId = anchor.node_id;
+  } else if (input.mockup !== undefined) {
     if (input.variant === undefined) throw new ToolError("validation_failed", "mockup needs variant");
     if (!MOCKUP_NAME_RE.test(input.mockup) || !MOCKUP_NAME_RE.test(input.variant)) {
       throw new ToolError("validation_failed", "mockup and variant names must match ^[\\w-]+$");
@@ -590,8 +653,8 @@ export async function applyThreadAction(store: Store, input: ThreadActionInput):
   const thread = findThread(groupThreads(await readCommentRecords(store)), input.comment_id);
   if (!thread) throw new ToolError("not_found", `comment "${input.comment_id}" was not found`);
   if (input.action === "reanchor" && !input.anchor) throw new ToolError("validation_failed", "reanchor needs a node");
-  if (input.anchor && isMockupTarget(input.anchor) !== isMockupTarget(thread.root)) {
-    throw new ToolError("validation_failed", "a thread cannot move between a screen and a mockup — promote_mockup is the only bridge");
+  if (input.anchor && targetKind(input.anchor) !== targetKind(thread.root)) {
+    throw new ToolError("validation_failed", "a thread cannot change its kind (screen, mockup, use-case item) — promote_mockup is the only bridge between a mockup and a screen");
   }
   await store.appendComment(JSON.stringify(eventRecord(thread, input.action, "human", undefined, input.anchor)));
   const commitResult = await store.commit(`${input.action}_comment: ${thread.root.id}`);

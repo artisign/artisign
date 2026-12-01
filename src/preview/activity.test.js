@@ -155,6 +155,18 @@ describe("activityIsNavigable", () => {
   });
 });
 
+describe("describeActivity — use-case targets", () => {
+  const text = (event) => {
+    const { before, name, after } = describeActivity({ ok: true, nodes: [], ...event });
+    return `${before}${name ?? ""}${after}`;
+  };
+  it("names the kind of a use case, persona or data object target", () => {
+    expect(text({ tool: "get_use_case", kind: "read", target: { kind: "use_case", name: "borrow-book", variant: "v1" } })).toBe("Read use case borrow-book, variant v1");
+    expect(text({ tool: "set_use_cases", kind: "write", target: { kind: "persona", name: "member" } })).toBe("Updated persona member");
+    expect(text({ tool: "set_use_cases", kind: "write", target: { kind: "data_object", name: "loan" } })).toBe("Updated data object loan");
+  });
+});
+
 describe("describeActivity", () => {
   const say = (event, options) => {
     const { before, name, after } = describeActivity({ ok: true, nodes: [], ...event }, options);

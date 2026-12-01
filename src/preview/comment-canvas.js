@@ -174,11 +174,15 @@ export function bareId(ref) {
  * One message of a thread: avatar, author, badge, age, text. Shared with the
  * board's read-only preview (CHR-1264).
  * @param {{ author: "human" | "agent", agent?: string, ts: string, text: string }} record
+ * @param {boolean} [resolved] its thread is resolved: the card is greyed (CHR-1334)
  * @returns {HTMLLIElement}
  */
-export function renderCommentMessage(record) {
+export function renderCommentMessage(record, resolved = false) {
   const li = document.createElement("li");
   li.className = "comment-message";
+  // CHR-1334: each message card has its own author's colour, whoever opened the thread.
+  li.dataset.kind = record.author;
+  if (resolved) li.dataset.state = "resolved";
   const meta = divEl("comment-message-meta");
   const avatar = document.createElement("span");
   avatar.className = "comment-avatar";
@@ -595,6 +599,9 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     const writable = canWrite();
     wasWritable = writable;
     popoverEl.dataset.mode = isNew ? "new" : "thread";
+    // CHR-1334: the popover takes the colour of the person who opened the thread (a new thread is yours); resolved greys it, detached makes it neutral.
+    popoverEl.dataset.kind = t ? t.author : "human";
+    popoverEl.dataset.state = t?.status === "resolved" ? "resolved" : t?.detached ? "detached" : "open";
     const popKey = isNew ? newKey : keyOf(/** @type {ThreadInfo} */ (t));
     const popFrame = popKey === null ? null : frameName(popKey);
     popoverEl.setAttribute("aria-label", isNew ? `New comment on ${popFrame === null ? (newTarget ?? "screen") : `${popFrame}${newTarget ? `, ${newTarget}` : ""}`}` : threadLabel(/** @type {ThreadInfo} */ (t)));
@@ -623,7 +630,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     if (t?.status === "resolved") {
       const badge = document.createElement("span");
       badge.className = "comment-badge comment-badge--resolved";
-      badge.textContent = "Resolved";
+      badge.append(icon("check"), "Resolved");
       popHeader.append(badge);
     }
     const spacer = div("comment-popover-spacer");
@@ -670,7 +677,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     popMessages.hidden = isNew;
     if (t) {
       const records = comments.filter((c) => c.id === t.id || c.parent_id === t.id);
-      for (const record of records) popMessages.append(renderCommentMessage(record));
+      for (const record of records) popMessages.append(renderCommentMessage(record, t.status === "resolved"));
     }
 
     // Composer.

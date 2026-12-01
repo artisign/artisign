@@ -35,6 +35,16 @@ discipline in copying values.
 
 Do not read full screens upfront. Load detail lazily with tiered reads.
 
+### Who is calling
+
+Every activity event the daemon broadcasts carries the calling agent's id and name. Each `artisign mcp` bridge process has its own id, and its name is the
+`ARTISIGN_AGENT` variable of the MCP entry (for example `ux`), or the MCP client's name when it is not set. You do
+not pass your identity in tool calls. A subagent that references the `artisign` server by name uses its parent's
+bridge and appears as the parent; to appear separately, the subagent defines the server inline in its
+`mcpServers` with its own `ARTISIGN_AGENT`. A client that talks to `/mcp` over `url` instead of the bridge can set
+`headers: {"x-artisign-agent": "<name>"}`. Comments you create or reply to carry that name as `agent` unless you
+pass `agent` yourself.
+
 ## Screen size
 
 **A screen renders at its root element's declared `width`/`height`.** That
@@ -425,6 +435,32 @@ and `promote_mockup`. A thread never moves between a screen and a mockup.
 `get_project` counts open mockup threads in `open_comment_count`, and
 `get_mockup` and the `mockups` of `get_project` (`tree`, `full`) carry an
 `open_comment_count` for every mockup or variant that has open threads.
+
+Use-case cards take threads too (the Use Cases views: cases, steps, branches,
+outcomes, personas, dimensions, constellations, entities, relationship types,
+data objects). A use-case thread carries `item` instead of `screen`, and `node`
+is the anchor ref, never null: the same refs the use-case warnings use.
+
+| Card | `item` | `node` |
+|---|---|---|
+| case header | `use_case:<id>` | `use_case:<id>` |
+| step (main flow or in a branch) | `use_case:<id>` | `use_case:<id>/<step-id>` |
+| branch | `use_case:<id>` | `use_case:<id>/branch:<branch-id>` |
+| outcome | `use_case:<id>` | `use_case:<id>/field:outcome` |
+| pool card | `persona:<id>`, `dimension:<id>`, `constellation:<id>`, `entity:<id>`, `relationship_type:<id>`, `data_object:<id>` | the same ref |
+
+Read them with `list_comments` before `get_use_case`: `use_case: "<id>"` lists
+one case's threads (`kind` narrows to `use_case`, `outcome`, `step` or
+`branch`), `kind` alone lists every thread of one card type (`persona`,
+`data_object`, ...), and `node` matches one anchor exactly. The responses carry
+no use-case content. Ask the human a question on a card with
+`create_comment {item, node, body}` (`node` left out is the item itself), and
+move a thread with `reply_comment` `reanchor` and a full ref (a bare id is
+refused). Anchors are ids, never positions: a thread reads as `detached` when
+its step, branch, case or pool entry is gone (an id that is written with a new
+name) and attached again when the id comes back; nothing is rewritten, and
+`delete_entity` leaves the comments as history. `get_project` counts open
+use-case threads in `open_comment_count`.
 
 ## Handoff
 

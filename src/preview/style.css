@@ -45,6 +45,27 @@
   --chrome-hint-text: #ffffff;
   --chrome-agent: #6a4bd6;
   --chrome-agent-subtle: #f2eeff;
+
+  /* Comment colours, setting off (default, CHR-1334): the neutral chrome of the theme. `.comment-colours` rebinds the same names to the author colours (further down). */
+  --chrome-comment-human: #efede9;
+  --chrome-comment-agent: #efede9;
+  --chrome-comment-human-resolved: #efede9;
+  --chrome-comment-agent-resolved: #efede9;
+  --chrome-comment-human-tint: rgba(255, 255, 255, 0.92);
+  --chrome-comment-agent-tint: rgba(255, 255, 255, 0.92);
+  --chrome-comment-resolved-tint: rgba(255, 255, 255, 0.92);
+  --chrome-comment-human-edge: #1d1c1a;
+  --chrome-comment-agent-edge: #1d1c1a;
+  --chrome-comment-resolved-edge: #1d1c1a;
+  --chrome-comment-human-frame: #e3e0db;
+  --chrome-comment-agent-frame: #e3e0db;
+  --chrome-comment-resolved-frame: #e3e0db;
+  --chrome-comment-text: #1d1c1a;
+  --chrome-comment-icon: #6b6863;
+  --chrome-comment-on-edge: #fbfaf9;
+  --chrome-comment-field: #efede9;
+  --chrome-comment-field-border: #e3e0db;
+  --chrome-comment-placeholder: #9a968f;
   --chrome-cluster: rgba(255, 255, 255, 0.55);
 
   /* Themeless scales. */
@@ -155,6 +176,27 @@
   --chrome-hint-text: #ffffff;
   --chrome-agent: #a78bfa;
   --chrome-agent-subtle: #2a2342;
+
+  /* Comment colours, setting off (default, CHR-1334): the neutral chrome of the theme. `.comment-colours` rebinds the same names to the author colours (further down). */
+  --chrome-comment-human: #383532;
+  --chrome-comment-agent: #383532;
+  --chrome-comment-human-resolved: #383532;
+  --chrome-comment-agent-resolved: #383532;
+  --chrome-comment-human-tint: rgba(32, 31, 29, 0.94);
+  --chrome-comment-agent-tint: rgba(32, 31, 29, 0.94);
+  --chrome-comment-resolved-tint: rgba(32, 31, 29, 0.94);
+  --chrome-comment-human-edge: #ecebe8;
+  --chrome-comment-agent-edge: #ecebe8;
+  --chrome-comment-resolved-edge: #ecebe8;
+  --chrome-comment-human-frame: #2f2d2a;
+  --chrome-comment-agent-frame: #2f2d2a;
+  --chrome-comment-resolved-frame: #2f2d2a;
+  --chrome-comment-text: #ecebe8;
+  --chrome-comment-icon: #a09d97;
+  --chrome-comment-on-edge: #1d1c1a;
+  --chrome-comment-field: #2a2826;
+  --chrome-comment-field-border: #2f2d2a;
+  --chrome-comment-placeholder: #6e6b66;
   --chrome-cluster: rgba(43, 41, 39, 0.55);
 }
 
@@ -1094,7 +1136,7 @@ button.chrome-section-header:focus-visible {
   margin-left: auto;
 }
 
-/* A column header's count chip: open (blue), detached (amber), resolved (muted). */
+/* A count chip (a column header, a Board tile's name bar): open is the dark pill, detached the warning tone, resolved muted. Aggregates are neutral in both comment-colour states (CHR-1335). */
 .comment-count-chip {
   display: inline-flex;
   align-items: center;
@@ -1103,8 +1145,8 @@ button.chrome-section-header:focus-visible {
   padding: 0 var(--space-sm) 0 5px;
   border: none;
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--comment-human) 12%, transparent);
-  color: var(--comment-human);
+  background: var(--chrome-text);
+  color: var(--chrome-bar);
   font: inherit;
   font-size: var(--ui-chip);
   font-weight: 600;
@@ -6061,14 +6103,78 @@ li.has-compare > .screen-item {
 /* ---------------------------------------------------------------------------
    CHR-1248 — comments on the canvas. Everything lives in #comment-layer, the
    PARENT document's overlay inside #canvas (scrolled content coordinates),
-   never inside the screen's srcdoc. Pins: Human blue, Agent purple; detached
-   amber and dashed; resolved muted with a check.
+   never inside the screen's srcdoc.
+   CHR-1334 — comment colours by author, a setting that is off by default (design CHR-1335, tag note chr-1335). The components never branch on it: pins and outlines read --comment-*; the popover, message cards, pane rows and the mode banner read --chrome-comment-*. `.comment-colours` on <html> rebinds both families.
+   Off (the base): white pins with a grey rim, and the theme's neutral chrome for cards and rows (the --chrome-comment-* off values sit with the chrome roles at the top of this file).
    --------------------------------------------------------------------------- */
 :root {
-  --comment-human: #2563eb;
-  --comment-agent: #7c3aed;
-  --comment-detached: #f59e0b;
-  --comment-on: #ffffff;
+  --comment-human: #ffffff;
+  --comment-agent: #ffffff;
+  --comment-human-edge: #6f6c66;
+  --comment-agent-edge: #6f6c66;
+  --comment-human-resolved: #e9e7e3;
+  --comment-agent-resolved: #e9e7e3;
+  --comment-human-resolved-edge: #8a8780;
+  --comment-agent-resolved-edge: #8a8780;
+  --comment-on: #070707;
+  --comment-ring: #ffffff;
+}
+
+/* On: the soft author colours, themeless (the same in light and dark). Declared after the dark theme block, so the equal specificity still resolves to this. */
+:root.comment-colours {
+  --comment-human: #fce5b0;
+  --comment-agent: #f0c5c7;
+  --comment-human-edge: #a87400;
+  --comment-agent-edge: #b8434f;
+  --comment-human-resolved: #ece5d6;
+  --comment-agent-resolved: #ebe0e0;
+  --comment-human-resolved-edge: #8a7d66;
+  --comment-agent-resolved-edge: #8c7475;
+  --chrome-comment-human: #fce5b0;
+  --chrome-comment-agent: #f0c5c7;
+  --chrome-comment-human-tint: #fef3da;
+  --chrome-comment-agent-tint: #fbe8e9;
+  --chrome-comment-human-edge: #a87400;
+  --chrome-comment-agent-edge: #b8434f;
+  --chrome-comment-human-frame: rgba(168, 116, 0, 0.45);
+  --chrome-comment-agent-frame: rgba(184, 67, 79, 0.4);
+  --chrome-comment-human-resolved: #ece5d6;
+  --chrome-comment-agent-resolved: #ebe0e0;
+  --chrome-comment-resolved-tint: #f7f5f1;
+  --chrome-comment-resolved-edge: #8a7d66;
+  --chrome-comment-resolved-frame: rgba(138, 125, 102, 0.4);
+  --chrome-comment-text: #070707;
+  --chrome-comment-icon: #5c544a;
+  --chrome-comment-on-edge: #ffffff;
+  --chrome-comment-field: #ffffff;
+  --chrome-comment-field-border: #e3e0db;
+  --chrome-comment-placeholder: #9a968f;
+}
+
+/* One palette for everything a thread colours: popover, message card, pane row, Board list row (and CHR-1328's card comments). data-kind is the colour's author (a thread's opener, or a message's own author); data-state "resolved" greys it. */
+:is(.comment-popover, .comment-message, .comment-row, .board-comment-row) {
+  --cc-fill: var(--chrome-comment-human);
+  --cc-tint: var(--chrome-comment-human-tint);
+  --cc-frame: var(--chrome-comment-human-frame);
+  --cc-edge: var(--chrome-comment-human-edge);
+}
+
+:is(.comment-popover, .comment-message, .comment-row, .board-comment-row)[data-kind="agent"] {
+  --cc-fill: var(--chrome-comment-agent);
+  --cc-tint: var(--chrome-comment-agent-tint);
+  --cc-frame: var(--chrome-comment-agent-frame);
+  --cc-edge: var(--chrome-comment-agent-edge);
+}
+
+:is(.comment-popover, .comment-message, .comment-row, .board-comment-row)[data-state="resolved"] {
+  --cc-fill: var(--chrome-comment-human-resolved);
+  --cc-tint: var(--chrome-comment-resolved-tint);
+  --cc-frame: var(--chrome-comment-resolved-frame);
+  --cc-edge: var(--chrome-comment-resolved-edge);
+}
+
+:is(.comment-popover, .comment-message, .comment-row, .board-comment-row)[data-state="resolved"][data-kind="agent"] {
+  --cc-fill: var(--chrome-comment-agent-resolved);
 }
 
 #comment-layer {
@@ -6094,29 +6200,33 @@ li.has-compare > .screen-item {
 }
 
 .comment-target-outline {
-  outline: 2px solid var(--comment-human);
-  outline-offset: 2px;
+  outline: 2px solid var(--comment-human-edge);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--comment-human) 70%, transparent);
 }
 
 .comment-target-outline[data-kind="agent"] {
-  outline-color: var(--comment-agent);
+  outline-color: var(--comment-agent-edge);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--comment-agent) 70%, transparent);
 }
 
+/* Hover is always yours: you are the one about to comment. */
 .comment-hover-outline {
-  outline: 1.5px dashed var(--comment-human);
-  outline-offset: 2px;
-  background: color-mix(in srgb, var(--comment-human) 6%, transparent);
+  outline: 2px dashed var(--comment-human-edge);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--comment-human) 35%, transparent);
 }
 
 .comment-hover-outline[data-label]::after {
   content: attr(data-label);
   position: absolute;
-  left: -2px;
-  bottom: calc(100% + 4px);
+  left: -4px;
+  bottom: calc(100% + 6px);
   padding: 2px var(--space-sm);
   border-radius: var(--radius-xs);
   background: var(--comment-human);
   color: var(--comment-on);
+  box-shadow: 0 0 0 1px var(--comment-human-edge);
   font-family: ui-monospace, Menlo, monospace;
   font-size: 10.5px;
   line-height: 1.4;
@@ -6135,7 +6245,7 @@ li.has-compare > .screen-item {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 2px solid var(--comment-on);
+  border: 2px solid var(--comment-human-edge);
   border-radius: 50% 50% 50% 4px;
   background: var(--comment-human);
   color: var(--comment-on);
@@ -6148,33 +6258,56 @@ li.has-compare > .screen-item {
 }
 
 .comment-pin[data-kind="agent"] {
+  border-color: var(--comment-agent-edge);
   background: var(--comment-agent);
+}
+
+.comment-pin[data-state="resolved"] {
+  border-color: var(--comment-human-resolved-edge);
+  background: var(--comment-human-resolved);
+}
+
+.comment-pin[data-state="resolved"][data-kind="agent"] {
+  border-color: var(--comment-agent-resolved-edge);
+  background: var(--comment-agent-resolved);
+}
+
+/* Detached: a neutral dashed ghost in both states. */
+.comment-pin[data-state="detached"] {
+  border: 2px dashed var(--chrome-text);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
 }
 
 .comment-pin:hover {
   transform: scale(1.08);
 }
 
+/* Open or focused: a white gap ring, then the pin's edge colour. */
 .comment-pin:focus-visible,
 .comment-pin[data-active="true"] {
   outline: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--comment-human) 35%, transparent), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-human-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-kind="agent"]:focus-visible,
 .comment-pin[data-kind="agent"][data-active="true"] {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--comment-agent) 35%, transparent), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-agent-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-.comment-pin[data-state="detached"] {
-  background: var(--chrome-raised);
-  border: 2px dashed var(--comment-detached);
-  color: var(--comment-detached);
+.comment-pin[data-state="resolved"]:focus-visible,
+.comment-pin[data-state="resolved"][data-active="true"] {
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-human-resolved-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
-.comment-pin[data-state="resolved"] {
-  background: var(--chrome-text-tertiary);
-  opacity: 0.7;
+.comment-pin[data-state="resolved"][data-kind="agent"]:focus-visible,
+.comment-pin[data-state="resolved"][data-kind="agent"][data-active="true"] {
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-agent-resolved-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.comment-pin[data-state="detached"]:focus-visible,
+.comment-pin[data-state="detached"][data-active="true"] {
+  box-shadow: 0 0 0 3px var(--chrome-focus-ring), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin .icon {
@@ -6183,20 +6316,30 @@ li.has-compare > .screen-item {
 
 /* The popover: a raised card next to its element (placePopover picks the side). */
 .comment-popover {
+  --chrome-text-secondary: var(--chrome-comment-icon);
   position: absolute;
   inset: auto;
   margin: 0;
   padding: 0;
-  border: none;
+  border: 1px solid var(--cc-frame);
   width: 320px;
   max-width: calc(100vw - 32px);
-  border-radius: var(--radius-md);
-  background: var(--chrome-raised);
-  box-shadow: var(--chrome-shadow-float);
-  color: var(--chrome-text);
+  border-radius: var(--radius-card);
+  background: var(--cc-tint);
+  box-shadow: var(--chrome-shadow-card);
+  color: var(--chrome-comment-text);
   font-size: var(--ui-sm);
   pointer-events: auto;
   z-index: 2;
+}
+
+/* A detached thread has no author colour to show: the neutral floating card of the chrome. */
+.comment-popover[data-state="detached"] {
+  --chrome-text-secondary: inherit;
+  border-color: transparent;
+  background: var(--chrome-float);
+  backdrop-filter: blur(10px);
+  color: var(--chrome-text);
 }
 
 .comment-popover-header {
@@ -6205,7 +6348,14 @@ li.has-compare > .screen-item {
   gap: var(--space-sm);
   min-height: var(--size-panel-header);
   padding: 0 var(--space-sm) 0 var(--space-lg);
-  border-bottom: 1px solid var(--chrome-border);
+  border-bottom: 1px solid var(--cc-frame);
+  border-radius: calc(var(--radius-card) - 1px) calc(var(--radius-card) - 1px) 0 0;
+  background: var(--cc-fill);
+}
+
+.comment-popover[data-state="detached"] .comment-popover-header {
+  border-bottom-color: var(--chrome-border);
+  background: none;
 }
 
 .comment-popover-header b {
@@ -6223,6 +6373,12 @@ li.has-compare > .screen-item {
   color: var(--chrome-text-secondary);
   font-family: ui-monospace, Menlo, monospace;
   font-size: 11px;
+}
+
+/* On a coloured surface the id chip is a darker wash of the card's own text. */
+:is(.comment-popover, .comment-row, .board-comment-row):not([data-state="detached"]) :is(.comment-popover-node, .comment-row-node):not(.is-detached) {
+  background: color-mix(in srgb, var(--chrome-comment-text) 8%, transparent);
+  color: inherit;
 }
 
 .comment-popover-node.is-detached {
@@ -6245,14 +6401,9 @@ li.has-compare > .screen-item {
   white-space: nowrap;
 }
 
-.comment-badge--human {
-  background: color-mix(in srgb, var(--comment-human) 12%, transparent);
-  color: var(--comment-human);
-}
-
+.comment-badge--human,
 .comment-badge--agent {
-  background: color-mix(in srgb, var(--comment-agent) 12%, transparent);
-  color: var(--comment-agent);
+  background: color-mix(in srgb, var(--chrome-comment-text) 8%, transparent);
 }
 
 .comment-badge--detached {
@@ -6260,9 +6411,18 @@ li.has-compare > .screen-item {
   color: var(--chrome-warning);
 }
 
+/* "Resolved": a dark pill with a check, on the head's grey. */
 .comment-badge--resolved {
-  background: var(--chrome-field);
-  color: var(--chrome-text-secondary);
+  gap: 2px;
+  height: 16px;
+  padding: 0 6px 0 3px;
+  background: var(--chrome-comment-text);
+  color: var(--cc-fill, var(--chrome-comment-human-resolved));
+}
+
+.comment-badge--resolved .icon {
+  font-size: 12px;
+  line-height: 1;
 }
 
 .comment-popover-alert {
@@ -6299,7 +6459,7 @@ li.has-compare > .screen-item {
   max-height: 280px;
   overflow-y: auto;
   margin: 0;
-  padding: var(--space-xs) 0;
+  padding: 0 0 var(--space-sm);
   list-style: none;
 }
 
@@ -6307,12 +6467,18 @@ li.has-compare > .screen-item {
   display: none;
 }
 
+/* A message card has its own author's colour (data-kind), greyed when its thread is resolved (data-state). */
 .comment-message {
-  padding: var(--space-md) var(--space-lg);
+  margin: var(--space-sm) var(--space-sm) 0;
+  padding: var(--space-md);
+  border-radius: var(--radius-inset);
+  background: var(--cc-fill);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-frame) 50%, transparent);
+  color: var(--chrome-comment-text);
 }
 
-.comment-message + .comment-message {
-  border-top: 1px solid var(--chrome-border);
+.comment-message[data-state="resolved"] {
+  box-shadow: none;
 }
 
 .comment-message-meta {
@@ -6324,7 +6490,7 @@ li.has-compare > .screen-item {
 
 .comment-message-meta time {
   margin-left: auto;
-  color: var(--chrome-text-tertiary);
+  color: inherit;
   font-size: var(--ui-2xs);
 }
 
@@ -6335,14 +6501,18 @@ li.has-compare > .screen-item {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--comment-human);
-  color: var(--comment-on);
+  background: var(--chrome-comment-text);
+  color: var(--chrome-comment-human);
   font-size: 9px;
   font-weight: 700;
 }
 
 .comment-avatar[data-kind="agent"] {
-  background: var(--comment-agent);
+  color: var(--chrome-comment-agent);
+}
+
+.comment-message .comment-avatar {
+  color: var(--cc-fill);
 }
 
 .comment-message-body {
@@ -6354,7 +6524,15 @@ li.has-compare > .screen-item {
 
 .comment-popover-composer {
   padding: var(--space-md) var(--space-lg) var(--space-pad);
-  border-top: 1px solid var(--chrome-border);
+  border-top: 1px solid color-mix(in srgb, var(--cc-frame) 50%, transparent);
+}
+
+.comment-popover[data-state="resolved"] .comment-popover-composer {
+  border-top-color: var(--cc-frame);
+}
+
+.comment-popover[data-state="detached"] .comment-popover-composer {
+  border-top-color: var(--chrome-border);
 }
 
 .comment-popover[data-mode="new"] .comment-popover-composer {
@@ -6365,6 +6543,16 @@ li.has-compare > .screen-item {
   display: flex;
   align-items: flex-end;
   gap: var(--space-sm);
+}
+
+.comment-popover:not([data-state="detached"]) .comment-popover-input.chrome-field {
+  border-color: var(--chrome-comment-field-border);
+  background: var(--chrome-comment-field);
+  color: var(--chrome-comment-text);
+}
+
+.comment-popover:not([data-state="detached"]) .comment-popover-input.chrome-field::placeholder {
+  color: var(--chrome-comment-placeholder);
 }
 
 .comment-popover-input.chrome-field {
@@ -6388,9 +6576,14 @@ li.has-compare > .screen-item {
   height: 30px;
   border: none;
   border-radius: var(--radius-sm);
-  background: var(--comment-human);
-  color: var(--comment-on);
+  background: var(--cc-edge);
+  color: var(--chrome-comment-on-edge);
   cursor: pointer;
+}
+
+.comment-popover[data-state="detached"] .comment-popover-send {
+  background: var(--chrome-primary);
+  color: var(--chrome-primary-text);
 }
 
 .comment-popover-send[hidden] {
@@ -6456,8 +6649,12 @@ li.has-compare > .screen-item {
 .comment-popover-hint {
   flex: 1;
   margin: 0;
-  color: var(--chrome-text-tertiary);
+  color: var(--chrome-comment-icon);
   font-size: var(--ui-2xs);
+}
+
+.comment-popover[data-state="detached"] .comment-popover-hint {
+  color: var(--chrome-text-tertiary);
 }
 
 .comment-popover-cancel[hidden] {
@@ -6499,8 +6696,8 @@ li.has-compare > .screen-item {
   height: 32px;
   padding: 0 var(--space-lg);
   border-radius: var(--radius-pill);
-  background: var(--comment-human);
-  color: var(--comment-on);
+  background: var(--chrome-comment-human);
+  color: var(--chrome-comment-text);
   font-size: var(--ui-sm);
   white-space: nowrap;
   box-shadow: var(--chrome-shadow-float);
@@ -6548,7 +6745,7 @@ li.has-compare > .screen-item {
 #board-comment-banner kbd {
   padding: 0 5px;
   border-radius: var(--radius-xs);
-  background: rgba(255, 255, 255, 0.22);
+  background: color-mix(in srgb, var(--chrome-comment-text) 10%, transparent);
   font: inherit;
   font-size: var(--ui-2xs);
 }
@@ -6594,8 +6791,14 @@ li.has-compare > .screen-item {
   min-width: 30px;
   padding: 0 var(--space-sm);
   border-radius: var(--radius-pill);
+  border-color: var(--comment-ring);
   background: var(--chrome-text);
   color: var(--chrome-bar);
+}
+
+.board-comment-group:focus-visible,
+.board-comment-group[data-active="true"] {
+  box-shadow: 0 0 0 3px var(--chrome-focus-ring), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .board-comment-pin:focus-visible,
@@ -6626,10 +6829,10 @@ li.has-compare > .screen-item {
   min-width: 18px;
   height: 18px;
   padding: 0 var(--space-xs);
-  border: 2px solid var(--comment-on);
+  border: 2px solid var(--comment-ring);
   border-radius: var(--radius-pill);
-  background: var(--comment-human);
-  color: var(--comment-on);
+  background: var(--chrome-text);
+  color: var(--chrome-bar);
   font: 600 10px/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -6639,15 +6842,13 @@ li.has-compare > .screen-item {
 }
 
 .board-comment-dot[data-state="detached"] {
-  background: var(--comment-detached);
+  border: 2px dashed var(--chrome-text);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
 }
 
 .board-comment-dot[data-active="true"] {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--comment-human) 35%, transparent), 0 1px 3px rgba(0, 0, 0, 0.3);
-}
-
-.comment-pin[data-active="true"].board-comment-pin[data-state="detached"] {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--comment-detached) 35%, transparent), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 3px var(--chrome-focus-ring), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 /* The read-only preview (comment-preview): a pin's thread or a dot's thread list. */
@@ -6721,7 +6922,11 @@ li.has-compare > .screen-item {
 }
 
 .board-comment-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
   max-height: 320px;
+  padding: var(--space-sm);
   overflow-y: auto;
 }
 
@@ -6730,18 +6935,31 @@ li.has-compare > .screen-item {
   align-items: flex-start;
   gap: var(--space-md);
   width: 100%;
-  padding: var(--space-md) var(--space-lg);
+  padding: var(--space-sm) var(--space-md);
   border: none;
-  border-bottom: 1px solid var(--chrome-border);
-  background: none;
-  color: inherit;
+  border-radius: var(--radius-item);
+  background: var(--cc-fill);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-frame) 50%, transparent);
+  color: var(--chrome-comment-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 
+.board-comment-row[data-state="resolved"] {
+  box-shadow: none;
+}
+
+.board-comment-row[data-state="detached"] {
+  background: var(--chrome-raised);
+  box-shadow: none;
+  color: var(--chrome-text);
+  outline: 1px dashed var(--chrome-border-strong);
+  outline-offset: -1px;
+}
+
 .board-comment-row:hover {
-  background: var(--chrome-hover);
+  box-shadow: inset 0 0 0 1px var(--cc-frame);
 }
 
 .board-comment-row:focus-visible {
@@ -6756,25 +6974,17 @@ li.has-compare > .screen-item {
   width: 20px;
   height: 20px;
   border-radius: 50% 50% 50% var(--radius-xs);
-  background: var(--comment-human);
-  color: var(--comment-on);
+  background: var(--chrome-comment-text);
+  color: var(--cc-fill);
   font-size: 10px;
   font-weight: 600;
   line-height: 1;
 }
 
-.board-comment-row-no[data-kind="agent"] {
-  background: var(--comment-agent);
-}
-
 .board-comment-row-no[data-state="detached"] {
-  border: 2px dashed var(--comment-detached);
+  border: 2px dashed var(--chrome-text);
   background: var(--chrome-raised);
-  color: var(--comment-detached);
-}
-
-.board-comment-row-no[data-state="resolved"] {
-  background: var(--chrome-text-tertiary);
+  color: var(--chrome-text);
 }
 
 .board-comment-row-main {
@@ -6791,7 +7001,7 @@ li.has-compare > .screen-item {
 .board-comment-row-time {
   margin-left: auto;
   flex: none;
-  color: var(--chrome-text-tertiary);
+  color: inherit;
   font-size: var(--ui-2xs);
 }
 
@@ -8924,20 +9134,38 @@ button.agent-activity:focus-visible {
   padding: var(--space-md) var(--space-md) var(--space-md) var(--space-md);
   border: none;
   border-radius: var(--radius-item);
-  background: none;
-  color: var(--chrome-text);
+  background: var(--cc-fill);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-frame) 50%, transparent);
+  color: var(--chrome-comment-text);
   font: inherit;
   font-size: var(--ui-sm);
   text-align: left;
   cursor: pointer;
 }
 
-.comment-row:hover {
-  background: var(--chrome-hover);
+.comment-row[data-state="resolved"] {
+  box-shadow: none;
 }
 
+.comment-row[data-state="detached"] {
+  background: var(--chrome-raised);
+  box-shadow: none;
+  color: var(--chrome-text);
+  outline: 1px dashed var(--chrome-border-strong);
+  outline-offset: -1px;
+}
+
+.comment-row:hover {
+  box-shadow: inset 0 0 0 1px var(--cc-frame);
+}
+
+/* The selected row: a 2px ring in the card's text colour. */
 .comment-row.is-active {
-  background: var(--chrome-accent-subtle);
+  box-shadow: inset 0 0 0 2px var(--chrome-comment-text);
+}
+
+.comment-row[data-state="detached"].is-active {
+  box-shadow: inset 0 0 0 2px var(--chrome-text);
 }
 
 .comment-row:focus-visible {
@@ -8950,27 +9178,17 @@ button.agent-activity:focus-visible {
   place-items: center;
   width: 20px;
   height: 20px;
-  border: 2px solid var(--comment-on);
-  border-radius: 50%;
-  background: var(--comment-human);
-  color: var(--comment-on);
-  font: 600 11px/1 system-ui, sans-serif;
+  border-radius: 50% 50% 50% var(--radius-xs);
+  background: var(--chrome-comment-text);
+  color: var(--cc-fill);
+  font: 600 10px/1 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-.comment-row-num[data-kind="agent"] {
-  background: var(--comment-agent);
-}
-
 .comment-row-num[data-state="detached"] {
+  border: 2px dashed var(--chrome-text);
   background: var(--chrome-raised);
-  border: 2px dashed var(--comment-detached);
-  color: var(--comment-detached);
-}
-
-.comment-row-num[data-state="resolved"] {
-  background: var(--chrome-text-tertiary);
-  opacity: 0.7;
+  color: var(--chrome-text);
 }
 
 .comment-row-num .icon {
@@ -9017,7 +9235,7 @@ button.agent-activity:focus-visible {
   flex: none;
   padding: 0 var(--space-md);
   border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--comment-detached) 22%, transparent);
+  background: var(--chrome-warning-subtle);
   color: var(--chrome-warning);
   font-size: var(--ui-2xs);
   font-weight: 600;
@@ -9026,6 +9244,10 @@ button.agent-activity:focus-visible {
 
 .comment-row-time {
   font-size: var(--ui-2xs);
+  color: inherit;
+}
+
+.comment-row[data-state="detached"] .comment-row-time {
   color: var(--chrome-text-tertiary);
 }
 

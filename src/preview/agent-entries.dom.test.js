@@ -37,8 +37,8 @@ describe("createEntryPresence", () => {
     presence.render([{ view: view("k1", "ux"), anchor: { place: "screen-row", name: "a" }, where: "a" }]);
     const group = screenList.querySelector('li[data-screen="a"] > .agent-entry');
     expect(group.dataset.mode).toBe("row");
-    expect(group.getAttribute("role")).toBe("img");
-    expect(group.getAttribute("aria-label")).toBe("ux is at a");
+    expect(group.getAttribute("aria-hidden")).toBe("true");
+    expect(document.getElementById(`${group.id}-desc`).textContent).toBe("ux is at a");
     expect(group.querySelector(".agent-avatar-initial").textContent).toBe("U");
     expect(group.querySelector(".agent-flag")).toBeNull(); // avatars only: the row is the name
     presence.render([]);
@@ -53,7 +53,7 @@ describe("createEntryPresence", () => {
     presence.render(item(view("k1", "ux")));
     expect(document.querySelector(".agent-entry")).toBe(first);
     presence.render(item(view("k1", "ux", { variant: "writing" })));
-    expect(document.querySelector(".agent-entry").getAttribute("aria-label")).toBe("ux is writing a");
+    expect(document.getElementById(`${document.querySelector(".agent-entry").id}-desc`).textContent).toBe("ux is writing a");
     expect(document.querySelector(".agent-entry .agent-avatar").dataset.variant).toBe("writing");
   });
 
@@ -65,7 +65,7 @@ describe("createEntryPresence", () => {
     ]);
     const group = document.querySelector(".agent-entry");
     expect(group.querySelectorAll(".agent-avatar")).toHaveLength(2);
-    expect(group.getAttribute("aria-label")).toBe("2 agents on b in the screen list: pm and ux");
+    expect(document.getElementById(`${group.id}-desc`).textContent).toBe("2 agents on b in the screen list: pm and ux");
   });
 
   it("a variant under a folded parent hangs on the parent's row; a screen without any row falls back to the card's Screens tab", () => {
@@ -93,7 +93,7 @@ describe("createEntryPresence", () => {
     expect(group.dataset.mode).toBe("under");
     expect(tabs.dataset.tooltip).toBe("builder is at the design system tokens");
     expect(tabs.dataset.tooltipAnchor).toBe(group.id);
-    expect(tabs.getAttribute("aria-describedby")).toBe(group.id);
+    expect(tabs.getAttribute("aria-describedby")).toBe(`${group.id}-desc`);
     presence.render([]);
     expect(tabs.hasAttribute("data-tooltip")).toBe(false);
     expect(tabs.hasAttribute("data-tooltip-anchor")).toBe(false);

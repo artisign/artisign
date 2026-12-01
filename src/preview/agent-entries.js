@@ -52,6 +52,7 @@ export function viewOfEvent(event) {
  *   currentMockup: string | null,
  *   screenNames: string[],
  *   mockupNames: string[],
+ *   comparing?: boolean, // Compare is on: the canvas is not drawn, so the open screen shows nothing in view
  *   boardHasTile: (screen: string) => boolean,
  *   useCases: null | {
  *     section: "cases" | "personas" | "world" | "objects",
@@ -92,7 +93,7 @@ export function entryAnchor(event, ctx) {
       return ctx.mockupNames.includes(target.name) ? { place: "mockup-row", name: target.name } : { place: "nav-tab", tab: "mockups" };
     }
     const name = target?.name ?? "";
-    if (ctx.view === "screens" ? ctx.currentMockup === null && name === ctx.currentScreen : ctx.boardHasTile(name)) return { place: "in-view", owner: "CHR-1342" };
+    if (ctx.view === "screens" ? ctx.currentMockup === null && !ctx.comparing && name === ctx.currentScreen : ctx.boardHasTile(name)) return { place: "in-view", owner: "CHR-1342" };
     if (ctx.navTab !== "screens") return { place: "nav-tab", tab: "screens" };
     return ctx.screenNames.includes(name) ? { place: "screen-row", name } : { place: "nav-tab", tab: "screens" };
   }
@@ -210,6 +211,17 @@ export function hostOf(anchor, hosts) {
   }
 }
 
+/** The container of the visually hidden descriptions (outside every host, so no host's name includes them). @param {string} id */
+function descriptions(id) {
+  let box = document.getElementById(id);
+  if (!box) {
+    box = document.createElement("div");
+    box.id = id;
+    document.body.append(box);
+  }
+  return box;
+}
+
 let nextEntryId = 1;
 /** @type {WeakMap<HTMLElement, number>} */
 const hostIds = new WeakMap();
@@ -223,7 +235,9 @@ const hostId = (el) => {
  * @param {EntryHosts} hosts
  */
 export function createEntryPresence(hosts) {
-  /** @type {Map<HTMLElement, { el: HTMLElement, sig: string }>} */
+  const instance = Math.random().toString(36).slice(2, 7); // ids stay unique even when two of these ever share a document
+  const boxId = `agent-entry-descriptions-${instance}`;
+  /** @type {Map<HTMLElement, { el: HTMLElement, sig: string, desc: HTMLElement, target: HTMLElement }>} */
   let drawn = new Map();
 
   function release(host, rec) {
@@ -233,9 +247,11 @@ export function createEntryPresence(hosts) {
       host.removeAttribute("data-tooltip-anchor");
       delete host.dataset.agentTip;
     }
-    const described = (host.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id && id !== rec.el.id);
-    if (described.length > 0) host.setAttribute("aria-describedby", described.join(" "));
-    else host.removeAttribute("aria-describedby");
+    rec.desc?.remove();
+    const target = rec.target ?? host;
+    const described = (target.getAttribute("aria-describedby") ?? "").split(" ").filter((id) => id && id !== rec.desc?.id);
+    if (described.length > 0) target.setAttribute("aria-describedby", described.join(" "));
+    else target.removeAttribute("aria-describedby");
     host.removeAttribute("data-agent-entry");
     host.style.removeProperty("--agent-entry-w");
   }
@@ -276,28 +292,35 @@ export function createEntryPresence(hosts) {
         if (rec && !host.contains(rec.el)) rec = undefined;
         if (rec && rec.sig === sig) continue;
         const el = rec?.el ?? document.createElement("span");
+        // The group is a picture: out of the accessibility tree, so it never becomes part of the name of the tab or row it hangs on. Its words are a visually hidden description outside the host, which the host's `aria-describedby` points at (a row's button, since the row itself has no role).
+        const target = rec?.target ?? (host.matches("li") ? (host.querySelector("button.screen-item") ?? host.querySelector("button") ?? host) : host);
+        let desc = rec?.desc;
         if (!rec) {
           el.className = "agent-entry";
-          el.id = `agent-entry-${hostId(host)}`;
-          el.setAttribute("role", "img");
+          el.id = `agent-entry-${instance}-${hostId(host)}`;
+          el.setAttribute("aria-hidden", "true");
           mount.append(el);
+          desc = document.createElement("span");
+          desc.id = `${el.id}-desc`;
+          desc.className = "visually-hidden";
+          descriptions(boxId).append(desc);
+          const described = new Set((target.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean));
+          described.add(desc.id);
+          target.setAttribute("aria-describedby", [...described].join(" "));
         }
+        desc.textContent = spot.label;
         el.dataset.mode = mode;
-        el.setAttribute("aria-label", spot.label);
         el.replaceChildren(...createAvatarGroup(spot, { flag: false }));
         host.dataset.agentEntry = mode;
         if (mode === "row") host.style.setProperty("--agent-entry-w", `${el.offsetWidth || 24}px`); // the name makes room for the group
         if (mode === "under" || mode === "corner") {
-          const described = new Set((host.getAttribute("aria-describedby") ?? "").split(" ").filter(Boolean));
-          described.add(el.id);
-          host.setAttribute("aria-describedby", [...described].join(" "));
           if (!host.dataset.tooltip || host.dataset.agentTip === "own") {
             host.dataset.tooltip = spot.label;
             host.dataset.tooltipAnchor = el.id;
             host.dataset.agentTip = "own";
           }
         }
-        drawn.set(host, { el, sig });
+        drawn.set(host, { el, sig, desc, target });
       }
     },
     /** Takes every avatar away (the project changed). */

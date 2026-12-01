@@ -1760,6 +1760,7 @@ function entryContext() {
     navTab,
     currentScreen,
     currentMockup,
+    comparing: compare.isOn() && currentView === "screens" && currentMockup === null,
     screenNames: screens.map((s) => s.name),
     mockupNames: mockups.map((m) => m.name),
     boardHasTile: (name) => currentView === "board" && board.commentGeometry().tiles.some((tile) => tile.screen === name),

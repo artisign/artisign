@@ -43,6 +43,7 @@ function stubDaemon() {
     if (path === "/api/flows") return json({ flows: [] });
     if (path === "/api/comments") return json({ comments: [], threads: [] });
     if (path === "/api/tools/get_screen") return json({ nodes: [] });
+    if (path === "/api/compare") return json({ base: "a", members: [{ screen: "d", status: "ok", overlap: { shared: 1, base: 1, member: 1, ratio: 1 }, added: [], removed: [], changed: [], counts: { added: 0, removed: 0, changed: 0 } }] });
     if (path.startsWith("/api/render/")) return { ok: true, status: 200, text: async () => '<div id="root"><p id="btn-a">A</p></div>' };
     if (path.startsWith("/api/mockups/")) return json({ name: "m", variants: [] });
     return json({});
@@ -61,7 +62,7 @@ const BUILDER = { id: "b2", name: "builder", client: "Claude Code" };
 const PM = { id: "b3", name: "pm", client: "Claude Code" };
 const call = (agent, tool, kind, target, over = {}) => emit({ type: "activity", tool, kind, target, nodes: [], ok: true, at: Date.now() + tick++, ...(agent ? { agent } : {}), ...over });
 const screenCall = (agent, name, kind = "read") => call(agent, kind === "read" ? "get_screen" : "write_html", kind, { kind: "screen", name });
-const entries = () => $$(".agent-entry").map((e) => [e.dataset.mode, e.parentElement, e.getAttribute("aria-label")]);
+const entries = () => $$(".agent-entry").map((e) => [e.dataset.mode, e.parentElement, $(`#${e.id}-desc`).textContent]);
 const canvasGroups = () => $$("#agent-layer .agent-presence").filter((g) => g.dataset.fade !== "out");
 const tab = (view) => $(`.view-tab[data-view="${view}"]`);
 
@@ -90,7 +91,7 @@ beforeEach(() => {
     documentListeners.push([type, fn, opts]);
     nativeAddEventListener(type, fn, opts);
   };
-  screens = [s("a"), s("b"), s("c", { variant_of: "b" })];
+  screens = [s("a"), s("b"), s("c", { variant_of: "b" }), s("d", { variant_of: "a" })];
   mockups = [m("onboarding"), m("checkout-steps")];
   stubDaemon();
 });
@@ -166,6 +167,59 @@ describe("the nav card", () => {
   });
 });
 
+describe("Compare", () => {
+  it("with Compare on the canvas is not drawn: the agent on the open screen hangs on its row; with Compare off it is back on the canvas, never in two places", async () => {
+    await boot();
+    screenCall(UX, "a", "write");
+    expect(entries()).toHaveLength(0);
+    expect(canvasGroups()).toHaveLength(1);
+    $('.compare-seg-button[data-mode="compare"]').click();
+    await flush();
+    expect($("#screens-stage").hidden).toBe(true);
+    expect(entries().map(([mode, host]) => [mode, host.dataset.screen])).toEqual([["row", "a"]]);
+    expect(canvasGroups()).toHaveLength(0);
+    $('.compare-seg-button[data-mode="single"]').click();
+    await flush();
+    expect(entries()).toHaveLength(0);
+    expect(canvasGroups()).toHaveLength(1);
+  });
+});
+
+describe("accessible names", () => {
+  const nameOf = (el) => {
+    const clone = el.cloneNode(true);
+    clone.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.parentNode.removeChild(n));
+    return clone.textContent.replace(/\s+/g, " ").trim();
+  };
+
+  it("an avatar group on a tab, a seg tab or a row stays out of the host's name; aria-describedby resolves to the agent sentence", async () => {
+    await boot();
+    const names = () => [tab("design-system"), $("#nav-tab-mockups"), $("#nav-tab-screens"), $('#screen-list li[data-screen="b"] button.screen-item')].map(nameOf);
+    const before = names();
+    call(BUILDER, "get_design_system", "read", null);
+    call(UX, "get_mockup", "read", { kind: "mockup", name: "onboarding" });
+    screenCall(PM, "b");
+    expect(entries()).toHaveLength(3);
+    expect(names()).toEqual(before);
+    for (const el of $$(".agent-entry")) expect(el.getAttribute("aria-hidden")).toBe("true");
+    const described = (host) => host.getAttribute("aria-describedby").split(" ").map((id) => document.getElementById(id).textContent);
+    expect(described(tab("design-system"))).toEqual(["builder is reading the design system"]);
+    expect(described($("#nav-tab-mockups"))).toEqual(["ux is reading mockup onboarding"]);
+    expect(described($('#screen-list li[data-screen="b"] button.screen-item'))).toEqual(["pm is reading b"]);
+    // the descriptions live outside every host
+    for (const desc of $$(".agent-entry").map((e) => document.getElementById(`${e.id}-desc`))) expect(desc.closest("button, li, nav")).toBeNull();
+  });
+
+  it("the descriptions go with the avatars", async () => {
+    await boot();
+    call(BUILDER, "get_design_system", "read", null);
+    screenCall(BUILDER, "a");
+    expect($$(".agent-entry")).toHaveLength(0);
+    expect(tab("design-system").hasAttribute("aria-describedby")).toBe(false);
+    expect($$('[id^="agent-entry-"][id$="-desc"]').filter((d) => d.textContent.startsWith("builder is reading the design"))).toHaveLength(0);
+  });
+});
+
 describe("the top-bar tabs", () => {
   it("a component hangs under the Design System tab, centred under its label, with a tooltip and a description", async () => {
     await boot();
@@ -175,7 +229,7 @@ describe("the top-bar tabs", () => {
     expect(host).toBe(tab("design-system").querySelector(".view-tab-label"));
     expect(label).toBe("builder is reading the design system");
     expect(tab("design-system").dataset.tooltip).toBe(label);
-    expect(tab("design-system").getAttribute("aria-describedby")).toBe($(".agent-entry").id);
+    expect(tab("design-system").getAttribute("aria-describedby")).toBe(`${$(".agent-entry").id}-desc`);
     expect(tab("design-system").dataset.tooltipAnchor).toBe($(".agent-entry").id);
   });
 

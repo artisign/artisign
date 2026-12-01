@@ -45,6 +45,11 @@ describe("entryAnchor in the Screens view", () => {
     expect(entryAnchor(screen("home"), base)).toEqual({ place: "in-view", owner: "CHR-1342" });
   });
 
+  it("with Compare on the canvas is not drawn: the open screen is on its row", () => {
+    expect(entryAnchor(screen("home"), { ...base, comparing: true })).toEqual({ place: "screen-row", name: "home" });
+    expect(entryAnchor(screen("home"), { ...base, comparing: true, navTab: "mockups" })).toEqual({ place: "nav-tab", tab: "screens" });
+  });
+
   it("another screen is on its row of the Screens list", () => {
     expect(entryAnchor(screen("cart"), base)).toEqual({ place: "screen-row", name: "cart" });
   });

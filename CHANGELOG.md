@@ -20,7 +20,7 @@ A redesigned browser preview, comments you can pin to any element, and agents th
 
 ### Improvements
 
-- The Use Cases list lives in the left card and folds to a button; picking a use case keeps the list open.
+- The Use Cases list lives in the left card and can be folded to a button that shows the number of use cases.
 - The left card and the right column can be resized, and the tool bar can be docked at the bottom of the window.
 
 ### Bugfixes

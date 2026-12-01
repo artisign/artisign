@@ -24,6 +24,7 @@
   --sb-mini-w: 130px;
   --sb-mini-h: 81px;
   --sb-ghost: 64px;
+  --sb-card-max: 420px;
   /* CHR-1319: the use case is one block on the canvas layer: it starts at x 84 (beside the tool bar) and y 122 (under the view switch) and is as wide as the free area, so the header card keeps the width it always had. The flow row may be wider and runs past the block's edge; nothing clips it. The pan (usecases-storyboard-zoom.js) is a translate on this element. */
   position: absolute;
   transform: translate(0, 0); /* an identity transform at rest, so the block's stacking context and containing block do not flip when the script pans or zooms it (guide individual-transform-properties) */
@@ -500,6 +501,8 @@
 
 .sb-step-item {
   position: relative;
+  display: flex;
+  align-self: stretch; /* CHR-1322: the cards of a row share the height of the tallest, up to size.uc-card-max */
 }
 
 /* The arrow to the next card (or the outcome): a line across the column gap with a head. */
@@ -526,12 +529,17 @@
 }
 
 .sb-outcome-item {
-  align-self: center;
+  display: flex;
+  align-self: stretch;
 }
 
 /* Step card (uc-step-card) */
 .sb-step {
   position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: var(--sb-card-max);
   width: var(--sb-card);
   padding: var(--space-lg);
   border-radius: var(--radius-frame);
@@ -560,6 +568,7 @@
 }
 
 .sb-step-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-md);
@@ -612,31 +621,74 @@
   font-size: var(--size-icon-sm);
 }
 
+/* CHR-1322: the action text takes the room the card has and scrolls inside it above size.uc-card-max (head, shot and foot never shrink). The script sets data-scroll while it overflows (uc-step-card `scroll`: thin scrollbar and a 28 px fade at the bottom edge). */
 .sb-action {
-  display: -webkit-box;
+  flex: 0 1 auto;
   min-height: 36px;
   margin: var(--space-md) 0 var(--space-lg);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
   line-height: 1.4;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
+}
+
+.sb-action[data-scroll="true"],
+.sb-outcome-text[data-scroll="true"] {
+  scrollbar-width: thin;
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+.sb-action:focus-visible,
+.sb-outcome-text:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 2px;
 }
 
 .sb-media {
+  flex: none;
   position: relative;
   width: var(--sb-shot-w);
   height: var(--sb-shot-h);
 }
 
 .sb-foot {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-sm);
   min-height: 24px;
-  margin-top: var(--space-lg);
+  margin-top: auto; /* CHR-1322: the foot sits at the bottom of the card, whatever height the row gives it, and wraps inside it */
+  padding-top: var(--space-lg);
   min-width: 0;
+}
+
+/* The fork hint and the target chip each take a line; the rejoin hints wrap after it. A long target chip ellipsizes its screen name and keeps the node. */
+.sb-foot > .sb-fork-hint,
+.sb-foot > .uc-target {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+
+.sb .uc-target-label {
+  min-width: 0;
+}
+
+.sb .uc-target-badge {
+  flex: none;
+}
+
+/* The screen name gives way first, then the node id (never the badge): the chip stays inside the card. */
+.sb .uc-target-screen {
+  flex: 0 100 auto;
+}
+
+.sb .uc-target-node {
+  flex: 0 1 auto;
+  min-width: 2ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .sb-fork-hint,
@@ -958,7 +1010,7 @@
 
 .sb-lane-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start; /* CHR-1322: the title wraps, the branch chip stays on its first line */
   gap: var(--space-md);
   min-width: 0;
 }
@@ -985,11 +1037,16 @@
 .sb-lane-title {
   min-width: 0;
   margin: 0;
-  overflow: hidden;
   font-size: var(--ui-base);
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* A long condition key ellipsizes inside its chip; the full text is the chip's title. */
+.sb .uc-cond > .uc-cond-key {
+  display: block;
+  line-height: 20px;
 }
 
 .sb-lane .uc-lane-when {
@@ -1006,6 +1063,11 @@
 }
 
 .sb-lane-step {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: var(--sb-card-max);
+  min-width: 0;
   width: var(--sb-lane-step);
   padding: var(--space-md) var(--space-pad);
   border-radius: var(--radius-item);
@@ -1027,14 +1089,13 @@
   font-size: var(--ui-sm);
 }
 
+/* Stacked lane steps follow the step card rule: one height in the lane, scrolling above the maximum. */
 .sb-lane-step .sb-action {
-  height: 30px;
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: 30px;
   margin: 5px 0 var(--space-sm);
   font-size: var(--ui-xs);
   line-height: 1.3;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
 .sb-lane-step .sb-media {
@@ -1043,7 +1104,7 @@
 }
 
 .sb-lane-step.is-wide {
-  display: flex;
+  flex-direction: row;
   gap: var(--space-xl);
   width: auto;
   padding: var(--space-xs);
@@ -1062,6 +1123,7 @@
 .sb-lane-step-text {
   display: flex;
   flex: 1;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-md);
   min-width: 0;
@@ -1069,20 +1131,37 @@
 }
 
 .sb-lane-step.is-wide .sb-action {
-  height: auto;
+  flex: 0 1 auto;
+  min-height: 0;
   margin: 0;
   font-size: var(--ui-base);
   line-height: 1.4;
-  -webkit-line-clamp: 4;
-  line-clamp: 4;
 }
 
 .sb-lane-end {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
+  min-width: 0;
   gap: var(--space-sm);
   padding: 0 var(--space-xs);
+}
+
+/* A rejoin note wraps inside the lane, its icon on the first line. */
+.sb .uc-branch-end {
+  align-items: flex-start;
+  padding-top: var(--space-2xs);
+  padding-bottom: var(--space-2xs);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+
+.sb .uc-branch-end .icon {
+  margin-top: var(--space-2xs);
+}
+
+.sb .uc-branch-end > span:last-child {
+  min-width: 0;
 }
 
 .sb-lane-target {
@@ -1093,6 +1172,10 @@
 /* --- Outcome ----------------------------------------------------------------------------------------------------- */
 
 .sb-outcome {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  max-height: var(--sb-card-max);
   width: var(--sb-outcome);
   padding: var(--space-lg) var(--space-xl) var(--space-xl);
   border-radius: var(--radius-frame);
@@ -1101,6 +1184,7 @@
 }
 
 .sb-outcome-title {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-sm);
@@ -1115,23 +1199,32 @@
 }
 
 .sb-outcome-text {
+  flex: 1 1 auto;
+  min-height: 0;
   margin: var(--space-md) 0 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
   line-height: 1.45;
 }
 
 .sb-outcome-rule {
+  flex: none;
   height: 1px;
   margin: var(--space-lg) 0;
   background: color-mix(in srgb, var(--chrome-accent) 18%, transparent);
 }
 
 .sb-outcome-label {
+  flex: none;
   color: var(--chrome-text-secondary);
   font-size: var(--ui-xs);
   font-weight: 500;
 }
 
 .sb-produces {
+  flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1216,7 +1309,10 @@
 /* Compact cards: the action clamps to two lines (the full text is the accessible name and the drawer), the via chip and the foot hide. */
 .sb-flow[data-size="compact"] .sb-step .sb-action,
 .sb-flow[data-size="tiny"] .sb-step .sb-action {
+  display: -webkit-box;
   min-height: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }

@@ -31,6 +31,7 @@ describe("storyboard sizes", () => {
     ["--sb-mini-w", "uc-shot-mini-w"],
     ["--sb-mini-h", "uc-shot-mini-h"],
     ["--sb-ghost", "uc-ghost-w"],
+    ["--sb-card-max", "uc-card-max"],
   ])("%s mirrors size.%s", (name, role) => {
     expect(vars.get(name)).toBe(tokens.size[role]);
   });
@@ -101,5 +102,17 @@ describe("the canvas layer", () => {
     expect(body('#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #zoom-menu')).toMatch(/left:\s*calc\(50vw - 136px \+ \(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)/);
     expect(pill).toMatch(/translateX\(calc\(\(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)\)/);
     expect(body('.sb[data-scaled="true"] .sb-flow-head')).toMatch(/zoom:\s*max\(1, calc\(1 \/ var\(--sb-zoom/);
+  });
+
+  it("long text stays inside its card (CHR-1322): capped height, scrolling text, foot at the bottom", () => {
+    expect(body(".sb-step")).toMatch(/max-height:\s*var\(--sb-card-max\)/);
+    expect(body(".sb-outcome")).toMatch(/max-height:\s*var\(--sb-card-max\)/);
+    expect(body(".sb-lane-step")).toMatch(/max-height:\s*var\(--sb-card-max\)/);
+    expect(body(".sb-action")).toMatch(/overflow-y:\s*auto/);
+    expect(body(".sb-action")).toMatch(/overscroll-behavior:\s*contain/);
+    expect(body(".sb-outcome-text")).toMatch(/overflow-y:\s*auto/);
+    expect(body(".sb-foot")).toMatch(/margin-top:\s*auto/);
+    expect(body(".sb-step-item")).toMatch(/align-self:\s*stretch/);
+    expect(body('.sb-action[data-scroll="true"],\n.sb-outcome-text[data-scroll="true"]')).toMatch(/mask-image:[^;]*28px/);
   });
 });

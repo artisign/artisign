@@ -50,6 +50,30 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
   const cards = () => (board ? [...board.querySelectorAll("[data-step]")] : []);
 
   /**
+   * CHR-1322: text that overflows its card scrolls inside it (uc-step-card `scroll`). It is marked while it does (the CSS draws the fade and the thin scrollbar, the canvas leaves wheel and press to it) and reachable by Tab with a name. Compact step cards clamp their lines instead and never scroll.
+   */
+  function syncScrollers() {
+    if (!board) return;
+    const size = board.querySelector(".sb-flow")?.dataset.size;
+    const clamped = size === "compact" || size === "tiny"; // the step texts clamp their lines there; the outcome text keeps scrolling
+    for (const el of board.querySelectorAll(".sb-action, .sb-outcome-text")) {
+      const scrolls = (!clamped || el.classList.contains("sb-outcome-text")) && el.scrollHeight > el.clientHeight + 1;
+      if (scrolls) {
+        const step = el.closest("[data-step]");
+        el.dataset.scroll = "true";
+        el.tabIndex = 0;
+        el.setAttribute("role", "region");
+        el.setAttribute("aria-label", step ? `Step ${step.dataset.number} text` : "Outcome text");
+      } else if (el.dataset.scroll) {
+        delete el.dataset.scroll;
+        el.removeAttribute("tabindex");
+        el.removeAttribute("role");
+        el.removeAttribute("aria-label");
+      }
+    }
+  }
+
+  /**
    * Selects a step (null clears): marks its card and, with `reveal`, pans it into view. `notify: false` is for the owner that
    * already knows (the drawer closed).
    * @param {string | null} stepId
@@ -151,9 +175,12 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
     }
     const scrollEl = board.querySelector(".sb-flow-scroll");
     if (scrollEl) {
-      flowZoom = createFlowZoom({ surfaceEl, blockEl: board, scrollEl, listEl: scrollEl.querySelector(".sb-flow"), manual: manualZoom, pan: panned, onChange: (next) => ((manualZoom = next.manual), onZoomChange?.()), onPanChange: (next) => (panned = next) });
+      flowZoom = createFlowZoom({ surfaceEl, blockEl: board, scrollEl, listEl: scrollEl.querySelector(".sb-flow"), manual: manualZoom, pan: panned, onChange: (next) => ((manualZoom = next.manual), syncScrollers(), onZoomChange?.()), onPanChange: (next) => (panned = next) });
       flowZoom.refit();
     }
+    titleChips(board);
+    syncScrollers();
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => board === next && syncScrollers()); // once more after the first paint (fonts, shots)
     onZoomChange?.();
     if (focusedStep) cards().find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
     else if (variantFocus) board.querySelector("#sb-variant-trigger")?.focus({ preventScroll: true });
@@ -190,6 +217,12 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
       onZoomChange?.();
     },
   };
+}
+
+/** A chip that ellipsizes shows its full text on hover (CHR-1322): the target chip's screen and node, a condition's key, operator and value. */
+function titleChips(board) {
+  for (const chip of board.querySelectorAll(".uc-target")) chip.title = chip.querySelector(".uc-target-label")?.textContent ?? "";
+  for (const chip of board.querySelectorAll(".uc-cond")) chip.title = chip.getAttribute("aria-label") ?? "";
 }
 
 // --- The flow -----------------------------------------------------------------------------------------------------

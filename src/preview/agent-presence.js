@@ -129,7 +129,7 @@ export function createPresenceLayer(layerEl, { onFrame = false, reducedMotion = 
 
   function fill(rec, spot) {
     rec.el.setAttribute("aria-label", spot.label);
-    rec.el.replaceChildren(...createAvatarGroup(spot));
+    rec.el.replaceChildren(...createAvatarGroup(spot, { flag: spot.noFlag !== true }));
     rec.sig = signature(spot);
   }
 

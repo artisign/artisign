@@ -1,7 +1,7 @@
 // CHR-1342 — where avatars hang: which node an event stands for, and the arithmetic for the canvas and the Board.
 import { describe, it, expect } from "vitest";
 import { WRITE_RERENDER_GRACE_MS } from "./activity.js";
-import { AVATAR_SIZE, resolveEventNode, canvasPoint, boardPoint } from "./agent-anchors.js";
+import { AVATAR_SIZE, resolveEventNode, canvasPoint, boardPoint, boxIn, mockupPoint, cardPoint, inlinePoint } from "./agent-anchors.js";
 
 const docWith = (...ids) => ({ getElementById: (id) => (ids.includes(id) ? {} : null) });
 const event = (over) => ({ tool: "get_node", kind: "read", ok: true, target: { kind: "screen", name: "home" }, nodes: [], at: 1000, ...over });
@@ -54,5 +54,35 @@ describe("boardPoint", () => {
     const point = boardPoint(geometry, tile, null, { left: 90, top: 300 });
     expect(point.x).toBe(102);
     expect(point.y + AVATAR_SIZE).toBe(301);
+  });
+});
+
+describe("the views of CHR-1345", () => {
+  const origin = { left: 10, top: 20 };
+
+  it("boxIn measures a viewport rect from the layer's origin", () => {
+    expect(boxIn({ left: 110, top: 220, width: 30, height: 40 }, origin)).toEqual({ left: 100, top: 200, width: 30, height: 40 });
+  });
+
+  it("a node in a mockup's column: the frame's own zoom (on-screen over layout width) scales the node's rect; the avatar stays 20 px", () => {
+    const frame = { left: 110, top: 120, width: 180, height: 120 }; // a 360 px wide variant at 50 %
+    expect(mockupPoint(frame, 360, { left: 40, top: 60 }, origin)).toEqual({ x: 100 + 20 - 5, y: 100 + 30 - 26, align: "start" });
+  });
+
+  it("a whole variant straddles the frame's top edge, its right end 8 px in", () => {
+    const frame = { left: 110, top: 120, width: 180, height: 120 };
+    expect(mockupPoint(frame, 360, null, origin)).toEqual({ x: 100 + 180 - 8, y: 100 - AVATAR_SIZE / 2, align: "end" });
+  });
+
+  it("a frame without a layout width (not laid out yet) is not scaled", () => {
+    expect(mockupPoint({ left: 10, top: 20, width: 0, height: 0 }, 0, { left: 7, top: 9 }, origin).x).toBe(7 - 5);
+  });
+
+  it("a card (the case header, a pool card, the token card) is straddled on its top edge at its left padding", () => {
+    expect(cardPoint({ left: 110, top: 220, width: 500, height: 100 }, origin)).toEqual({ x: 100 + 12, y: 200 - 15, align: "start" });
+  });
+
+  it("a line (a persona's, a data object's, an entry's name) gets the avatar after its end, centred on it", () => {
+    expect(inlinePoint({ left: 110, top: 220, width: 60, height: 16 }, origin)).toEqual({ x: 100 + 60 + 4, y: 200 + (16 - AVATAR_SIZE) / 2, align: "start" });
   });
 });

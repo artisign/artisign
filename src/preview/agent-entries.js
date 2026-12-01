@@ -1,16 +1,16 @@
 // CHR-1343 — where an agent's avatar hangs when it works on something the open view does not show (design `agent-presence`,
 // `agent-presence-follow`, `agent-presence-mockups`, `agent-presence-usecases`; tag note `chr-1340`, "Placement, Follow off").
 // The first rule that matches wins, so an agent is in exactly one place:
-//   1. the element in the open view  → the avatar layers of the canvas and the Board (CHR-1342); the other views' own anchors
-//      (open mockup, Use Cases cards, Design System rows) come with CHR-1345 — `entryAnchor` answers `in-view` for all of them
-//      and draws nothing, so an entry point never shows where the in-view anchor will;
+//   1. the element in the open view  → the avatar layers of the canvas and the Board (CHR-1342), the open mockup, the Use Cases
+//      cards and the Design System entries (CHR-1345) — `entryAnchor` answers `in-view` for all of them and draws nothing, so an
+//      entry point never shows where the in-view anchor will;
 //   2. an entry listed in the nav card or a sub-view bar → that row, the folded list button, or the sub-view tab;
 //   3. otherwise under the top-bar tab of the target's view (or on the nav card's Screens / Mockups tab);
 //   4. idle → the Agent bar (agent-bar.js).
 // `entryAnchor` is the pure decision, `createEntryPresence` draws the avatars into the elements it names.
 //
-// Hook for CHR-1345: an in-view anchor of a view it owns places the agent itself when `entryAnchor(...).place === "in-view"`
-// and `.owner === "CHR-1345"`; this module draws nothing for those, and the Agent bar's roster says "in <view>" meanwhile.
+// An in-view anchor of a view CHR-1345 owns places the agent itself (agent-view-anchors.js, drawn by app.js) when
+// `entryAnchor(...).place === "in-view"` and `.owner === "CHR-1345"`; this module draws nothing for those, and the Agent bar's roster says "in <view>" meanwhile.
 
 import { createAvatarGroup, signature } from "./agent-presence.js";
 import { buildSpots, describeStack } from "./agent-registry.js";
@@ -75,20 +75,24 @@ export function viewOfEvent(event) {
 
 /**
  * Where the avatar of an agent whose latest call is `event` hangs. `in-view` means the open view shows the target, so another module draws it there (the canvas and the Board: CHR-1342; the rest: CHR-1345); null means the call is about no view (it is only in the Agent bar's roster).
+ * `inViewShown: false` is the CHR-1345 owner saying it could not draw the in-view anchor after all (the element is not rendered, the frame has not loaded): the call falls through to the entry point that leads there, like a screen under Compare.
  * @param {{ tool: string, target: { kind: string, name: string } | null }} event
  * @param {EntryContext} ctx
+ * @param {{ inViewShown?: boolean }} [options]
  * @returns {EntryAnchor | null}
  */
-export function entryAnchor(event, ctx) {
+export function entryAnchor(event, ctx, { inViewShown = true } = {}) {
   const wanted = viewOfEvent(event);
   if (wanted === null) return null;
   const target = event.target;
   const inShell = ctx.view === "screens" || ctx.view === "board";
+  /** @type {EntryAnchor} */
+  const mine = { place: "in-view", owner: "CHR-1345" };
 
   if (wanted === "screens") {
     if (!inShell) return { place: "view-tab", view: "screens" }; // another view: under the Screens tab (a mockup too — Mockups is no top-bar view)
     if (target?.kind === "mockup") {
-      if (ctx.view === "screens" && ctx.currentMockup === target.name) return { place: "in-view", owner: "CHR-1345" };
+      if (inViewShown && ctx.view === "screens" && ctx.currentMockup === target.name) return mine;
       if (ctx.navTab !== "mockups") return { place: "nav-tab", tab: "mockups" };
       return ctx.mockupNames.includes(target.name) ? { place: "mockup-row", name: target.name } : { place: "nav-tab", tab: "mockups" };
     }
@@ -98,22 +102,22 @@ export function entryAnchor(event, ctx) {
     return ctx.screenNames.includes(name) ? { place: "screen-row", name } : { place: "nav-tab", tab: "screens" };
   }
 
-  if (wanted === "design-system") return ctx.view === "design-system" ? { place: "in-view", owner: "CHR-1345" } : { place: "view-tab", view: "design-system" };
+  if (wanted === "design-system") return ctx.view === "design-system" && inViewShown ? mine : { place: "view-tab", view: "design-system" };
 
   // Use Cases
   const uc = ctx.useCases;
   if (ctx.view !== "usecases" || !uc) return { place: "view-tab", view: "usecases" };
   const kind = target?.kind;
-  if (!target || !(kind in KIND_SECTION)) return { place: "in-view", owner: "CHR-1345" }; // a call on the use cases in general: nothing in a view to point at
+  if (!target || !(kind in KIND_SECTION)) return inViewShown ? mine : { place: "view-tab", view: "usecases" }; // a call on the use cases in general: it hangs at the open case's header, else under the tab
   const section = KIND_SECTION[kind];
   if (kind === "use_case") {
     if (uc.section !== "cases") return { place: "uc-subtab", section: "cases" };
-    if (target.name === uc.openCaseId) return { place: "in-view", owner: "CHR-1345" };
+    if (inViewShown && target.name === uc.openCaseId) return mine;
     if (uc.listFolded) return { place: "uc-list-button" };
     return uc.hasCaseRow(target.name) ? { place: "uc-row", id: target.name } : { place: "uc-subtab", section: "cases" };
   }
-  if (uc.section === section) return { place: "in-view", owner: "CHR-1345" }; // the pool page shows it
-  if (uc.section === "cases" && uc.caseShows(kind, target.name)) return { place: "in-view", owner: "CHR-1345" }; // the open case shows it
+  if (inViewShown && uc.section === section) return mine; // the pool page shows it
+  if (inViewShown && uc.section === "cases" && uc.caseShows(kind, target.name)) return mine; // the open case shows it
   return { place: "uc-subtab", section };
 }
 
@@ -126,7 +130,7 @@ export function entryAnchor(event, ctx) {
 export function placeLabel(anchor, view) {
   if (anchor === null) return "working";
   switch (anchor.place) {
-    case "in-view": return view === "screens" || view === "board" ? "on the canvas" : `in ${VIEW_LABELS[view]}`;
+    case "in-view": return anchor.owner === "CHR-1345" && view === "screens" ? "in the open mockup" : view === "screens" || view === "board" ? "on the canvas" : `in ${VIEW_LABELS[view]}`;
     case "screen-row": return "in the screen list";
     case "mockup-row": return "in Mockups";
     case "nav-tab": return anchor.tab === "mockups" ? "in Mockups" : "in Screens";

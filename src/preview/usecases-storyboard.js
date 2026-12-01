@@ -459,7 +459,7 @@ function outcomeCard(ctx) {
   const useCase = bundle.use_case;
   const produces = (useCase.outputs ?? []).map((output) => {
     const entries = Object.entries(output.example ?? {});
-    return { name: pool.objectsById.get(output.object)?.name ?? output.object, chips: entries.slice(0, 3).map(([key, value]) => `${key}: ${formatValue(value)}`), more: Math.max(0, entries.length - 3) };
+    return { id: output.object, name: pool.objectsById.get(output.object)?.name ?? output.object, chips: entries.slice(0, 3).map(([key, value]) => `${key}: ${formatValue(value)}`), more: Math.max(0, entries.length - 3) };
   });
   return h(
     "section",
@@ -470,7 +470,7 @@ function outcomeCard(ctx) {
       ? [
           h("div", { class: "sb-outcome-rule" }),
           h("div", { class: "sb-outcome-label" }, "Produces"),
-          produces.map((item) => h("div", { class: "sb-produces" }, h("span", { class: "sb-produces-name" }, icon("output"), item.name), item.chips.map((chip) => h("span", { class: "sb-hit" }, chip)), item.more > 0 ? h("span", { class: "uc-muted" }, `+${item.more} more`) : null)),
+          produces.map((item) => h("div", { class: "sb-produces", dataset: { object: item.id } }, h("span", { class: "sb-produces-name" }, icon("output"), item.name), item.chips.map((chip) => h("span", { class: "sb-hit" }, chip)), item.more > 0 ? h("span", { class: "uc-muted" }, `+${item.more} more`) : null)),
         ]
       : null,
   );

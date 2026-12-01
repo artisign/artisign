@@ -13064,6 +13064,61 @@ dialog.uc-float-dialog[data-dialog="object"] {
   box-shadow: 0 0 0 2px var(--comment-ring);
 }
 
+/* CHR-1345 — agent avatars inside the open mockup, the Use Cases view and the Design System view (design `agent-presence-mockups`, `agent-presence-usecases`, `agent-presence-design-system`). Each view has a clip box over it (the comment layers' layering: a sibling in the parent document, never inside a frame); the avatars and the outlines are placed from each element's own on-screen rect and never take a click. */
+.agent-clip {
+  position: absolute;
+  overflow: hidden;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.agent-clip[hidden] {
+  display: none;
+}
+
+#mockup-agent-clip {
+  inset: var(--shell-top) calc(var(--reserve-right) + var(--panel-right-extra, 0px)) var(--shell-bottom) var(--reserve-left);
+}
+
+#design-system-agent-clip {
+  top: var(--shell-top);
+  left: var(--reserve-left);
+  right: 0;
+  bottom: 0;
+}
+
+#usecases-agent-clip {
+  inset: 0;
+}
+
+.agent-outlines {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* What the agent works on, for as long as its badge shows: a read is a solid teal line, a write a dashed violet one with a faint wash (the Screens canvas' node highlight, drawn from the element's rect). */
+.agent-outline {
+  position: absolute;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  translate: 0px;
+  border: 2px solid var(--chrome-activity-read);
+  border-radius: var(--radius-md);
+  pointer-events: none;
+}
+
+.agent-outline[data-kind="write"] {
+  border-style: dashed;
+  border-color: var(--chrome-activity-write);
+  background: color-mix(in srgb, var(--chrome-activity-write) 8%, transparent);
+}
+
 /* CHR-1343 — agent avatars at the entry points around the open view and in the Agent bar (design `agent-presence`, `agent-presence-follow`, `agent-presence-mockups`, `agent-presence-usecases`, tag note chr-1340). An avatar group is a child of the row, tab or button it hangs on, an overlay that never changes the host's size, and never takes a click. */
 .agent-entry {
   display: inline-flex;

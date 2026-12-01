@@ -64,3 +64,45 @@ export function boardPoint(geometry, tile, rect, card) {
   }
   return { x: card.left + TILE_DX, y: card.top + TILE_DY, align: "start" };
 }
+
+// --- CHR-1345 — the open mockup, the Use Cases view and the Design System view (design `agent-presence-mockups`, `-usecases`, `-design-system`) ---
+// Plain DOM in the parent document (or, for a mockup's nodes, inside a column's frame): every rect is a viewport rect from
+// getBoundingClientRect, `origin` the clip box of the view's agent layer (also a viewport rect), and the avatar stays 20 px at any zoom.
+
+/** A card (the case header, a pool card, a Design System section): the group straddles the top edge at the card's left padding. */
+const CARD_DX = 12;
+const CARD_DY = -15;
+/** A persona's or data object's line: the avatar sits after it, this far from the text. */
+const INLINE_GAP = 4;
+
+/** @typedef {{ left: number, top: number, width: number, height: number }} Box */
+
+/** A viewport rect as a box in layer pixels. @param {Box} rect @param {{ left: number, top: number }} origin @returns {Box} */
+export function boxIn(rect, origin) {
+  return { left: rect.left - origin.left, top: rect.top - origin.top, width: rect.width, height: rect.height };
+}
+
+/**
+ * A node inside a mockup column's frame, or — without a node — the variant frame's top edge: the same arithmetic as the Screens canvas, on the column's own rect (the zoom is the frame's on-screen width over its layout width).
+ * @param {Box} frame the column's iframe, viewport pixels
+ * @param {number} layoutWidth the iframe's own width before any zoom (offsetWidth)
+ * @param {{ left: number, top: number } | null} rect the node's rect inside the frame's document, null for the whole variant
+ * @param {{ left: number, top: number }} origin
+ * @returns {{ x: number, y: number, align: "start" | "end" }}
+ */
+export function mockupPoint(frame, layoutWidth, rect, origin) {
+  const scale = layoutWidth > 0 ? frame.width / layoutWidth : 1;
+  return canvasPoint({ ...boxIn(frame, origin), scale }, rect, 0);
+}
+
+/** The straddle of a card's top edge (the case header, a pool card, the Design System's token card). @returns {{ x: number, y: number, align: "start" }} */
+export function cardPoint(rect, origin) {
+  const box = boxIn(rect, origin);
+  return { x: box.left + CARD_DX, y: box.top + CARD_DY, align: "start" };
+}
+
+/** After the end of a line (a persona's or data object's, a Design System entry's name), centred on it. @returns {{ x: number, y: number, align: "start" }} */
+export function inlinePoint(rect, origin) {
+  const box = boxIn(rect, origin);
+  return { x: box.left + box.width + INLINE_GAP, y: box.top + (box.height - AVATAR_SIZE) / 2, align: "start" };
+}

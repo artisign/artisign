@@ -141,10 +141,41 @@ describe("entryAnchor in the Use Cases view", () => {
   });
 });
 
+describe("entryAnchor when the in-view anchor could not be drawn (CHR-1345)", () => {
+  const no = { inViewShown: false };
+
+  it("an open mockup's call falls through to its list row, or the Mockups tab while the Screens tab shows", () => {
+    const open = { ...base, currentMockup: "nav", navTab: "mockups" };
+    expect(entryAnchor(mockup("nav"), open)).toEqual({ place: "in-view", owner: "CHR-1345" });
+    expect(entryAnchor(mockup("nav"), open, no)).toEqual({ place: "mockup-row", name: "nav" });
+    expect(entryAnchor(mockup("nav"), { ...open, navTab: "screens" }, no)).toEqual({ place: "nav-tab", tab: "mockups" });
+  });
+
+  it("a Design System call falls through to the Design System tab", () => {
+    const ds = { ...base, view: "design-system" };
+    expect(entryAnchor(ev("get_node", { kind: "component", name: "btn" }), ds, no)).toEqual({ place: "view-tab", view: "design-system" });
+    expect(entryAnchor(ev("set_tokens", null), ds, no)).toEqual({ place: "view-tab", view: "design-system" });
+  });
+
+  it("the open case falls through to its row or the folded list button; a persona or data object to its sub-view tab; a general call to the Use Cases tab", () => {
+    expect(entryAnchor(uc("use_case", "open"), ucCtx({}, { hasCaseRow: () => true }), no)).toEqual({ place: "uc-row", id: "open" });
+    expect(entryAnchor(uc("use_case", "open"), ucCtx({}, { listFolded: true }), no)).toEqual({ place: "uc-list-button" });
+    expect(entryAnchor(uc("persona", "shown"), ucCtx(), no)).toEqual({ place: "uc-subtab", section: "personas" });
+    expect(entryAnchor(uc("data_object", "x"), ucCtx({}, { section: "objects" }), no)).toEqual({ place: "uc-subtab", section: "objects" });
+    expect(entryAnchor(ev("list_use_cases", null), ucCtx(), no)).toEqual({ place: "view-tab", view: "usecases" });
+  });
+
+  it("the canvas's and the Board's anchors are not affected", () => {
+    expect(entryAnchor(screen("home"), base, no)).toEqual({ place: "in-view", owner: "CHR-1342" });
+  });
+});
+
 describe("words", () => {
   it("placeLabel says where the roster's dashed seat is", () => {
     expect(placeLabel({ place: "in-view", owner: "CHR-1342" }, "screens")).toBe("on the canvas");
     expect(placeLabel({ place: "in-view", owner: "CHR-1345" }, "design-system")).toBe("in Design System");
+    expect(placeLabel({ place: "in-view", owner: "CHR-1345" }, "screens")).toBe("in the open mockup");
+    expect(placeLabel({ place: "in-view", owner: "CHR-1345" }, "usecases")).toBe("in Use Cases");
     expect(placeLabel({ place: "screen-row", name: "a" }, "screens")).toBe("in the screen list");
     expect(placeLabel({ place: "nav-tab", tab: "mockups" }, "screens")).toBe("in Mockups");
     expect(placeLabel({ place: "view-tab", view: "usecases" }, "screens")).toBe("in Use Cases");

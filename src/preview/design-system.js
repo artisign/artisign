@@ -184,6 +184,7 @@ export function renderDesignSystem(container, data) {
 
   const tokensSection = document.createElement("section");
   tokensSection.className = "ds-section";
+  tokensSection.dataset.section = "tokens"; // CHR-1345: where a call on the tokens hangs its agent avatar
   const tokensHeading = document.createElement("h2");
   tokensHeading.textContent = "Tokens";
   tokensSection.appendChild(tokensHeading);

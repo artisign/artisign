@@ -7,7 +7,7 @@ import { buildSpots } from "./agent-registry.js";
 
 const view = (name, over = {}) => ({ key: `name:${name}`, name, initial: name[0].toUpperCase(), slot: 1, order: 0, variant: "present", idle: false, event: { at: 1000 }, ...over });
 const spot = (name, anchorId, x, y, over = {}) =>
-  buildSpots([{ view: view(name, over.view), surface: over.surface ?? "canvas:home", anchorId, x, y, where: "home", align: over.align }])[0];
+  buildSpots([{ view: view(name, over.view), surface: over.surface ?? "canvas:home", anchorId, x, y, where: "home", align: over.align, noFlag: over.noFlag }])[0];
 let layerEl;
 let reduced;
 const layer = () => createPresenceLayer(layerEl, { onFrame: true, reducedMotion: () => reduced });
@@ -79,6 +79,14 @@ describe("the layer: content", () => {
     expect(group.querySelectorAll(".agent-avatar")).toHaveLength(1);
     expect(group.querySelector(".agent-avatar").dataset.variant).toBe("writing");
     expect(group.querySelector(".agent-flag").textContent).toBe("ux");
+  });
+
+  it("draws the avatars alone, without the name flag, for a spot with noFlag (CHR-1345: a persona's or data object's line)", () => {
+    const l = layer();
+    l.render([spot("ux", "home#btn", 0, 0, { noFlag: true })]);
+    expect(groups()[0].querySelector(".agent-flag")).toBeNull();
+    expect(groups()[0].querySelectorAll(".agent-avatar")).toHaveLength(1);
+    expect(groups()[0].getAttribute("aria-label")).toBe("ux is at home");
   });
 
   it("a stack: +n first, then up to three avatars oldest to newest, only the newest with its badge, one stack flag", () => {

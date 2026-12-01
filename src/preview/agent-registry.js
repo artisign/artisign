@@ -182,13 +182,13 @@ export function describeStack(agents, where) {
 }
 
 /**
- * @typedef {{ view: AgentView, surface: string, anchorId: string, x: number, y: number, where: string, align?: "start" | "end" }} Placement
+ * @typedef {{ view: AgentView, surface: string, anchorId: string, x: number, y: number, where: string, align?: "start" | "end", noFlag?: boolean }} Placement
  * One agent at one point of a surface: `surface` is the area it lives in (a screen's canvas, the Board), `anchorId` the
  * thing it is at (a node, a tile edge), `x`/`y` the layer position of the group's top-left corner (its top-right with
- * `align: "end"`).
+ * `align: "end"`); `noFlag`: the avatars alone, without the name flag (a persona's or data object's line, CHR-1345).
  *
  * @typedef {{
- *   key: string, surface: string, anchorId: string, x: number, y: number, align: "start" | "end",
+ *   key: string, surface: string, anchorId: string, x: number, y: number, align: "start" | "end", noFlag: boolean,
  *   agents: AgentView[], shown: AgentView[], more: number, flag: string, label: string,
  * }} Spot
  */
@@ -217,6 +217,7 @@ export function buildSpots(placements) {
       x: first.x,
       y: first.y,
       align: first.align ?? "start",
+      noFlag: first.noFlag === true,
       agents,
       ...describeStack(agents, first.where),
     };

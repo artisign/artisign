@@ -62,6 +62,7 @@ import { createAgentRegistry, agentKey, agentView, buildSpots, nextViewChange } 
 import { createPresenceLayer } from "./agent-presence.js";
 import { createEntryPresence, entryAnchor, placeLabel } from "./agent-entries.js";
 import { resolveEventNode, canvasPoint, boardPoint } from "./agent-anchors.js";
+import { createViewPresence, resolveMockupAnchor, resolveUseCasesAnchor, resolveDesignSystemAnchor } from "./agent-view-anchors.js";
 import { createCommentCanvas, countRow, threadKind, commentTarget } from "./comment-canvas.js";
 import { createScreenHost, createMockupHost, createBoardHost } from "./comment-hosts.js";
 import { createBoardPicker } from "./board-pick.js";
@@ -365,6 +366,15 @@ const entryPresence = createEntryPresence({
   ucRow: (id) => [...document.querySelectorAll("#uc-list-card [data-key]")].find((row) => row.dataset.key === `c:${id}`) ?? null,
   parentOfScreen: (name) => screens.find((s) => s.name === name)?.variant_of ?? null,
 });
+// CHR-1345 — and the avatars inside the views that are not the canvas: the open mockup's columns, the Use Cases view, the Design System view.
+const viewPresence = {
+  mockup: createViewPresence({ clipEl: document.getElementById("mockup-agent-clip"), layerEl: document.getElementById("mockup-agent-layer"), outlinesEl: document.getElementById("mockup-agent-outlines"), onFrame: true }), // over a user's mockup, which stays white
+  usecases: createViewPresence({ clipEl: document.getElementById("usecases-agent-clip"), layerEl: document.getElementById("usecases-agent-layer"), outlinesEl: document.getElementById("usecases-agent-outlines") }),
+  "design-system": createViewPresence({ clipEl: document.getElementById("design-system-agent-clip"), layerEl: document.getElementById("design-system-agent-layer"), outlinesEl: document.getElementById("design-system-agent-outlines") }),
+};
+let viewTickPending = false;
+/** The agents the last sync drew inside a view, by key: the loop below redraws them from fresh geometry and calls for a full sync when this set would change. @type {Set<string>} */
+let drawnInView = new Set();
 let useCasesReady = false; // the Use Cases controller exists (its callbacks can run while it is being built)
 let agentPresenceTimer = null;
 /** The Board's node highlights, one per agent: screen, node ids, kind and when it ends. Applied again after a tile reloads. @type {Map<string, { screen: string, ids: string[], kind: "read" | "write", until: number }>} */
@@ -1735,12 +1745,16 @@ function syncAgentPresence() {
   const views = entries.map((entry) => agentView(entry, now)).filter((view) => !view.idle);
   // CHR-1343: an agent that works on something this view does not show hangs on the nav card entry or the tab that leads there. Where the open view shows its target (`in-view`) the canvas and the Board draw it above, and the other views' own anchors come with CHR-1345.
   const ctx = entryContext();
+  // CHR-1345: the views that are not the canvas draw their own anchors; a call whose element is not on screen after all falls through to the entry point (the way a screen under Compare does).
+  const inView = viewAnchors(views, ctx, now);
   entryPresence.render(
     views.flatMap((view) => {
-      const anchor = entryAnchor(view.event, ctx);
+      let anchor = entryAnchor(view.event, ctx);
+      if (anchor?.place === "in-view" && anchor.owner === "CHR-1345" && !inView.found.has(view.key)) anchor = entryAnchor(view.event, ctx, { inViewShown: false });
       return anchor && anchor.place !== "in-view" ? [{ view, anchor, where: describeSubject(view.event) }] : [];
     }),
   );
+  drawViewAnchors(inView);
   const onCanvas = views.length > 0 && currentView === "screens" && currentMockup === null && !screensStageEl.hidden;
   canvasPresence.render(onCanvas ? buildSpots(canvasPlacements(views, now)) : []);
   boardPresence.render(views.length > 0 && currentView === "board" ? buildSpots(boardPlacements(views, now)) : []);
@@ -1751,6 +1765,71 @@ function syncAgentPresence() {
       renderAgentBar(); // the roster follows a badge running out and an agent turning idle
     }, Math.max(next - now, 16));
   }
+}
+
+/** The layer of the view that is open and is not the canvas: the open mockup, the Use Cases view, the Design System view. @returns {"mockup" | "usecases" | "design-system" | null} */
+function openViewLayer() {
+  if (currentView === "screens" && currentMockup !== null && !mockupViewEl.hidden) return "mockup";
+  if (currentView === "usecases" && useCasesReady) return "usecases";
+  if (currentView === "design-system") return "design-system";
+  return null;
+}
+
+/**
+ * Where the agents whose call the open mockup / Use Cases / Design System view shows hang, measured from the DOM as it is now (agent-view-anchors.js).
+ * `owned` counts the agents that view owns, drawn or not: while there is one, the loop keeps watching for the element to come or go.
+ * @param {object[]} views the agents that are not idle
+ * @param {object} ctx
+ * @param {number} now
+ */
+function viewAnchors(views, ctx, now) {
+  const layer = openViewLayer();
+  /** @type {Map<string, { placement: object, outline: object | null }>} */
+  const found = new Map();
+  let owned = 0;
+  if (layer === null) return { layer, found, owned, origin: null };
+  const origin = viewPresence[layer].open();
+  for (const view of views) {
+    const anchor = entryAnchor(view.event, ctx);
+    if (anchor?.place !== "in-view" || anchor.owner !== "CHR-1345") continue;
+    owned++;
+    const resolved =
+      layer === "mockup"
+        ? resolveMockupAnchor(view, { columns: mockupColumns, origin, resolveNode: (surface, doc) => nodeOrPrevious("mockup", view, doc, now, surface) })
+        : layer === "usecases"
+          ? resolveUseCasesAnchor(view, { root: document.getElementById("usecases-view"), section: useCases.section(), origin })
+          : resolveDesignSystemAnchor(view, { root: designSystemViewEl, origin });
+    if (resolved) found.set(view.key, resolved);
+  }
+  return { layer, found, owned, origin };
+}
+
+/** Draws what `viewAnchors` found on its layer and hides the layers of the views that are not open; keeps the loop running while an agent of the open view is watched. */
+function drawViewAnchors({ layer, found, owned }) {
+  for (const [name, presence] of Object.entries(viewPresence)) {
+    if (name === layer) presence.render(buildSpots([...found.values()].map((a) => a.placement)), [...found.values()].flatMap((a) => (a.outline ? [a.outline] : [])));
+    else presence.hide();
+  }
+  drawnInView = new Set(found.keys());
+  if (owned > 0) scheduleViewTick();
+}
+
+/** One frame later the same agents are measured again: a zoom, a pan, a scroll, a re-render or a frame that finished loading moved the elements. A different set of drawn agents (an element came or went) is a full sync. */
+function scheduleViewTick() {
+  if (viewTickPending) return;
+  viewTickPending = true;
+  let immediate = true; // a requestAnimationFrame that calls back at once would loop forever
+  requestAnimationFrame(() => {
+    viewTickPending = false;
+    if (immediate) return;
+    const now = Date.now();
+    const views = agentRegistry.entries().map((entry) => agentView(entry, now)).filter((view) => !view.idle);
+    const inView = viewAnchors(views, entryContext(), now);
+    const same = inView.found.size === drawnInView.size && [...inView.found.keys()].every((key) => drawnInView.has(key));
+    if (!same) syncAgentPresence();
+    else drawViewAnchors(inView);
+  });
+  immediate = false;
 }
 
 /** What the shell shows right now, for agent-entries.js `entryAnchor`. */

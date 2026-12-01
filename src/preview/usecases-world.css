@@ -200,6 +200,11 @@
   overflow-wrap: anywhere;
 }
 
+/* The row header is an avatar and a name: they sit on one baseline, so the cells line up with the name's first line when it wraps (CHR-1325; `uc-pool-row`). */
+.uc-ps-table .uc-subject {
+  align-items: baseline;
+}
+
 .uc-ps-table .uc-pool-row {
   min-height: 40px;
 }

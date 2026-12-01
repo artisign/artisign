@@ -58,6 +58,10 @@ describe("grids and tables", () => {
     expect(rule(style, ".uc-object-table tbody th,\n.uc-object-table tbody td")).toMatch(/vertical-align:\s*baseline/);
   });
 
+  it("puts the world tables' row header (avatar and name) on one baseline, so the cells line up with the name's first line", () => {
+    expect(rule(world, ".uc-ps-table .uc-subject")).toMatch(/align-items:\s*baseline/);
+  });
+
   it("wraps the world tables' cells and keeps a mono id on one line", () => {
     expect(rule(world, ".uc-ps-table tbody th,\n.uc-ps-table tbody td")).toMatch(/vertical-align:\s*baseline/);
     expect(rule(world, ".uc-ps-table .uc-mono")).toMatch(/white-space:\s*nowrap/);

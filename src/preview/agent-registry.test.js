@@ -155,6 +155,11 @@ describe("buildSpots", () => {
     expect(spot).toMatchObject({ key: "stack:canvas:home|home#btn", x: 10, y: 20, align: "start" });
   });
 
+  it("carries noFlag from the placement (CHR-1345: a persona's or data object's line shows the avatars alone)", () => {
+    expect(buildSpots([at("a", 1000)])[0].noFlag).toBe(false);
+    expect(buildSpots([at("a", 1000, { noFlag: true })])[0].noFlag).toBe(true);
+  });
+
   it("keeps an agent that is alone as one element across its moves, and puts two anchors apart", () => {
     const first = buildSpots([at("a", 1000)]);
     const moved = buildSpots([at("a", 2000, { anchorId: "home#other", x: 50 })]);

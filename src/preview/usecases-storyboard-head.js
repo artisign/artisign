@@ -120,7 +120,7 @@ function whoCell(ctx) {
             const orphan = Boolean(ctx.orphans?.personas.has(id));
             return h(
               "span",
-              { class: orphan ? "sb-person is-orphan" : "sb-person", dataset: orphan ? { orphan: "persona" } : {} },
+              { class: orphan ? "sb-person is-orphan" : "sb-person", dataset: { persona: id, ...(orphan ? { orphan: "persona" } : {}) } },
               avatar(avatarOf(id, pool.personasById), "sm", actorName(id, pool.personasById)),
               h("b", { class: "sb-person-name" }, actorName(id, pool.personasById)),
               persona ? actorKind(persona.kind) : null,

@@ -37,7 +37,7 @@ function stubDaemon() {
     if (path === "/api/projects") return json({ active: "/p", open: [{ root: "/p", name: "p" }], recent: [] });
     if (path === "/api/screens") return json({ screens });
     if (path === "/api/mockups") return json({ mockups });
-    if (path === "/api/design-system") return json({ component_definitions: [] });
+    if (path === "/api/design-system") return json({ component_definitions: [{ name: "dialog", variants: [] }] });
     if (path === "/api/board-state") return json({ filter: null, pinned: [], expanded: [] });
     if (path === "/api/tags") return json({ tags: [] });
     if (path === "/api/flows") return json({ flows: [] });
@@ -261,7 +261,7 @@ describe("the top-bar tabs", () => {
     expect(rows[0][1]).toBe(tab("screens").querySelector(".view-tab-label"));
   });
 
-  it("where the open view shows the target, no entry avatar is drawn (the in-view anchors of the Design System and the Use Cases view are CHR-1345's)", async () => {
+  it("where the open view shows the target, no entry avatar is drawn (the in-view anchors of the Design System and the Use Cases view are drawn in the view, CHR-1345)", async () => {
     await boot();
     tab("design-system").click();
     await flush();

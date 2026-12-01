@@ -264,12 +264,18 @@
           <div id="mockup-view" class="main-view" hidden></div>
           <!-- CHR-1263: the comment layer of the mockup columns — PARENT document, over #mockup-view, clipped to it; pins are placed from each column iframe's own rect (comment-hosts.js). -->
           <div id="mockup-comment-layer" hidden></div>
+          <!-- CHR-1345: the agent avatars at the nodes of the open mockup, the same layering as the comment layer: PARENT document, clipped to the view, placed from each column iframe's own rect. -->
+          <div id="mockup-agent-clip" class="agent-clip" hidden><div id="mockup-agent-outlines" class="agent-outlines"></div><div id="mockup-agent-layer"></div></div>
           <div id="design-system-view" class="main-view" hidden></div>
+          <!-- CHR-1345: the agent avatars at the entries of the Design System view, clipped to the view (a sibling: the view rebuilds its own content). -->
+          <div id="design-system-agent-clip" class="agent-clip" hidden><div id="design-system-agent-outlines" class="agent-outlines"></div><div id="design-system-agent-layer"></div></div>
           <!-- Use Cases tab (see the use-case spec): built by usecases.js, filled only after the tab is first opened. Its own list panel lives inside; the Screens card is hidden while it shows. -->
           <div id="usecases-view" class="main-view" hidden>
             <!-- CHR-1328: comments on the cards of the four Use Cases views — pins, count dots, the popover and the hover outline in the PARENT document, over the canvas, placed from each card's own rect (usecases-comments.js); comment mode's banner is added here too. -->
             <div id="usecases-comment-layer" hidden></div>
             <div id="usecases-comment-banner" role="status" hidden></div>
+            <!-- CHR-1345: the agent avatars at the case header, the persona and data object lines and the pool cards, placed from each element's own rect like the comment pins. -->
+            <div id="usecases-agent-clip" class="agent-clip" hidden><div id="usecases-agent-outlines" class="agent-outlines"></div><div id="usecases-agent-layer"></div></div>
           </div>
           <div id="board-view" class="main-view" hidden>
             <!--

@@ -38,3 +38,21 @@ describe("over a user's screen", () => {
     expect(body).toContain("--chrome-raised: #ffffff;");
   });
 });
+
+describe("the avatar layers of the views (CHR-1345)", () => {
+  it("each view has a clip box that never takes a click, hides with the view and sits over it like the comment layers", () => {
+    expect(rule(".agent-clip")).toContain("overflow: hidden;");
+    expect(rule(".agent-clip")).toContain("pointer-events: none;");
+    expect(rule(".agent-clip[hidden]")).toContain("display: none;");
+    expect(rule("#mockup-agent-clip")).toContain("inset: var(--shell-top) calc(var(--reserve-right) + var(--panel-right-extra, 0px)) var(--shell-bottom) var(--reserve-left);");
+    expect(rule("#design-system-agent-clip")).toContain("top: var(--shell-top);");
+    expect(rule("#usecases-agent-clip")).toContain("inset: 0;");
+  });
+
+  it("the outline is solid teal for a read and dashed violet for a write, and takes no click", () => {
+    expect(rule(".agent-outline")).toContain("border: 2px solid var(--chrome-activity-read);");
+    expect(rule(".agent-outline")).toContain("pointer-events: none;");
+    expect(rule('.agent-outline[data-kind="write"]')).toContain("border-style: dashed;");
+    expect(rule('.agent-outline[data-kind="write"]')).toContain("var(--chrome-activity-write)");
+  });
+});

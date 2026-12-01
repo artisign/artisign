@@ -781,7 +781,8 @@ function matchesPredicate(predicate: Predicate, subject: MatchSubject, commentsB
       return subject.kind !== "text" && subject.hasTextMatch(predicate.pattern);
     case "has_flow": {
       const flowRef = subject.flowRef ?? subject.nodeRef;
-      return flowRef !== undefined && flowFroms.has(flowRef);
+      // An instance also carries the edges its definition contributes (`<instance-ref>--<node-id>`, CHR-1348).
+      return flowRef !== undefined && (flowFroms.has(flowRef) || (subject.kind === "component_instance" && flowFroms.has(`${flowRef}--`)));
     }
     default:
       return false;
@@ -801,7 +802,12 @@ export async function findNodes(store: Store, input: FindNodesInput): Promise<Re
     if (!isScreenTarget(thread.root)) continue; // mockups (ADR-012) and use-case items (ADR-013) stay outside find_nodes
     if (thread.root.node_id) commentedNodes.set(thread.root.node_id, true);
   }
-  const flowFroms = new Set(flowRecords.map((f) => f.from));
+  // Each `from` also under its `--` prefixes: `<instance-ref>--` stands for "an edge expanded from this instance".
+  const flowFroms = new Set<string>();
+  for (const { from } of flowRecords) {
+    flowFroms.add(from);
+    for (let i = from.indexOf("--"); i !== -1; i = from.indexOf("--", i + 1)) flowFroms.add(`${from.slice(0, i)}--`);
+  }
 
   // `screens` narrows which screens are searched — components and patterns
   // are project-wide design-system sources, not screen-scoped, so they're

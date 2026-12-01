@@ -19,7 +19,7 @@ import { loadAllDocuments } from "./definitions.js";
 import { buildStyleOccurrenceIndex } from "./style-index.js";
 import { parseNodeRef, formatNodeRef, requireScreenNodeRef } from "./node-ref.js";
 import { assertValidBackdrop, backdropCandidateWarning, backdropHint } from "./backdrop.js";
-import { syncScreenFlows, fillFlowWarnings, unknownFlowTargetWarnings } from "./flows.js";
+import { syncScreenFlows, syncAllScreenFlows, fillFlowWarnings, unknownFlowTargetWarnings, definitionFlowWarnings, ignoredFlowWarnings } from "./flows.js";
 import { diffScreenDocuments } from "./diff.js";
 import { findBySelector, findFillById, findFillsBySelector, patchFill, spliceFragment, removeNode } from "./patch.js";
 import { convertToComponentInstance, revertComponentInstanceToElement } from "./node-convert.js";
@@ -27,7 +27,7 @@ import { isBlockingIssue, issueToWarning } from "./issue-filter.js";
 import { slotStylingWarnings } from "./definition-checks.js";
 import { checkNewTokenMembers, checkNewComponentName } from "./name-collision.js";
 import { assertValidEntityName, assertValidVariantName } from "./name-validation.js";
-import { patchDefinitionHtml, patchMockupHtml, updateRefsDefinition } from "./definition-patch.js";
+import { patchDefinitionHtml, patchMockupHtml, setDefinitionFlow, updateRefsDefinition } from "./definition-patch.js";
 import {
   ToolError,
   commitFields,
@@ -182,8 +182,10 @@ async function writeDefinition(
     // Only components get their slots substituted — a pattern is never
     // expanded into an instance, so its slot styling survives.
     if (kind === "component") warnings.push(...slotStylingWarnings(doc, target));
+    if (kind === "component") warnings.push(...(await definitionFlowWarnings(store, `component:${input.screen}#${variant.name}`, doc)));
     variantDocs.push(doc);
   }
+  if (kind === "pattern") warnings.push(...ignoredFlowWarnings(input.html_aug, `pattern:${input.screen}`, "pattern"));
 
   // Self-reference: the renderer has no recursion guard for a component
   // instance that refers to its own definition.
@@ -200,8 +202,11 @@ async function writeDefinition(
   // Patterns are not in the registry (NodeRefs has no pattern ref), so only a new component can collide with a token member.
   if (kind === "component" && !exists) warnings.push(...(await checkNewComponentName(store, input.screen, { incoming: variantDocs })));
 
-  if (kind === "component") await store.writeComponent(input.screen, input.html_aug);
-  else await store.writePattern(input.screen, input.html_aug);
+  if (kind === "component") {
+    await store.writeComponent(input.screen, input.html_aug);
+    // The definition's flows reach every screen through its instances (CHR-1348).
+    await syncAllScreenFlows(store);
+  } else await store.writePattern(input.screen, input.html_aug);
   const commitResult = await store.commit(`write_html: ${kind}:${input.screen}`);
 
   return {
@@ -760,7 +765,12 @@ export type SetFlowInput = {
 };
 
 export async function setFlow(store: Store, input: SetFlowInput): Promise<Record<string, unknown>> {
-  const { screen, nodeId } = requireScreenNodeRef(parseNodeRef(input.node), "set_flow");
+  const parsed = parseNodeRef(input.node);
+  if (parsed.kind === "component") return setDefinitionFlow(store, parsed, input);
+  if (parsed.kind === "pattern") {
+    throw new ToolError("validation_failed", "set_flow does not support pattern node refs — a pattern is never expanded into a screen, so a flow on it could never be an edge");
+  }
+  const { screen, nodeId } = requireScreenNodeRef(parsed, "set_flow");
   const { doc } = await loadScreen(store, screen);
   if (!doc.nodes[nodeId]) {
     const hint = findFillById(doc, nodeId)

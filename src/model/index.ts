@@ -52,6 +52,8 @@ export {
   type BackdropRender,
   resolveTokenRef,
   resolveSlotFillEntries,
+  collectInstanceFlows,
+  type InstanceFlow,
   slotsWithDiscardedStyling,
   collectTemplateSlots,
   type RenderContext,

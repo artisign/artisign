@@ -145,7 +145,7 @@ Every tool except `list_projects`, `init_project` and `get_guide` takes a requir
 | Writes | `patch_html` | Surgical patch by node ref or CSS selector: replace, insert, delete, set attr. |
 | Writes | `update_refs` | Change a node's token/component/variant bindings without a full HTML parse. |
 | Writes | `set_tokens` | Design-system token mutation — one call re-resolves every bound screen. |
-| Writes | `set_flow` | Mutate a flow edge in `flows.json` without touching any screen file. |
+| Writes | `set_flow` | Set or clear the click flow of a screen node or a component definition node. |
 | Writes | `set_meta` | Screen notes/tags and `variant_of`/`variant_kind`, design-system idea/decisions, component/pattern usage, a tag's own notes — the handoff contract. |
 | Writes | `write_mockup` | Create or revise one variant of a mockup — raw HTML, outside the design system. |
 | Writes | `set_board_state` | Read or mutate the Board's shared filter, pinned screens and expanded variant clusters — daemon memory only. |

@@ -6,6 +6,7 @@ import { parse, serializeOuter, defaultTreeAdapter, html as p5html } from "parse
 import type { DefaultTreeAdapterTypes } from "parse5";
 import type { Store, MockupMeta } from "../store/index.js";
 import { writeHtml } from "./writes.js";
+import { ignoredFlowWarnings } from "./flows.js";
 import { groupThreads, isMockupTarget, readCommentRecords } from "./comments.js";
 import { ToolError, commitFields, type Warning } from "./types.js";
 
@@ -112,7 +113,14 @@ export async function writeMockup(store: Store, input: WriteMockupInput): Promis
     path: `mockups/${input.mockup}/${input.variant}.html`,
     variant_count: meta.variants.length,
     ...commitFields(commitResult),
+    ...flowWarnings(input.html, `mockup:${input.mockup}#${input.variant}`),
   };
+}
+
+/** `warnings` only when the markup carries a flow a mockup cannot store (CHR-1348). */
+function flowWarnings(html: string | undefined, target: string): { warnings?: Warning[] } {
+  const warnings = ignoredFlowWarnings(html, target, "mockup");
+  return warnings.length > 0 ? { warnings } : {};
 }
 
 // ---------------------------------------------------------------------------

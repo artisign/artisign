@@ -31,7 +31,7 @@ const KEEP_VISIBLE = 120;
 // The bottom of the free area: the zoom pill (18 px from the window's bottom, 40 px high) and a 16 px margin above it.
 const BOTTOM_BAND = 74;
 // Panels inside the block that scroll or select on their own (the World panel, the menus): the canvas leaves pointer and wheel there, like the comment layer on Screens and the Board.
-const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog]";
+const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog], [data-scroll=true]"; // data-scroll: card text that scrolls inside its card (CHR-1322)
 
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
@@ -221,7 +221,16 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     onWheelPan: pan,
     onZoom: (factor, x, y) => zoomAt(factor, x, y),
   });
-  const unmount = input.mount();
+  const unmountInput = input.mount();
+  // A pinch or Ctrl/Cmd + wheel over such an area must not turn into the browser's page zoom either.
+  const keepPageZoom = (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.target instanceof Element && event.target.closest(IGNORE_SELECTOR)) event.preventDefault();
+  };
+  surfaceEl.addEventListener("wheel", keepPageZoom, { passive: false });
+  const unmount = () => {
+    surfaceEl.removeEventListener("wheel", keepPageZoom);
+    unmountInput();
+  };
 
   const observer = typeof ResizeObserver === "function" ? new ResizeObserver(() => refit()) : null;
   observer?.observe(scrollEl);

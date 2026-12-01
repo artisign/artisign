@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { findRunningDaemon } from "../daemon/lock.js";
@@ -24,6 +25,8 @@ export async function runMcp(cliEntry: string): Promise<void> {
     write: (line) => process.stdout.write(`${line}\n`),
     warn: (line) => console.error(line),
     version: readVersion(),
+    // CHR-1339 prototype: one id per bridge process + optional display name from the MCP config env.
+    identity: { id: randomUUID(), name: process.env.ARTISIGN_AGENT || undefined, pid: process.pid },
   });
   const pending = new Set<Promise<void>>();
   const rl = createInterface({ input: process.stdin });

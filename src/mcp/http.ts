@@ -3,7 +3,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import type { Store } from "../store/index.js";
 import type { ToolHandlerContext } from "../tools/index.js";
 import { createMcpServer, type ProjectResolver } from "./server.js";
-import type { ActivitySink } from "./activity.js";
+import type { ActivitySink, AgentIdentity } from "./activity.js";
 
 /**
  * Builds a `/mcp` request handler backed by the streamable-HTTP transport,
@@ -23,7 +23,18 @@ export function createMcpHttpHandler(
   resolveProject?: ProjectResolver,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const server = createMcpServer(store, ctx, activity, resolveProject);
+    const h = (name: string): string | undefined => {
+      const v = req.headers[name];
+      return Array.isArray(v) ? v[0] : v;
+    };
+    const pid = h("x-artisign-bridge-pid");
+    const identity: AgentIdentity = {
+      bridgeId: h("x-artisign-bridge-id"),
+      name: h("x-artisign-agent"),
+      ...(pid ? { bridgePid: Number(pid) } : {}),
+      mcpSessionId: h("mcp-session-id"),
+    };
+    const server = createMcpServer(store, ctx, activity, resolveProject, identity);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();

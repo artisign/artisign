@@ -8,6 +8,9 @@ import { parseNodeRef, formatNodeRef } from "../tools/node-ref.js";
 export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern";
 export type ActivityTarget = { kind: ActivityTargetKind; name?: string; variant?: string } | null;
 
+/** CHR-1339 prototype: who made the call, as far as the daemon can tell. */
+export type AgentIdentity = { bridgeId?: string; name?: string; bridgePid?: number; clientName?: string; mcpSessionId?: string };
+
 export type ActivityEvent = {
   type: "activity";
   tool: string;
@@ -16,6 +19,7 @@ export type ActivityEvent = {
   nodes: string[];
   ok: boolean;
   at: number;
+  agent?: AgentIdentity;
 };
 
 /**
@@ -228,7 +232,7 @@ function hasBlockingErrors(result: unknown): boolean {
   return Array.isArray(errors) && errors.length > 0;
 }
 
-export function deriveActivityEvent(tool: string, input: Record<string, unknown>, ok: boolean, result: unknown): ActivityEvent {
+export function deriveActivityEvent(tool: string, input: Record<string, unknown>, ok: boolean, result: unknown, agent?: AgentIdentity): ActivityEvent {
   const { target, nodes } = deriveTargetAndNodes(tool, input, result);
-  return { type: "activity", tool, kind: toolKind(tool, input), target, nodes, ok: ok && !hasBlockingErrors(result), at: Date.now() };
+  return { type: "activity", tool, kind: toolKind(tool, input), target, nodes, ok: ok && !hasBlockingErrors(result), at: Date.now(), ...(agent ? { agent } : {}) };
 }

@@ -1,10 +1,11 @@
+import { appendFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { Store } from "../store/index.js";
 import { TOOLS, ToolError, type ToolHandlerContext } from "../tools/index.js";
 import { INSTRUCTIONS } from "./instructions.js";
-import { deriveActivityEvent, type ActivitySink } from "./activity.js";
+import { deriveActivityEvent, type ActivitySink, type AgentIdentity } from "./activity.js";
 
 // Read from package.json rather than repeated here: this string is what every
 // MCP client shows as the server's version, and a second copy of it drifts the
@@ -47,10 +48,10 @@ const PROJECT_INPUT = z.string({ error: "project is required — call list_proje
  * that response, so it's caught and logged, not rethrown. A no-op when
  * `activity` is undefined (stdio transport, or no project resolved).
  */
-function emitActivity(activity: ActivitySink | undefined, tool: string, input: Record<string, unknown>, ok: boolean, result: unknown): void {
+function emitActivity(activity: ActivitySink | undefined, tool: string, input: Record<string, unknown>, ok: boolean, result: unknown, agent?: AgentIdentity): void {
   if (!activity) return;
   try {
-    activity.broadcastActivity(deriveActivityEvent(tool, input, ok, result));
+    activity.broadcastActivity(deriveActivityEvent(tool, input, ok, result, agent));
   } catch (err) {
     console.error(err instanceof Error ? err.message : err);
   }
@@ -86,6 +87,7 @@ export function createMcpServer(
   ctx?: ToolHandlerContext,
   activity?: ActivitySink,
   resolveProject?: ProjectResolver,
+  identity?: AgentIdentity,
 ): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
 
@@ -130,7 +132,9 @@ export function createMcpServer(
               : { code: "io_error", message: err instanceof Error ? err.message : String(err) };
           return { content: [{ type: "text" as const, text: JSON.stringify(body) }], isError: true };
         } finally {
-          emitActivity(callActivity, toolDef.name, input, ok, result);
+          const agent: AgentIdentity = { ...identity, clientName: server.server.getClientVersion()?.name };
+          if (process.env.ARTISIGN_PROTO_LOG) appendFileSync(process.env.ARTISIGN_PROTO_LOG, `${JSON.stringify({ tool: toolDef.name, agent })}\n`);
+          emitActivity(callActivity, toolDef.name, input, ok, result, agent);
         }
       },
     );

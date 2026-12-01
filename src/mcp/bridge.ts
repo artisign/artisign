@@ -10,11 +10,16 @@ export type BridgeDeps = {
   /** Diagnostics — stderr only, stdout belongs to MCP. */
   warn: (line: string) => void;
   version: string;
+  /** CHR-1339 prototype: per-process identity, sent as `x-artisign-bridge-id` / `-agent` / `-pid` headers. */
+  identity?: BridgeIdentity;
 };
 
 type JsonRpcId = string | number | null;
 
 const REQUEST_HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream" };
+
+/** CHR-1339 prototype: identity the bridge sends with every request. `id` is minted once per bridge process. */
+export type BridgeIdentity = { id: string; name?: string; pid?: number };
 
 const SEPARATOR = /\r?\n\r?\n/;
 
@@ -62,6 +67,12 @@ function createSseSplitter(onData: (data: string) => void): (text: string) => vo
 export function createBridge(deps: BridgeDeps): { handleMessage: (line: string) => Promise<void> } {
   let daemon: Promise<BridgeDaemon> | undefined;
   const warnedVersions = new Set<string>();
+  const identityHeaders: Record<string, string> = {};
+  if (deps.identity) {
+    identityHeaders["x-artisign-bridge-id"] = deps.identity.id;
+    if (deps.identity.name) identityHeaders["x-artisign-agent"] = deps.identity.name;
+    if (deps.identity.pid !== undefined) identityHeaders["x-artisign-bridge-pid"] = String(deps.identity.pid);
+  }
 
   const connect = (): Promise<BridgeDaemon> => {
     daemon ??= deps.ensureDaemon().then(
@@ -95,7 +106,7 @@ export function createBridge(deps: BridgeDeps): { handleMessage: (line: string) 
 
   const post = async (line: string): Promise<Response> => {
     const { port } = await connect();
-    return deps.fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers: REQUEST_HEADERS, body: line });
+    return deps.fetch(`http://127.0.0.1:${port}/mcp`, { method: "POST", headers: { ...REQUEST_HEADERS, ...identityHeaders }, body: line });
   };
 
   const relay = async (res: Response): Promise<void> => {

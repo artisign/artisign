@@ -77,6 +77,9 @@ export function createBridge(deps: BridgeDeps): { handleMessage: (line: string) 
   const warnedVersions = new Set<string>();
   let clientName: string | undefined;
   const agent = cleanLabel(deps.agent);
+  if (deps.agent !== undefined && deps.agent !== "" && agent === undefined) {
+    deps.warn("artisign: ARTISIGN_AGENT is ignored — use at most 64 printable ASCII characters");
+  }
 
   const connect = (): Promise<BridgeDaemon> => {
     daemon ??= deps.ensureDaemon().then(

@@ -211,6 +211,10 @@ export function describeActivity(event, { gone = false, progressive = false } = 
   } else if (target.kind === "component" || target.kind === "pattern") {
     pre = target.kind;
     name = target.name;
+  } else if (target.kind === "use_case" || target.kind === "persona" || target.kind === "data_object") {
+    pre = target.kind.replace("_", " ");
+    name = target.name;
+    post = target.variant ? `, variant ${target.variant}` : "";
   } else {
     name = target.name;
     const node = nodeLabel(event);

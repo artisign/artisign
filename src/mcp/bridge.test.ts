@@ -249,6 +249,8 @@ describe("bridge identity headers", () => {
     await plain.bridge.handleMessage(JSON.stringify(call));
     expect(posts(plain.fetchMock)[0]?.headers).not.toHaveProperty("x-artisign-agent");
     const bad = setup(ok, [4711], { agent: "x".repeat(80) });
+    expect(bad.warnings).toEqual(["artisign: ARTISIGN_AGENT is ignored — use at most 64 printable ASCII characters"]);
+    expect(plain.warnings).toEqual([]);
     await bad.bridge.handleMessage(JSON.stringify(call));
     expect(posts(bad.fetchMock)[0]?.headers).not.toHaveProperty("x-artisign-agent");
   });

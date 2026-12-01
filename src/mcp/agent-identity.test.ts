@@ -100,7 +100,7 @@ describe("/mcp over HTTP", () => {
     await fx.cleanup();
   });
 
-  it("reads the identity per request, so two bridges stay apart", async () => {
+  it("reads the identity per request, so two bridges stay apart, and leaves the response byte-identical", async () => {
     fx = await setupProject();
     const events: ActivityEvent[] = [];
     const handler = createMcpHttpHandler(fx.store, undefined, { broadcastActivity: (e) => events.push(e) });
@@ -120,6 +120,25 @@ describe("/mcp over HTTP", () => {
         req.on("error", reject);
         req.end(body);
       });
+    const bodies: string[] = [];
+    const bodyOf = (headers: Record<string, string>): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_project", arguments: {} } });
+        const req = request(
+          { host: "127.0.0.1", port, path: "/mcp", method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", ...headers } },
+          (res) => {
+            let text = "";
+            res.on("data", (c: Buffer) => (text += c.toString()));
+            res.on("end", () => resolve(text));
+          },
+        );
+        req.on("error", reject);
+        req.end(body);
+      });
+    bodies.push(await bodyOf({}), await bodyOf({ "x-artisign-bridge-id": ID_A, "x-artisign-agent": "ux", "x-artisign-client": "claude-code" }));
+    expect(bodies[0]).toContain("result");
+    expect(bodies[1]).toBe(bodies[0]); // the identity never changes a tool response
+    events.length = 0;
     await post({ "x-artisign-bridge-id": ID_A, "x-artisign-agent": "ux" });
     await post({ "x-artisign-bridge-id": ID_B, "x-artisign-client": "claude-code" });
     await post({});

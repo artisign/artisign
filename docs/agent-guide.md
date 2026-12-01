@@ -37,7 +37,7 @@ Do not read full screens upfront. Load detail lazily with tiered reads.
 
 ### Who is calling
 
-The preview shows one avatar per agent. Each `artisign mcp` bridge process has its own id, and its name is the
+Every activity event the daemon broadcasts carries the calling agent's id and name. Each `artisign mcp` bridge process has its own id, and its name is the
 `ARTISIGN_AGENT` variable of the MCP entry (for example `ux`), or the MCP client's name when it is not set. You do
 not pass your identity in tool calls. A subagent that references the `artisign` server by name uses its parent's
 bridge and appears as the parent; to appear separately, the subagent defines the server inline in its

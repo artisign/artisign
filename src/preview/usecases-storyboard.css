@@ -86,6 +86,11 @@
   transform: translateX(calc((var(--reserve-left) - var(--sb-free-right)) / 2));
 }
 
+/* The slider popover is placed in the window centre by style.css (position: fixed, left: 50vw - 136px); it follows the pill by the same shift, under the same condition. */
+#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #zoom-menu {
+  left: calc(50vw - 136px + (var(--reserve-left) - var(--sb-free-right)) / 2);
+}
+
 /* The pan cursor (canvas-input.js sets data-pan on the surface; same look as the Screens and Board canvases in style.css). */
 #usecases-view:has(> .uc-root .sb)[data-pan="grab"] {
   cursor: grab;

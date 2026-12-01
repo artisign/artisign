@@ -98,6 +98,7 @@ describe("the canvas layer", () => {
   it("the zoom pill is centred on the free area (CHR-1320) by moving the pill, not the wrap the tool bar docks against; the flow head is counter-scaled", () => {
     expect(css).not.toMatch(/#zoom-pill-wrap\s*\{[^}]*(left|right):/);
     const pill = body('#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #canvas-controls');
+    expect(body('#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #zoom-menu')).toMatch(/left:\s*calc\(50vw - 136px \+ \(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)/);
     expect(pill).toMatch(/translateX\(calc\(\(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)\)/);
     expect(body('.sb[data-scaled="true"] .sb-flow-head')).toMatch(/zoom:\s*max\(1, calc\(1 \/ var\(--sb-zoom/);
   });

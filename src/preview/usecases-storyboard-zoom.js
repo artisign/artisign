@@ -53,6 +53,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
   let scale = 1;
   let fitting = false;
   let offset = { x: initialPan.x, y: initialPan.y };
+  let fitPlaced = false; // the automatic Fit wrote the offset (the block is centred): going back to 100 % on its own puts the block back at its start position
 
   const padX = () => {
     const style = getComputedStyle(scrollEl);
@@ -135,6 +136,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     if (typeof manual === "number") {
       scale = clampScale(manual);
       fitting = false;
+      fitPlaced = false;
       paint(scale);
     } else {
       if (available <= 0) return;
@@ -153,6 +155,11 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
       if (fitting) {
         scale = fit;
         offset = fitOffset(fit);
+        fitPlaced = true;
+        onPanChange?.({ ...offset });
+      } else if (fitPlaced) {
+        offset = { x: 0, y: 0 }; // back at 100 % on its own (a pane closed): the start position, nobody moved the block
+        fitPlaced = false;
         onPanChange?.({ ...offset });
       }
     }

@@ -364,4 +364,23 @@ describe("the block on the canvas (CHR-1319)", () => {
     resizeTo(600);
     expect(board.zoom.state().zoom).toBe("fit");
   });
+
+  it("nobody panned: the automatic Fit with the drawer open centres the block, and closing the drawer puts it back at 100 % at its start position", () => {
+    natural = 1000;
+    available = 1200;
+    const sizes = { offsetWidth: 1076, offsetHeight: 400, offsetLeft: 84, offsetTop: 122 };
+    for (const [name, value] of Object.entries(sizes)) vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function () { return this.classList.contains("sb") ? value : 0; });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return this.classList.contains("sb") ? { left: 84, top: 122, right: 1160, bottom: 522, width: 1076, height: 400, x: 84, y: 122, toJSON: () => ({}) } : { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    const root = mount(shortFlow);
+    expect(board.zoom.state()).toEqual({ zoom: 1, scale: 1, manual: null });
+    expect(placed(root)).toBe("");
+    resizeTo(600); // the drawer opens: Fit, centred in the free area
+    expect(board.zoom.state().zoom).toBe("fit");
+    expect(placed(root)).not.toBe("");
+    resizeTo(1200); // and closes
+    expect(board.zoom.state()).toEqual({ zoom: 1, scale: 1, manual: null });
+    expect(placed(root)).toBe("");
+  });
 });

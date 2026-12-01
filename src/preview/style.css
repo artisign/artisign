@@ -45,6 +45,17 @@
   --chrome-hint-text: #ffffff;
   --chrome-agent: #6a4bd6;
   --chrome-agent-subtle: #f2eeff;
+  /* CHR-1340 — the agent avatar palette: slot 1 to 5 in connection order, each with the colour of its initial. */
+  --chrome-agent-1: #6a4bd6;
+  --chrome-agent-1-on: #ffffff;
+  --chrome-agent-2: #0f8a7e;
+  --chrome-agent-2-on: #ffffff;
+  --chrome-agent-3: #2a3edb;
+  --chrome-agent-3-on: #ffffff;
+  --chrome-agent-4: #d97706;
+  --chrome-agent-4-on: #1d1c1a;
+  --chrome-agent-5: #16a34a;
+  --chrome-agent-5-on: #1d1c1a;
 
   /* Comment colours, setting off (default, CHR-1334): the neutral chrome of the theme. `.comment-colours` rebinds the same names to the author colours (further down). */
   --chrome-comment-human: #efede9;
@@ -109,6 +120,12 @@
   --size-nav-card: 256px;
   --size-agent-bar: 248px;
   --size-dot-grid: 22px;
+  --size-presence: 20px;
+  /* CHR-1340 — how an agent avatar moves: a glide within one surface, a fade pair between surfaces. */
+  --motion-agent-glide: 320ms;
+  --motion-agent-fade: 160ms;
+  --motion-ease-glide: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-fade: cubic-bezier(0, 0, 0.2, 1);
   --ui-base: 13px;
   --ui-sm: 12px;
   --ui-xs: 11.5px;
@@ -176,6 +193,16 @@
   --chrome-hint-text: #ffffff;
   --chrome-agent: #a78bfa;
   --chrome-agent-subtle: #2a2342;
+  --chrome-agent-1: #a78bfa;
+  --chrome-agent-1-on: #1d1c1a;
+  --chrome-agent-2: #3fc4b4;
+  --chrome-agent-2-on: #1d1c1a;
+  --chrome-agent-3: #a8b8ff;
+  --chrome-agent-3-on: #1d1c1a;
+  --chrome-agent-4: #f59e0b;
+  --chrome-agent-4-on: #1d1c1a;
+  --chrome-agent-5: #34d399;
+  --chrome-agent-5-on: #1d1c1a;
 
   /* Comment colours, setting off (default, CHR-1334): the neutral chrome of the theme. `.comment-colours` rebinds the same names to the author colours (further down). */
   --chrome-comment-human: #383532;
@@ -1368,6 +1395,146 @@ button.chrome-section-header:focus-visible {
   font-weight: 600;
   padding: 2px var(--space-sm);
   border-radius: var(--radius-pill);
+}
+
+/* CHR-1342 — agent avatars (design `agent-avatar`, `agent-flag`, tag note chr-1340). The layers sit in the shell, over the canvas and the Board, never inside a screen's document; avatars never take a click. */
+.agent-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Over a user's screen, which stays white in dark chrome: the ring, the stack flag and its text keep the light look. */
+.agent-layer-frame {
+  --chrome-raised: #ffffff;
+  --chrome-text: #1d1c1a;
+  --chrome-field: #efede9;
+  --chrome-shadow-raised: 0 0 0 1px rgba(0, 0, 0, 0.06), 0 1px 3px rgba(40, 30, 20, 0.12);
+}
+
+.agent-presence {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  translate: 0px;
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity var(--motion-agent-fade) var(--motion-ease-fade);
+}
+
+.agent-presence[data-fade="out"] {
+  opacity: 0;
+}
+
+/* A move inside one surface glides (320 ms); under reduced motion there is only the fade pair. */
+@media (prefers-reduced-motion: no-preference) {
+  .agent-presence[data-glide] {
+    transition:
+      translate var(--motion-agent-glide) var(--motion-ease-glide),
+      opacity var(--motion-agent-fade) var(--motion-ease-fade);
+  }
+}
+
+.agent-avatar {
+  position: relative;
+  z-index: var(--stack-index, 1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-presence);
+  height: var(--size-presence);
+  flex: none;
+  box-sizing: border-box;
+  border-radius: var(--radius-pill);
+  background: var(--agent-color, var(--chrome-agent));
+  color: var(--agent-on, var(--chrome-primary-text));
+  box-shadow: 0 0 0 2px var(--chrome-raised);
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.agent-presence .agent-avatar + .agent-avatar {
+  margin-left: calc(-1 * var(--space-xs));
+}
+
+.agent-avatar-badge {
+  position: absolute;
+  right: -7px;
+  bottom: -5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 13px;
+  height: 13px;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-activity-read);
+  color: var(--chrome-raised);
+  box-shadow: 0 0 0 1.5px var(--chrome-raised);
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.agent-avatar-badge .icon {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.agent-avatar[data-variant="writing"] .agent-avatar-badge {
+  border-radius: 3px;
+  background: var(--chrome-activity-write);
+}
+
+.agent-avatar[data-variant="failed"] .agent-avatar-badge {
+  background: var(--chrome-error);
+}
+
+/* The seat of an agent that works elsewhere (the Agent bar's roster): a dashed ring, no fill. */
+.agent-avatar[data-variant="away"] {
+  background: transparent;
+  border: 1.5px dashed var(--agent-color, var(--chrome-agent));
+  box-shadow: none;
+  color: var(--chrome-text-secondary);
+}
+
+/* "+n": the agents of a group that do not fit. */
+.agent-avatar[data-variant="more"] {
+  width: auto;
+  min-width: var(--size-presence);
+  padding: 0 var(--space-md) 0 var(--space-xs);
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+}
+
+.agent-flag {
+  display: inline-flex;
+  align-items: center;
+  height: var(--size-presence);
+  margin-left: -10px;
+  padding: 0 var(--space-md) 0 20px;
+  border-radius: 0 var(--radius-pill) var(--radius-pill) 0;
+  background: var(--agent-color, var(--chrome-agent));
+  color: var(--agent-on, var(--chrome-primary-text));
+  box-shadow: var(--chrome-shadow-raised);
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.agent-flag[data-variant="stack"] {
+  gap: var(--space-xs);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
 }
 
 /* CHR-631 — a transient cue on a sidebar mockup row / design-system card

@@ -600,6 +600,20 @@ export function createBoardView({
   }
 
   /**
+   * The corner of the tile's card (the rounded box behind the label row and the thumbnail) on screen, in viewport pixels — what the agent avatar of a call without a node sits on (CHR-1342). A tile inside a cluster has no card of its own: its frame stands in. Null when the tile is not drawn.
+   * @param {string} screen
+   * @returns {{ left: number, top: number } | null}
+   */
+  function tileCardCorner(screen) {
+    const el = tilesEl.querySelector(`.board-tile[data-screen="${CSS.escape(screen)}"]`);
+    if (!el) return null;
+    const rect = el.getBoundingClientRect();
+    if (el.classList.contains("in-cluster")) return { left: rect.left, top: rect.top };
+    const scale = el.offsetWidth > 0 ? rect.width / el.offsetWidth : 1; // the card is `inset: -40px -16px -16px` of the zoomed tile (style.css `.board-tile::before`)
+    return { left: rect.left - 16 * scale, top: rect.top - 40 * scale };
+  }
+
+  /**
    * Every tile as the shared hit-test (tile-hit.js) sees it, in paint order: its on-screen rect, its layout width and its rendered document, read live.
    * @returns {import("./tile-hit.js").TileFrame[]}
    */
@@ -1094,6 +1108,7 @@ export function createBoardView({
     fitAll,
     zoomToTile,
     commentGeometry,
+    tileCardCorner,
     tileFrames,
     revealTile,
     /** @param {boolean} on */

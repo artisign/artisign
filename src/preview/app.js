@@ -58,6 +58,9 @@ import { renderMockupView, renderColumnChips, markSelectedColumn } from "./mocku
 import { applyMockupZoom } from "./mockup-zoom.js";
 import { applyFlowMode, updateFlowOverlay } from "./flows.js";
 import { bareNodeId } from "./comments.js";
+import { createAgentRegistry, agentKey, agentView, buildSpots, nextViewChange } from "./agent-registry.js";
+import { createPresenceLayer } from "./agent-presence.js";
+import { resolveEventNode, canvasPoint, boardPoint } from "./agent-anchors.js";
 import { createCommentCanvas, countRow, threadKind, commentTarget } from "./comment-canvas.js";
 import { createScreenHost, createMockupHost, createBoardHost } from "./comment-hosts.js";
 import { createBoardPicker } from "./board-pick.js";
@@ -238,6 +241,9 @@ const commentCountBadge = document.getElementById("comment-count-badge");
 const warningBadge = document.getElementById("warning-badge");
 const viewTabs = document.querySelectorAll(".view-tab");
 const commentLayerEl = document.getElementById("comment-layer");
+const agentLayerEl = document.getElementById("agent-layer");
+const boardAgentLayerEl = document.getElementById("board-agent-layer");
+const activityScreenHighlightBadgeEl = document.getElementById("activity-screen-highlight-badge");
 const commentBannerEl = document.getElementById("comment-banner");
 const bodyEl = document.getElementById("body");
 const sidebarScreensEl = document.getElementById("sidebar-screens");
@@ -341,6 +347,13 @@ let followState = FOLLOW_OFF;
 // presentation), none of which touch `enabled` at all.
 let persistedFollowEnabled = null;
 let activityFeed = [];
+// CHR-1342 — the agents of this session and the two overlays that draw their avatars (the open screen's canvas, the Board's tiles); see syncAgentPresence.
+const agentRegistry = createAgentRegistry();
+const canvasPresence = createPresenceLayer(agentLayerEl, { onFrame: true });
+const boardPresence = createPresenceLayer(boardAgentLayerEl, { onFrame: true });
+let agentPresenceTimer = null;
+/** The Board's node highlights, one per agent: screen, node ids, kind, when it ends and how to take it off. Applied again after a tile reloads. @type {Map<string, { screen: string, ids: string[], kind: "read" | "write", until: number, cleanup: () => void }>} */
+const boardHighlights = new Map();
 let activityNodeHighlightCleanup = () => {}; // clears the current node-level read/write outline early (screen switch, a newer highlight superseding it)
 let activityScreenHighlightCleanup = () => {}; // same, for the whole-screen write-html highlight
 // A write's highlight waits for the re-render it caused (never landing on
@@ -488,6 +501,8 @@ const board = createBoardView({
   onLayout: () => {
     boardComments.layout();
     if (currentView !== "board") return;
+    syncAgentPresence(); // the avatars follow the tiles; a reloaded tile gets its highlight back
+    applyBoardHighlight();
     boardCanvas.layout();
     syncBoardInspectOverlay();
     if (activeMode === "inspect") inspectorPanel.refreshExpanded(); // a reloaded tile: the selection's values are read again
@@ -1125,7 +1140,10 @@ function resetProjectState() {
   // followState), so only `paused` resets here — nothing is pending a
   // resume for in the project we're leaving.
   activityFeed = [];
+  agentRegistry.reset();
+  clearBoardHighlights();
   clearActivityHighlights();
+  syncAgentPresence();
   mockupCueCleanup();
   mockupCueCleanup = () => {};
   designSystemCueCleanup();
@@ -1556,6 +1574,8 @@ function handleActivityFeedSelect(event) {
  */
 function handleActivityEvent(event) {
   activityFeed = pushActivityEntry(activityFeed, event);
+  agentRegistry.record(event);
+  syncAgentPresence();
   renderAgentBar();
   // A failed call never navigates or highlights — by design, not an
   // oversight (ADR-005: "never navigate or highlight — there is nothing
@@ -1567,7 +1587,103 @@ function handleActivityEvent(event) {
     return;
   }
   if (resolveFollowNavigation(event, followState, lists)) holdFollowEvent(null); // a newer navigating event supersedes a held one; a non-navigating one leaves it alone
+  else highlightActivityInPlace(event); // follow does not move the view: the node still lights up where the agent works, if that is what is open
   throttledActivityNavigate(event);
+}
+
+// --- CHR-1342 — agent avatars ------------------------------------------------
+
+/**
+ * Lights up what an agent touched on the view that is open, without moving it (follow navigates, and highlights, by itself in navigateToActivity): the node on the open screen, or on its tile on the Board.
+ * @param {object} event
+ */
+function highlightActivityInPlace(event) {
+  const target = event.target;
+  if (target?.kind !== "screen" || event.tool === "delete_entity") return;
+  if (currentView === "screens" && currentMockup === null && target.name === currentScreen) {
+    scheduleActivityHighlight(target.name, event);
+    if (event.kind === "read") applyPendingActivityHighlight(); // a write waits for its re-render
+  } else if (currentView === "board") {
+    boardHighlights.get(agentKey(event.agent))?.cleanup();
+    boardHighlights.set(agentKey(event.agent), { screen: target.name, ids: event.tool === "write_html" ? [] : event.nodes.map((ref) => bareNodeId(ref)), kind: event.kind, until: Date.now() + highlightDurationMs(event.kind), cleanup: () => {} });
+    applyBoardHighlight();
+  }
+}
+
+/** Puts every agent's node highlight on its tile for what is left of its time; called again when a tile reloads (the write that caused it). */
+function applyBoardHighlight() {
+  for (const [key, highlight] of boardHighlights) {
+    highlight.cleanup();
+    highlight.cleanup = () => {};
+    const left = highlight.until - Date.now();
+    if (left <= 0) {
+      boardHighlights.delete(key);
+      continue;
+    }
+    if (currentView !== "board") continue;
+    const doc = board.commentGeometry().docOf(highlight.screen);
+    const ids = doc ? highlight.ids.filter((id) => doc.getElementById(id)) : [];
+    if (doc && ids.length > 0) highlight.cleanup = highlightNodes(doc, ids, highlight.kind, left);
+  }
+}
+
+function clearBoardHighlights() {
+  for (const highlight of boardHighlights.values()) highlight.cleanup();
+  boardHighlights.clear();
+}
+
+/** The agents working on the open screen, each at its node (its top-left corner) or, for a call without a node, on the frame's top edge. */
+function canvasPlacements(views, now) {
+  const doc = currentScreen !== null && iframeRenderedScreen === currentScreen && iframeRenderOk ? screenFrame.contentDocument : null;
+  if (!doc || currentScreen === null) return [];
+  const box = screenHost.frames()[0].box();
+  const placements = [];
+  for (const view of views) {
+    const target = view.event.target;
+    if (target?.kind !== "screen" || target.name !== currentScreen) continue;
+    const node = resolveEventNode(view.event, doc, now);
+    if (!node) continue; // the write's re-render has not brought the node yet
+    const rect = node.id ? (doc.getElementById(node.id)?.getBoundingClientRect() ?? null) : null;
+    const badge = rect === null && view.variant === "writing" ? (6 + (activityScreenHighlightBadgeEl.offsetWidth || 56)) * box.scale : 0; // the "Updated" badge sits in the frame's top-right corner
+    placements.push({ view, surface: `canvas:${currentScreen}`, anchorId: `${currentScreen}#${node.id ?? ""}`, where: node.id ? `${node.id} on ${currentScreen}` : `the whole screen of ${currentScreen}`, ...canvasPoint(box, rect, badge) });
+  }
+  return placements;
+}
+
+/** The agents working on a screen the Board shows, each at its node inside the tile or, without a node, on the tile's top edge. */
+function boardPlacements(views, now) {
+  const geometry = board.commentGeometry();
+  const origin = boardAgentLayerEl.getBoundingClientRect(); // the layer's own corner: the card's rect is in viewport pixels
+  const placements = [];
+  for (const view of views) {
+    const target = view.event.target;
+    if (target?.kind !== "screen") continue;
+    const tile = geometry.tiles.find((t) => t.screen === target.name);
+    const doc = geometry.docOf(target.name);
+    const card = board.tileCardCorner(target.name);
+    if (!tile || !doc || !card) continue;
+    const node = resolveEventNode(view.event, doc, now);
+    if (!node) continue;
+    const rect = node.id ? (doc.getElementById(node.id)?.getBoundingClientRect() ?? null) : null;
+    placements.push({ view, surface: "board", anchorId: `${target.name}#${node.id ?? ""}`, where: node.id ? `${node.id} on ${target.name}` : `the whole of ${target.name}`, ...boardPoint(geometry, tile, rect, { left: card.left - origin.left, top: card.top - origin.top }) });
+  }
+  return placements;
+}
+
+/**
+ * Draws every agent that is not idle on the view that is open — the Screens canvas or the Board — and schedules the next change of look (a badge running out, an agent turning idle). An agent working on something this view does not show has no avatar here.
+ */
+function syncAgentPresence() {
+  clearTimeout(agentPresenceTimer);
+  agentPresenceTimer = null;
+  const entries = agentRegistry.entries();
+  const now = Date.now();
+  const views = entries.map((entry) => agentView(entry, now)).filter((view) => !view.idle);
+  const onCanvas = views.length > 0 && currentView === "screens" && currentMockup === null && !screensStageEl.hidden;
+  canvasPresence.render(onCanvas ? buildSpots(canvasPlacements(views, now)) : []);
+  boardPresence.render(views.length > 0 && currentView === "board" ? buildSpots(boardPlacements(views, now)) : []);
+  const next = nextViewChange(entries, now);
+  if (next !== null) agentPresenceTimer = setTimeout(syncAgentPresence, Math.max(next - now, 16));
 }
 
 /** Holds `event` (or clears the hold for null) until the lists catch up — the next change/list refresh calls flushHeldFollowEvent; after WRITE_RERENDER_GRACE_MS it is dropped. */
@@ -2889,6 +3005,7 @@ function updateCanvas() {
   frameCaptionEl.style.top = `${Math.max(0, parseFloat(screenHolderEl.style.top || "0") - FRAME_CAPTION_BAND + 4)}px`;
   syncVariantBar();
   commentCanvas.layout(); // pins follow zoom, resize and every re-render
+  syncAgentPresence(); // so do the avatars
   syncZoomUI();
 }
 
@@ -3404,6 +3521,7 @@ function applyMainVisibility() {
   }
   else if (wasComparing && currentView === "screens" && !showMockup) updateCanvas(); // the canvas was measured while hidden
   wasComparing = comparing;
+  syncAgentPresence(); // the avatars belong to the view that shows
   return showMockup;
 }
 

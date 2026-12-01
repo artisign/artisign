@@ -246,6 +246,8 @@
                 to the frame. Positioned in #canvas's scrolled content box.
               -->
               <div id="comment-layer"></div>
+              <!-- CHR-1342: the agent avatars on the open screen (agent-presence.js), in the PARENT document next to the comment layer; never inside the frame. -->
+              <div id="agent-layer"></div>
             </div>
             <!-- CHR-1252: comment mode's banner (filled by comment-canvas.js). -->
             <div id="comment-banner" role="status" hidden></div>
@@ -287,6 +289,8 @@
                 </div>
                 <!-- CHR-1264: the comment pins and count chips (board-comments.js), in the parent document at the zoomed size, next to the transformed inner box. -->
                 <div id="board-comment-layer"></div>
+                <!-- CHR-1342: the agent avatars at their nodes and tiles, same layering as the comment pins. -->
+                <div id="board-agent-layer"></div>
               </div>
             </div>
             <!-- CHR-1295, CHR-1296: the Inspect outlines and the comment popover, positioned from each tile iframe's on-screen rect and clipped to the board view (the same way as the mockup columns' layer). -->

@@ -5,6 +5,7 @@ import type { Store } from "../store/index.js";
 import { TOOLS, ToolError, type ToolHandlerContext } from "../tools/index.js";
 import { INSTRUCTIONS } from "./instructions.js";
 import { deriveActivityEvent, type ActivitySink } from "./activity.js";
+import { changedPanes, snapshotForPanes, type PaneSnapshot } from "./use-case-panes.js";
 import { eventAgent, identityName, type AgentIdentity } from "./agent-identity.js";
 
 // Read from package.json rather than repeated here: this string is what every
@@ -55,11 +56,12 @@ function emitActivity(
   ok: boolean,
   result: unknown,
   identity: AgentIdentity | undefined,
+  panes: string[] = [],
 ): void {
   if (!activity) return;
   try {
     const agent = eventAgent(identity);
-    activity.broadcastActivity({ ...deriveActivityEvent(tool, input, ok, result), ...(agent ? { agent } : {}) });
+    activity.broadcastActivity({ ...deriveActivityEvent(tool, input, ok, result, panes), ...(agent ? { agent } : {}) });
   } catch (err) {
     console.error(err instanceof Error ? err.message : err);
   }
@@ -114,6 +116,7 @@ export function createMcpServer(
         let callCtx = ctx;
         let callActivity = activity;
         let input = rawInput;
+        let before: PaneSnapshot | null = null;
         try {
           if (named) {
             const { project, ...rest } = rawInput;
@@ -126,6 +129,8 @@ export function createMcpServer(
           // Over `/mcp` the server never sees `initialize` (stateless), so the name comes from the request headers.
           const clientName = identityName(identity) ?? server.server.getClientVersion()?.name;
           if (clientName) callCtx = { ...callCtx, clientName };
+          // CHR-1349: the stored entries a use case write names, read before the handler, to tell afterwards which panes it changed.
+          if (callActivity && callStore) before = await snapshotForPanes(callStore, toolDef.name, input).catch(() => null);
           result = await toolDef.handler(callStore as Store, input, callCtx);
           if (isImageResult(result)) {
             const { __image, ...rest } = result;
@@ -144,7 +149,9 @@ export function createMcpServer(
               : { code: "io_error", message: err instanceof Error ? err.message : String(err) };
           return { content: [{ type: "text" as const, text: JSON.stringify(body) }], isError: true };
         } finally {
-          emitActivity(callActivity, toolDef.name, input, ok, result, identity);
+          // A failed call names no pane; a failure of the comparison leaves the event without panes, never the response different.
+          const panes = ok && before && callStore ? await changedPanes(callStore, before, toolDef.name, input).catch(() => []) : [];
+          emitActivity(callActivity, toolDef.name, input, ok, result, identity, panes);
         }
       },
     );

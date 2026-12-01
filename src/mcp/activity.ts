@@ -273,7 +273,11 @@ function hasBlockingErrors(result: unknown): boolean {
   return Array.isArray(errors) && errors.length > 0;
 }
 
-export function deriveActivityEvent(tool: string, input: Record<string, unknown>, ok: boolean, result: unknown): ActivityEvent {
+/**
+ * @param panes the Use Cases panes the call changed (use-case-panes.ts ref scheme), compared before and after by the wrapper; they are the `nodes` of a use case write. A call that failed or was blocked names none.
+ */
+export function deriveActivityEvent(tool: string, input: Record<string, unknown>, ok: boolean, result: unknown, panes: string[] = []): ActivityEvent {
   const { target, nodes } = deriveTargetAndNodes(tool, input, result);
-  return { type: "activity", tool, kind: toolKind(tool, input), target, nodes, ok: ok && !hasBlockingErrors(result), at: Date.now() };
+  const worked = ok && !hasBlockingErrors(result);
+  return { type: "activity", tool, kind: toolKind(tool, input), target, nodes: worked && panes.length > 0 ? panes : nodes, ok: worked, at: Date.now() };
 }

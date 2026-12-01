@@ -1,0 +1,9 @@
+{
+  "notes": "CHR-1335 state sheet, dark chrome. Same markup as `comment-colours` with `$chrome-dark.*` bound. The author colours, `$comment.on` text and the white pin ring are identical in both themes (a pin is the same colour on every canvas); only the resolved fills switch: `chrome-dark.comment-human-resolved` #6a5527 and `chrome-dark.comment-agent-resolved` #603a3b with `--chrome-text` (#ecebe8) on them (6.0:1 and 8.1:1). Detached stays the neutral ghost pin in `--chrome-text`.",
+  "tags": [
+    "chr-1335",
+    "comments"
+  ],
+  "variant_of": "comment-colours",
+  "variant_kind": "state"
+}

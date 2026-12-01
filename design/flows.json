@@ -918,144 +918,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "comments-mode-new.toolbar-side-comment",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-mode-new.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-mode-new.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-mode-new.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-mode-new.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-mode-new.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.btn-pick-element",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.comments-header",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.comments-close",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-detached.thread-1",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.comments-header",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.comments-close",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-flip-resolved.comments-filter",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
     "from": "board-comments-zoomed-out.bz-8-dot",
     "event": "tap",
     "to": "board-comments-zoomed-out-list",
@@ -1266,42 +1128,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "mockup-comments-thread.pin-5",
-    "event": "tap",
-    "to": "mockup-comments-detached",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-thread.toolbar-side-comment",
-    "event": "tap",
-    "to": "mockup-comments-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-thread.comments-header",
-    "event": "tap",
-    "to": "chrome-c-mockup-columns",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-thread.comments-close",
-    "event": "tap",
-    "to": "chrome-c-mockup-columns",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-thread.comments-filter",
-    "event": "tap",
-    "to": "mockup-comments-resolved",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-thread.thread-5",
-    "event": "tap",
-    "to": "mockup-comments-detached",
-    "to_kind": "screen"
-  },
-  {
     "from": "mockup-comments-mode.toolbar-side-comment",
     "event": "tap",
     "to": "mockup-comments-thread",
@@ -1309,30 +1135,6 @@
   },
   {
     "from": "mockup-comments-mode.comments-header",
-    "event": "tap",
-    "to": "mockup-comments-thread",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-resolved.toolbar-side-comment",
-    "event": "tap",
-    "to": "mockup-comments-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-resolved.comments-header",
-    "event": "tap",
-    "to": "chrome-c-mockup-columns",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-resolved.comments-close",
-    "event": "tap",
-    "to": "chrome-c-mockup-columns",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-resolved.comments-filter",
     "event": "tap",
     "to": "mockup-comments-thread",
     "to_kind": "screen"
@@ -1947,96 +1749,6 @@
     "from": "board-comments-detached.toolbar-side-collapse-all",
     "event": "tap",
     "to": "board-view-clusters-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.pin-1",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.comments-header",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.comments-close",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "comments-panel.comments-filter",
-    "event": "tap",
-    "to": "comments-flip-resolved",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-detached.pin-5",
-    "event": "tap",
-    "to": "mockup-comments-thread",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-detached.btn-pick-element",
-    "event": "tap",
-    "to": "mockup-comments-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-detached.toolbar-side-comment",
-    "event": "tap",
-    "to": "mockup-comments-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-detached.comments-header",
-    "event": "tap",
-    "to": "chrome-c-mockup-columns",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-detached.comments-close",
-    "event": "tap",
-    "to": "chrome-c-mockup-columns",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-detached.comments-filter",
-    "event": "tap",
-    "to": "mockup-comments-resolved",
-    "to_kind": "screen"
-  },
-  {
-    "from": "mockup-comments-detached.thread-1",
-    "event": "tap",
-    "to": "mockup-comments-thread",
     "to_kind": "screen"
   },
   {
@@ -2793,120 +2505,6 @@
     "from": "toolbar-folded-screens.left-header",
     "event": "tap",
     "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.toolbar-side-notes",
-    "event": "tap",
-    "to": "panes-three-in-column",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.comments-header",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-two-in-column.comments-close",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.toolbar-side-notes",
-    "event": "tap",
-    "to": "panes-two-in-column",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "panes-three-in-column.notes-close",
-    "event": "tap",
-    "to": "panes-two-in-column",
     "to_kind": "screen"
   },
   {
@@ -6165,6 +5763,408 @@
     "from": "usecases-data-objects-long-text.oc-order-edit",
     "event": "tap",
     "to": "usecases-object-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-mode-new.toolbar-side-comment",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-mode-new.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-mode-new.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-mode-new.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-mode-new.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-mode-new.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.pin-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.comments-header",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.comments-close",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-panel.comments-filter",
+    "event": "tap",
+    "to": "comments-flip-resolved",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.comments-header",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.comments-close",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-flip-resolved.comments-filter",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.btn-pick-element",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.comments-header",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.comments-close",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "comments-detached.thread-1",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-detached.pin-5",
+    "event": "tap",
+    "to": "mockup-comments-thread",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-detached.btn-pick-element",
+    "event": "tap",
+    "to": "mockup-comments-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-detached.toolbar-side-comment",
+    "event": "tap",
+    "to": "mockup-comments-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-detached.comments-header",
+    "event": "tap",
+    "to": "chrome-c-mockup-columns",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-detached.comments-close",
+    "event": "tap",
+    "to": "chrome-c-mockup-columns",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-detached.comments-filter",
+    "event": "tap",
+    "to": "mockup-comments-resolved",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-detached.thread-1",
+    "event": "tap",
+    "to": "mockup-comments-thread",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-thread.pin-5",
+    "event": "tap",
+    "to": "mockup-comments-detached",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-thread.toolbar-side-comment",
+    "event": "tap",
+    "to": "mockup-comments-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-thread.comments-header",
+    "event": "tap",
+    "to": "chrome-c-mockup-columns",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-thread.comments-close",
+    "event": "tap",
+    "to": "chrome-c-mockup-columns",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-thread.comments-filter",
+    "event": "tap",
+    "to": "mockup-comments-resolved",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-thread.thread-5",
+    "event": "tap",
+    "to": "mockup-comments-detached",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.toolbar-side-notes",
+    "event": "tap",
+    "to": "panes-three-in-column",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.comments-header",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-two-in-column.comments-close",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.toolbar-side-notes",
+    "event": "tap",
+    "to": "panes-two-in-column",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "panes-three-in-column.notes-close",
+    "event": "tap",
+    "to": "panes-two-in-column",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-resolved.toolbar-side-comment",
+    "event": "tap",
+    "to": "mockup-comments-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-resolved.comments-header",
+    "event": "tap",
+    "to": "chrome-c-mockup-columns",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-resolved.comments-close",
+    "event": "tap",
+    "to": "chrome-c-mockup-columns",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-comments-resolved.comments-filter",
+    "event": "tap",
+    "to": "mockup-comments-thread",
     "to_kind": "screen"
   }
 ]

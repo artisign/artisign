@@ -30,6 +30,7 @@ describe("viewOfEvent", () => {
     expect(viewOfEvent(mockup("a"))).toBe("screens");
     expect(viewOfEvent(ev("get_node", { kind: "component", name: "btn" }))).toBe("design-system");
     expect(viewOfEvent(ev("get_node", { kind: "pattern", name: "p" }))).toBe("design-system");
+    expect(viewOfEvent(ev("set_tokens", { kind: "token", name: "color.accent" }))).toBe("design-system");
     expect(viewOfEvent(uc("use_case", "x"))).toBe("usecases");
     expect(viewOfEvent(uc("persona", "x"))).toBe("usecases");
     expect(viewOfEvent(uc("data_object", "x"))).toBe("usecases");

@@ -175,15 +175,15 @@ describe("deriveActivityEvent", () => {
       expect(evt.nodes).toEqual(["home.n1", "checkout.n7"]);
     });
 
-    it("set_tokens has no single target — it rewrites across many screens/components/patterns at once", () => {
-      const evt = deriveActivityEvent(
-        "set_tokens",
-        { tokens: { "color.primary": "#000" }, mode: "patch" },
-        true,
-        { affected_screens: ["home", "checkout"] },
-      );
-      expect(evt.target).toBeNull();
-      expect(evt.nodes).toEqual([]);
+    it("set_tokens names the one token a patch touches, dotted or nested; several paths, a replace or an empty call stay at the whole file", () => {
+      const run = (input: Record<string, unknown>) => deriveActivityEvent("set_tokens", input, true, { affected_screens: ["home", "checkout"] });
+      expect(run({ tokens: { "color.accent": "#000" }, mode: "patch" })).toMatchObject({ target: { kind: "token", name: "color.accent" }, nodes: [], kind: "write" });
+      expect(run({ tokens: { color: { accent: "#000" } }, mode: "patch" }).target).toEqual({ kind: "token", name: "color.accent" });
+      expect(run({ tokens: { "color.accent": null }, mode: "patch" }).target).toEqual({ kind: "token", name: "color.accent" });
+      expect(run({ tokens: { "color.accent": "#000", "color.text": "#111" }, mode: "patch" }).target).toBeNull();
+      expect(run({ tokens: { color: { accent: "#000", text: "#111" } }, mode: "patch" }).target).toBeNull();
+      expect(run({ tokens: { "color.accent": "#000" }, mode: "replace" }).target).toBeNull();
+      expect(run({ tokens: {}, mode: "patch" }).target).toBeNull();
     });
 
     it("set_flow reports the trigger node as both target and nodes", () => {

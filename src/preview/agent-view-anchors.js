@@ -9,6 +9,10 @@ import { createPresenceLayer } from "./agent-presence.js";
 import { boxIn, mockupPoint, cardPoint, inlinePoint } from "./agent-anchors.js";
 
 const OUTLINE_PAD = 4;
+/** A token row (design `presence-ds-token`): the avatar sits just above the row, a little left of it, and its outline hugs the row. */
+const TOKEN_OUTLINE_PAD = 2;
+const TOKEN_DX = -4;
+const TOKEN_DY = -25;
 
 /** @param {string} value an id or name inside a double-quoted attribute selector */
 const quote = (value) => value.replace(/["\\]/g, "\\$&");
@@ -97,7 +101,7 @@ export function resolveUseCasesAnchor(view, { root, section, origin }) {
 }
 
 /**
- * The Design System view: a component or pattern after the name of its entry, a call on the tokens (`set_tokens`, a read of the design system: the events name no token) at the top edge of the Tokens card.
+ * The Design System view: a component or pattern after the name of its entry, a call on one token (CHR-1347) above its row, outlined; a call on the tokens as a whole (a replace, several paths, a read of the design system) or on a token the view does not list at the top edge of the Tokens card.
  * @param {{ event: { target: { kind: string, name: string } | null } } & object} view
  * @param {{ root: HTMLElement, origin: { left: number, top: number } }} deps
  * @returns {Anchor | null}
@@ -110,9 +114,15 @@ export function resolveDesignSystemAnchor(view, { root, origin }) {
     const rect = block.getBoundingClientRect();
     return { placement: { view, surface: "design-system", anchorId: `${target.kind}:${target.name}`, where: `the ${target.kind} ${target.name}`, ...inlinePoint(contentBox(block.querySelector("h3") ?? block), origin) }, outline: outlineOf(view, `design-system:${target.kind}:${target.name}`, rect, origin) };
   }
-  if (target) return null;
+  if (target && target.kind !== "token") return null;
   const card = root.querySelector('.ds-section[data-section="tokens"]');
   if (!card) return null;
+  const row = target ? [...card.querySelectorAll(".ds-swatch")].find((el) => /** @type {HTMLElement} */ (el).dataset.token === target.name) : null;
+  if (row) {
+    const rect = row.getBoundingClientRect();
+    const box = boxIn(rect, origin);
+    return { placement: { view, surface: "design-system", anchorId: `token:${target.name}`, where: `the token ${target.name}`, x: box.left + TOKEN_DX, y: box.top + TOKEN_DY, align: "start" }, outline: outlineOf(view, `design-system:token:${target.name}`, rect, origin, TOKEN_OUTLINE_PAD) };
+  }
   return { placement: { view, surface: "design-system", anchorId: "tokens", where: "the design system tokens", ...cardPoint(card.getBoundingClientRect(), origin) }, outline: null };
 }
 

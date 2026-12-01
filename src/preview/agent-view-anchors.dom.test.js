@@ -128,11 +128,12 @@ describe("resolveUseCasesAnchor", () => {
 describe("resolveDesignSystemAnchor", () => {
   beforeEach(() => {
     document.body.innerHTML = `<div id="root">
-      <section class="ds-section" data-section="tokens"></section>
+      <section class="ds-section" data-section="tokens"><div class="ds-swatch" data-token="color.accent"></div><div class="ds-swatch" data-token="color.text"></div></section>
       <section class="ds-section"><div class="ds-component" data-component-name="dialog"><h3>dialog</h3></div></section>
     </div>`;
     at($(".ds-section"), rect(110, 120, 900, 400));
     at($(".ds-component"), rect(120, 640, 880, 200));
+    at($('[data-token="color.accent"]'), rect(120, 300, 150, 24));
     stubRanges(document);
     at($("h3"), rect(120, 640, 880, 18), rect(120, 640, 36, 18)); // a block heading, its text 36 px wide
   });
@@ -147,6 +148,13 @@ describe("resolveDesignSystemAnchor", () => {
   it("a call on the tokens (no target) hangs on the Tokens card's top edge", () => {
     expect(run(null).placement).toMatchObject({ anchorId: "tokens", where: "the design system tokens", x: 100 + 12, y: 100 - 15 });
     expect(run(null).outline).toBeNull();
+  });
+
+  it("a call on one token hangs above its row with an outline round it; a token the view does not list falls back to the Tokens card", () => {
+    const anchor = run({ kind: "token", name: "color.accent" }, { variant: "reading" });
+    expect(anchor.placement).toMatchObject({ anchorId: "token:color.accent", where: "the token color.accent", x: 110 - 4, y: 280 - 25, align: "start" });
+    expect(anchor.outline).toEqual({ key: "design-system:token:color.accent", kind: "read", left: 108, top: 278, width: 154, height: 28 });
+    expect(run({ kind: "token", name: "color.ghost" }).placement.anchorId).toBe("tokens");
   });
 
   it("is null for an entry the view does not list, a target of another kind, no Tokens card", () => {

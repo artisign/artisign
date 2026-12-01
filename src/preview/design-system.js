@@ -27,6 +27,7 @@ function objectToInlineStyle(value) {
 function renderTokenSwatch(bucket, name, value) {
   const swatch = document.createElement("div");
   swatch.className = "ds-swatch";
+  swatch.dataset.token = `${bucket}.${name}`; // CHR-1347: where a call on this one token hangs its agent avatar
 
   const sample = document.createElement("div");
   if (bucket === "color" && typeof value === "string") {

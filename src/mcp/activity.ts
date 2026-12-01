@@ -6,7 +6,8 @@
 import { parseNodeRef, formatNodeRef } from "../tools/node-ref.js";
 import type { AgentIdentity } from "./agent-identity.js";
 
-export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern" | "use_case" | "persona" | "data_object";
+export type ActivityTargetKind = "screen" | "mockup" | "component" | "pattern" | "use_case" | "persona" | "data_object" | "token";
+/** A `token` target names one token path (`color.accent`) in `name`; a call on the token file as a whole has no target. */
 export type ActivityTarget = { kind: ActivityTargetKind; name?: string; variant?: string } | null;
 
 export type ActivityEvent = {
@@ -88,6 +89,17 @@ function fromNodeRef(ref: string): { target: ActivityTarget; nodes: string[] } {
   } catch {
     return NONE;
   }
+}
+
+/** The flattened `<bucket>.<member>` paths of a `set_tokens` input: dotted keys and nested objects both, the way the tool reads them. */
+function tokenInputPaths(tokens: unknown): string[] {
+  const paths: string[] = [];
+  function walk(path: string, value: unknown): void {
+    if (value !== null && typeof value === "object") for (const [key, child] of Object.entries(value)) walk(`${path}.${key}`, child);
+    else paths.push(path);
+  }
+  if (tokens !== null && typeof tokens === "object") for (const [key, value] of Object.entries(tokens)) walk(key, value);
+  return paths;
 }
 
 /**
@@ -229,7 +241,13 @@ function deriveTargetAndNodes(tool: string, input: Record<string, unknown>, resu
     // get_project, find_nodes, get_design_system, list_comments, get_guide —
     // broad reads: feed-only per ADR-005, never a navigation target — also
     // `list_comments` when filtered to one screen or node.
-    // set_tokens — rewrites across many screens/components/patterns at once.
+    case "set_tokens": {
+      // Patch mode touches exactly the given paths: one path is a call about that token. A replace rewrites whole buckets (members not
+      // given are dropped), so it stays at the whole file, as does a call with several paths.
+      if (input.mode !== "patch") return NONE;
+      const paths = tokenInputPaths(input.tokens);
+      return paths.length === 1 ? { target: { kind: "token", name: paths[0] }, nodes: [] } : NONE;
+    }
     // init_project, reply_comment, create_comment — no target shape this event models fits.
     // set_board_state (CHR-624) — the Board's filter/pins aren't a single
     // screen/mockup/component/pattern; `toolKind` tells its read form apart.

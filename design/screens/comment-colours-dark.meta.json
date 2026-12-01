@@ -1,0 +1,9 @@
+{
+  "notes": "**CHR-1335 (2026-12-01): dark uses the light values.** Setting \"Colour comments by author\" on, dark chrome. Per Christian, the author colours, tints, edges and resolved greys are the same themeless `comment.*` values as in `comment-colours`; pins, popover, cards and pane rows stay light with near-black text on the dark chrome. Checked: edges ≥ 3.3:1 on dark content and the dark workspace; the agent rim is 2.7:1 on the dark raised panel, where the pin fill (9.3:1) carries it, so no edge or frame was changed. Off state: `comment-colours-setting` (`doff`).\n\n---\nEarlier notes (history):\n\nCHR-1335 state sheet, dark chrome. Same markup as `comment-colours` with `$chrome-dark.*` bound. The author colours, `$comment.on` text and the white pin ring are identical in both themes (a pin is the same colour on every canvas); only the resolved fills switch: `chrome-dark.comment-human-resolved` #6a5527 and `chrome-dark.comment-agent-resolved` #603a3b with `--chrome-text` (#ecebe8) on them (6.0:1 and 8.1:1). Detached stays the neutral ghost pin in `--chrome-text`.",
+  "tags": [
+    "chr-1335",
+    "comments"
+  ],
+  "variant_of": "comment-colours",
+  "variant_kind": "state"
+}

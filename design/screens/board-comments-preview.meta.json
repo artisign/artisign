@@ -5,7 +5,8 @@
     "chr-1260",
     "chr-1261",
     "board",
-    "comments"
+    "comments",
+    "chr-1335"
   ],
   "variant_of": "board-view",
   "variant_kind": "overlay"

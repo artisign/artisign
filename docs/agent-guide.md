@@ -400,6 +400,18 @@ A fill with `data-flow-target` but no `id` records no edge and returns a
 not address a fill's flow; change it by replacing the fill (`patch_html`
 `replace`, targeting the fill's id) or with `write_html`.
 
+A component's own links carry flows too (a tab bar built as a component with
+fixed links): `set_flow` on `component:<name>#<variant>.<id>`, or
+`data-flow-target` in the definition via `write_html kind:"component"`. The flow
+is stored once, in the definition, and every screen using the component gets an
+edge from its instance (`<screen>.<instance-id>--<node-id>`, which `get_screen`
+counts and `find_nodes` `has_flow` finds on the instance); the preview
+navigates on click. `set_flow` writes the node in every variant that has it, so
+a tab bar's four variants need one call per link. The `unknown_flow_target`
+warning applies as on screens. A pattern is never expanded into a screen, so
+`set_flow` refuses a pattern node and `data-flow-target` in a pattern or
+mockup returns a `suspicious_attr` warning instead of being dropped silently.
+
 To present work on the Board, `set_board_state` filters and pins screens and
 takes `expanded` to open variant clusters (name the main screen or any of its
 variants).

@@ -613,13 +613,17 @@ function renderTemplateNode(
   // never collides with a sibling expansion of the same component.
   // Its own slot fills were written in this template, so they carry this
   // expansion's path (the cycle guard) and live in its id namespace.
+  // The definition's own flow on this node (CHR-1348): stored once in the
+  // definition, rendered on every expansion. The root takes the screen
+  // instance's flow first, as the instance's attributes always win there.
+  const templateFlow = templateDoc.flows.find((f) => f.triggerNodeId === node.id);
   if (node.kind === "component_instance") {
-    return renderComponentInstance(node, ctx, undefined, { path: expansionPath, idPrefix: rootId }, renderedId);
+    return renderComponentInstance(node, ctx, templateFlow, { path: expansionPath, idPrefix: rootId }, renderedId);
   }
 
   const tag = node.tag ?? "div";
 
-  const templateAttrs = buildAttrs(node, ctx, isRoot ? flow : undefined);
+  const templateAttrs = buildAttrs(node, ctx, isRoot ? (flow ?? templateFlow) : templateFlow);
   const attrs: [string, string][] = [
     ...idAttr(ctx, renderedId),
     ...(isRoot ? mergeInstanceAttrs(templateAttrs, instanceAttrs) : templateAttrs),
@@ -644,6 +648,69 @@ function renderTemplateNode(
 export function renderScreen(doc: ScreenDocument, ctx: RenderContext, backdrop?: BackdropRender): string {
   const flowsByTrigger = new Map(doc.flows.map((flow) => [flow.triggerNodeId, flow]));
   return renderNode(doc.rootNodeId, doc, ctx, flowsByTrigger, backdrop);
+}
+
+/** A flow edge a component expansion contributes to a screen: `owner` is the screen's own instance node it hangs under, `flow.triggerNodeId` the rendered id of the expanded node (`<instance-id>--<node-id>`). */
+export type InstanceFlow = { owner: string; flow: Flow };
+
+/**
+ * The flows an instance contributes to its screen (CHR-1348): the
+ * `data-flow-*` authored on nodes inside the definition's variant the instance
+ * expands to, keyed by the ids the render gives those nodes. Mirrors the
+ * render's own walk: a node a slot override replaces contributes nothing, a
+ * nested instance expands under its rendered id, a recursive one stops. An
+ * instance's own flow on the screen wins over the definition root's, so it is
+ * never re-emitted here (the screen's `doc.flows` already holds it). Instances
+ * inside slot fills expand in the render too, but their ids come from the fill
+ * machinery and carry no edge.
+ */
+export function collectInstanceFlows(doc: ScreenDocument, ctx: Pick<RenderContext, "registry" | "componentDefs">): InstanceFlow[] {
+  const out: InstanceFlow[] = [];
+
+  const expand = (instance: InstanceSource, rootId: string, path: ReadonlySet<string>, ownFlow: Flow | undefined, owner: string, nested: boolean): void => {
+    const componentName = instance.refs.component ?? "";
+    if (path.has(componentName)) return;
+    const def = ctx.componentDefs.get(componentName);
+    if (!def) return;
+    const variantName = instance.refs.variant ?? def.defaultVariant;
+    const variant = def.variants.find((v) => v.name === variantName) ?? def.variants[0];
+    if (!variant) return;
+    const { doc: templateDoc, errors } = parseScreen(variant.htmlAug, "__component__", ctx.registry);
+    if (errors.some((e) => e.code === "malformed_html")) return;
+
+    const substitutions = resolveSlotSubstitutions(templateDoc, instance);
+    const nextPath = new Set(path);
+    nextPath.add(componentName);
+
+    const visit = (nodeId: string): void => {
+      if (substitutions.has(nodeId)) return;
+      const node = templateDoc.nodes[nodeId];
+      if (!node || node.kind === "text") return;
+      const isRoot = nodeId === templateDoc.rootNodeId;
+      const renderedId = isRoot ? rootId : `${rootId}--${node.id}`;
+      const templateFlow = templateDoc.flows.find((f) => f.triggerNodeId === node.id);
+      if (node.kind === "component_instance") {
+        expand(node, renderedId, nextPath, templateFlow, owner, true);
+        return;
+      }
+      // The root takes the instance's flow first; a screen instance's own flow is already in `doc.flows`.
+      const flow = isRoot ? (ownFlow ?? templateFlow) : templateFlow;
+      const alreadyOnScreen = isRoot && ownFlow !== undefined && !nested;
+      if (flow && !alreadyOnScreen) out.push({ owner, flow: { ...flow, triggerNodeId: renderedId } });
+      for (const childId of node.childIds) visit(childId);
+    };
+    visit(templateDoc.rootNodeId);
+  };
+
+  const flowByTrigger = new Map(doc.flows.map((f) => [f.triggerNodeId, f]));
+  const walk = (nodeId: string): void => {
+    const node = doc.nodes[nodeId];
+    if (!node || node.kind === "text") return;
+    if (node.kind === "component_instance") expand(node, node.id, SCREEN_ORIGIN.path, flowByTrigger.get(node.id), node.id, false);
+    for (const childId of node.childIds) walk(childId);
+  };
+  walk(doc.rootNodeId);
+  return out;
 }
 
 export type SlotFillEntry = { slot: string; id: string | undefined; subtree: NodeSubtree };

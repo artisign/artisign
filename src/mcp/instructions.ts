@@ -38,6 +38,9 @@ FLOWS:
   data-flow-target="checkout"     screen id, or "checkout.node-id" for a node
   data-flow-trigger="tap"         optional; tap (default) | hover | longpress
                                    | swipe-left | swipe-right
+  Inside a component definition the flow is stored once (per variant, or on
+  every variant via set_flow component:<name>#<variant>.<id>) and appears as an
+  edge from each instance on every screen using it.
 
 NODE IDS:
   id="btn-login"  stable, human-chosen; generated if omitted — keep it

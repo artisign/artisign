@@ -6,10 +6,13 @@ import {
   readDefinitionNodeAttrs,
   resolveTokenRef,
   parseTokenValue,
+  parseComponentDefinition,
+  parseScreen,
   type PatchDefinitionOperation,
 } from "../model/index.js";
 import { formatNodeRef } from "./node-ref.js";
-import type { DefinitionNodeRef, MockupNodeRef } from "./node-ref.js";
+import { definitionFlowWarnings, ignoredFlowWarnings, syncAllScreenFlows } from "./flows.js";
+import type { ComponentNodeRef, DefinitionNodeRef, MockupNodeRef } from "./node-ref.js";
 import {
   ToolError,
   commitFields,
@@ -19,7 +22,7 @@ import {
   type Warning,
 } from "./types.js";
 import type { DesignSystemRegistry } from "../model/index.js";
-import type { PatchHtmlInput, UpdateRefsInput } from "./writes.js";
+import type { PatchHtmlInput, SetFlowInput, UpdateRefsInput } from "./writes.js";
 
 /**
  * `patch_html`'s `response_mode: "diff"/"full"` needs a before/after
@@ -77,6 +80,75 @@ function missingIdWarning(html: string, variant: string | undefined, nodeRef: st
   };
 }
 
+/** `unknown_flow_target` warnings for one variant of a component file as it now is on disk. */
+async function variantFlowWarnings(store: Store, registry: DesignSystemRegistry, name: string, html: string, variantName: string): Promise<Warning[]> {
+  const variant = parseComponentDefinition(name, html).variants.find((v) => v.name === variantName);
+  if (!variant) return [];
+  const { doc } = parseScreen(variant.htmlAug, name, registry);
+  return definitionFlowWarnings(store, `component:${name}#${variantName}`, doc);
+}
+
+// ---------------------------------------------------------------------------
+// set_flow
+// ---------------------------------------------------------------------------
+
+/**
+ * `set_flow` against a `component:<name>#<variant>.<node-id>` ref (CHR-1348).
+ * The flow is written as `data-flow-target`/`data-flow-trigger` into the
+ * definition's own markup, the single source of truth — the same as a screen —
+ * and `syncAllScreenFlows` then derives the per-instance edges. A component's
+ * variants are alternatives of one element, so the flow lands on the node in
+ * every variant that has it (the response lists them); a node that exists in
+ * one variant only gets it there only.
+ */
+export async function setDefinitionFlow(store: Store, ref: ComponentNodeRef, input: SetFlowInput): Promise<Record<string, unknown>> {
+  const nodeRef = formatNodeRef(ref.address, ref.nodeId);
+  const registry = await loadRegistry(store);
+  let html = await readDefinitionHtml(store, ref);
+
+  if (!readDefinitionNodeAttrs(html, registry, ref.nodeId, ref.variant)) throw new ToolError("not_found", `node "${nodeRef}" was not found`);
+
+  const variants: string[] = [];
+  for (const variant of parseComponentDefinition(ref.name, html).variants) {
+    if (!readDefinitionNodeAttrs(html, registry, ref.nodeId, variant.name)) continue;
+    const trigger = input.flow && input.flow.event !== "tap" ? input.flow.event : null;
+    const ops: PatchDefinitionOperation[] = [
+      { op: "set_attr", name: "data-flow-target", value: input.flow ? input.flow.to : null },
+      { op: "set_attr", name: "data-flow-trigger", value: trigger },
+    ];
+    for (const op of ops) {
+      const result = patchDefinitionNode(html, registry, ref.nodeId, op, variant.name);
+      if (result.found) html = result.html;
+    }
+    variants.push(variant.name);
+  }
+
+  const warnings: Warning[] = [];
+  const missingId = missingIdWarning(await readDefinitionHtml(store, ref), ref.variant, nodeRef, ref.nodeId);
+  if (missingId) warnings.push(missingId);
+
+  await writeDefinitionHtml(store, ref, html);
+  await syncAllScreenFlows(store);
+  if (input.flow) {
+    for (const name of variants) {
+      const variant = parseComponentDefinition(ref.name, html).variants.find((v) => v.name === name);
+      if (!variant) continue;
+      const { doc } = parseScreen(variant.htmlAug, ref.name, registry);
+      warnings.push(...(await definitionFlowWarnings(store, `component:${ref.name}#${name}`, doc, new Set([ref.nodeId]))));
+    }
+  }
+  const commitResult = await store.commit(`set_flow: ${nodeRef}`);
+
+  return {
+    node: nodeRef,
+    ...commitFields(commitResult),
+    path: `design-system/components/${ref.name}.html`,
+    applied_flow: input.flow,
+    variants,
+    warnings,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // patch_html
 // ---------------------------------------------------------------------------
@@ -131,7 +203,16 @@ export async function patchDefinitionHtml(store: Store, ref: DefinitionNodeRef, 
   const missingId = missingIdWarning(html, variant, nodeRef, ref.nodeId);
   if (missingId) warnings.push(missingId);
 
+  // Markup that carries a flow is checked after the write: a component's flows
+  // are stored (and reach every screen using it), a pattern's cannot be.
+  const addsFlow = /data-flow-target\s*=/.test(input.html_aug ?? "");
+  if (addsFlow && ref.kind === "pattern") warnings.push(...ignoredFlowWarnings(input.html_aug, nodeRef, "pattern"));
+
   await writeDefinitionHtml(store, ref, result.html);
+  if (ref.kind === "component") {
+    await syncAllScreenFlows(store);
+    if (addsFlow) warnings.push(...(await variantFlowWarnings(store, registry, ref.name, result.html, ref.variant)));
+  }
   const commitResult = await store.commit(`patch_html: ${ref.address}`);
 
   // No preexisting_drift_count: a real value would need the same
@@ -183,6 +264,8 @@ export async function patchMockupHtml(store: Store, ref: MockupNodeRef, input: P
   const warnings: Warning[] = [];
   const missingId = missingIdWarning(html, undefined, nodeRef, ref.nodeId);
   if (missingId) warnings.push(missingId);
+  const setsFlow = input.attr?.name === "data-flow-target" && input.attr.value !== null;
+  warnings.push(...ignoredFlowWarnings(setsFlow ? "data-flow-target=" : input.html_aug, nodeRef, "mockup"));
 
   await store.writeMockupVariant(ref.name, ref.variant, result.html);
   const commitResult = await store.commit(`patch_html: ${ref.address}`);
@@ -348,6 +431,8 @@ export async function updateRefsDefinition(store: Store, ref: DefinitionNodeRef,
   if (missingId) warnings.push(missingId);
 
   await writeDefinitionHtml(store, ref, html);
+  // A swapped component_ref changes which definitions expand into the screens.
+  if (ref.kind === "component") await syncAllScreenFlows(store);
   const commitResult = await store.commit(`update_refs: ${nodeRef}`);
 
   return { node: nodeRef, ...commitFields(commitResult), applied_refs: applied, warnings };

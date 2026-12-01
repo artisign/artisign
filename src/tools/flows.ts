@@ -1,5 +1,18 @@
 import type { Store, FlowRecord } from "../store/index.js";
-import { collectFillFlows, collectFills, forEachFill, type Flow as InternalFlow, type NodeSubtree, type ScreenDocument } from "../model/index.js";
+import {
+  collectFillFlows,
+  collectFills,
+  collectInstanceFlows,
+  forEachFill,
+  loadRegistry,
+  parseComponentDefinition,
+  parseScreen,
+  type ComponentDefinitionSummary,
+  type Flow as InternalFlow,
+  type NodeSubtree,
+  type RenderContext,
+  type ScreenDocument,
+} from "../model/index.js";
 import { loadScreen } from "./context.js";
 import { findFillById } from "./patch.js";
 import { formatNodeRef } from "./node-ref.js";
@@ -89,24 +102,79 @@ function documentOrderIndex(doc: ScreenDocument): Map<string, number> {
   return index;
 }
 
+type ExpansionContext = Pick<RenderContext, "registry" | "componentDefs">;
+
+/** The registry and every component definition, what expanding a screen's instances needs. */
+async function loadExpansionContext(store: Store): Promise<ExpansionContext> {
+  const registry = await loadRegistry(store);
+  const componentDefs = new Map<string, ComponentDefinitionSummary>();
+  for (const name of await store.listComponents()) componentDefs.set(name, parseComponentDefinition(name, await store.readComponent(name)));
+  return { registry, componentDefs };
+}
+
+function hasInstances(doc: ScreenDocument): boolean {
+  return Object.values(doc.nodes).some((node) => node.kind === "component_instance");
+}
+
 /**
- * Replaces every flows.json entry for `doc.id` with the flows of `doc`, in
- * document order (what write_html produces for the same HTML, so the file
- * does not churn with patch history). Flows whose trigger node is no longer
- * in the tree are dropped: edits that delete nodes (patch_html, promote to
- * component) must not leave orphan edges behind.
- * Edges on slot-fill content are derived here from the fills' own
- * `data-flow-*` attributes (CHR-778); `doc.flows` is not touched.
+ * The flows.json records of `doc`, in document order (what write_html produces
+ * for the same HTML, so the file does not churn with patch history). Flows
+ * whose trigger node is no longer in the tree are dropped: edits that delete
+ * nodes (patch_html, promote to component) must not leave orphan edges behind.
+ * Edges on slot-fill content are derived from the fills' own `data-flow-*`
+ * attributes (CHR-778); `doc.flows` is not touched. Edges a component
+ * definition carries (CHR-1348) are expanded per instance, keyed by the id the
+ * render gives the expanded node (`<instance-id>--<node-id>`), right after the
+ * instance's own edge.
  */
+function freshScreenRecords(doc: ScreenDocument, expansion: ExpansionContext | null): FlowRecord[] {
+  const order = documentOrderIndex(doc);
+  const ranked: { rank: number; flow: InternalFlow }[] = [];
+  for (const flow of [...doc.flows.filter((f) => doc.nodes[f.triggerNodeId]), ...collectFillFlows(doc).flows]) {
+    const at = order.get(flow.triggerNodeId);
+    if (at !== undefined) ranked.push({ rank: at * 2, flow });
+  }
+  if (expansion) {
+    for (const { owner, flow } of collectInstanceFlows(doc, expansion)) {
+      const at = order.get(owner);
+      if (at !== undefined) ranked.push({ rank: at * 2 + 1, flow });
+    }
+  }
+  return ranked.sort((a, b) => a.rank - b.rank).map(({ flow }) => toFlowRecord(toPublicFlow(doc.id, flow)));
+}
+
+/** Replaces every flows.json entry for `doc.id` with the flows of `doc` (see `freshScreenRecords`). */
 export async function syncScreenFlows(store: Store, doc: ScreenDocument): Promise<void> {
   const all = await store.readFlows();
   const others = all.filter((record) => !belongsToScreen(record, doc.id));
-  const order = documentOrderIndex(doc);
-  const fresh = [...doc.flows.filter((flow) => doc.nodes[flow.triggerNodeId]), ...collectFillFlows(doc).flows]
-    .filter((flow) => order.has(flow.triggerNodeId))
-    .sort((a, b) => order.get(a.triggerNodeId)! - order.get(b.triggerNodeId)!)
-    .map((flow) => toFlowRecord(toPublicFlow(doc.id, flow)));
-  await store.writeFlows([...others, ...fresh]);
+  const expansion = hasInstances(doc) ? await loadExpansionContext(store) : null;
+  await store.writeFlows([...others, ...freshScreenRecords(doc, expansion)]);
+}
+
+/**
+ * Re-derives the flows.json entries of every screen whose expanded edges
+ * changed — what a component definition write calls (CHR-1348), since a
+ * definition's flows live in the definition and reach each screen through its
+ * instances. A screen that no longer parses keeps its records; one whose
+ * records are unchanged stays where it is in the file.
+ */
+export async function syncAllScreenFlows(store: Store): Promise<void> {
+  const all = await store.readFlows();
+  const expansion = await loadExpansionContext(store);
+  let next = all;
+  for (const screen of await store.listScreens()) {
+    let doc: ScreenDocument;
+    try {
+      doc = parseScreen(await store.readScreen(screen), screen, expansion.registry).doc;
+    } catch {
+      continue;
+    }
+    const fresh = freshScreenRecords(doc, hasInstances(doc) ? expansion : null);
+    const current = next.filter((record) => belongsToScreen(record, screen));
+    if (JSON.stringify(current) === JSON.stringify(fresh)) continue;
+    next = [...next.filter((record) => !belongsToScreen(record, screen)), ...fresh];
+  }
+  if (next !== all) await store.writeFlows(next);
 }
 
 /**
@@ -155,10 +223,33 @@ export async function unknownFlowTargetWarnings(
   const flows = [...doc.flows.filter((flow) => doc.nodes[flow.triggerNodeId]), ...collectFillFlows(doc).flows].filter(
     (flow) => !onlyTriggers || onlyTriggers.has(flow.triggerNodeId),
   );
+  return unknownTargetWarnings(store, flows, doc.id, doc);
+}
+
+/**
+ * The same advisory for the flows a component definition variant carries
+ * (CHR-1348): `address` is the variant's `component:<name>#<variant>`, the
+ * prefix of the `from` ref, and the targets resolve against the project's
+ * screens only. `onlyTriggers` narrows it to the nodes a call touched.
+ */
+export function definitionFlowWarnings(
+  store: Store,
+  address: string,
+  variantDoc: ScreenDocument,
+  onlyTriggers?: ReadonlySet<string>,
+): Promise<Warning[]> {
+  const flows = variantDoc.flows.filter((flow) => variantDoc.nodes[flow.triggerNodeId] && (!onlyTriggers || onlyTriggers.has(flow.triggerNodeId)));
+  return unknownTargetWarnings(store, flows, address, null);
+}
+
+async function unknownTargetWarnings(store: Store, flows: InternalFlow[], address: string, selfDoc: ScreenDocument | null): Promise<Warning[]> {
   if (flows.length === 0) return [];
   const screens = new Set(await store.listScreens());
-  screens.add(doc.id);
-  const loaded = new Map<string, ScreenDocument | null>([[doc.id, doc]]);
+  const loaded = new Map<string, ScreenDocument | null>();
+  if (selfDoc) {
+    screens.add(selfDoc.id);
+    loaded.set(selfDoc.id, selfDoc);
+  }
   const warnings: Warning[] = [];
   for (const flow of flows) {
     const dot = flow.targetId.indexOf(".");
@@ -181,7 +272,7 @@ export async function unknownFlowTargetWarnings(
       }
     }
     if (missing === null) continue;
-    const from = formatNodeRef(doc.id, flow.triggerNodeId);
+    const from = formatNodeRef(address, flow.triggerNodeId);
     warnings.push({
       kind: "unknown_flow_target",
       target: from,
@@ -190,4 +281,24 @@ export async function unknownFlowTargetWarnings(
     });
   }
   return warnings;
+}
+
+/**
+ * A `data-flow-target` in markup that never becomes an edge — a pattern is
+ * never expanded into a screen, and a mockup sits outside the ref model — is
+ * not stored, so say so instead of dropping it silently (CHR-1348).
+ */
+export function ignoredFlowWarnings(html: string | undefined, target: string, kind: "pattern" | "mockup"): Warning[] {
+  if (!html || !/data-flow-target\s*=/.test(html)) return [];
+  return [
+    {
+      kind: "suspicious_attr",
+      target,
+      message: `data-flow-target on a ${kind} node is not stored as a flow — ${kind === "pattern" ? "a pattern is never expanded into a screen" : "a mockup is raw HTML outside the ref model"}`,
+      suggestion:
+        kind === "pattern"
+          ? "put the flow on the screen node that uses the pattern's markup, or build a component and set the flow on its node"
+          : "promote the variant to a screen (promote_mockup), then set the flow there",
+    },
+  ];
 }

@@ -190,3 +190,25 @@ describe("words", () => {
     expect(anchorWhere({ place: "screen-row", name: "cart" })).toBe("cart in the screen list");
   });
 });
+
+describe("the use cases in the Use Cases view (CHR-1349)", () => {
+  const inView = { place: "in-view", owner: "CHR-1345" };
+
+  it("generate_personas belongs to the Use Cases view and hangs where a call on the use cases in general does", () => {
+    const gen = ev("generate_personas", null);
+    expect(viewOfEvent(gen)).toBe("usecases");
+    expect(entryAnchor(gen, ucCtx())).toEqual(inView);
+    expect(entryAnchor(gen, base)).toEqual({ place: "view-tab", view: "usecases" });
+    expect(entryAnchor(gen, ucCtx(), { inViewShown: false })).toEqual({ place: "view-tab", view: "usecases" });
+  });
+
+  it("a write of several items is about the first pane it changed", () => {
+    const write = (nodes) => ({ ...ev("set_use_cases", null), kind: "write", nodes });
+    expect(entryAnchor(write(["use_case:open.step:s1", "use_case:listed.goal"]), ucCtx())).toEqual(inView);
+    expect(entryAnchor(write(["use_case:listed.goal", "use_case:open.header"]), ucCtx())).toEqual({ place: "uc-row", id: "listed" });
+    expect(entryAnchor(write(["use_case:listed.goal"]), ucCtx({}, { listFolded: true }))).toEqual({ place: "uc-list-button" });
+    expect(entryAnchor(write(["persona:shown"]), ucCtx())).toEqual(inView);
+    expect(entryAnchor(write(["persona:other"]), ucCtx())).toEqual({ place: "uc-subtab", section: "personas" });
+    expect(entryAnchor(write([]), ucCtx())).toEqual(inView);
+  });
+});

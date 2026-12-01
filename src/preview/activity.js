@@ -42,6 +42,58 @@ export function activityNavigationTarget(event) {
   return target.kind === "screen" || target.kind === "mockup" ? target : null;
 }
 
+// --- CHR-1349 — the Use Cases view ---------------------------------------------------------------------------------
+
+/** The calls about the use cases (their daemon event often has no target: a list, a write of several items, generating personas). */
+const USE_CASE_TOOLS = new Set(["list_use_cases", "get_use_case", "set_use_cases", "suggest_use_case_variants", "generate_personas"]);
+const USE_CASE_KINDS = new Set(["use_case", "persona", "data_object"]);
+
+/**
+ * A pane ref of a use case write (src/mcp/use-case-panes.ts): `use_case:<case>[#<variant>].<pane>`, `persona:<id>`, `data_object:<id>`.
+ * @param {string} ref
+ * @returns {{ kind: "use_case" | "persona" | "data_object", name: string, variant?: string, pane: string | null } | null}
+ */
+export function parsePaneRef(ref) {
+  const match = /^(use_case|persona|data_object):([^#.]+)(?:#([^.]+))?(?:\.(.+))?$/.exec(ref);
+  if (!match) return null;
+  const [, kind, name, variant, pane] = match;
+  return { kind: /** @type {"use_case" | "persona" | "data_object"} */ (kind), name, ...(variant ? { variant } : {}), pane: pane ?? null };
+}
+
+/**
+ * What a use case call is about: its target, else (a write of several items has none) the first pane it changed. Null for a call about the use cases in general.
+ * @param {{ target: { kind: string, name: string, variant?: string } | null, nodes?: string[] }} event
+ * @returns {{ kind: "use_case" | "persona" | "data_object", name: string, variant?: string } | null}
+ */
+export function useCaseSubject(event) {
+  const target = event.target;
+  if (target && USE_CASE_KINDS.has(target.kind)) {
+    // A write names its variant only in its panes (`use_case:x#late.goal`): the target has none, so follow takes it from the first pane of that case.
+    const variant = target.variant ?? (target.kind === "use_case" ? (event.nodes ?? []).map(parsePaneRef).find((pane) => pane?.kind === "use_case" && pane.name === target.name)?.variant : undefined);
+    return /** @type {any} */ ({ kind: target.kind, name: target.name, ...(variant ? { variant } : {}) });
+  }
+  for (const ref of event.nodes ?? []) {
+    const pane = parsePaneRef(ref);
+    if (pane) return { kind: pane.kind, name: pane.name, ...(pane.variant ? { variant: pane.variant } : {}) };
+  }
+  return null;
+}
+
+/** Whether the call belongs to the Use Cases view at all — by its target, else by its tool (the daemon sends no target for a list or a generate). */
+export function isUseCaseEvent(event) {
+  return USE_CASE_TOOLS.has(event.tool) || USE_CASE_KINDS.has(event.target?.kind ?? "");
+}
+
+/**
+ * Where a use case call takes the view: the case (with its variant), the persona's or data object's pool page, or — a call about the use cases in general, `kind: "usecases"` — just the Use Cases view. Null for any other call and for a delete (what it names is gone).
+ * @param {object} event
+ * @returns {{ kind: "use_case" | "persona" | "data_object" | "usecases", name: string, variant?: string } | null}
+ */
+export function useCaseNavigationTarget(event) {
+  if (event.tool === "delete_entity" || !isUseCaseEvent(event)) return null;
+  return useCaseSubject(event) ?? { kind: "usecases", name: "" };
+}
+
 /** @param {"read" | "write"} kind */
 export function highlightDurationMs(kind) {
   return kind === "write" ? WRITE_HIGHLIGHT_MS : READ_HIGHLIGHT_MS;
@@ -128,6 +180,8 @@ export function resolveFollowNavigation(event, followState, lists) {
   // CHR-779 — ADR-005: a component/pattern target navigates too (to the Design System view); activityIsNavigable alone never says so.
   const target = event.target;
   if (event.tool !== "delete_entity" && (target?.kind === "component" || target?.kind === "pattern")) return target;
+  const useCase = useCaseNavigationTarget(event); // CHR-1349: a use case, persona or data object, or the use cases in general, takes the view to Use Cases
+  if (useCase) return useCase;
   return activityIsNavigable(event, lists);
 }
 
@@ -150,6 +204,8 @@ export function followAwaitsTarget(event, followState, lists) {
 /** The one short node id worth showing after the target label (e.g. "line-4") — omitted for `write_html` (its one node IS the screen root, not a specific element to point at) and whenever there isn't exactly one affected node. */
 function nodeLabel(event) {
   if (event.tool === "write_html" || event.nodes.length !== 1) return null;
+  const pane = parsePaneRef(event.nodes[0]);
+  if (pane) return pane.pane?.replace(":", " ") ?? null; // CHR-1349: "step scan", "header" — the pane of a use case, not an element id
   return bareNodeId(event.nodes[0]);
 }
 
@@ -180,6 +236,7 @@ const BROAD_SUBJECTS = {
   get_use_case: "the use cases",
   set_use_cases: "the use cases",
   suggest_use_case_variants: "the use cases",
+  generate_personas: "the personas",
   set_board_state: "the Board",
 };
 
@@ -271,7 +328,7 @@ const VARIANT_ICONS = { default: "visibility", write: "edit", "agent-comment": "
 export function activityIsActionable(event, exists) {
   if (!event.ok || !exists || event.tool === "delete_entity") return false;
   const kind = event.target?.kind;
-  return kind === "screen" || kind === "mockup" || kind === "component" || kind === "pattern";
+  return kind === "screen" || kind === "mockup" || kind === "component" || kind === "pattern" || useCaseNavigationTarget(event) !== null;
 }
 
 /**

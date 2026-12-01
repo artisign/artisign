@@ -72,6 +72,7 @@ import {
   activityIsNavigable,
   followAwaitsTarget,
   resolveFollowNavigation,
+  useCaseNavigationTarget,
   highlightDurationMs,
   highlightNodes,
   highlightScreen,
@@ -1797,7 +1798,7 @@ function viewAnchors(views, ctx, now) {
       layer === "mockup"
         ? resolveMockupAnchor(view, { columns: mockupColumns, origin, resolveNode: (surface, doc) => nodeOrPrevious("mockup", view, doc, now, surface) })
         : layer === "usecases"
-          ? resolveUseCasesAnchor(view, { root: document.getElementById("usecases-view"), section: useCases.section(), origin })
+          ? resolveUseCasesAnchor(view, { root: document.getElementById("usecases-view"), section: useCases.section(), origin, openCaseId: useCases.presence().openCaseId, openVariantId: useCases.presence().openVariantId })
           : resolveDesignSystemAnchor(view, { root: designSystemViewEl, origin });
     if (resolved) found.set(view.key, resolved);
   }
@@ -1807,7 +1808,7 @@ function viewAnchors(views, ctx, now) {
 /** Draws what `viewAnchors` found on its layer and hides the layers of the views that are not open; keeps the loop running while an agent of the open view is watched. */
 function drawViewAnchors({ layer, found, owned }) {
   for (const [name, presence] of Object.entries(viewPresence)) {
-    if (name === layer) presence.render(buildSpots([...found.values()].map((a) => a.placement)), [...found.values()].flatMap((a) => (a.outline ? [a.outline] : [])));
+    if (name === layer) presence.render(buildSpots([...found.values()].map((a) => a.placement)), [...found.values()].flatMap((a) => [...(a.outline ? [a.outline] : []), ...(a.more ?? [])]));
     else presence.hide();
   }
   drawnInView = new Set(found.keys());
@@ -1920,6 +1921,13 @@ function throttledActivityNavigate(event) {
 async function navigateToActivity(event) {
   const target = activityIsNavigable(event, currentActivityLists());
   pendingDesignSystemCue = null;
+  // CHR-1349: a use case, persona or data object takes the view to Use Cases (programmatic, like the Design System below: it does not pause follow); a call on the use cases in general just shows the view.
+  const useCase = useCaseNavigationTarget(event);
+  if (useCase) {
+    setView("usecases");
+    await useCases.showTarget(useCase);
+    return;
+  }
   if (!target) {
     if (event.target?.kind === "component" || event.target?.kind === "pattern") {
       // The cue is applied by loadDesignSystem once the card actually exists — see applyPendingDesignSystemCue

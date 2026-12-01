@@ -14,6 +14,9 @@ import {
   canFollowNavigate,
   resolveFollowNavigation,
   followAwaitsTarget,
+  parsePaneRef,
+  useCaseSubject,
+  useCaseNavigationTarget,
   formatActivityTime,
   nextFollowState,
   followToggleClickAction,
@@ -397,5 +400,68 @@ describe("describeActivity — naming the agent (CHR-1343)", () => {
     expect(describeNode(event({ tool: "patch_html", nodes: ["home.btn"] }))).toBe("btn");
     expect(describeNode(event({ nodes: ["a.b", "a.c"] }))).toBeNull();
     expect(describeNode(event({ tool: "write_html", nodes: ["home.root"] }))).toBeNull();
+  });
+});
+
+describe("the use cases (CHR-1349)", () => {
+  const following = { enabled: true, paused: false };
+  const lists = { screenNames: [], mockupNames: [] };
+  const ev = (tool, target, nodes = [], over = {}) => ({ tool, kind: "write", ok: true, target, nodes, at: 1, ...over });
+
+  it("reads a pane ref", () => {
+    expect(parsePaneRef("use_case:borrow-book.step:scan")).toEqual({ kind: "use_case", name: "borrow-book", pane: "step:scan" });
+    expect(parsePaneRef("use_case:borrow-book#late.goal")).toEqual({ kind: "use_case", name: "borrow-book", variant: "late", pane: "goal" });
+    expect(parsePaneRef("persona:mia")).toEqual({ kind: "persona", name: "mia", pane: null });
+    expect(parsePaneRef("data_object:loan")).toEqual({ kind: "data_object", name: "loan", pane: null });
+    expect(parsePaneRef("home.btn-save")).toBeNull();
+  });
+
+  it("a call's subject is its target, else the first pane it changed", () => {
+    expect(useCaseSubject(ev("get_use_case", { kind: "use_case", name: "a", variant: "v" }))).toEqual({ kind: "use_case", name: "a", variant: "v" });
+    expect(useCaseSubject(ev("set_use_cases", null, ["use_case:b.header", "persona:mia"]))).toEqual({ kind: "use_case", name: "b" });
+    expect(useCaseSubject(ev("set_use_cases", null, ["persona:mia"]))).toEqual({ kind: "persona", name: "mia" });
+    expect(useCaseSubject(ev("list_use_cases", null))).toBeNull();
+  });
+
+  it("a write names its variant only in its panes: the subject takes it from the first pane of that case", () => {
+    expect(useCaseSubject(ev("set_use_cases", { kind: "use_case", name: "a" }, ["use_case:b#x.goal", "use_case:a#late.step:s1"]))).toEqual({ kind: "use_case", name: "a", variant: "late" });
+    expect(useCaseSubject(ev("set_use_cases", { kind: "use_case", name: "a" }, ["use_case:a.goal"]))).toEqual({ kind: "use_case", name: "a" });
+    expect(useCaseSubject(ev("get_use_case", { kind: "use_case", name: "a", variant: "v" }, ["use_case:a#w.goal"]))).toEqual({ kind: "use_case", name: "a", variant: "v" });
+  });
+
+  it("follow takes a use case, a persona and a data object to the Use Cases view", () => {
+    expect(resolveFollowNavigation(ev("get_use_case", { kind: "use_case", name: "a", variant: "v" }, [], { kind: "read" }), following, lists)).toEqual({ kind: "use_case", name: "a", variant: "v" });
+    expect(resolveFollowNavigation(ev("set_use_cases", { kind: "persona", name: "mia" }), following, lists)).toEqual({ kind: "persona", name: "mia" });
+    expect(resolveFollowNavigation(ev("set_use_cases", { kind: "data_object", name: "loan" }), following, lists)).toEqual({ kind: "data_object", name: "loan" });
+  });
+
+  it("a call on the use cases in general takes the view to Use Cases, a write of several items to the first case it changed", () => {
+    for (const tool of ["list_use_cases", "generate_personas", "suggest_use_case_variants", "set_use_cases"]) {
+      expect(resolveFollowNavigation(ev(tool, null), following, lists)).toEqual({ kind: "usecases", name: "" });
+    }
+    expect(resolveFollowNavigation(ev("set_use_cases", null, ["use_case:a.step:s1", "use_case:b.goal"]), following, lists)).toEqual({ kind: "use_case", name: "a" });
+  });
+
+  it("keeps the rules: off and paused do not navigate, a delete never does, other broad calls stay in the feed", () => {
+    const get = ev("get_use_case", { kind: "use_case", name: "a" });
+    expect(resolveFollowNavigation(get, FOLLOW_OFF, lists)).toBeNull();
+    expect(resolveFollowNavigation(get, { enabled: true, paused: true }, lists)).toBeNull();
+    expect(resolveFollowNavigation(ev("delete_entity", { kind: "use_case", name: "a" }), following, lists)).toBeNull();
+    expect(resolveFollowNavigation(ev("list_comments", null), following, lists)).toBeNull();
+    expect(useCaseNavigationTarget(ev("get_project", null))).toBeNull();
+  });
+
+  it("the feed says what generate_personas did and a use case row can be opened", () => {
+    expect(describeActivity(ev("generate_personas", null), {})).toEqual({ before: "Updated the personas", name: null, after: "" });
+    expect(describeActivity(ev("generate_personas", null, [], { ok: false }), {}).before).toBe("Could not update the personas");
+    expect(activityIsActionable(ev("get_use_case", { kind: "use_case", name: "a" }), true)).toBe(true);
+    expect(activityIsActionable(ev("list_use_cases", null), true)).toBe(true);
+    expect(activityIsActionable(ev("delete_entity", { kind: "use_case", name: "a" }), true)).toBe(false);
+    expect(activityIsActionable(ev("get_project", null), true)).toBe(false);
+  });
+
+  it("the node line of the status names the pane", () => {
+    expect(describeNode(ev("set_use_cases", { kind: "use_case", name: "a" }, ["use_case:a.step:scan"]))).toBe("step scan");
+    expect(describeNode(ev("set_use_cases", { kind: "use_case", name: "a" }, ["use_case:a.header"]))).toBe("header");
   });
 });

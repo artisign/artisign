@@ -387,22 +387,36 @@ describe("variants in pane refs (CHR-1349 review)", () => {
     expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing step pick of use case map-step"]);
   });
 
-  it("follow opens the variant its panes name and outlines the step there; a base pane is not the variant's", async () => {
+  // Waits for a condition instead of a fixed time: a slow runner takes as long as it takes.
+  const until = async (check) => {
+    for (let i = 0; i < 400 && !check(); i++) await new Promise((r) => setTimeout(r, 10));
+    expect(check()).toBe(true);
+  };
+  const sayings = () => labels(inLayer("usecases-agent-layer"));
+  const write = (...nodes) => call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, nodes);
+
+  async function followToVariant() {
     await boot();
     $("#follow-switch").click();
     await flush();
-    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step#agent.step:pick"]);
-    await flush();
-    await flush();
+    write("use_case:map-step#agent.step:pick");
+    await until(() => sayings().join() === "ux is writing step pick of use case map-step");
     expect(useCaseReads.some((body) => body.id === "map-step" && body.variant === "agent")).toBe(true);
-    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing step pick of use case map-step"]);
+  }
+
+  it("follow opens the variant its panes name and outlines the step there; another step of it stays on the variant", async () => {
+    await followToVariant();
     const reads = useCaseReads.length;
-    await new Promise((r) => setTimeout(r, 350));
-    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step#agent.step:time"]);
-    await flush();
+    write("use_case:map-step#agent.step:time");
+    await until(() => sayings().join() === "ux is writing step time of use case map-step");
     expect(useCaseReads.length).toBe(reads); // already on that variant: no reload
-    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing step time of use case map-step"]);
-    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step.step:tap"]);
-    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing use case map-step"]);
+  });
+
+  it("a base pane is not the variant's: with the variant open (follow off) it falls back to the case header", async () => {
+    await followToVariant();
+    $("#follow-switch").click(); // off: nothing navigates, only the avatar is placed
+    await flush();
+    write("use_case:map-step.step:tap");
+    await until(() => sayings().join() === "ux is writing use case map-step");
   });
 });

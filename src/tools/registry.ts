@@ -295,7 +295,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "set_flow",
-    "Mutate a flow edge in flows.json without touching any screen file.",
+    "Set or clear (flow null) the click flow of a node: a screen node, or a component definition node (component:<name>#<variant>.<id>), where it lands on the node with that explicit id in every variant and shows as an edge from each instance on every screen using the component. Not for patterns.",
     { node: z.string(), flow: publicFlowSchema.nullable() },
     (store, input) => setFlow(store, input as never),
   ),

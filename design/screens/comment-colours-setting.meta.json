@@ -1,0 +1,8 @@
+{
+  "notes": "CHR-1335 comparison sheet for the setting **\"Colour comments by author\"** (settings menu, default **off**). Not a product screen. Four panels with the same components; only the bound `--comment-*` / `--chrome-comment-*` values differ:\n\n- `lon` light, on: author colours (`comment.*`, themeless).\n- `loff` light, off (default): neutral, `chrome-light.comment-off-*`.\n- `don` dark, on: the **same** light author colours on dark chrome; pins, popover, cards and rows stay light with near-black text.\n- `doff` dark, off (default): neutral, `chrome-dark.comment-off-*`.\n\nEach panel: toggle row (on / off), pins (you, agent, agent open, resolved, detached), an agent-opened mixed popover, pane rows (default, agent selected, resolved, detached).\n\nOff: author only through avatar, name and the Human / Agent badge. Resolved keeps the check and the \"Resolved\" label. Detached is unchanged in both states. Setting row: `shell-settings-menu.tg-comment-colours` / `shell-settings-menu-dark.tg-comment-colours`. Spec: tag note `chr-1335`.",
+  "tags": [
+    "chr-1335",
+    "comments",
+    "settings"
+  ]
+}

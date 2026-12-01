@@ -849,6 +849,19 @@
   color: var(--chrome-text-tertiary);
   font-size: var(--ui-sm);
   text-align: center;
+  overflow: hidden; /* CHR-1322: the placeholder never draws outside its fixed-size box, at any zoom */
+}
+
+/* The placeholder is a picture of a screen: it scales with the card and keeps its own design sizes. The text counter-scale of a zoomed-out flow (usecases-storyboard-zoom.js) would blow it up beyond the box. */
+.sb-flow[data-scaled="true"] .sb-no-shot {
+  --ui-sm: 12px;
+  --ui-xs: 11.5px;
+  --ui-2xs: 11px;
+}
+
+.sb-no-shot > * {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .sb-no-shot[data-size="mini"] {
@@ -861,6 +874,7 @@
 .sb-no-shot-label {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-sm);
 }
 
@@ -878,7 +892,12 @@
 
 .sb-no-shot-detail {
   font-size: var(--ui-xs);
+  overflow: hidden;
   overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
 }
 
 .sb-mono {
@@ -1322,6 +1341,12 @@
 .sb-flow[data-size="compact"] .sb-step .sb-foot > :not(.sb-fork-hint, .sb-rejoin-hint),
 .sb-flow[data-size="tiny"] .sb-step .sb-foot > :not(.sb-fork-hint, .sb-rejoin-hint) {
   display: none;
+}
+
+/* Far out (below 30 %) the counter-scaled text is wider than the card itself: the card clips what does not fit (CHR-1322), so nothing is ever drawn outside it. */
+.sb-flow[data-size="tiny"] .sb-step,
+.sb-flow[data-size="tiny"] .sb-outcome {
+  overflow: hidden;
 }
 
 /* Far out the text would be unreadable: the card keeps its number, avatar and shot. */

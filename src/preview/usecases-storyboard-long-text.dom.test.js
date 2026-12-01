@@ -125,6 +125,25 @@ describe("lane steps and keyboard focus", () => {
   });
 });
 
+describe("the outcome text", () => {
+  it("focusing it by keyboard reveals the outcome card (it is no step card)", () => {
+    const text = $(".sb-outcome-text");
+    const outcome = $(".sb-outcome");
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
+      return this.classList.contains("sb") ? 1000 : 0;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return this === outcome ? { left: 1500, right: 1750, top: 100, bottom: 400, width: 250, height: 300, x: 1500, y: 100, toJSON: () => ({}) } : { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (selector) {
+      return selector === ":focus-visible" ? true : matches.call(this, selector);
+    });
+    text.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect($(".sb").style.transform).toMatch(/^translate\(-\d+px/);
+  });
+});
+
 describe("chips that ellipsize", () => {
   it("the target chip and a condition chip carry their full text as title", () => {
     expect($("[data-step=s1] .uc-target").title).toContain("btn-a-very-long-node-id-for-the-chip");

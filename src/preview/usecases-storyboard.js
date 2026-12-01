@@ -156,7 +156,7 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
       if (card && next.contains(card)) toggle(card.dataset.step);
     });
     next.addEventListener("focusin", (event) => {
-      const card = event.target.closest?.("[data-step]"); // a card (or the text inside it) reached by the keyboard comes into view: the canvas does not scroll, the block pans
+      const card = event.target.closest?.("[data-step], .sb-outcome"); // a card (or the text inside it, the outcome card too) reached by the keyboard comes into view: the canvas does not scroll, the block pans
       if (card && next.contains(card) && event.target.matches(":focus-visible")) flowZoom?.reveal(card);
     });
     next.addEventListener("keydown", (event) => {

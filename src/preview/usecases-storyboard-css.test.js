@@ -115,4 +115,13 @@ describe("the canvas layer", () => {
     expect(body(".sb-step-item")).toMatch(/align-self:\s*stretch/);
     expect(body('.sb-action[data-scroll="true"],\n.sb-outcome-text[data-scroll="true"]')).toMatch(/mask-image:[^;]*28px/);
   });
+
+  it("the no-screen placeholder stays inside its box at every zoom (CHR-1322)", () => {
+    expect(body(".sb-no-shot")).toMatch(/overflow:\s*hidden/);
+    const scaled = body('.sb-flow[data-scaled="true"] .sb-no-shot');
+    expect(scaled).toMatch(/--ui-sm:\s*12px/);
+    expect(scaled).toMatch(/--ui-xs:\s*11\.5px/);
+    expect(body(".sb-no-shot-detail")).toMatch(/line-clamp:\s*3/);
+    expect(body('.sb-flow[data-size="tiny"] .sb-step,\n.sb-flow[data-size="tiny"] .sb-outcome')).toMatch(/overflow:\s*hidden/);
+  });
 });

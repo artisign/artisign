@@ -352,8 +352,9 @@ const agentRegistry = createAgentRegistry();
 const canvasPresence = createPresenceLayer(agentLayerEl, { onFrame: true });
 const boardPresence = createPresenceLayer(boardAgentLayerEl, { onFrame: true });
 let agentPresenceTimer = null;
-/** The Board's node highlights, one per agent: screen, node ids, kind, when it ends and how to take it off. Applied again after a tile reloads. @type {Map<string, { screen: string, ids: string[], kind: "read" | "write", until: number, cleanup: () => void }>} */
+/** The Board's node highlights, one per agent: screen, node ids, kind and when it ends. Applied again after a tile reloads. @type {Map<string, { screen: string, ids: string[], kind: "read" | "write", until: number }>} */
 const boardHighlights = new Map();
+let boardHighlightCleanups = []; // what applyBoardHighlight put on the tiles
 let activityNodeHighlightCleanup = () => {}; // clears the current node-level read/write outline early (screen switch, a newer highlight superseding it)
 let activityScreenHighlightCleanup = () => {}; // same, for the whole-screen write-html highlight
 // A write's highlight waits for the re-render it caused (never landing on
@@ -1141,6 +1142,7 @@ function resetProjectState() {
   // resume for in the project we're leaving.
   activityFeed = [];
   agentRegistry.reset();
+  lastAgentNodes.clear();
   clearBoardHighlights();
   clearActivityHighlights();
   syncAgentPresence();
@@ -1604,32 +1606,60 @@ function highlightActivityInPlace(event) {
     scheduleActivityHighlight(target.name, event);
     if (event.kind === "read") applyPendingActivityHighlight(); // a write waits for its re-render
   } else if (currentView === "board") {
-    boardHighlights.get(agentKey(event.agent))?.cleanup();
-    boardHighlights.set(agentKey(event.agent), { screen: target.name, ids: event.tool === "write_html" ? [] : event.nodes.map((ref) => bareNodeId(ref)), kind: event.kind, until: Date.now() + highlightDurationMs(event.kind), cleanup: () => {} });
+    boardHighlights.set(agentKey(event.agent), { screen: target.name, ids: event.tool === "write_html" ? [] : event.nodes.map((ref) => bareNodeId(ref)), kind: event.kind, until: Date.now() + highlightDurationMs(event.kind) });
     applyBoardHighlight();
   }
 }
 
-/** Puts every agent's node highlight on its tile for what is left of its time; called again when a tile reloads (the write that caused it). */
+/**
+ * Puts the agents' node highlights on their tiles for what is left of their time; called again when a tile reloads (the write that caused it) and on every new call. One outline per node, from one saved original style: agents on the same node share it (a write wins over a read, the longest time wins), so no agent's outline can outlive the last one.
+ */
 function applyBoardHighlight() {
+  for (const cleanup of boardHighlightCleanups) cleanup();
+  boardHighlightCleanups = [];
+  /** @type {Map<string, { screen: string, id: string, kind: "read" | "write", left: number }>} */
+  const nodes = new Map();
   for (const [key, highlight] of boardHighlights) {
-    highlight.cleanup();
-    highlight.cleanup = () => {};
     const left = highlight.until - Date.now();
     if (left <= 0) {
       boardHighlights.delete(key);
       continue;
     }
-    if (currentView !== "board") continue;
-    const doc = board.commentGeometry().docOf(highlight.screen);
-    const ids = doc ? highlight.ids.filter((id) => doc.getElementById(id)) : [];
-    if (doc && ids.length > 0) highlight.cleanup = highlightNodes(doc, ids, highlight.kind, left);
+    for (const id of highlight.ids) {
+      const node = nodes.get(`${highlight.screen}|${id}`);
+      if (node) {
+        node.left = Math.max(node.left, left);
+        if (highlight.kind === "write") node.kind = "write";
+      } else nodes.set(`${highlight.screen}|${id}`, { screen: highlight.screen, id, kind: highlight.kind, left });
+    }
+  }
+  if (currentView !== "board") return;
+  const geometry = board.commentGeometry();
+  for (const { screen, id, kind, left } of nodes.values()) {
+    const doc = geometry.docOf(screen);
+    if (doc?.getElementById(id)) boardHighlightCleanups.push(highlightNodes(doc, [id], kind, left));
   }
 }
 
 function clearBoardHighlights() {
-  for (const highlight of boardHighlights.values()) highlight.cleanup();
+  for (const cleanup of boardHighlightCleanups) cleanup();
+  boardHighlightCleanups = [];
   boardHighlights.clear();
+}
+
+/** Where each agent last hung, per layer: while the node of its newest call is not rendered yet it stays there (or on the edge) and glides when the node lands, instead of fading out and in. @type {Map<string, { screen: string, id: string | null }>} */
+const lastAgentNodes = new Map();
+
+/** The node an agent's event stands for; while that is unknown, the node it was at on the same screen, else the whole screen's edge. */
+function nodeOrPrevious(layer, view, doc, now, screen) {
+  const key = `${layer}|${view.key}`;
+  const resolved = resolveEventNode(view.event, doc, now);
+  if (resolved) {
+    lastAgentNodes.set(key, { screen, id: resolved.id });
+    return resolved;
+  }
+  const previous = lastAgentNodes.get(key);
+  return { id: previous?.screen === screen ? previous.id : null };
 }
 
 /** The agents working on the open screen, each at its node (its top-left corner) or, for a call without a node, on the frame's top edge. */
@@ -1641,8 +1671,7 @@ function canvasPlacements(views, now) {
   for (const view of views) {
     const target = view.event.target;
     if (target?.kind !== "screen" || target.name !== currentScreen) continue;
-    const node = resolveEventNode(view.event, doc, now);
-    if (!node) continue; // the write's re-render has not brought the node yet
+    const node = nodeOrPrevious("canvas", view, doc, now, currentScreen);
     const rect = node.id ? (doc.getElementById(node.id)?.getBoundingClientRect() ?? null) : null;
     const badge = rect === null && view.variant === "writing" ? (6 + (activityScreenHighlightBadgeEl.offsetWidth || 56)) * box.scale : 0; // the "Updated" badge sits in the frame's top-right corner
     placements.push({ view, surface: `canvas:${currentScreen}`, anchorId: `${currentScreen}#${node.id ?? ""}`, where: node.id ? `${node.id} on ${currentScreen}` : `the whole screen of ${currentScreen}`, ...canvasPoint(box, rect, badge) });
@@ -1662,8 +1691,7 @@ function boardPlacements(views, now) {
     const doc = geometry.docOf(target.name);
     const card = board.tileCardCorner(target.name);
     if (!tile || !doc || !card) continue;
-    const node = resolveEventNode(view.event, doc, now);
-    if (!node) continue;
+    const node = nodeOrPrevious("board", view, doc, now, target.name);
     const rect = node.id ? (doc.getElementById(node.id)?.getBoundingClientRect() ?? null) : null;
     placements.push({ view, surface: "board", anchorId: `${target.name}#${node.id ?? ""}`, where: node.id ? `${node.id} on ${target.name}` : `the whole of ${target.name}`, ...boardPoint(geometry, tile, rect, { left: card.left - origin.left, top: card.top - origin.top }) });
   }

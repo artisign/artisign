@@ -163,7 +163,8 @@ export function createPresenceLayer(layerEl, { onFrame = false, reducedMotion = 
     rec.surface = spot.surface;
     if (rec.hopping) return; // the pending fade puts it at rec.spot, the newest
     if (sameAnchor) {
-      placeInstantly(rec); // the view moved under it (zoom, scroll, a re-render): never a glide
+      if (rec.el.dataset.glide) place(rec); // a glide is running: it retargets and keeps going, it never snaps
+      else placeInstantly(rec); // the view moved under it (zoom, scroll, a re-render): never a glide
       return;
     }
     if (sameSurface && !reducedMotion()) {

@@ -124,14 +124,25 @@ describe("the layer: movement", () => {
     expect(group.dataset.glide).toBeUndefined();
   });
 
-  it("a layout change under the same anchor (zoom, scroll, a re-render) moves it without a glide", () => {
+  it("a layout change under the same anchor (zoom, scroll, a re-render) moves it at once, without a glide", () => {
+    const l = layer();
+    l.render([spot("ux", "home#btn", 10, 10)]);
+    l.render([spot("ux", "home#btn", 12, 14)]);
+    expect(groups()[0].dataset.glide).toBeUndefined();
+    expect(groups()[0].style.translate).toBe("12px 14px");
+  });
+
+  it("a re-render at the same anchor during a glide retargets it and keeps the glide running", () => {
     const l = layer();
     l.render([spot("ux", "home#btn", 10, 10)]);
     l.render([spot("ux", "home#card", 200, 100)]); // glide starts...
-    l.render([spot("ux", "home#card", 220, 110)]); // ...and the view moves under it
+    vi.advanceTimersByTime(100);
+    l.render([spot("ux", "home#card", 220, 110)]); // ...a re-render or another agent's call syncs it
     const group = groups()[0];
-    expect(group.dataset.glide).toBeUndefined();
+    expect(group.dataset.glide).toBe("on");
     expect(group.style.translate).toBe("220px 110px");
+    vi.advanceTimersByTime(GLIDE_MS);
+    expect(group.dataset.glide).toBeUndefined();
   });
 
   it("a move to another surface fades out where it was, then in where it lands", () => {

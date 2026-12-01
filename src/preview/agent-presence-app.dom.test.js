@@ -192,14 +192,32 @@ describe("avatars on the open screen", () => {
     expect(canvasGroups()).toHaveLength(1);
   });
 
-  it("a write's node that the re-render has not brought yet waits for it, then shows", async () => {
+  it("a write's node that the re-render has not brought yet: the agent waits on the frame's edge, then moves to the node", async () => {
     await boot();
     call({ id: "b1", name: "ux" }, "patch_html", "write", "a", ["a.new-node"]);
-    expect(canvasGroups()).toHaveLength(0);
+    expect(labels(canvasGroups())).toEqual(["ux is writing the whole screen of a"]);
     $("#screen-frame").contentDocument.body.innerHTML = '<div id="root"><p id="new-node">N</p></div>';
     $("#screen-frame").dispatchEvent(new Event("load"));
     await flush();
     expect(labels(canvasGroups())).toEqual(["ux is writing new-node on a"]);
+  });
+
+  it("an agent that is placed and moves to a node the re-render has not brought yet stays put, and glides when it lands: one element, never gone", async () => {
+    await boot();
+    call({ id: "b1", name: "ux" }, "get_node", "read", "a", ["a.btn-a"]);
+    const element = canvasGroups()[0];
+    call({ id: "b1", name: "ux" }, "patch_html", "write", "a", ["a.new-node"]);
+    expect(document.querySelectorAll("#agent-layer .agent-presence")).toHaveLength(1);
+    expect(canvasGroups()[0]).toBe(element);
+    expect(element.dataset.fade).toBeUndefined();
+    expect(element.getAttribute("aria-label")).toBe("ux is writing btn-a on a"); // still at its old node
+    $("#screen-frame").contentDocument.body.innerHTML = '<div id="root"><p id="btn-a">A</p><p id="new-node">N</p></div>';
+    $("#screen-frame").dispatchEvent(new Event("load"));
+    await flush();
+    expect(canvasGroups()).toEqual([element]);
+    expect(element.getAttribute("aria-label")).toBe("ux is writing new-node on a");
+    expect(element.dataset.glide).toBe("on");
+    expect(element.dataset.fade).toBeUndefined();
   });
 
   it("two agents on one node show as one stack of two, not as a third avatar", async () => {
@@ -245,6 +263,37 @@ describe("avatars on the Board", () => {
     iframe.dispatchEvent(new Event("load"));
     await wait(120);
     expect(doc("a").getElementById("btn-a").getAttribute("style")).toContain("dashed #7c3aed");
+  });
+
+  it("an agent that moves to a tile node the tile has not rendered yet stays where it was and glides when it lands", async () => {
+    await boot();
+    await openBoard();
+    call({ id: "b1", name: "ux" }, "get_node", "read", "a", ["a.btn-a"]);
+    const element = boardGroups()[0];
+    call({ id: "b1", name: "ux" }, "patch_html", "write", "a", ["a.new-node"]);
+    expect(boardGroups()).toEqual([element]);
+    expect(element.dataset.fade).toBeUndefined();
+    const iframe = $('.board-tile[data-screen="a"] iframe');
+    iframe.contentDocument.body.innerHTML = '<div id="root"><p id="btn-a">A</p><p id="new-node">N</p></div>';
+    iframe.dispatchEvent(new Event("load"));
+    await wait(120);
+    expect(boardGroups()).toEqual([element]);
+    expect(element.getAttribute("aria-label")).toBe("ux is writing new-node on a");
+    expect(element.dataset.glide).toBe("on");
+  });
+
+  it("two agents' highlights on one Board node share it: when the older expires the outline stays for the newer, and none is left after the last", async () => {
+    await boot();
+    await openBoard();
+    const node = () => $('.board-tile[data-screen="a"] iframe').contentDocument.getElementById("btn-a");
+    expect(node().getAttribute("style")).toBeNull();
+    call({ id: "b1", name: "ux" }, "get_node", "read", "a", ["a.btn-a"]);
+    await wait(500);
+    call({ id: "b2", name: "builder" }, "get_node", "read", "a", ["a.btn-a"]);
+    await wait(900); // the first read's 1.2 s are over, the second's are not
+    expect(node().getAttribute("style")).toContain("solid #0d9488");
+    await wait(600); // both are over
+    expect(node().getAttribute("style")).toBeNull();
   });
 
   it("leaving the Board takes the avatars off with it", async () => {

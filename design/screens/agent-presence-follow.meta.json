@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Follow on, five agents.\n\n- With several agents, the view follows the agent of the most recent call. `agent-status` (`by-agent`) reads \"Following ux\" with that agent's avatar. Its roster row `roster-ux` is `followed`.\n- `presence-node`: ux reading the Orders title, with the read highlight. For CHR-1342.\n- `tab-usecases-presence`: pm and architect stacked under the Use Cases tab, centred under the label and straddling the pill's lower edge (Christian, 2026-12-01).\n- `tab-mockups-presence`: Claude Code writing a mockup. The avatar sits on the nav card's Mockups seg tab, because Mockups is not a top-bar view.\n- `st-checkout-presence`: builder's last call failed. The `failed` badge stays until that agent's next call; the roster row is `failed` and the feed entry is `by-agent-error`.\n- The tab, row and Agent bar items are for CHR-1343.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view"
+  ],
+  "variant_of": "agent-presence",
+  "variant_kind": "state"
+}

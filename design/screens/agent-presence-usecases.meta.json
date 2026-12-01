@@ -1,0 +1,11 @@
+{
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Use Cases view, use case `present-ticket-on-board` open, Follow off. Based on `usecases-storyboard`. Use cases have no node ids; the anchor is the element the target names.\n\n- `presence-uc-step` (+ `uc-step-highlight`): ux is writing step 2. The avatar and flag straddle the step card's top edge at its left padding. Only when the activity names the step (step id or index); otherwise the avatar straddles the case header (`uc-header`) top edge in the same way.\n- `presence-uc-persona`: builder is reading the persona Dana. The avatar sits after the persona's line in the Who cell. The same rule applies wherever that persona shows (a step actor, a pool card in Personas).\n- `presence-uc-data`: pm is reading the data object Board state. The avatar sits after its name in the outcome's Produces list; in the Data objects pool it sits on that object's card.\n- `presence-uc-subtab`: architect is writing the persona Ravi, which this case does not show. The avatar hangs under the Personas sub-view tab, with the same overlay rule as under a top-bar tab.\n- A different use case (not open) shows on its row in the use case list when the list is unfolded; with the list folded, on the `list-button`.\n- For CHR-1345 (`presence-uc-step`, `uc-step-highlight`, case header, `presence-uc-persona`, `presence-uc-data`: anchors in the open view) and CHR-1343 (`presence-uc-subtab`, use case list row and `list-button`: entry points).",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view",
+    "use-cases"
+  ],
+  "variant_of": "agent-presence",
+  "variant_kind": "state"
+}

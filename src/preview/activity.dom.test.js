@@ -2,7 +2,7 @@
 //
 // Smoke tests for renderActivityFeed's DOM output — the actual logic (wording, variants, formatting, the pause state machine) is tested directly in activity.test.js under the fast node environment; this file exists solely because rendering needs a real `document`.
 import { describe, it, expect, vi } from "vitest";
-import { renderActivityFeed } from "./activity.js";
+import { renderActivityFeed, fillActivityText, describeActivity } from "./activity.js";
 
 const screenEvent = (over = {}) => ({ tool: "get_node", kind: "read", ok: true, target: { kind: "screen", name: "checkout-cart" }, nodes: [], at: 0, ...over });
 
@@ -115,5 +115,36 @@ describe("renderActivityFeed", () => {
       expect(document.activeElement).toBe(rows[2]); // the entry that was second is third now
       expect(rows.map((b) => b.tabIndex)).toEqual([-1, -1, 0, -1]);
     });
+  });
+});
+
+describe("naming the agent (CHR-1343)", () => {
+  it("fillActivityText writes the agent in bold, then the words", () => {
+    const el = document.createElement("p");
+    fillActivityText(el, describeActivity(screenEvent({ tool: "write_html", kind: "write" }), { agent: "ux", progressive: true }));
+    expect(el.innerHTML).toBe("<b>ux</b> is writing <b>checkout-cart</b>");
+  });
+
+  it("a row with an agent shows its avatar in place of the icon and names it; a row without one is as before", () => {
+    const avatar = document.createElement("span");
+    avatar.className = "agent-avatar";
+    const feed = [screenEvent({ at: 1 }), screenEvent({ at: 0, tool: "write_html", kind: "write" })];
+    const { listEl } = render(feed, { agentOf: (event) => (event.at === 1 ? { name: "builder", avatar, live: true } : null) });
+    const [first, second] = [...listEl.querySelectorAll(".agent-activity")];
+    expect(first.dataset.by).toBe("agent");
+    expect(first.querySelector(".agent-activity-avatar .agent-avatar")).toBe(avatar);
+    expect(first.querySelector(".agent-activity-icon")).toBeNull();
+    expect(first.querySelector(".agent-activity-text").innerHTML).toBe("<b>builder</b> is reading <b>checkout-cart</b>");
+    expect(second.dataset.by).toBeUndefined();
+    expect(second.querySelector(".agent-activity-icon")).not.toBeNull();
+    expect(second.querySelector(".agent-activity-text").textContent).toBe("Wrote checkout-cart");
+  });
+
+  it("an agent row of a past call reads in the past tense, a failed one as a failure; a lone unnamed agent keeps the plain words", () => {
+    const mk = () => Object.assign(document.createElement("span"), { className: "agent-avatar" });
+    const { listEl } = render([screenEvent({ ok: false }), screenEvent({ tool: "write_html", kind: "write" }), screenEvent()], {
+      agentOf: (event) => (event.ok === false ? { name: "pm", avatar: mk() } : event.tool === "write_html" ? { name: "ux", avatar: mk() } : { name: undefined, avatar: mk() }),
+    });
+    expect([...listEl.querySelectorAll(".agent-activity-text")].map((t) => t.textContent)).toEqual(["pm could not read checkout-cart", "ux wrote checkout-cart", "Read checkout-cart"]);
   });
 });

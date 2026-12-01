@@ -154,7 +154,7 @@ function nodeLabel(event) {
 }
 
 /** The text of a feed row, in the design's words (`agent-activity`): "Wrote **home**", "Read the project", "Could not update **settings**". `name` is the one bold part.
- * @typedef {{ before: string, name: string | null, after: string }} ActivityText */
+ * @typedef {{ agent?: string, before: string, name: string | null, after: string }} ActivityText */
 
 const WROTE = ["Wrote", "Writing", "write"];
 const UPDATED = ["Updated", "Updating", "update"];
@@ -190,14 +190,8 @@ function verbFor(event) {
   return event.kind === "read" ? READ : UPDATED;
 }
 
-/**
- * The words of one feed row or of the live status: `progressive` gives "Writing home" (what the agent does now), otherwise "Wrote home" (what it did). A failed call says what failed ("Could not update settings", the daemon sends no reason); a call on a target that is gone says so.
- * @param {{ tool: string, kind: "read" | "write", ok: boolean, target: object | null, nodes: string[] }} event
- * @param {{ gone?: boolean, progressive?: boolean }} [options] `gone`: the target no longer exists
- * @returns {ActivityText}
- */
-export function describeActivity(event, { gone = false, progressive = false } = {}) {
-  const [past, ing, base] = verbFor(event);
+/** What a call is about, split for the words: `pre` ("mockup", "the design system tokens"), the bold `name` and what `post` follows it (", variant B", ", line-4"). */
+function subjectParts(event) {
   const target = event.target;
   let pre = "";
   let name = null;
@@ -220,10 +214,43 @@ export function describeActivity(event, { gone = false, progressive = false } = 
     const node = nodeLabel(event);
     post = node ? `, ${node}` : "";
   }
+  return { pre, name, post };
+}
+
+/**
+ * What a call is about, in words and without the verb ("checkout", "mockup onboarding", "the design system tokens"): what an avatar's label says it is at (CHR-1343).
+ * @param {{ tool: string, target: object | null, nodes: string[] }} event
+ * @returns {string}
+ */
+export function describeSubject(event) {
+  const { pre, name } = subjectParts(event);
+  return [pre, name].filter(Boolean).join(" ") || "the project";
+}
+
+/**
+ * The node (or step) a call touched, for the line under the live status ("New order button" is not known here, only its id): the one node id, else null.
+ * @param {{ tool: string, nodes: string[] }} event
+ * @returns {string | null}
+ */
+export function describeNode(event) {
+  return nodeLabel(event);
+}
+
+/**
+ * The words of one feed row or of the live status: `progressive` gives "Writing home" (what the agent does now), otherwise "Wrote home" (what it did). A failed call says what failed ("Could not update settings", the daemon sends no reason); a call on a target that is gone says so. With `agent` (CHR-1343) the words name who does it: "ux is writing home", "ux wrote home", "ux could not write home" (`agent` is the bold first part, `before` starts in lower case).
+ * @param {{ tool: string, kind: "read" | "write", ok: boolean, target: object | null, nodes: string[] }} event
+ * @param {{ gone?: boolean, progressive?: boolean, agent?: string }} [options] `gone`: the target no longer exists
+ * @returns {ActivityText}
+ */
+export function describeActivity(event, { gone = false, progressive = false, agent } = {}) {
+  const [past, ing, base] = verbFor(event);
+  const { pre, name, post } = subjectParts(event);
   const words = (verb) => [verb, pre].filter(Boolean).join(" ") + (name !== null ? " " : "");
-  if (!event.ok) return { before: words(`Could not ${base}`), name, after: post };
-  const suffix = gone && event.tool !== "delete_entity" ? `${post}, which no longer exists` : post;
-  return { before: words(progressive ? ing : past), name, after: suffix };
+  const named = agent !== undefined;
+  const verb = !event.ok ? `Could not ${base}` : progressive ? ing : past;
+  const text = !named ? words(verb) : words(!event.ok ? `could not ${base}` : progressive ? `is ${ing.toLowerCase()}` : past.toLowerCase());
+  const suffix = event.ok && gone && event.tool !== "delete_entity" ? `${post}, which no longer exists` : post;
+  return { ...(named ? { agent } : {}), before: text, name, after: suffix };
 }
 
 /** The visual variant of a feed row (design `agent-activity`): independent of anything but the event and whether its target is gone. */
@@ -307,8 +334,14 @@ export function followToggleClickAction(state) {
  * @param {HTMLElement} el
  * @param {ActivityText} text
  */
-export function fillActivityText(el, { before, name, after }) {
-  el.textContent = before;
+export function fillActivityText(el, { agent, before, name, after }) {
+  el.textContent = "";
+  if (agent !== undefined) {
+    const who = document.createElement("b");
+    who.textContent = agent;
+    el.append(who, " ");
+  }
+  el.append(before);
   if (name !== null) {
     const bold = document.createElement("b");
     bold.textContent = name;
@@ -325,9 +358,9 @@ const rowEvents = new WeakMap();
  * @param {HTMLElement} listEl the <ol>
  * @param {HTMLElement} emptyEl
  * @param {object[]} feed newest first — see pushActivityEntry
- * @param {{ exists: (event: object) => boolean, onSelect: (event: object) => void, now?: () => number }} options
+ * @param {{ exists: (event: object) => boolean, onSelect: (event: object) => void, now?: () => number, agentOf?: (event: object) => { name?: string, avatar: HTMLElement, live?: boolean } | null }} options `agentOf` (CHR-1343, design `agent-activity` by-agent): the agent of a row, with its avatar element; the row then names it ("ux read home") and shows the avatar in place of the icon
  */
-export function renderActivityFeed(listEl, emptyEl, feed, { exists, onSelect, now = Date.now }) {
+export function renderActivityFeed(listEl, emptyEl, feed, { exists, onSelect, now = Date.now, agentOf }) {
   // The feed re-renders on every call: the row that had the tab stop (or focus) keeps it, found again by its event.
   const current = /** @type {HTMLElement | null} */ (listEl.contains(document.activeElement) ? document.activeElement : listEl.querySelector('button.agent-activity[tabindex="0"]'));
   const keptEvent = current?.closest("button.agent-activity") ? rowEvents.get(/** @type {HTMLElement} */ (current.closest("button.agent-activity"))) : undefined;
@@ -352,17 +385,26 @@ export function renderActivityFeed(listEl, emptyEl, feed, { exists, onSelect, no
       rows.push(row);
     }
 
-    const icon = document.createElement("span");
-    icon.className = "agent-activity-icon icon";
-    icon.setAttribute("aria-hidden", "true");
-    icon.textContent = VARIANT_ICONS[variant];
-    row.appendChild(icon);
+    const by = agentOf?.(event) ?? null;
+    if (by) {
+      const seat = document.createElement("span");
+      seat.className = "agent-activity-avatar";
+      seat.append(by.avatar);
+      row.dataset.by = "agent";
+      row.appendChild(seat);
+    } else {
+      const icon = document.createElement("span");
+      icon.className = "agent-activity-icon icon";
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = VARIANT_ICONS[variant];
+      row.appendChild(icon);
+    }
 
     const main = document.createElement("span");
     main.className = "agent-activity-main";
     const text = document.createElement("span");
     text.className = "agent-activity-text";
-    fillActivityText(text, describeActivity(event, { gone: !stillThere }));
+    fillActivityText(text, describeActivity(event, by?.name !== undefined ? { gone: !stillThere, agent: by.name, progressive: by.live === true } : { gone: !stillThere }));
     main.appendChild(text);
     const time = document.createElement("time");
     time.className = "agent-activity-time";

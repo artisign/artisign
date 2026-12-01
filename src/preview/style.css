@@ -13063,3 +13063,214 @@ dialog.uc-float-dialog[data-dialog="object"] {
   pointer-events: auto;
   box-shadow: 0 0 0 2px var(--comment-ring);
 }
+
+/* CHR-1343 — agent avatars at the entry points around the open view and in the Agent bar (design `agent-presence`, `agent-presence-follow`, `agent-presence-mockups`, `agent-presence-usecases`, tag note chr-1340). An avatar group is a child of the row, tab or button it hangs on, an overlay that never changes the host's size, and never takes a click. */
+.agent-entry {
+  display: inline-flex;
+  align-items: center;
+  opacity: 1;
+  pointer-events: none;
+  transition: opacity var(--motion-agent-fade) var(--motion-ease-fade);
+}
+
+@starting-style {
+  .agent-entry {
+    opacity: 0;
+  }
+}
+
+.agent-entry .agent-avatar + .agent-avatar {
+  margin-left: calc(-1 * var(--space-xs));
+}
+
+/* At the right end of a list row (the screen list, the mockup list, the use case list), left of the variant count and the pin toggle; the name makes room for it. */
+.agent-entry[data-mode="row"] {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  right: calc(var(--space-md) + 30px);
+}
+
+.screen-item-row[data-agent-entry="row"] .screen-item-main {
+  margin-right: calc(var(--agent-entry-w, 24px) + 8px);
+}
+
+/* A row of the use case list: no count or pin on the right, so the group sits at the row's end, level with the title. */
+.uc-list-row > .agent-entry[data-mode="row"] {
+  right: var(--space-md);
+}
+
+.uc-list-row[data-agent-entry="row"] .uc-list-title {
+  margin-right: calc(var(--agent-entry-w, 24px) + 8px);
+}
+
+/* Hanging under a tab of another view: centred under its label, straddling the lower edge of the pill (design `tab-ds-presence`); tabs keep their size. */
+.view-tab-label {
+  position: relative;
+}
+
+.agent-entry[data-mode="under"] {
+  position: absolute;
+  z-index: 2;
+  top: 100%;
+  left: 50%;
+  margin-top: 2px;
+  translate: -50% 0;
+}
+
+.uc-view-tab {
+  position: relative;
+}
+
+/* On the corner of the nav card's Screens or Mockups tab (the agent works on the other list). */
+.seg-tab[data-agent-entry="corner"] {
+  position: relative;
+}
+
+.agent-entry[data-mode="corner"] {
+  position: absolute;
+  z-index: 2;
+  top: -12px;
+  right: -6px;
+}
+
+/* On the folded use case list button. */
+.agent-entry[data-mode="button"] {
+  position: absolute;
+  z-index: 2;
+  top: -8px;
+  right: -8px;
+}
+
+/* The Agent bar: the status box's avatar, the folded head's idle agents, the roster. */
+#agent-status-avatar {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+}
+
+#agent-status[data-agent="true"] #agent-status-dot {
+  display: none;
+}
+
+#agent-status[data-agent="true"] #agent-status-detail {
+  margin-left: 32px;
+}
+
+/* Only the folded head shows them (the unfolded bar lists every agent in its roster); with them the head's status loses its dot (design `agent-bar-folded` agents). */
+#agent-bar[data-collapsed="false"] .agent-folded-avatars,
+#agent-bar[data-idle-agents="true"] .agent-folded-dot {
+  display: none;
+}
+
+.agent-folded-avatars {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 0 var(--space-xs);
+}
+
+.agent-folded-avatars .agent-avatar + .agent-avatar {
+  margin-left: calc(-1 * var(--space-xs));
+}
+
+#agent-roster {
+  flex: none;
+  margin: 0;
+  padding: 0 var(--space-md);
+  list-style: none;
+}
+
+.agent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-sm);
+  border-radius: var(--radius-md);
+}
+
+.agent-row[data-variant="followed"] {
+  background: var(--chrome-agent-subtle);
+}
+
+.agent-row-avatar {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+}
+
+.agent-row-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.agent-row-name,
+.agent-row-status {
+  margin: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.agent-row-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  font-size: var(--ui-sm);
+  color: var(--chrome-text);
+}
+
+.agent-row-name b {
+  font-weight: 600;
+}
+
+.agent-row-client {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.agent-row-status {
+  margin-top: var(--space-2xs);
+  text-overflow: ellipsis;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.agent-row[data-variant="idle"] .agent-row-status {
+  color: var(--chrome-text-tertiary);
+}
+
+.agent-row[data-variant="failed"] .agent-row-status {
+  color: var(--chrome-error);
+}
+
+.agent-row-followed {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: var(--space-2xs);
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+  color: var(--chrome-agent);
+}
+
+.agent-row-followed .icon {
+  font-size: var(--size-icon-xs);
+  line-height: 1;
+}
+
+/* A feed row names its agent: the avatar takes the icon's place. */
+.agent-activity-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+
+.agent-activity[data-by="agent"][data-variant="deleted"] {
+  opacity: 0.6;
+}

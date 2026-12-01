@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { IDLE_AFTER_MS } from "./agent-bar.js";
 import { READ_HIGHLIGHT_MS, WRITE_HIGHLIGHT_MS, WRITE_RERENDER_GRACE_MS } from "./activity.js";
-import { agentKey, agentName, agentInitial, createAgentRegistry, agentView, nextViewChange, describeStack, buildSpots, AGENT_SLOTS } from "./agent-registry.js";
+import { agentKey, agentName, agentInitial, agentClientLine, createAgentRegistry, agentView, nextViewChange, describeStack, buildSpots, AGENT_SLOTS } from "./agent-registry.js";
 
 const ev = (agent, over = {}) => ({ tool: "get_node", kind: "read", ok: true, target: { kind: "screen", name: "home" }, nodes: [], at: 1000, agent, ...over });
 
@@ -170,5 +170,30 @@ describe("buildSpots", () => {
 
   it("carries the end alignment of a placement", () => {
     expect(buildSpots([at("a", 1000, { align: "end" })])[0].align).toBe("end");
+  });
+});
+
+describe("agentClientLine", () => {
+  const entries = (...agents) => {
+    const registry = createAgentRegistry();
+    for (const agent of agents) registry.record(ev(agent));
+    return registry.entries();
+  };
+
+  it("a role shows its client after the name", () => {
+    const [ux] = entries({ id: "b1", name: "ux", client: "Claude Code" });
+    expect(agentClientLine(ux, [ux])).toBe("Claude Code");
+  });
+
+  it("an agent that goes by its client has no second line, unless another agent goes by the same name: then its session id tells them apart", () => {
+    const alone = entries({ id: "3f2a1111", name: "Claude Code", client: "Claude Code" });
+    expect(agentClientLine(alone[0], alone)).toBe("");
+    const both = entries({ id: "3f2a1111", name: "Claude Code", client: "Claude Code" }, { id: "9c0b2222", name: "Claude Code", client: "Claude Code" });
+    expect(both.map((e) => agentClientLine(e, both))).toEqual(["session 3f2a", "session 9c0b"]);
+  });
+
+  it("says nothing for an agent without an identity", () => {
+    const [none] = entries(undefined);
+    expect(agentClientLine(none, [none])).toBe("");
   });
 });

@@ -60,6 +60,7 @@ import { applyFlowMode, updateFlowOverlay } from "./flows.js";
 import { bareNodeId } from "./comments.js";
 import { createAgentRegistry, agentKey, agentView, buildSpots, nextViewChange } from "./agent-registry.js";
 import { createPresenceLayer } from "./agent-presence.js";
+import { createEntryPresence, entryAnchor, placeLabel } from "./agent-entries.js";
 import { resolveEventNode, canvasPoint, boardPoint } from "./agent-anchors.js";
 import { createCommentCanvas, countRow, threadKind, commentTarget } from "./comment-canvas.js";
 import { createScreenHost, createMockupHost, createBoardHost } from "./comment-hosts.js";
@@ -78,6 +79,7 @@ import {
   followToggleClickAction,
   FOLLOW_OFF,
   WRITE_RERENDER_GRACE_MS,
+  describeSubject,
 } from "./activity.js";
 import { renderDesignSystem } from "./design-system.js";
 import { connectEvents } from "./sse.js";
@@ -351,6 +353,19 @@ let activityFeed = [];
 const agentRegistry = createAgentRegistry();
 const canvasPresence = createPresenceLayer(agentLayerEl, { onFrame: true });
 const boardPresence = createPresenceLayer(boardAgentLayerEl, { onFrame: true });
+// CHR-1343 — and the avatars of the entry points around the view that is open: nav card rows and tabs, the top-bar tabs, the Use Cases sub-view tabs and list.
+const entryPresence = createEntryPresence({
+  navScreensTab: navTabScreens,
+  navMockupsTab: navTabMockups,
+  screenListEl,
+  mockupListEl,
+  viewTab: (view) => [...viewTabs].find((tab) => tab.dataset.view === view) ?? null,
+  ucSubTab: (section) => document.getElementById(`uc-view-tab-${section}`),
+  ucListButton: () => document.getElementById("uc-list-button"), // built with the Use Cases controller, later than this
+  ucRow: (id) => [...document.querySelectorAll("#uc-list-card [data-key]")].find((row) => row.dataset.key === `c:${id}`) ?? null,
+  parentOfScreen: (name) => screens.find((s) => s.name === name)?.variant_of ?? null,
+});
+let useCasesReady = false; // the Use Cases controller exists (its callbacks can run while it is being built)
 let agentPresenceTimer = null;
 /** The Board's node highlights, one per agent: screen, node ids, kind and when it ends. Applied again after a tile reloads. @type {Map<string, { screen: string, ids: string[], kind: "read" | "write", until: number }>} */
 const boardHighlights = new Map();
@@ -770,6 +785,7 @@ const useCases = createUseCasesView({
     if (currentView === "usecases") syncRoute(); // the view is part of the URL: back and forward step through the views
   },
   onZoomChange: () => syncZoomUI(), // the storyboard's flow zoomed, or appeared or went (CHR-1307)
+  onPresenceChange: () => syncAgentPresence(), // CHR-1343: the open case, the section, the fold or the list rows moved: so do the entry avatars
   onCaseChange: () => {
     // CHR-1311: the Coverage tool applies while a case is open in the storyboard; its panel names that case.
     syncToolStates();
@@ -797,6 +813,7 @@ const useCases = createUseCasesView({
     if (node) handleInspectSelect(node, node); // an element-mapped frame opens the screen with that element selected (canvas outline)
   },
 });
+useCasesReady = true;
 
 /**
  * Pin/unpin one screen (CHR-624) — shared by the sidebar's pin button and
@@ -1552,13 +1569,22 @@ function currentActivityLists() {
 
 /** Re-draws the Agent bar — status, Follow, feed — from the current follow state, feed, connection and open view. The feed's rows look at the live screens/mockups lists (a target's existence changes independently of the feed itself — see activityTargetExists). */
 function renderAgentBar() {
-  board.setWritingScreen(writingScreen({ feed: activityFeed, connected: eventsConnected, now: Date.now() })); // the Board rings the screen the status box says is being written
+  const now = Date.now();
+  board.setWritingScreen(writingScreen({ feed: activityFeed, connected: eventsConnected, now })); // the Board rings the screen the status box says is being written
   const lists = currentActivityLists();
+  const ctx = entryContext();
   agentBar.render({
     feed: activityFeed,
     follow: followState,
     connected: eventsConnected,
+    now,
     exists: (event) => activityTargetExists(event, lists),
+    // CHR-1343: every agent with where it is — the roster's dashed seat says "on the canvas", "in the screen list", "in Design System" …
+    agents: agentRegistry.entries().map((entry) => {
+      const view = agentView(entry, now);
+      return { view, place: view.idle ? "idle" : placeLabel(entryAnchor(view.event, ctx), currentView) };
+    }),
+    entries: agentRegistry.entries(),
   });
 }
 
@@ -1707,11 +1733,39 @@ function syncAgentPresence() {
   const entries = agentRegistry.entries();
   const now = Date.now();
   const views = entries.map((entry) => agentView(entry, now)).filter((view) => !view.idle);
+  // CHR-1343: an agent that works on something this view does not show hangs on the nav card entry or the tab that leads there. Where the open view shows its target (`in-view`) the canvas and the Board draw it above, and the other views' own anchors come with CHR-1345.
+  const ctx = entryContext();
+  entryPresence.render(
+    views.flatMap((view) => {
+      const anchor = entryAnchor(view.event, ctx);
+      return anchor && anchor.place !== "in-view" ? [{ view, anchor, where: describeSubject(view.event) }] : [];
+    }),
+  );
   const onCanvas = views.length > 0 && currentView === "screens" && currentMockup === null && !screensStageEl.hidden;
   canvasPresence.render(onCanvas ? buildSpots(canvasPlacements(views, now)) : []);
   boardPresence.render(views.length > 0 && currentView === "board" ? buildSpots(boardPlacements(views, now)) : []);
   const next = nextViewChange(entries, now);
-  if (next !== null) agentPresenceTimer = setTimeout(syncAgentPresence, Math.max(next - now, 16));
+  if (next !== null) {
+    agentPresenceTimer = setTimeout(() => {
+      syncAgentPresence();
+      renderAgentBar(); // the roster follows a badge running out and an agent turning idle
+    }, Math.max(next - now, 16));
+  }
+}
+
+/** What the shell shows right now, for agent-entries.js `entryAnchor`. */
+function entryContext() {
+  return {
+    view: currentView,
+    navTab,
+    currentScreen,
+    currentMockup,
+    comparing: compare.isOn() && currentView === "screens" && currentMockup === null,
+    screenNames: screens.map((s) => s.name),
+    mockupNames: mockups.map((m) => m.name),
+    boardHasTile: (name) => currentView === "board" && board.commentGeometry().tiles.some((tile) => tile.screen === name),
+    useCases: useCasesReady && currentView === "usecases" ? useCases.presence() : null,
+  };
 }
 
 /** Holds `event` (or clears the hold for null) until the lists catch up — the next change/list refresh calls flushHeldFollowEvent; after WRITE_RERENDER_GRACE_MS it is dropped. */
@@ -2208,6 +2262,7 @@ function refreshSidebar() {
   syncPanelContext();
   renderBoardStatus();
   renderAgentBar(); // a feed row's target may have appeared or gone, and the Board's screen count moves with the list
+  syncAgentPresence(); // the rows are new: their avatars hang on them again
   revealPendingTreeGroup();
 }
 

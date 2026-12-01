@@ -96,6 +96,19 @@ export function createAgentRegistry() {
  */
 
 /**
+ * The small line after an agent's name in the Agent bar's roster (design `agent-row`): its client ("Claude Code") when it has a role; for an agent known only by its client, the session id, but only when another agent goes by the same name.
+ * @param {AgentEntry} entry
+ * @param {AgentEntry[]} entries everyone seen in this session
+ * @returns {string}
+ */
+export function agentClientLine(entry, entries) {
+  const agent = entry.last.agent;
+  if (agent?.name && agent.client && agent.name !== agent.client) return agent.client;
+  const twin = entries.some((other) => other !== entry && other.name === entry.name);
+  return twin && agent?.id ? `session ${agent.id.slice(0, 4)}` : "";
+}
+
+/**
  * What an agent looks like at `now` (design `agent-avatar` states): the badge of its latest call shows for as long as the
  * node highlight does, a failed call's "!" until the agent's next call; the agent is idle once its latest call is older than
  * the Agent bar's idle time (so it leaves the canvas and rests in the bar).

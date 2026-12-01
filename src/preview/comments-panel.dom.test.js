@@ -43,6 +43,40 @@ describe("panelRows", () => {
   });
 });
 
+describe("card comments (CHR-1328)", () => {
+  const cardThreads = [
+    { id: "c1", item: "use_case:loan", node_id: "use_case:loan/borrow", author: "human", status: "open", detached: false },
+    { id: "c2", item: "persona:ana", node_id: "persona:gone", author: "agent", agent: "ux-agent", status: "open", detached: true },
+  ];
+  const cardComments = [
+    { id: "c1", text: "Who confirms?", author: "human", parent_id: null, ts: at(5) },
+    { id: "c2", text: "Deleted", author: "agent", agent: "ux-agent", parent_id: null, ts: at(9) },
+  ];
+  const labelOf = (ref) => ({ "use_case:loan/borrow": "Step 2 · Librarian" })[ref] ?? ref;
+
+  it("the node chip names the card; a detached thread keeps its raw anchor", () => {
+    const rows = panelRows(cardThreads, cardComments, "open", { now: NOW, nodeLabel: labelOf });
+    expect(rows.map((r) => [r.id, r.node, r.kind])).toEqual([["c2", "persona:gone", "detached"], ["c1", "Step 2 · Librarian", "open"]]);
+    expect(rows[1].label).toBe("Comment 1 on Step 2 · Librarian");
+  });
+
+  it("uses the cards' words on the foot line", () => {
+    expect(panelFootText([{ kind: "open" }], "open", { cards: true })).toBe("Select a thread to show its card on the canvas. Reply and resolve in its popover.");
+    expect(panelFootText([{ kind: "detached" }], "open", { cards: true })).toBe("Detached threads lost their card. Open one to move it or resolve it.");
+  });
+
+  it("renders the readable name in the chip, the raw ref struck through for a detached thread", () => {
+    document.body.innerHTML = `<button id="to"></button><button id="tr"></button><span id="co"></span><span id="cr"></span><ul id="list"></ul><p id="empty"></p><p id="foot"></p>`;
+    const els = { tabOpenEl: document.getElementById("to"), tabResolvedEl: document.getElementById("tr"), countOpenEl: document.getElementById("co"), countResolvedEl: document.getElementById("cr"), listEl: document.getElementById("list"), emptyEl: document.getElementById("empty"), footEl: document.getElementById("foot") };
+    renderCommentsPanel(els, { threads: cardThreads, comments: cardComments, tab: "open", activeId: null, onOpen: () => {}, nodeLabel: labelOf });
+    const chips = [...document.querySelectorAll(".comment-row-node")];
+    expect(chips.map((c) => c.textContent)).toEqual(["persona:gone", "Step 2 · Librarian"]);
+    expect(chips[0].classList.contains("is-detached")).toBe(true);
+    expect(chips[1].classList.contains("is-detached")).toBe(false);
+    expect(els.footEl.textContent).toBe("Detached threads lost their card. Open one to move it or resolve it.");
+  });
+});
+
 describe("panelFootText", () => {
   it("explains what a row does, and what detached means when there is one", () => {
     expect(panelFootText([{ kind: "open" }], "open")).toBe("Select a thread to open it on the canvas. Reply and resolve in its popover.");

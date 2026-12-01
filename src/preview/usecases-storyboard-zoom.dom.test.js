@@ -284,6 +284,24 @@ describe("the block on the canvas (CHR-1319)", () => {
     expect(state.scale).toBeCloseTo(0.5, 3);
   });
 
+  it("focusing a card (a comment's card, CHR-1328) zooms a smaller view to 100 % and pins it there; a larger zoom stays", () => {
+    const root = mount(longFlow);
+    expect(board.zoom.state().zoom).toBe("fit");
+    const card = $('[data-step="s3"]', root);
+    const box = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return this === root ? box(0, 0, 1440, 900) : this === card ? box(600, 300, 100, 50) : this.classList.contains("sb") ? box(100, 100, 100, 100) : box(0, 0, 0, 0);
+    });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
+      return this.classList.contains("sb") ? 1000 : 0;
+    });
+    board.focusOn(card);
+    expect(board.zoom.state()).toMatchObject({ scale: 1, manual: 1 });
+    board.zoom.set(1.5);
+    board.focusOn(card);
+    expect(board.zoom.state().scale).toBe(1.5);
+  });
+
   it("wheel and press over an exempt panel (the World panel) leave the block alone", () => {
     const root = mount(longFlow);
     const panel = document.createElement("div");

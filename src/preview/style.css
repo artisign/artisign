@@ -6684,6 +6684,7 @@ li.has-compare > .screen-item {
 /* CHR-1252 — comment mode's banner (above the zoom pill; the tools are in the side tool bar, CHR-1268). */
 #comment-banner,
 #board-comment-banner,
+#usecases-comment-banner,
 #board-inspect-hint {
   position: absolute;
   top: auto;
@@ -6731,18 +6732,21 @@ li.has-compare > .screen-item {
 
 #comment-banner[hidden],
 #board-comment-banner[hidden],
+#usecases-comment-banner[hidden],
 #board-inspect-hint[hidden] {
   display: none;
 }
 
 #comment-banner .icon,
 #board-comment-banner .icon,
+#usecases-comment-banner .icon,
 #board-inspect-hint .icon {
   font-size: var(--size-icon-sm);
 }
 
 #comment-banner kbd,
-#board-comment-banner kbd {
+#board-comment-banner kbd,
+#usecases-comment-banner kbd {
   padding: 0 5px;
   border-radius: var(--radius-xs);
   background: color-mix(in srgb, var(--chrome-comment-text) 10%, transparent);
@@ -12828,4 +12832,67 @@ dialog.uc-float-dialog[data-dialog="object"] {
 
 .uc-float-dialog .uc-field-add {
   align-self: flex-start;
+}
+
+/* ---------------------------------------------------------------------------
+   CHR-1328 — comments on the cards of the four Use Cases views (design usecases-comments*, tag chr-1336).
+   #usecases-comment-layer covers #usecases-view (clipped to it, never transformed): the pins, the count dots, the outlines and the popover are placed from each card's own on-screen rect, so they follow pan and zoom.
+   The cards are whole boxes: the outlines take the design's `card` variants of comment-hover-outline (16px corners, a 2px gap), and a card's label is the readable name in the chip.
+   --------------------------------------------------------------------------- */
+#usecases-comment-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  z-index: 6;
+  pointer-events: none;
+}
+
+#usecases-comment-layer[hidden] {
+  display: none;
+}
+
+.comment-hover-outline[data-variant="card"] {
+  outline-offset: 2px;
+  background: color-mix(in srgb, var(--comment-human) 22%, transparent);
+  border-radius: var(--radius-frame);
+}
+
+.comment-hover-outline[data-variant="card"][data-label]::after {
+  left: 0;
+  bottom: calc(100% + 8px);
+  max-width: 360px; /* a long name gives way, never the kind in front of it */
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comment-target-outline[data-variant="card"] {
+  outline-offset: 2px;
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--comment-human) 70%, transparent);
+  border-radius: var(--radius-frame);
+}
+
+.comment-target-outline[data-variant="card"][data-kind="agent"] {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--comment-agent) 70%, transparent);
+}
+
+/* In comment mode a card's screen shot (a frame inside the card) must not take the pointer: the card is the target. */
+#usecases-view[data-comment-mode] iframe {
+  pointer-events: none;
+}
+
+/* Comment mode: the threads already there step back (the hover and the new thread are the foreground). */
+#usecases-view[data-comment-mode] :is(.comment-pin, .comment-pin-dot):not([data-active="true"]) {
+  opacity: 0.45;
+}
+
+/* Zoomed out far enough that the pins would crowd the cards: one count dot on each card's top-right corner (the count chip, round). */
+.comment-count-chip.comment-pin-dot {
+  position: absolute;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border-radius: 50%;
+  pointer-events: auto;
+  box-shadow: 0 0 0 2px var(--comment-ring);
 }

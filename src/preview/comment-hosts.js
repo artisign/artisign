@@ -11,6 +11,11 @@
 // false` — no pick-an-element flow; `noun` — what a frame is called in a
 // sentence (default "variant"); `numberPerFrame` — a thread is numbered among
 // its own frame's; `lockedHint` — what the popover says where writing is off.
+// A card host (CHR-1328, the Use Cases views) adds: `cards` — the words say "card";
+// `domId` — a thread's node id is its anchor ref as stored; `nodeLabel` — a readable
+// name for an anchor; `pinSpot` — where the pin of a card sits; `dots` — far out,
+// one count dot per card replaces the pins; and per frame `whole` — the box that
+// stands for "the whole frame" (where a detached pin hangs).
 
 import { commentTarget, mockupCommentTarget } from "./comment-canvas.js";
 import { TOOL_MIN_ZOOM } from "./board.js";
@@ -25,6 +30,7 @@ import { tileScale } from "./tile-hit.js";
  *   box: () => { left: number, top: number, width: number, height: number, scale: number } | null,
  *   pick: (target: EventTarget | null, doc: Document) => { el: Element | null, id: string | null } | null,
  *   hoverLabel: (hit: { el: Element | null, id: string | null }) => string,
+ *   whole?: () => { left: number, top: number, width: number, height: number, scale: number } | null,
  * }} CommentFrame
  * @typedef {{
  *   layerEl: HTMLElement,
@@ -36,6 +42,11 @@ import { tileScale } from "./tile-hit.js";
  *   noun?: string,
  *   numberPerFrame?: boolean,
  *   lockedHint?: string,
+ *   cards?: boolean,
+ *   domId?: (nodeId: string | null) => string | null,
+ *   nodeLabel?: (ref: string) => string,
+ *   pinSpot?: (box: Rect, index: number, domId: string | null) => { x: number, y: number },
+ *   dots?: () => boolean,
  *   frames: () => CommentFrame[],
  *   view: () => Rect,
  * }} CommentHost
@@ -147,6 +158,69 @@ export function createBoardHost({ layerEl, stageEl, getFrames, getZoom }) {
     view() {
       const r = layerEl.getBoundingClientRect();
       return { left: 0, top: 0, right: r.width, bottom: r.height };
+    },
+  };
+}
+
+/**
+ * The Use Cases views (CHR-1328): the cards are elements of the PARENT document (the storyboard, the pool pages), so the frame's "document" is a lookup from a card's anchor ref to its element, and `box()` is the layer's own offset — `getBoundingClientRect()` of the real card minus the layer's origin lands in layer coordinates (scale 1: the canvas transform is already in the rect). A thread's `node_id` is the anchor ref as stored; the ref is the "id" the controller keeps.
+ * @param {{
+ *   layerEl: HTMLElement,
+ *   stageEl: HTMLElement,
+ *   findCard: (anchor: string) => Element | null,
+ *   labelOf: (anchor: string) => string,
+ *   headerEl: () => Element | null,
+ *   dots: () => boolean,
+ *   freeRight?: () => number | null,
+ *   freeTop?: () => number | null,
+ *   modeText?: string,
+ * }} deps `findCard`: the card of an anchor in what is on screen; `labelOf`: its readable name ("Step 2 · System"); `headerEl`: the part of the view a detached pin hangs off (the case header, the pool header); `dots`: the view is zoomed far out; `freeRight`: the window x where the right column starts (the view runs under it, a popover must not); `freeTop`: the window y below the top bar and the view switch
+ * @returns {CommentHost}
+ */
+export function createCardHost({ layerEl, stageEl, findCard, labelOf, headerEl, dots, freeRight = () => null, freeTop = () => null, modeText = "Comment mode: click a card to start a thread" }) {
+  const origin = () => layerEl.getBoundingClientRect();
+  /** @type {CommentFrame} */
+  const frame = {
+    key: null,
+    label: null,
+    getDoc: () => /** @type {Document} */ (/** @type {unknown} */ ({ getElementById: (anchor) => findCard(anchor) })),
+    box() {
+      const o = origin();
+      return { left: -o.left, top: -o.top, width: o.width, height: o.height, scale: 1 };
+    },
+    whole() {
+      const o = origin();
+      const r = headerEl()?.getBoundingClientRect();
+      return r ? { left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height, scale: 1 } : { left: 0, top: 0, width: o.width, height: o.height, scale: 1 };
+    },
+    pick: () => null, // the controller is fed by usecases-comments.js's own pointer listeners
+    hoverLabel: (hit) => (hit.id ? labelOf(hit.id) : ""),
+  };
+  return {
+    layerEl,
+    stageEl,
+    cards: true,
+    modeText,
+    noun: "view",
+    domId: (nodeId) => nodeId,
+    nodeLabel: labelOf,
+    dots,
+    // 24 px pin centred on the card's top-right corner, more threads in a line leftward 28 px apart; a table row takes it inside its trailing end, vertically centred.
+    pinSpot(box, index, domId) {
+      if (domId && /^(entity|relationship_type):/.test(domId)) {
+        const el = findCard(domId);
+        const region = el?.closest(".uc-ps-table")?.getBoundingClientRect();
+        const clip = region ? region.right - origin().left : box.right;
+        return { x: Math.min(box.right, clip) - 20 - index * 28, y: (box.top + box.bottom) / 2 };
+      }
+      return { x: box.right - index * 28, y: box.top };
+    },
+    frames: () => [frame],
+    view() {
+      const r = origin();
+      const edge = freeRight();
+      const top = freeTop();
+      return { left: 0, top: top === null ? 0 : Math.max(0, top - r.top),  right: edge === null ? r.width : Math.min(r.width, edge - r.left - 8), bottom: r.height };
     },
   };
 }

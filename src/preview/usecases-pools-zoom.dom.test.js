@@ -180,4 +180,35 @@ describe("pools zoom, review round 1", () => {
     expect(el.style.transform).toBe("translate(0px, -174px)"); // its bottom (1000) lands at the free area's bottom line (900 - 74 = 826)
     expect(typeof zoom.state().manual).toBe("number");
   });
+
+  describe("focusing a card (CHR-1328)", () => {
+    const card = (el) => {
+      const c = document.createElement("div");
+      c.getBoundingClientRect = () => ({ left: 600, right: 700, top: 300, bottom: 350, width: 100, height: 50, x: 600, y: 300 });
+      el.append(c);
+      return c;
+    };
+
+    it("brings the card to the middle of the free area and pins the view there", () => {
+      const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+      const el = block();
+      zoom.attach("personas", el);
+      zoom.focusOn(card(el));
+      // the free area is x 352-1160, y 122-826: its middle (756, 474) minus the card's (650, 325)
+      expect(el.style.transform).toBe("translate(106px, 149px)");
+      expect(zoom.state()).toMatchObject({ scale: 1, manual: 1 });
+    });
+
+    it("zooms a smaller view to 100 %, and keeps a larger one", () => {
+      const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+      const el = block();
+      zoom.attach("personas", el);
+      zoom.set(0.5);
+      zoom.focusOn(card(el));
+      expect(zoom.state().scale).toBe(1);
+      zoom.set(1.5);
+      zoom.focusOn(card(el));
+      expect(zoom.state().scale).toBe(1.5);
+    });
+  });
 });

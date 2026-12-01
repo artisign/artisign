@@ -31,7 +31,7 @@ const KEEP_VISIBLE = 120;
 // The bottom of the free area: the zoom pill (18 px from the window's bottom, 40 px high) and a 16 px margin above it.
 const BOTTOM_BAND = 74;
 // Panels inside the block that scroll or select on their own (the World panel, the menus): the canvas leaves pointer and wheel there, like the comment layer on Screens and the Board.
-const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog], [data-scroll=true]"; // data-scroll: card text that scrolls inside its card (CHR-1322)
+const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog], [data-scroll=true], #usecases-comment-layer *"; // data-scroll: card text that scrolls inside its card (CHR-1322)
 
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
@@ -212,6 +212,25 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     move(dx, dy);
   }
 
+  /**
+   * Brings a card to the middle of the free area at 100 %, or at the zoom the human is already at when that is larger (a comment's card, CHR-1328). The view stays where the card puts it, as after a pan by hand. There is no animation: the move is one jump, which is also what reduced motion asks for.
+   * @param {Element} el
+   */
+  function focusOn(el) {
+    const area = freeArea();
+    if (!area.known) return;
+    const before = el.getBoundingClientRect();
+    if (scale < 1) zoomTo(1, before.left + before.width / 2, before.top + before.height / 2);
+    else if (typeof manual !== "number") {
+      manual = scale;
+      fitting = false;
+      notify();
+    }
+    // The text counter-scale may have moved the card with the zoom: measure again, then centre it.
+    const rect = el.getBoundingClientRect();
+    move((area.left + area.right) / 2 - (rect.left + rect.width / 2), (area.top + area.bottom) / 2 - (rect.top + rect.height / 2));
+  }
+
   const input = createCanvasInput({
     surfaceEl,
     isToolActive: () => false,
@@ -251,6 +270,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     refit,
     zoomAt,
     reveal,
+    focusOn,
     /** @param {"fit" | number} zoom what the pill, a key or a preset asks for (a scale, 1 = 100 %); a scale zooms around the centre of the free area */
     set(zoom) {
       if (zoom === "fit") {

@@ -81,7 +81,12 @@ export function toolStates(where) {
 }
 
 function viewToolStates({ view, showMockup, comparing, hasScreen, board }) {
-  if (view === "usecases" || view === "design-system") {
+  if (view === "usecases") {
+    // CHR-1328: the cards of the four Use Cases views take comments; the other tools have no counterpart there.
+    const reason = "Not available in this view";
+    return { comment: OK, inspect: no(reason), notes: no(reason), comments: OK, flow: no(reason) };
+  }
+  if (view === "design-system") {
     const reason = "Not available in this view";
     return { comment: no(reason), inspect: no(reason), notes: no(reason), comments: no(reason), flow: no(reason) };
   }

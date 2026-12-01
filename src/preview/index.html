@@ -264,7 +264,11 @@
           <div id="mockup-comment-layer" hidden></div>
           <div id="design-system-view" class="main-view" hidden></div>
           <!-- Use Cases tab (see the use-case spec): built by usecases.js, filled only after the tab is first opened. Its own list panel lives inside; the Screens card is hidden while it shows. -->
-          <div id="usecases-view" class="main-view" hidden></div>
+          <div id="usecases-view" class="main-view" hidden>
+            <!-- CHR-1328: comments on the cards of the four Use Cases views — pins, count dots, the popover and the hover outline in the PARENT document, over the canvas, placed from each card's own rect (usecases-comments.js); comment mode's banner is added here too. -->
+            <div id="usecases-comment-layer" hidden></div>
+            <div id="usecases-comment-banner" role="status" hidden></div>
+          </div>
           <div id="board-view" class="main-view" hidden>
             <!--
               CHR-1271: the Board's controls live in the shell like everywhere else — zoom in the zoom pill (Fit all, the 5%-200% slider), the toggles in the tool bar, the filter result and Clear pins in the left card. The surface below is only the canvas.

@@ -1,0 +1,9 @@
+{
+  "notes": "CHR-1331 (for CHR-1322). The storyboard with deliberately long text (library case). Spec: tag note `chr-1322`.\n\n- **Equal row height, with a maximum.** Steps 1–3 and the outcome share the height of the tallest card in the row (`#flow-row` is a flex row with `align-items: stretch`), capped at `$size.uc-card-max` (420px). Step 1 is short, so its shot keeps its place under the text and its foot sits at the bottom of the card.\n- **Scroll inside the card.** Step 3 (`data-variant=\"scroll\"`) has more text than fits: the action scrolls inside the card with a thin scrollbar and a fade at the bottom edge. Wheel over that text scrolls the text, not the canvas.\n- **Footers inside.** Step 1: fork hint and element chip on two lines. Step 3: both rejoin hints and the element chip wrap inside the card.\n- **Code chips.** Target chips ellipsize the screen name and keep `› node` visible; hover (`title`) shows the full `screen › node`. The long condition key in 1A ellipsizes in its chip, `title` has the full condition.\n- **Branch lanes.** 1A: wrapped title, single wide step with an ellipsized actor, a rejoin note over three lines. 1B: two stacked steps of different length share their height.\n\nConnectors (fork line, bracket) follow the real card bottom; the builder positions them from the measured row height, not a fixed top.",
+  "tags": [
+    "chr-1331",
+    "chr-1322"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "state"
+}

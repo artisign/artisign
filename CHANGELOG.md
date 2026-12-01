@@ -12,9 +12,9 @@ A redesigned browser preview, comments on any element, and agents that show up a
 
 ### Features
 
+- **Redesigned preview:** the whole browser preview has a new design, with a floating layout, a tool bar, a left card for screens and mockups, and one right-hand column for the Agent bar and panels. The view keys are now 1 Screens, 2 Board, 3 Design System, 4 Use Cases.
 - **Comments on elements:** pin a comment thread to any element on a screen, a mockup variant or a use-case card, and reply, resolve or @-mention an agent right there. Agents can start threads too, with the new `create_comment` tool.
 - **Agent avatars:** every working agent shows as an avatar at the element it is reading or writing. Several agents are told apart by colour and name.
-- **New preview shell:** the browser preview has a new floating layout with a tool bar, a left card for screens and mockups, and one right-hand column for the Agent bar and panels. The view keys are now 1 Screens, 2 Board, 3 Design System, 4 Use Cases.
 - **Use cases as a storyboard:** a use case opens as a storyboard of step cards, with a Coverage panel that shows which persona and world traits it covers. Personas, World and Data objects get pages of their own.
 - **Links inside components:** links inside a component, such as the tabs of a tab bar, can now navigate.
 

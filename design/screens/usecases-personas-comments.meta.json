@@ -1,0 +1,8 @@
+{
+  "notes": "Comments on the Personas pool. Pane scope \"Personas\"; numbering is per pool view.\n\n- Anchors: persona card `persona:<id>`, dimension cell `dimension:<id>` (persona-scoped and the constellation-scoped cell alike).\n- The dashed \"Project size\" cell is the starting-world cell (a constellation-scoped dimension shown here for reference). It is commentable as `dimension:project-size`; the same thread shows on the Project size cell in World. There is no separate whole-section anchor.\n- Thread 3 is an agent question on that cell (agent-active pin, card-target-agent outline, agent popover).\n- Labels: Persona · Dana, Dimension · Actor type, Dimension · Project size.",
+  "tags": [
+    "chr-1336"
+  ],
+  "variant_of": "usecases-personas",
+  "variant_kind": "state"
+}

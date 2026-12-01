@@ -1,0 +1,8 @@
+{
+  "notes": "Comments on use case cards, colours setting off (default). Comments pane open (M), scoped to the open use case; numbering restarts per case.\n\n- Anchors: case header `use_case:<id>`, step `use_case:<id>/<step-id>`, outcome `use_case:<id>/field:outcome`, branch lane `use_case:<id>/branch:<id>`, branch step `use_case:<id>/<step-id>` (step ids share one namespace).\n- Pane rows show the readable label in the node chip: Case header, Step 2 · System, Outcome, Branch 1A, Step 1A.1 · System.\n- Thread 2 was opened by ux-agent as a question (agent-selected row, agent-active pin, agent popover, card-target-agent outline on the step card).\n- Selecting a row pans and zooms the canvas to the card (100%, or keeps a higher zoom), opens its popover and outlines the card. Reduced motion jumps.\n- Pins sit centred on the card's top-right corner; more threads on one card line up leftward along the top edge, 28px apart.",
+  "tags": [
+    "chr-1336"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "state"
+}

@@ -11,6 +11,7 @@ import { createStoryboard } from "./usecases-storyboard.js";
 import { renderCoverage } from "./usecases-coverage.js";
 import { createStepDrawer } from "./usecases-drawer.js";
 import { createViewSwitch, viewCounts } from "./usecases-view-switch.js";
+import { createPoolsZoom } from "./usecases-pools-zoom.js";
 import { poolCounts } from "./usecases-pool-shell.js";
 import { createListCard } from "./usecases-list-card.js";
 import { createObjectPool } from "./usecases-object-pool.js";
@@ -133,6 +134,8 @@ export function createUseCasesView(options) {
   });
   // CHR-1327: the way between the four views, a pill under the view tabs. It floats in the app shell (centred on the window like the view tabs), not in this view.
   const viewSwitch = createViewSwitch({ parent: options.viewSwitchParent ?? rootEl.parentElement ?? rootEl, before: options.viewSwitchBefore ?? null, onGo: (next) => setSection(next, { focus: false }) });
+  // CHR-1326: the pools lie on the same free-moving canvas as the use case; each pool keeps its own zoom and pan for the session.
+  const poolsZoom = createPoolsZoom({ surfaceEl: rootEl, onChange: () => options.onZoomChange?.() });
   const casesPanelEl = h("div", { class: "uc-side-panel uc-list-panel", dataset: { section: "cases" } });
   listCard.bodyEl.append(casesPanelEl);
 
@@ -797,7 +800,9 @@ export function createUseCasesView(options) {
     addButton.setAttribute("aria-disabled", paused ? "true" : "false");
     addButton.dataset.tooltip = paused || addButton.getAttribute("aria-label");
     renderProblems();
+    if (!isPoolSection()) poolsZoom.detach();
     if (loadProblem() && section !== "world") {
+      poolsZoom.detach();
       renderPersonas(); // while there is a problem these only say so in their sidebars
       renderObjects();
       return renderLoadProblem(content, { message: loadProblem(), onRetry: retry });
@@ -814,6 +819,13 @@ export function createUseCasesView(options) {
     if (detail.error) return content.replaceChildren(h("div", { class: "uc-placeholder" }, h("p", null, detail.error)));
     storyboard.show({ ...detailCtx(), project, keepOpen: drawer?.pinned() === true });
     syncDrawer();
+  }
+
+  const isPoolSection = () => section === "personas" || section === "world" || section === "objects";
+
+  /** A pool page is on screen (the canvas has a block to zoom). */
+  function poolOnScreen() {
+    return visible && isPoolSection() && content.querySelector(".uc-pool-page") !== null;
   }
 
   /** A case is on screen in the storyboard, the list folded or not. */
@@ -841,6 +853,11 @@ export function createUseCasesView(options) {
     }
   }
 
+  /** The pool page just drawn is the block the canvas moves (its zoom and pan are the pool's own). */
+  function attachPoolBlock() {
+    poolsZoom.attach(section, visible ? content.querySelector(".uc-pool-page") : null);
+  }
+
   function renderPersonas() {
     const problem = Boolean(loadProblem());
     personaPool.renderNav({ problem, paused: pausedReason() });
@@ -848,6 +865,7 @@ export function createUseCasesView(options) {
     if (section === "personas" && !problem) {
       personaPool.renderPage(content, { usage: pool.usage });
       markPaused(content);
+      attachPoolBlock();
     }
   }
 
@@ -858,6 +876,7 @@ export function createUseCasesView(options) {
     if (section === "objects" && !problem) {
       objectPool.renderPage(content);
       markPaused(content);
+      attachPoolBlock();
     }
   }
 
@@ -867,6 +886,7 @@ export function createUseCasesView(options) {
     if (section === "world") {
       worldPool.renderPage(content, { error: pool.worldError });
       markPaused(content);
+      attachPoolBlock();
     }
   }
 
@@ -1135,6 +1155,7 @@ export function createUseCasesView(options) {
       personaPool.setShown(section === "personas");
       worldPool.setShown(section === "world");
       objectPool.setShown(section === "objects");
+      if (isPoolSection() && content.querySelector(".uc-pool-page")) attachPoolBlock(); // back on the tab: the pool's block is the canvas again
       project = options.getProject();
       if (project && loadedFor !== project) await start();
     },
@@ -1143,6 +1164,7 @@ export function createUseCasesView(options) {
       syncListCard();
       renderCoverageSection();
       syncDrawer(); // the tab left the screen: its drawer goes with it
+      poolsZoom.detach();
       personaPool.setShown(false);
       worldPool.setShown(false);
       objectPool.setShown(false);
@@ -1242,8 +1264,8 @@ export function createUseCasesView(options) {
     openCase,
     /** The zoom of the storyboard's flow, for the shell's zoom pill (CHR-1307): `state()` is null while no flow is on screen. */
     zoom: {
-      state: () => (caseOnScreen() ? storyboard.zoom.state() : null),
-      set: (zoom) => (caseOnScreen() ? storyboard.zoom.set(zoom) : undefined),
+      state: () => (caseOnScreen() ? storyboard.zoom.state() : poolOnScreen() ? poolsZoom.state() : null),
+      set: (zoom) => (caseOnScreen() ? storyboard.zoom.set(zoom) : poolOnScreen() ? poolsZoom.set(zoom) : undefined),
     },
     /** The left card's parts, for the shell to wire dragging and resizing to (app.js). */
     listCard: { cardEl: listCard.cardEl, gripEl: listCard.gripEl, resizeEl: listCard.resizeEl, liveEl: listCard.liveEl },

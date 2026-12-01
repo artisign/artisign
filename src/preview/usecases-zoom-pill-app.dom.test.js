@@ -77,23 +77,53 @@ describe("the zoom pill on Use Cases", () => {
     expect($("#zoom-hint").hidden).toBe(true);
   });
 
-  it("is gone over a pool, and its keys do nothing there: case -> pool", async () => {
+  it("shows over a pool too (CHR-1326): the pools lie on the same canvas, zoomed by the same pill and keys", async () => {
     await import("./app.js");
     await flush();
     await openTab();
     $("#uc-view-tab-personas").click();
     await flush();
     expect($(".sb-flow")).toBeNull();
-    expect(pill().hidden).toBe(true);
-    for (const section of ["objects", "world"]) {
-      $(`#uc-view-tab-${section}`).click();
-      await flush();
-      expect(pill().hidden).toBe(true);
-    }
-    press({ code: "Digit1", key: "!", shiftKey: true });
+    expect($(".uc-pool-page")).not.toBeNull();
+    expect(pill().hidden).toBe(false);
+    expect($("#zoom-label").textContent.trim()).toBe("100%");
     press({ key: "+" });
     await flush();
-    expect(pill().hidden).toBe(true);
+    expect($("#zoom-label").textContent.trim()).not.toBe("100%");
+    expect($(".uc-pool-page").style.transform).toContain("scale(");
+  });
+
+  it("each pool keeps its own zoom for the session: switching tabs returns to where it was left", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    $("#uc-view-tab-personas").click();
+    await flush();
+    press({ key: "+" });
+    await flush();
+    const zoomed = $("#zoom-label").textContent.trim();
+    expect(zoomed).not.toBe("100%");
+    $("#uc-view-tab-world").click();
+    await flush();
+    expect($("#zoom-label").textContent.trim()).toBe("100%"); // World has its own
+    $("#uc-view-tab-personas").click();
+    await flush();
+    expect($("#zoom-label").textContent.trim()).toBe(zoomed);
+    expect($(".uc-pool-page").style.transform).toContain("scale(");
+  });
+
+  it("Fit is a mode of the pool: the pill reads Fit while it is on, and a zoom by hand turns it off", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    $("#uc-view-tab-personas").click();
+    await flush();
+    $("#zoom-fit").click();
+    await flush();
+    expect($("#zoom-fit").getAttribute("aria-pressed")).toBe("true");
+    press({ key: "+" });
+    await flush();
+    expect($("#zoom-fit").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("comes back with the case: case -> pool -> case", async () => {
@@ -102,7 +132,7 @@ describe("the zoom pill on Use Cases", () => {
     await openTab();
     $("#uc-view-tab-personas").click();
     await flush();
-    expect(pill().hidden).toBe(true);
+    expect(pill().hidden).toBe(false);
     $("#uc-view-tab-cases").click(); // the Use cases tab returns to the case
     await flush();
     expect($(".sb-flow")).not.toBeNull();

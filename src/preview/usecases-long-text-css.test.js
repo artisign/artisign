@@ -87,3 +87,17 @@ describe("left pane rows", () => {
     expect(rule(world, ".uc-row-icon")).toMatch(/width:\s*var\(--size-icon\)/);
   });
 });
+
+describe("the pools on the canvas (CHR-1326)", () => {
+  it("makes the view a window-sized canvas layer while a pool shows, and the pool page one block that nothing inside scrolls", () => {
+    expect(world).toMatch(/#usecases-view:has\(> \.uc-root\[data-shell="pool"\]\)\s*\{[^}]*inset:\s*0[^}]*overflow:\s*clip/);
+    expect(world).toMatch(/\.uc-root\[data-shell="pool"\] \.uc-main\s*\{[^}]*padding:\s*var\(--content-top-view-switch\) 0 0 var\(--pool-canvas-left\)/);
+    expect(world).toMatch(/\.uc-root\[data-shell="pool"\] \.uc-pool-scroll\s*\{[^}]*overflow:\s*visible[^}]*mask-image:\s*none/);
+    expect(world).toMatch(/--pool-canvas-left:\s*calc\(var\(--space-xl\) \+ var\(--size-nav-card\) \+ var\(--space-lg\) \+ var\(--size-toolbar\) \+ var\(--space-xl\)\)/);
+  });
+
+  it("centres the zoom pill and its slider on the free canvas area", () => {
+    expect(world).toMatch(/#canvas-controls\s*\{\s*transform:\s*translateX\(calc\(\(var\(--pool-canvas-left\) - var\(--sb-free-right\)\) \/ 2\)\)/);
+    expect(world).toMatch(/#zoom-menu\s*\{\s*left:\s*calc\(50vw - 136px \+ \(var\(--pool-canvas-left\) - var\(--sb-free-right\)\) \/ 2\)/);
+  });
+});

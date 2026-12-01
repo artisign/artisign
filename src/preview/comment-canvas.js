@@ -167,6 +167,35 @@ export function mockupCommentTarget(target) {
   return { el, id: el ? el.id : null };
 }
 
+/**
+ * ADR-014: where a click landed inside the picked element and each id-bearing ancestor, as fractions of that element's box (0,0 top-left, 1,1 bottom-right). The server keeps the entry of the node the click maps to (a clicked id may land on an ancestor instance), so every candidate goes along. `x`/`y` are in the element's own document's CSS pixels, the space of `getBoundingClientRect()` there.
+ * @param {Element | null} el the picked element
+ * @param {{ x: number, y: number } | null | undefined} point
+ * @returns {Record<string, { x: number, y: number }> | undefined} undefined when there is no usable point
+ */
+export function clickOffsets(el, point) {
+  if (!el || !point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return undefined;
+  /** @type {Record<string, { x: number, y: number }>} */
+  const out = {};
+  const body = el.ownerDocument?.body;
+  for (let node = el.closest("[id]"); node && node !== body; node = node.parentElement?.closest("[id]") ?? null) {
+    const r = node.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) continue;
+    const clamp = (/** @type {number} */ n) => Math.min(1, Math.max(0, n));
+    out[node.id] = { x: clamp((point.x - r.left) / r.width), y: clamp((point.y - r.top) / r.height) };
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/**
+ * ADR-014: the pin point inside an element's box.
+ * @param {{ left: number, top: number, right: number, bottom: number }} box
+ * @param {{ x: number, y: number }} offset
+ */
+export function offsetSpot(box, offset) {
+  return { x: box.left + offset.x * (box.right - box.left), y: box.top + offset.y * (box.bottom - box.top) };
+}
+
 /** @param {string | null} ref `<screen>.<node-id>` or null */
 export function bareId(ref) {
   if (ref === null) return null;
@@ -221,17 +250,17 @@ function divEl(className) {
 // ---------------------------------------------------------------------------
 
 /**
- * @typedef {{ id: string, variant?: string, node_id: string | null, author: "human" | "agent", agent?: string, status: "open" | "resolved", detached: boolean, reply_count: number }} ThreadInfo
+ * @typedef {{ id: string, variant?: string, node_id: string | null, offset?: { x: number, y: number }, author: "human" | "agent", agent?: string, status: "open" | "resolved", detached: boolean, reply_count: number }} ThreadInfo
  * @typedef {{ id: string, variant?: string, node_id: string | null, text: string, author: "human" | "agent", agent?: string, parent_id: string | null, resolved: boolean, ts: string }} CommentRecord
  * @typedef {{ ok: true } | { ok: false, message: string }} ActionResult
  * @typedef {{
  *   setMode: (on: boolean) => void,
- *   create: (nodeId: string | null, text: string, variant: string | null) => Promise<ActionResult>,
+ *   create: (nodeId: string | null, text: string, variant: string | null, offsets?: Record<string, { x: number, y: number }>) => Promise<ActionResult>,
  *   reply: (rootId: string, text: string) => Promise<ActionResult>,
  *   resolve: (rootId: string) => Promise<ActionResult>,
  *   reopen: (rootId: string) => Promise<ActionResult>,
  *   remove: (rootId: string) => Promise<ActionResult>,
- *   reanchor: (rootId: string, domId: string, variant: string | null) => Promise<ActionResult>,
+ *   reanchor: (rootId: string, domId: string, variant: string | null, offsets?: Record<string, { x: number, y: number }>) => Promise<ActionResult>,
  *   copy?: (text: string) => void,
  *   openInScreens?: (rootId: string) => void,
  * }} CanvasActions
@@ -269,6 +298,8 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   let newTarget;
   /** @type {string | null} the frame the new thread is being started in */
   let newKey = null;
+  /** @type {Record<string, { x: number, y: number }> | undefined} ADR-014: the click point of the pending new thread, per candidate node */
+  let newOffsets;
   /** @type {string | null} thread waiting for the element to re-anchor to */
   let reanchorFor = null;
   /** @type {{ key: string | null, hit: Hit } | null} */
@@ -532,15 +563,16 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
         const box = boxFor(keyOf(t), domId);
         if (!box) continue; // not in this document (yet): the next layout() places it
         const slot = `${keyOf(t) ?? ""}/${domId ?? ""}`;
-        const index = perElement.get(slot) ?? 0;
-        perElement.set(slot, index + 1);
+        // ADR-014: a pin with a click offset sits at that point of the node's box and takes no place in the corner stack.
+        const index = t.offset ? 0 : (perElement.get(slot) ?? 0);
+        if (!t.offset) perElement.set(slot, index + 1);
         if (host.dots?.()) {
           if (index === 0) dots.set(slot, { box, domId, id: t.id, count: 0 });
           const dot = /** @type {{ count: number }} */ (dots.get(slot));
           if (t.status === "open") dot.count += 1;
           continue;
         }
-        const spot = host.pinSpot ? host.pinSpot(box, index, domId) : { x: box.right - index * (PIN_SIZE - 4), y: box.top };
+        const spot = t.offset && !host.cards ? offsetSpot(box, t.offset) : host.pinSpot ? host.pinSpot(box, index, domId) : { x: box.right - index * (PIN_SIZE - 4), y: box.top };
         x = spot.x;
         y = spot.y;
       } else {
@@ -934,7 +966,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   async function submit() {
     const text = textarea.value.trim();
     if (!text || busy || activeId === null) return;
-    const result = await run(() => (activeId === "new" ? actions.create(newTarget ?? null, text, newKey) : actions.reply(/** @type {string} */ (activeId), text)), activeId === "new");
+    const result = await run(() => (activeId === "new" ? (newOffsets ? actions.create(newTarget ?? null, text, newKey, newOffsets) : actions.create(newTarget ?? null, text, newKey)) : actions.reply(/** @type {string} */ (activeId), text)), activeId === "new");
     if (result.ok) {
       textarea.value = "";
       autosize();
@@ -992,8 +1024,9 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   }
 
   /** @param {string | null} key the frame @param {string | null} domId */
-  function startNew(key, domId) {
+  function startNew(key, domId, offsets) {
     activeId = "new";
+    newOffsets = offsets;
     newKey = key;
     newTarget = domId;
     textarea.value = "";
@@ -1053,7 +1086,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       if (!modeOn && reanchorFor === null) return;
       evt.preventDefault();
       evt.stopPropagation();
-      pickHit(key, picks(evt.target));
+      pickHit(key, picks(evt.target), { x: evt.clientX, y: evt.clientY });
     };
     const onPress = (evt) => {
       if (modeOn || reanchorFor !== null) return;
@@ -1083,7 +1116,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   }
 
   /** A click on `hit` in frame `key`: starts a new thread there, or — while a re-anchor pick waits — moves the thread. Nothing where writing is off. */
-  function pickHit(key, hit) {
+  function pickHit(key, hit, point) {
     if ((!modeOn && reanchorFor === null) || !pickable(key) || !hit || !canWrite()) return;
     if (reanchorFor !== null) {
       if (hit.id === null) return; // a thread re-anchors to an element (a card), never back to the whole screen or variant
@@ -1091,7 +1124,8 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       reanchorFor = null;
       hover = null;
       render();
-      void actions.reanchor(id, hit.id, key).then((result) => {
+      const offsets = clickOffsets(hit.el, point);
+      void (offsets ? actions.reanchor(id, hit.id, key, offsets) : actions.reanchor(id, hit.id, key)).then((result) => {
         if (result.ok) open(id);
         else {
           open(id);
@@ -1101,7 +1135,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       });
       return;
     }
-    startNew(key, hit.id);
+    startNew(key, hit.id, hit.id === null ? undefined : clickOffsets(hit.el, point));
   }
 
   function detachAll() {

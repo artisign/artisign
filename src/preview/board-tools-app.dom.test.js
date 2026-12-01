@@ -185,7 +185,7 @@ describe("Comment on the Board (CHR-1295)", () => {
     expect(popover().querySelector("b").textContent).toBe("New thread");
     expect(popover().querySelector("code").textContent).toBe("btn-a");
     await typeAndSend("Spacing is off");
-    expect(posts).toEqual([{ screen: "two", node_id: "btn-a", text: "Spacing is off" }]);
+    expect(posts).toEqual([{ screen: "two", node_id: "btn-a", text: "Spacing is off", offsets: { "btn-a": { x: 0.5, y: 0.5 } } }]); // CHR-1344: the click point goes along
     expect(popover().hasAttribute("open")).toBe(false);
   });
 

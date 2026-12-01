@@ -77,6 +77,8 @@ export function targetAddress(target: CommentTarget): string {
 export type CommentRecord = CommentTarget & {
   id: string;
   node_id: string | null;
+  /** ADR-014: the click point inside the anchor node's box, fractions 0..1. Screen and mockup node threads only; on root and `reanchor` lines. */
+  offset?: PinOffset;
   text: string;
   author: CommentAuthor;
   parent_id: string | null;
@@ -96,6 +98,15 @@ export type CommentRecord = CommentTarget & {
 };
 
 export type CommentEvent = "reanchor" | "reopen" | "delete";
+
+/** ADR-014: a point inside a node's box as fractions (0,0 top-left, 1,1 bottom-right). */
+export type PinOffset = { x: number; y: number };
+
+/** Clamps to 0..1 and rounds to 3 decimals (ADR-014). The caller has checked both are finite numbers. */
+export function normalizeOffset(o: PinOffset): PinOffset {
+  const f = (n: number): number => Math.round(Math.min(1, Math.max(0, n)) * 1000) / 1000;
+  return { x: f(o.x), y: f(o.y) };
+}
 
 export function generateCommentId(): string {
   // 8 bytes (64 bits) of randomness — randomBytes(2) (16 bits, 65536 values)
@@ -176,6 +187,7 @@ export function groupThreads(records: CommentRecord[]): Thread[] {
     const lines = linesByRoot.get(id) ?? [];
     let target = targetOf(rootRecord);
     let nodeId = rootRecord.node_id;
+    let offset = rootRecord.offset;
     let status: "open" | "resolved" = rootRecord.resolved ? "resolved" : "open";
     let deleted = false;
     const messages: CommentRecord[] = [];
@@ -184,6 +196,7 @@ export function groupThreads(records: CommentRecord[]): Thread[] {
       else if (line.event === "reanchor") {
         target = targetOf(line);
         nodeId = line.node_id;
+        offset = line.offset;
       } else if (line.event === "reopen") status = "open";
       else {
         // A bare resolve (no words) changes the status but lists nothing.
@@ -193,7 +206,14 @@ export function groupThreads(records: CommentRecord[]): Thread[] {
     }
     if (deleted) continue;
     const anchored = (r: CommentRecord): CommentRecord => (sameTarget(r, target) && r.node_id === nodeId ? r : withAnchor(r, target, nodeId));
-    threads.push({ root: anchored(rootRecord), replies: messages.map(anchored), status, rootRecord });
+    let root = anchored(rootRecord);
+    if (root.offset !== offset) {
+      const copy: CommentRecord = { ...root };
+      if (offset) copy.offset = offset;
+      else delete copy.offset;
+      root = copy;
+    }
+    threads.push({ root, replies: messages.map(anchored), status, rootRecord });
   }
   return threads;
 }
@@ -381,6 +401,8 @@ export type CreateCommentInput = {
   /** Replies to an existing thread instead of starting a new one, when given. */
   parent_id?: string | null;
   resolved?: boolean;
+  /** ADR-014: the click point inside the node's box. Stored on a new screen/mockup node root only. */
+  offset?: PinOffset;
 };
 
 export type CreateCommentResult = CommentRecord & { reply_count: number; commit: string | null; commit_skipped_reason?: CommitSkippedReason };
@@ -425,6 +447,7 @@ export async function createComment(store: Store, input: CreateCommentInput): Pr
     id: generateCommentId(),
     ...target,
     node_id: nodeId,
+    ...(input.offset && nodeId !== null && !input.parent_id && !isItemTarget(target) ? { offset: normalizeOffset(input.offset) } : {}),
     text: input.text,
     author: "human",
     parent_id: parentId,
@@ -460,11 +483,12 @@ export type ReplyCommentResult = {
   commit_skipped_reason?: CommitSkippedReason;
 };
 
-function eventRecord(thread: Thread, event: CommentEvent, author: CommentAuthor, agent: string | undefined, anchor?: CommentAnchor): CommentRecord {
+function eventRecord(thread: Thread, event: CommentEvent, author: CommentAuthor, agent: string | undefined, anchor?: CommentAnchor, offset?: PinOffset): CommentRecord {
   return {
     id: generateCommentId(),
     ...(anchor ? targetOf(anchor) : targetOf(thread.root)),
     node_id: anchor ? anchor.node_id : thread.root.node_id,
+    ...(event === "reanchor" && offset && anchor && anchor.node_id !== null && !isItemTarget(anchor) ? { offset: normalizeOffset(offset) } : {}),
     text: "",
     author,
     ...(agent ? { agent } : {}),
@@ -642,6 +666,8 @@ export type ThreadActionInput = {
   action: CommentEvent;
   /** reanchor only: the stored node ref and its target, already validated by the caller. Must be the thread's own kind. */
   anchor?: CommentAnchor;
+  /** reanchor only (ADR-014): the new click point inside the new node's box. */
+  offset?: PinOffset;
 };
 
 /**
@@ -656,7 +682,7 @@ export async function applyThreadAction(store: Store, input: ThreadActionInput):
   if (input.anchor && targetKind(input.anchor) !== targetKind(thread.root)) {
     throw new ToolError("validation_failed", "a thread cannot change its kind (screen, mockup, use-case item) — promote_mockup is the only bridge between a mockup and a screen");
   }
-  await store.appendComment(JSON.stringify(eventRecord(thread, input.action, "human", undefined, input.anchor)));
+  await store.appendComment(JSON.stringify(eventRecord(thread, input.action, "human", undefined, input.anchor, input.offset)));
   const commitResult = await store.commit(`${input.action}_comment: ${thread.root.id}`);
   return { comment_id: thread.root.id, ...commitFields(commitResult) };
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { numberThreads, pinnedThreads, placePopover, relativeTime, mentionAt, authorLabel, countRow, mockupCommentTarget, threadKind } from "./comment-canvas.js";
+import { numberThreads, pinnedThreads, placePopover, relativeTime, mentionAt, authorLabel, countRow, mockupCommentTarget, threadKind, clickOffsets, offsetSpot } from "./comment-canvas.js";
 
 // CHR-1248 — the pure parts of the canvas comment layer.
 describe("numberThreads", () => {
@@ -107,5 +107,51 @@ describe("mockupCommentTarget", () => {
     expect(mockupCommentTarget(el("", card))).toEqual({ el: { id: "a-card" }, id: "a-card" });
     expect(mockupCommentTarget(el(""))).toEqual({ el: null, id: null });
     expect(mockupCommentTarget(null)).toEqual({ el: null, id: null });
+  });
+});
+
+// CHR-1344 / ADR-014 — the click point inside the anchor node.
+describe("offsetSpot", () => {
+  it("places the pin at the fractions of the box", () => {
+    expect(offsetSpot({ left: 100, top: 40, right: 300, bottom: 140 }, { x: 0.25, y: 0.5 })).toEqual({ x: 150, y: 90 });
+    expect(offsetSpot({ left: 100, top: 40, right: 300, bottom: 140 }, { x: 1, y: 0 })).toEqual({ x: 300, y: 40 });
+  });
+});
+
+describe("clickOffsets", () => {
+  /** An element stub: rect in its document's CSS pixels, parent chain through closest("[id]"). */
+  const node = (id, rect, parent = null, doc = { body: {} }) => {
+    const el = {
+      id,
+      ownerDocument: doc,
+      parentElement: parent,
+      getBoundingClientRect: () => ({ left: rect[0], top: rect[1], width: rect[2] - rect[0], height: rect[3] - rect[1] }),
+      closest: () => el,
+    };
+    return el;
+  };
+
+  it("gives the clicked element and every id-bearing ancestor its own fractions, body excluded", () => {
+    const doc = { body: {} };
+    const outer = node("outer", [0, 0, 400, 200], doc.body, doc);
+    outer.parentElement = doc.body;
+    const inner = node("inner", [100, 50, 200, 150], outer, doc);
+    outer.closest = () => outer;
+    doc.body.closest = () => null;
+    expect(clickOffsets(inner, { x: 150, y: 75 })).toEqual({ inner: { x: 0.5, y: 0.25 }, outer: { x: 0.375, y: 0.375 } });
+  });
+
+  it("clamps a point outside the box and skips an empty box", () => {
+    const doc = { body: {} };
+    const el = node("a", [0, 0, 100, 100], null, doc);
+    expect(clickOffsets(el, { x: -20, y: 400 })).toEqual({ a: { x: 0, y: 1 } });
+    const empty = node("e", [10, 10, 10, 50], null, doc);
+    expect(clickOffsets(empty, { x: 10, y: 20 })).toBeUndefined();
+  });
+
+  it("says nothing without an element or a usable point", () => {
+    expect(clickOffsets(null, { x: 1, y: 1 })).toBeUndefined();
+    expect(clickOffsets(node("a", [0, 0, 10, 10]), undefined)).toBeUndefined();
+    expect(clickOffsets(node("a", [0, 0, 10, 10]), { x: Number.NaN, y: 1 })).toBeUndefined();
   });
 });

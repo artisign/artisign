@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Dark theme of `agent-presence-board`. The root binds `--chrome-*` from `chrome-dark.*`, including `cluster`. Tile avatars sit on the dark workspace and keep the dark `raised` ring.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view"
+  ],
+  "variant_of": "agent-presence-board",
+  "variant_kind": "state"
+}

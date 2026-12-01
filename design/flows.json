@@ -6166,5 +6166,209 @@
     "event": "tap",
     "to": "panes-two-in-column",
     "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-follow.tab-board",
+    "event": "tap",
+    "to": "agent-presence-board",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-follow.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-follow.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-dark.tab-board",
+    "event": "tap",
+    "to": "agent-presence-board-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-dark.tab-ds",
+    "event": "tap",
+    "to": "design-system-view-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-dark.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-follow-dark.tab-board",
+    "event": "tap",
+    "to": "agent-presence-board-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-follow-dark.tab-ds",
+    "event": "tap",
+    "to": "design-system-view-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-follow-dark.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.bc-home",
+    "event": "tap",
+    "to": "agent-presence-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.bc-settings",
+    "event": "tap",
+    "to": "agent-presence-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.bc-cart",
+    "event": "tap",
+    "to": "agent-presence-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.bc-checkout",
+    "event": "tap",
+    "to": "agent-presence-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.bc-order-placed",
+    "event": "tap",
+    "to": "agent-presence-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.tab-screens",
+    "event": "tap",
+    "to": "agent-presence-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.tab-ds",
+    "event": "tap",
+    "to": "design-system-view-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board-dark.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-stack-dark.tab-board",
+    "event": "tap",
+    "to": "agent-presence-board-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-stack-dark.tab-ds",
+    "event": "tap",
+    "to": "design-system-view-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-stack-dark.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-stack.tab-board",
+    "event": "tap",
+    "to": "agent-presence-board",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-stack.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-stack.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence.tab-board",
+    "event": "tap",
+    "to": "agent-presence-board",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.bc-home",
+    "event": "tap",
+    "to": "agent-presence",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.bc-settings",
+    "event": "tap",
+    "to": "agent-presence",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.bc-cart",
+    "event": "tap",
+    "to": "agent-presence",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.bc-checkout",
+    "event": "tap",
+    "to": "agent-presence",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.bc-order-placed",
+    "event": "tap",
+    "to": "agent-presence",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.tab-screens",
+    "event": "tap",
+    "to": "agent-presence",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "agent-presence-board.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
   }
 ]

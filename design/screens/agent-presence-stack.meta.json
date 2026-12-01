@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** A whole-screen write, two agents on one node, and idle agents.\n\n- `presence-screen`: Claude Code calls `write_html` on the open screen. Its avatar and flag straddle the frame's top edge, right-aligned left of the existing `write-badge`. The frame shows the violet `writing` ring.\n- `presence-node`: ux and builder on the Export button. They stack, newest on the right, with a neutral stack flag.\n- pm and architect are idle (no call for 60 s). Their filled avatars rest in their roster rows, and nothing for them shows on the canvas.\n- The canvas items are for CHR-1342; the Agent bar is for CHR-1343.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view"
+  ],
+  "variant_of": "agent-presence",
+  "variant_kind": "state"
+}

@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Dark theme of `agent-presence`: the same markup, with the root binding `--chrome-*` from `chrome-dark.*`. Initials use the dark-theme on-colour (dark text on the lighter hue).\n\nThe canvas avatar group (`presence-node`) rebinds `--chrome-raised` to `chrome-light.raised`. Its ring then matches the white user-screen frame instead of the dark chrome.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view"
+  ],
+  "variant_of": "agent-presence",
+  "variant_kind": "state"
+}

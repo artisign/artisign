@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Board view, Follow off, five agents. On the Board, precision is the tile: the avatar straddles the top edge of the target's cluster card, left-aligned at the card padding.\n\n- `presence-tile-checkout`: ux is writing checkout. The cluster keeps its existing `writing` ring and badge.\n- `presence-tile-cart`: four agents on cart. At most 3 avatars show; the newest is rightmost and on top with its badge, older ones go to its left, and `+n` is leftmost. The stack flag reads \"builder and 3 more\".\n- Both are for CHR-1342. The Agent bar roster, status and feed are for CHR-1343.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view"
+  ],
+  "variant_of": "agent-presence",
+  "variant_kind": "state"
+}

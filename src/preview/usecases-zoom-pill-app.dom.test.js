@@ -77,23 +77,74 @@ describe("the zoom pill on Use Cases", () => {
     expect($("#zoom-hint").hidden).toBe(true);
   });
 
-  it("is gone over a pool, and its keys do nothing there: case -> pool", async () => {
+  it("shows over a pool too (CHR-1326): the pools lie on the same canvas, zoomed by the same pill and keys", async () => {
     await import("./app.js");
     await flush();
     await openTab();
     $("#uc-view-tab-personas").click();
     await flush();
     expect($(".sb-flow")).toBeNull();
-    expect(pill().hidden).toBe(true);
-    for (const section of ["objects", "world"]) {
-      $(`#uc-view-tab-${section}`).click();
-      await flush();
-      expect(pill().hidden).toBe(true);
-    }
-    press({ code: "Digit1", key: "!", shiftKey: true });
+    expect($(".uc-pool-page")).not.toBeNull();
+    expect(pill().hidden).toBe(false);
+    expect($("#zoom-label").textContent.trim()).toBe("100%");
     press({ key: "+" });
     await flush();
-    expect(pill().hidden).toBe(true);
+    expect($("#zoom-label").textContent.trim()).not.toBe("100%");
+    expect($(".uc-pool-page").style.transform).toContain("scale(");
+  });
+
+  it("each pool keeps its own zoom for the session: switching tabs returns to where it was left", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    $("#uc-view-tab-personas").click();
+    await flush();
+    press({ key: "+" });
+    await flush();
+    const zoomed = $("#zoom-label").textContent.trim();
+    expect(zoomed).not.toBe("100%");
+    $("#uc-view-tab-world").click();
+    await flush();
+    expect($("#zoom-label").textContent.trim()).toBe("100%"); // World has its own
+    $("#uc-view-tab-personas").click();
+    await flush();
+    expect($("#zoom-label").textContent.trim()).toBe(zoomed);
+    expect($(".uc-pool-page").style.transform).toContain("scale(");
+  });
+
+  it("a card reached by the keyboard comes into view: nothing scrolls any more, the block pans (CHR-1326)", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    $("#uc-view-tab-personas").click();
+    await flush();
+    const page = $(".uc-pool-page");
+    const view = $("#usecases-view");
+    view.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0 });
+    for (const [prop, value] of Object.entries({ offsetWidth: 808, offsetHeight: 2000, offsetLeft: 352, offsetTop: 122 })) Object.defineProperty(page, prop, { configurable: true, get: () => value });
+    const card = $(".uc-pool-card");
+    card.getBoundingClientRect = () => ({ left: 400, right: 600, top: 900, bottom: 1000, width: 200, height: 100, x: 400, y: 900 });
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (selector) {
+      return selector === ":focus-visible" ? true : matches.call(this, selector);
+    });
+    card.querySelector("button").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(page.style.transform).toBe("translate(0px, -174px)"); // the card's bottom lands on the free area's bottom line
+    vi.restoreAllMocks();
+  });
+
+  it("Fit is a mode of the pool: the pill reads Fit while it is on, and a zoom by hand turns it off", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    $("#uc-view-tab-personas").click();
+    await flush();
+    $("#zoom-fit").click();
+    await flush();
+    expect($("#zoom-fit").getAttribute("aria-pressed")).toBe("true");
+    press({ key: "+" });
+    await flush();
+    expect($("#zoom-fit").getAttribute("aria-pressed")).toBe("false");
   });
 
   it("comes back with the case: case -> pool -> case", async () => {
@@ -102,7 +153,7 @@ describe("the zoom pill on Use Cases", () => {
     await openTab();
     $("#uc-view-tab-personas").click();
     await flush();
-    expect(pill().hidden).toBe(true);
+    expect(pill().hidden).toBe(false);
     $("#uc-view-tab-cases").click(); // the Use cases tab returns to the case
     await flush();
     expect($(".sb-flow")).not.toBeNull();

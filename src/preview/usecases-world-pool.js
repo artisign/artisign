@@ -137,7 +137,7 @@ export function createWorldPool({ parent, getPool, handlers }) {
         shown.length < list.length ? h("button", { type: "button", class: "uc-link-btn uc-pool-more", onClick: () => { listLimit += LIST_PAGE * 2; redraw(); } }, `Show ${formatCount(list.length - shown.length)} more`) : null,
       );
     };
-    const row = (kind, id, art, name, side, warned, onOpen) => h("button", { type: "button", class: `uc-persona-row${warned ? " has-warning" : ""}`, dataset: { [kind]: id }, onClick: () => onOpen(id) }, art, h("span", { class: "uc-persona-row-name" }, name), warned ? [icon("warning", "uc-row-warn"), h("span", { class: "visually-hidden" }, "Has a warning")] : null, h("span", { class: "uc-persona-row-role" }, side));
+    const row = (kind, id, art, name, side, warned, onOpen) => h("button", { type: "button", class: `uc-persona-row${warned ? " has-warning" : ""}`, dataset: { [kind]: id }, title: side ? `${name}, ${side}` : name, onClick: () => onOpen(id) }, art, h("span", { class: "uc-persona-row-name" }, name), warned ? [icon("warning", "uc-row-warn"), h("span", { class: "visually-hidden" }, "Has a warning")] : null, h("span", { class: "uc-persona-row-role" }, side));
     fill(
       nav.listEl,
       section("constellations", "Constellations", found.constellations, world.constellations, warnings.constellations, "No constellations yet.", (c, w) => row("constellation", c.id, icon("hub", "uc-row-icon"), c.name, traitWord(c, pool), w, handlers.onEditConstellation)),

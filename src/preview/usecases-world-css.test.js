@@ -28,7 +28,7 @@ describe("world pool stylesheet (CHR-1313)", () => {
 
   it("lets a table scroll sideways inside its card and keeps the row header readable", () => {
     expect(rule(".uc-ps-table")).toMatch(/overflow-x:\s*auto/);
-    expect(rule(".uc-ps-table tbody th")).toMatch(/white-space:\s*nowrap/);
+    expect(rule(".uc-ps-table tbody th")).toMatch(/white-space:\s*normal/); // the row header wraps (CHR-1325)
     expect(rule(".uc-ps-table tbody th")).toMatch(/position:\s*sticky/);
   });
 

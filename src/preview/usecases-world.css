@@ -9,7 +9,7 @@
 
 .uc-row-icon {
   flex: none;
-  width: 24px;
+  width: var(--size-icon);
   text-align: center;
   font-size: var(--size-icon);
   color: var(--chrome-text-tertiary);
@@ -179,9 +179,11 @@
   padding: var(--space-sm) var(--space-lg);
   border-top: 1px solid var(--chrome-border);
   text-align: left;
-  vertical-align: middle;
+  vertical-align: baseline; /* the cells sit on the baseline of the row header's first line (CHR-1325) */
   font-weight: 400;
   color: var(--chrome-text-secondary);
+  white-space: normal;
+  overflow-wrap: break-word; /* words stay whole while the column has room; the table scrolls sideways before a word breaks */
 }
 
 /* The row header stays in view while a narrow window scrolls the table sideways (guide `responsive-table`). */
@@ -190,10 +192,17 @@
   inset-inline-start: 0;
   z-index: 1;
   min-width: 160px;
+  max-width: 280px;
   background: var(--chrome-raised);
   font-weight: 500;
   color: var(--chrome-text);
-  white-space: nowrap;
+  white-space: normal; /* the row header wraps (CHR-1325) */
+  overflow-wrap: anywhere;
+}
+
+/* The row header is an avatar and a name: they sit on one baseline, so the cells line up with the name's first line when it wraps (CHR-1325; `uc-pool-row`). */
+.uc-ps-table .uc-subject {
+  align-items: baseline;
 }
 
 .uc-ps-table .uc-pool-row {
@@ -225,10 +234,15 @@
 
 .uc-ps-table .uc-pool-traits {
   gap: var(--space-xs);
+  min-width: 220px; /* the chips wrap as a whole inside a cell that is wide enough for one */
 }
 
 .uc-ps-table .uc-mono {
+  max-width: 220px;
+  overflow: hidden;
   font-size: var(--ui-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap; /* a mono id or example stays on one line (the cell's title has it in full) */
 }
 
 .uc-ps-table .uc-orphan-note {
@@ -467,4 +481,83 @@ dialog.uc-float-dialog.is-wide {
   border-radius: var(--radius-pill);
   background: var(--chrome-field);
   font-size: var(--ui-xs);
+}
+
+/* ==========================================================================================================
+   CHR-1326 — the pools on the free-moving canvas (design chr-1329; the use case's canvas of CHR-1319 / CHR-1320 in usecases-storyboard.css).
+   While a pool shows, the Use Cases view is the window-sized canvas layer under the chrome: no panel, no scroller, no clipping box.
+   The pool page (header section and card grid or tables) is one block, placed by the canvas (usecases-pools-zoom.js); at 100 % with no
+   pan it starts at x 352 (beside the nav card and the tool bar) and y 122 (under the view switch) and is as wide as the free area.
+   ========================================================================================================== */
+
+#app[data-shell-view="usecases"] {
+  --pool-canvas-left: calc(var(--space-xl) + var(--size-nav-card) + var(--space-lg) + var(--size-toolbar) + var(--space-xl)); /* 352px */
+}
+
+#app[data-shell-view="usecases"] #usecases-view:has(> .uc-root[data-shell="pool"]) {
+  inset: 0;
+  padding-top: 0;
+  background: none;
+  overflow: clip; /* only the pan moves the block: a focused card or a scrollIntoView never scrolls the layer */
+}
+
+.uc-root[data-shell="pool"] .uc-main {
+  position: absolute;
+  inset: 0;
+  display: block;
+  margin-left: 0;
+  padding: var(--content-top-view-switch) 0 0 var(--pool-canvas-left);
+  overflow: visible;
+}
+
+/* A notice or an error toast lies over the top of the block, at its width; it does not push the block. */
+.uc-root[data-shell="pool"] .uc-toast {
+  position: relative;
+  top: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: calc(100% - var(--sb-free-right));
+  margin: 0;
+}
+
+.uc-root[data-shell="pool"] .uc-content {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: calc(100% - var(--sb-free-right)); /* the main column's own left padding is the block's left edge: the free area is its width at every zoom */
+  min-height: 0;
+}
+
+.uc-root[data-shell="pool"] .uc-pool-page {
+  flex: none;
+  min-height: 0;
+}
+
+/* Nothing inside the block scrolls on its own and nothing fades under the window's edge: long content is reached by panning or Fit. */
+.uc-root[data-shell="pool"] .uc-pool-scroll {
+  flex: none;
+  min-height: 0;
+  overflow: visible;
+  padding-bottom: var(--space-xl);
+  mask-image: none;
+}
+
+/* The zoom pill is centred on the free canvas area (the nav card and tool bar on the left, the Agent bar or a right pane on the right). The slider follows it. */
+#app[data-shell-view="usecases"]:has(.uc-root[data-shell="pool"]) #zoom-pill-wrap:not([style*="padding"]) #canvas-controls {
+  transform: translateX(calc((var(--pool-canvas-left) - var(--sb-free-right)) / 2));
+}
+
+#app[data-shell-view="usecases"]:has(.uc-root[data-shell="pool"]) #zoom-pill-wrap:not([style*="padding"]) #zoom-menu {
+  left: calc(50vw - 136px + (var(--pool-canvas-left) - var(--sb-free-right)) / 2);
+}
+
+/* The pan cursor (canvas-input.js sets data-pan on the surface). */
+#usecases-view:has(> .uc-root[data-shell="pool"])[data-pan="grab"] {
+  cursor: grab;
+}
+
+#usecases-view:has(> .uc-root[data-shell="pool"])[data-pan="grabbing"],
+#usecases-view:has(> .uc-root[data-shell="pool"])[data-pan="grabbing"] * {
+  cursor: grabbing !important;
+  user-select: none;
 }

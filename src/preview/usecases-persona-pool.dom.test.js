@@ -121,6 +121,12 @@ describe("nav card", () => {
     expect($$(".uc-persona-row", card).map((row) => `${$(".uc-persona-row-name", row).textContent}|${$(".uc-persona-row-role", row).textContent}`)).toEqual(["Dana|Designer", "Dex|Designer", "Medium project|Generated"]);
   });
 
+  it("gives each nav row the full name and tag as its tooltip, so the ellipsized row can be read in full (CHR-1325)", async () => {
+    await openPool();
+    expect($('.uc-persona-row[data-persona="dana"]').getAttribute("data-tooltip")).toBe("Dana, Designer");
+    expect($$(".uc-persona-row").every((row) => row.getAttribute("data-tooltip")?.startsWith($(".uc-persona-row-name", row).textContent))).toBe(true);
+  });
+
   it("searches names, goals and traits; the result line counts the hits and the groups follow", async () => {
     await openPool();
     const find = $(".uc-pool-find-input");

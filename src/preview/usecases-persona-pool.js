@@ -123,7 +123,7 @@ export function createPersonaPool({ parent, getPool, handlers }) {
         h(
           "div",
           { class: "uc-pool-group-rows", role: "group", "aria-labelledby": headId },
-          shown.map((p) => h("button", { type: "button", class: `uc-persona-row${personaWarnings(p, pool).length > 0 ? " has-warning" : ""}`, dataset: { persona: p.id }, onClick: () => handlers.onEdit(p.id) }, avatar(avatarOf(p.id, pool.personasById), "sm"), h("span", { class: "uc-persona-row-name" }, p.name), h("span", { class: "uc-persona-row-role" }, p.generated ? "Generated" : (p.role ?? "")))),
+          shown.map((p) => h("button", { type: "button", class: `uc-persona-row${personaWarnings(p, pool).length > 0 ? " has-warning" : ""}`, dataset: { persona: p.id }, title: `${p.name}, ${p.generated ? "Generated" : (p.role ?? "")}`.replace(/, $/, ""), onClick: () => handlers.onEdit(p.id) }, avatar(avatarOf(p.id, pool.personasById), "sm"), h("span", { class: "uc-persona-row-name" }, p.name), h("span", { class: "uc-persona-row-role" }, p.generated ? "Generated" : (p.role ?? "")))),
         ),
         shown.length < list.length ? h("button", { type: "button", class: "uc-link-btn uc-pool-more", onClick: () => { listLimit += LIST_PAGE * 2; redraw(); } }, `Show ${formatCount(list.length - shown.length)} more`) : null,
       );

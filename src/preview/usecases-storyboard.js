@@ -50,14 +50,14 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
   const cards = () => (board ? [...board.querySelectorAll("[data-step]")] : []);
 
   /**
-   * CHR-1322: text that overflows its card scrolls inside it (uc-step-card `scroll`). It is marked while it does (the CSS draws the fade and the thin scrollbar, the canvas leaves wheel and press to it) and reachable by Tab with a name. Compact step cards clamp their lines instead and never scroll.
+   * CHR-1322: text that overflows its card scrolls inside it (uc-step-card `scroll`). It is marked while it does (the CSS draws the fade and the thin scrollbar, the canvas leaves wheel and press to it) and reachable by Tab with a name. Compact main-flow step cards clamp their lines instead and never scroll.
    */
   function syncScrollers() {
     if (!board) return;
     const size = board.querySelector(".sb-flow")?.dataset.size;
-    const clamped = size === "compact" || size === "tiny"; // the step texts clamp their lines there; the outcome text keeps scrolling
+    const clamped = size === "compact" || size === "tiny"; // the main-flow step texts clamp their lines there; lane steps (kept at full size) and the outcome text keep scrolling
     for (const el of board.querySelectorAll(".sb-action, .sb-outcome-text")) {
-      const scrolls = (!clamped || el.classList.contains("sb-outcome-text")) && el.scrollHeight > el.clientHeight + 1;
+      const scrolls = !(clamped && el.closest(".sb-step")) && el.scrollHeight > el.clientHeight + 1;
       if (scrolls) {
         const step = el.closest("[data-step]");
         el.dataset.scroll = "true";
@@ -156,8 +156,8 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
       if (card && next.contains(card)) toggle(card.dataset.step);
     });
     next.addEventListener("focusin", (event) => {
-      const card = event.target.closest?.("[data-step]"); // a card reached by the keyboard comes into view: the canvas does not scroll, the block pans
-      if (card && next.contains(card) && card.matches(":focus-visible")) flowZoom?.reveal(card);
+      const card = event.target.closest?.("[data-step]"); // a card (or the text inside it) reached by the keyboard comes into view: the canvas does not scroll, the block pans
+      if (card && next.contains(card) && event.target.matches(":focus-visible")) flowZoom?.reveal(card);
     });
     next.addEventListener("keydown", (event) => {
       if (event.key === "Enter" && event.target.matches?.("[data-step]")) {

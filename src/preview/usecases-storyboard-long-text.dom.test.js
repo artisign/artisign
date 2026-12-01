@@ -93,6 +93,38 @@ describe("text that scrolls inside its card", () => {
   });
 });
 
+describe("lane steps and keyboard focus", () => {
+  it("a lane step keeps its scrolling text at compact zoom (it stays full size), a main-flow step does not", () => {
+    overflowing.add("a-1");
+    board.zoom.set(0.5);
+    expect($("[data-step=a-1] .sb-action").dataset.scroll).toBe("true");
+    expect($("[data-step=a-1] .sb-action").getAttribute("aria-label")).toBe("Step 1A.1 text");
+    expect($("[data-step=s2] .sb-action").dataset.scroll).toBeUndefined();
+  });
+
+  it("focusing the scrolling text by keyboard reveals its card, a pointer focus does not", () => {
+    const text = $("[data-step=s2] .sb-action");
+    const card = $("[data-step=s2]");
+    const rect = vi.spyOn(card, "getBoundingClientRect").mockReturnValue({ left: -300, right: -50, top: 100, bottom: 400, width: 250, height: 300, x: -300, y: 100, toJSON: () => ({}) });
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(function () {
+      return this.classList.contains("sb") ? 1000 : 0;
+    });
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      return this === card ? rect() : { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0, toJSON: () => ({}) };
+    });
+    let keyboard = false;
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (selector) {
+      return selector === ":focus-visible" ? keyboard : matches.call(this, selector);
+    });
+    text.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect($(".sb").style.transform).toBe("");
+    keyboard = true;
+    text.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect($(".sb").style.transform).toMatch(/^translate\(\d+px/);
+  });
+});
+
 describe("chips that ellipsize", () => {
   it("the target chip and a condition chip carry their full text as title", () => {
     expect($("[data-step=s1] .uc-target").title).toContain("btn-a-very-long-node-id-for-the-chip");

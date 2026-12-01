@@ -1,0 +1,11 @@
+{
+  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Mockups tab of the nav card, mockup `orders-layout` open, Follow off. Based on `chrome-c-mockup-columns`.\n\n- `presence-mockup-node` (+ `mockup-node-highlight`): ux is writing a node of variant B of the open mockup. The avatar and flag sit on the node's top-left corner inside the variant column, at the column's scale, exactly as on a screen frame. Needs the node id of the mockup write (`patch_html` on `mockup:<name>#<variant>.<id>`). A `write_mockup` of a whole variant has no node: the avatar then straddles that variant frame's top edge.\n- `mockup-checkout-steps-presence`: builder is reading `checkout-steps`, which is not open. The avatar sits at the right end of that mockup's list row, vertically centred on the row's name line (the row component `tree-variant-row` has no action slot; the avatar is an overlay, so the row keeps its layout).\n- Agent bar folded (`agent-bar-folded` `agents`): architect is idle in its head.\n- For CHR-1342 (node in the variant column) and CHR-1343 (list row).",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view",
+    "mockups"
+  ],
+  "variant_of": "agent-presence",
+  "variant_kind": "state"
+}

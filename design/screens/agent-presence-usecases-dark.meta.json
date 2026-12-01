@@ -1,0 +1,11 @@
+{
+  "notes": "**CHR-1340 (2026-12-01, awaiting Christian's approval).** Dark theme of `agent-presence-usecases`. Everything sits on dark chrome, so no rebinding is needed.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view",
+    "use-cases"
+  ],
+  "variant_of": "agent-presence-usecases",
+  "variant_kind": "state"
+}

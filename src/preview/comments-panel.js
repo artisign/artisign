@@ -14,10 +14,10 @@ import { authorLabel, bareId, numberThreads, relativeTime, threadKind } from "./
  * @param {PanelThread[]} threads in log order
  * @param {PanelComment[]} comments every message of the scope, in log order
  * @param {"open" | "resolved"} tab
- * @param {{ now?: number, variantLabel?: (variant: string) => string, perScreen?: boolean }} [opts] `variantLabel` names a mockup variant (its column letter); `perScreen`: the threads are the Board's, of many screens — each is numbered among its own screen's (as its pin is) and its row names the screen
+ * @param {{ now?: number, variantLabel?: (variant: string) => string, perScreen?: boolean, nodeLabel?: (ref: string) => string }} [opts] `variantLabel` names a mockup variant (its column letter); `perScreen`: the threads are the Board's, of many screens — each is numbered among its own screen's (as its pin is) and its row names the screen; `nodeLabel` (the Use Cases views, CHR-1328): the card's readable name for an anchor ref, shown in the row's node chip instead of the raw ref (a detached thread keeps its raw ref)
  * @returns {PanelRow[]}
  */
-export function panelRows(threads, comments, tab, { now = Date.now(), variantLabel, perScreen = false } = {}) {
+export function panelRows(threads, comments, tab, { now = Date.now(), variantLabel, perScreen = false, nodeLabel } = {}) {
   const numbers = perScreen ? new Map([...new Set(threads.map((t) => t.screen))].flatMap((screen) => [...numberThreads(threads.filter((t) => t.screen === screen))])) : numberThreads(threads);
   const rows = threads
     .filter((t) => (tab === "resolved" ? t.status === "resolved" : t.status === "open"))
@@ -26,7 +26,7 @@ export function panelRows(threads, comments, tab, { now = Date.now(), variantLab
       const last = messages[messages.length - 1];
       const kind = threadKind(t);
       const variant = t.variant !== undefined && variantLabel ? variantLabel(t.variant) : null;
-      const node = bareId(t.node_id);
+      const node = nodeLabel && t.node_id !== null && !t.detached ? nodeLabel(t.node_id) : nodeLabel ? t.node_id : bareId(t.node_id);
       return {
         id: t.id,
         number: /** @type {number} */ (numbers.get(t.id)),
@@ -37,7 +37,7 @@ export function panelRows(threads, comments, tab, { now = Date.now(), variantLab
         preview: last ? `${authorLabel(last)}: ${last.text}` : "",
         variant,
         screen: perScreen ? (t.screen ?? null) : null,
-        label: `Comment ${numbers.get(t.id)}${variant ? ` in variant ${variant}` : ""}${perScreen && t.screen ? ` in ${t.screen}` : ""} on ${node ?? "the whole screen"}${kind === "detached" ? ", detached" : ""}${kind === "resolved" ? ", resolved" : ""}`,
+        label: `Comment ${numbers.get(t.id)}${variant ? ` in variant ${variant}` : ""}${perScreen && t.screen ? ` in ${t.screen}` : ""} on ${node ?? (nodeLabel ? "the card" : "the whole screen")}${kind === "detached" ? ", detached" : ""}${kind === "resolved" ? ", resolved" : ""}`,
       };
     });
   return [...rows.filter((r) => r.kind === "detached"), ...rows.filter((r) => r.kind !== "detached")];
@@ -47,9 +47,15 @@ export function panelRows(threads, comments, tab, { now = Date.now(), variantLab
  * The foot line under the list: what a row does, and what detached means.
  * @param {PanelRow[]} rows
  * @param {"open" | "resolved"} tab
+ * @param {{ cards?: boolean }} [opts] `cards`: the Use Cases views' words (CHR-1328)
  * @returns {string}
  */
-export function panelFootText(rows, tab) {
+export function panelFootText(rows, tab, { cards = false } = {}) {
+  if (cards) {
+    if (tab === "resolved") return "Resolved pins show on the canvas while this tab is open. Reopen a thread from its popover.";
+    if (rows.some((r) => r.kind === "detached")) return "Detached threads lost their card. Open one to move it or resolve it.";
+    return "Select a thread to show its card on the canvas. Reply and resolve in its popover.";
+  }
   if (tab === "resolved") return "Resolved pins show on the canvas while this tab is open. Reopen a thread from its popover.";
   if (rows.some((r) => r.kind === "detached")) return "Detached threads lost their element. Open one to move it or resolve it.";
   return "Select a thread to open it on the canvas. Reply and resolve in its popover.";
@@ -58,9 +64,9 @@ export function panelFootText(rows, tab) {
 /**
  * Draws the list.
  * @param {{ tabOpenEl: HTMLElement, tabResolvedEl: HTMLElement, countOpenEl: HTMLElement, countResolvedEl: HTMLElement, listEl: HTMLElement, emptyEl: HTMLElement, footEl: HTMLElement }} els
- * @param {{ threads: PanelThread[], comments: PanelComment[], tab: "open" | "resolved", activeId: string | null, variantLabel?: (variant: string) => string, perScreen?: boolean, onOpen: (id: string) => void }} data
+ * @param {{ threads: PanelThread[], comments: PanelComment[], tab: "open" | "resolved", activeId: string | null, variantLabel?: (variant: string) => string, perScreen?: boolean, onOpen: (id: string) => void, nodeLabel?: (ref: string) => string }} data `nodeLabel`: see panelRows; it also puts the Use Cases views' words on the foot line
  */
-export function renderCommentsPanel(els, { threads, comments, tab, activeId, variantLabel, perScreen, onOpen }) {
+export function renderCommentsPanel(els, { threads, comments, tab, activeId, variantLabel, perScreen, onOpen, nodeLabel }) {
   const openCount = threads.filter((t) => t.status === "open").length;
   const resolvedCount = threads.length - openCount;
   els.countOpenEl.textContent = String(openCount);
@@ -71,7 +77,7 @@ export function renderCommentsPanel(els, { threads, comments, tab, activeId, var
   els.tabResolvedEl.tabIndex = tab === "resolved" ? 0 : -1;
   els.listEl.setAttribute("aria-labelledby", tab === "open" ? els.tabOpenEl.id : els.tabResolvedEl.id);
 
-  const rows = panelRows(threads, comments, tab, { variantLabel, perScreen });
+  const rows = panelRows(threads, comments, tab, { variantLabel, perScreen, nodeLabel });
   els.listEl.replaceChildren(
     ...rows.map((row) => {
       const li = document.createElement("li");
@@ -109,7 +115,9 @@ export function renderCommentsPanel(els, { threads, comments, tab, activeId, var
       }
       const node = document.createElement("code");
       node.className = "comment-row-node";
-      node.textContent = row.node ?? "screen";
+      node.textContent = row.node ?? (nodeLabel ? "card" : "screen");
+      if (nodeLabel && row.node) node.title = row.node;
+      if (nodeLabel && row.kind === "detached") node.classList.add("is-detached"); // the raw anchor, struck through
       head.append(node);
       if (row.kind === "detached") {
         const tag = document.createElement("span");
@@ -135,5 +143,5 @@ export function renderCommentsPanel(els, { threads, comments, tab, activeId, var
   els.emptyEl.hidden = rows.length > 0;
   els.emptyEl.textContent = tab === "resolved" ? "No resolved comments." : "No open comments. Use Comment to start a thread.";
   els.footEl.hidden = rows.length === 0;
-  els.footEl.textContent = panelFootText(rows, tab);
+  els.footEl.textContent = panelFootText(rows, tab, { cards: nodeLabel !== undefined });
 }

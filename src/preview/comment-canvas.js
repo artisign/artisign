@@ -20,6 +20,10 @@
 // its pointer caught in a parent layer (board-pick.js), which hands the hit it
 // found to `hover` and `pick` instead of this module listening in the tile.
 //
+// The Use Cases views are a host too (CHR-1328, usecases-comments.js): the frame's "document" is the view itself and a node id is the card's anchor ref
+// (`use_case:<id>/<step>`, `persona:<id>`, ...). Its flags (`cards`, `domId`, `nodeLabel`, `pinSpot`, `dots`, `whole`) only change words, where a pin sits and
+// what the pointer picks; the thread, popover, pane and actions are the same code.
+//
 // The module owns no data fetching: app.js hands it the shown scope's
 // comments (GET /api/comments, events already applied server-side) and the
 // actions that post to the daemon.
@@ -386,6 +390,12 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     bannerEl.dataset.placement = host.placement ?? "top";
   }
 
+  /** The anchored element's id in its document: a screen ref's bare node id, or — on a card host — the card's anchor ref as it is. */
+  const domIdOf = (t) => (host.domId ? host.domId(t.node_id) : bareId(t.node_id));
+  /** What the node chip, a label and the pane say about an anchor: the card's readable name on a card host, the bare node id elsewhere. */
+  const nodeText = (ref) => (host.nodeLabel ? host.nodeLabel(ref) : ref);
+  const cards = () => host.cards === true;
+
   /** @param {string | null} key @returns {CommentFrame | null} */
   function frameOf(key) {
     return host.frames().find((f) => f.key === key) ?? null;
@@ -405,9 +415,9 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     return frameOf(keyOf(t)) ?? (keyOf(t) === null ? null : (host.frames()[0] ?? null));
   }
 
-  /** @param {CommentFrame} frame @returns {{ left: number, top: number, right: number, bottom: number } | null} the whole frame's box in layer coordinates */
+  /** @param {CommentFrame} frame @returns {{ left: number, top: number, right: number, bottom: number } | null} the whole frame's box in layer coordinates (a card host says which part of its view stands for it: the case header, the pool header) */
   function wholeBox(frame) {
-    const m = frame.box();
+    const m = frame.whole ? frame.whole() : frame.box();
     return m ? { left: m.left, top: m.top, right: m.left + m.width, bottom: m.top + m.height } : null;
   }
 
@@ -440,7 +450,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   function threadLabel(t) {
     const number = numberOf(t);
     const name = frameName(keyOf(t));
-    const node = bareId(t.node_id);
+    const node = t.node_id === null ? null : t.detached ? domIdOf(t) : nodeText(domIdOf(t));
     const target = name === null ? (node ?? "screen") : `${name}${node ? `, ${node}` : ""}`;
     return `Comment ${number} on ${target}${t.detached ? ", detached" : ""}${t.status === "resolved" ? ", resolved" : ""}`;
   }
@@ -479,7 +489,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     if (reanchorFor !== null) {
       const reanchored = thread(reanchorFor);
       const number = reanchored ? numberOf(reanchored) : undefined;
-      bannerEl.append(icon("my_location"), `Click the element to move #${number} to`, kbd("Esc"), muted("cancels"));
+      bannerEl.append(icon("my_location"), `Click the ${cards() ? "card" : "element"} to move #${number} to`, kbd("Esc"), muted("cancels"));
       bannerEl.hidden = false;
     } else if (modeOn) {
       bannerEl.append(icon("chat_bubble"), host.modeText ?? "Comment mode: click an element to start a thread", kbd("Esc"), muted("to exit"));
@@ -508,6 +518,8 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     pinsEl.replaceChildren();
     const numbers = numberThreads(threads);
     const perElement = new Map();
+    /** @type {Map<string, { box: { left: number, top: number, right: number, bottom: number }, domId: string | null, id: string, count: number }>} zoomed far out (a card host): one count dot per card instead of its pins */
+    const dots = new Map();
     const pinned = pinnedThreads(threads, { showResolved });
     // DOM order follows the frames (a mockup's columns A, B, C), then the log.
     const ordered = host.frames().flatMap((frame) => pinned.filter((t) => homeFrame(t)?.key === frame.key));
@@ -516,14 +528,21 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       let y;
       const frame = /** @type {CommentFrame} */ (homeFrame(t));
       if (!t.detached && frameOf(keyOf(t)) !== null) {
-        const domId = bareId(t.node_id);
+        const domId = domIdOf(t);
         const box = boxFor(keyOf(t), domId);
         if (!box) continue; // not in this document (yet): the next layout() places it
         const slot = `${keyOf(t) ?? ""}/${domId ?? ""}`;
         const index = perElement.get(slot) ?? 0;
         perElement.set(slot, index + 1);
-        x = box.right - index * (PIN_SIZE - 4);
-        y = box.top;
+        if (host.dots?.()) {
+          if (index === 0) dots.set(slot, { box, domId, id: t.id, count: 0 });
+          const dot = /** @type {{ count: number }} */ (dots.get(slot));
+          if (t.status === "open") dot.count += 1;
+          continue;
+        }
+        const spot = host.pinSpot ? host.pinSpot(box, index, domId) : { x: box.right - index * (PIN_SIZE - 4), y: box.top };
+        x = spot.x;
+        y = spot.y;
       } else {
         // Detached pins stack at the frame's top-left.
         const box = wholeBox(frame);
@@ -555,15 +574,33 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       });
       pinsEl.append(pin);
     }
+    // A dot is the card's open count; pressing it opens the card's first thread (the host zooms to the card first).
+    for (const dot of dots.values()) {
+      if (dot.count === 0) continue;
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "comment-count-chip comment-pin-dot";
+      chip.dataset.dot = "true";
+      chip.setAttribute("aria-label", `${dot.count} open ${dot.count === 1 ? "comment" : "comments"} on ${nodeText(dot.domId ?? "")}`);
+      chip.style.left = `${dot.box.right - 8}px`;
+      chip.style.top = `${dot.box.top - 8}px`;
+      chip.textContent = String(dot.count);
+      chip.addEventListener("click", (evt) => {
+        evt.stopPropagation();
+        open(dot.id);
+      });
+      pinsEl.append(chip);
+    }
     if (focusedId) pinFor(focusedId)?.focus();
   }
 
   function renderOutline() {
     let box = null;
+    outlineEl.dataset.variant = cards() ? "card" : "";
     if (activeId === "new" && newTarget !== undefined) box = boxFor(newKey, newTarget);
     else if (activeId !== null && activeId !== "new") {
       const t = thread(activeId);
-      if (t && !t.detached) box = boxFor(keyOf(t), bareId(t.node_id));
+      if (t && !t.detached) box = boxFor(keyOf(t), domIdOf(t));
       if (t) outlineEl.dataset.kind = t.author;
     }
     if (activeId === "new") outlineEl.dataset.kind = "human";
@@ -604,7 +641,8 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     popoverEl.dataset.state = t?.status === "resolved" ? "resolved" : t?.detached ? "detached" : "open";
     const popKey = isNew ? newKey : keyOf(/** @type {ThreadInfo} */ (t));
     const popFrame = popKey === null ? null : frameName(popKey);
-    popoverEl.setAttribute("aria-label", isNew ? `New comment on ${popFrame === null ? (newTarget ?? "screen") : `${popFrame}${newTarget ? `, ${newTarget}` : ""}`}` : threadLabel(/** @type {ThreadInfo} */ (t)));
+    const newName = newTarget ? nodeText(newTarget) : newTarget;
+    popoverEl.setAttribute("aria-label", isNew ? `New comment on ${popFrame === null ? (newName ?? "screen") : `${popFrame}${newName ? `, ${newName}` : ""}`}` : threadLabel(/** @type {ThreadInfo} */ (t)));
 
     // Header.
     popHeader.replaceChildren();
@@ -612,7 +650,10 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     title.textContent = isNew ? "New thread" : `#${numberOf(/** @type {ThreadInfo} */ (t))}`;
     const node = document.createElement("code");
     node.className = "comment-popover-node";
-    node.textContent = (isNew ? newTarget : bareId(/** @type {ThreadInfo} */ (t).node_id)) ?? (popKey === null ? "screen" : "variant");
+    const thr = /** @type {ThreadInfo} */ (t);
+    // A card host names the card ("Step 2 · System"); a detached thread shows its raw anchor, struck through.
+    node.textContent = (isNew ? (newTarget ? nodeText(newTarget) : newTarget) : thr.detached ? domIdOf(thr) : nodeText(domIdOf(thr))) ?? (popKey === null ? "screen" : "variant");
+    if (!isNew && !thr.detached && cards() && node.textContent) node.title = node.textContent;
     // A mockup thread names its variant after the number, so it reads without looking at the column.
     if (popFrame !== null) {
       const badge = document.createElement("span");
@@ -660,13 +701,15 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       const text = document.createElement("p");
       const where = popKey === null ? "on this screen" : `in ${host.noun ?? "variant"} ${popFrame}`;
       const canMove = host.reanchor !== false && writable;
-      text.textContent = `${bareId(t.node_id)} no longer exists ${where}. ${canMove ? "Move the thread to the element that replaced it, or resolve it." : "Open the screen to move the thread to another element."}`;
+      text.textContent = cards()
+        ? `${domIdOf(t)} no longer exists. ${canMove ? "Move the thread to the card that replaced it, or resolve it." : "Move the thread to another card, or resolve it."}`
+        : `${bareId(t.node_id)} no longer exists ${where}. ${canMove ? "Move the thread to the element that replaced it, or resolve it." : "Open the screen to move the thread to another element."}`;
       popAlert.append(icon("warning"), text);
       if (canMove) {
         const pick = document.createElement("button");
         pick.type = "button";
         pick.className = "chrome-btn chrome-btn--primary chrome-btn--compact";
-        pick.textContent = "Pick element";
+        pick.textContent = cards() ? "Pick card" : "Pick element";
         pick.addEventListener("click", () => startReanchor(t.id));
         popAlert.append(pick);
       }
@@ -750,7 +793,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
         actions.openInScreens?.(t.id);
       });
     }
-    if (host.reanchor !== false && writable) item("my_location", "Re-anchor to element…", () => startReanchor(t.id));
+    if (host.reanchor !== false && writable) item("my_location", cards() ? "Re-anchor to card…" : "Re-anchor to element…", () => startReanchor(t.id));
     if (t.node_id) {
       item("content_copy", "Copy node ref", () => {
         actions.copy?.(/** @type {string} */ (t.node_id));
@@ -783,7 +826,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     if (activeId === "new") anchor = newTarget === undefined ? null : boxFor(newKey, newTarget);
     else {
       const t = thread(/** @type {string} */ (activeId));
-      if (t && !t.detached) anchor = boxFor(keyOf(t), bareId(t.node_id));
+      if (t && !t.detached) anchor = boxFor(keyOf(t), domIdOf(t));
       // Where the host draws no pins, a detached thread hangs off its frame's top-left corner.
       if (!anchor && t && host.pins === false) {
         const box = frameOf(keyOf(t)) ? boxFor(keyOf(t), null) : null;
@@ -1043,7 +1086,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   function pickHit(key, hit) {
     if ((!modeOn && reanchorFor === null) || !pickable(key) || !hit || !canWrite()) return;
     if (reanchorFor !== null) {
-      if (hit.id === null) return; // a thread re-anchors to an element, never back to the whole screen or variant
+      if (hit.id === null) return; // a thread re-anchors to an element (a card), never back to the whole screen or variant
       const id = reanchorFor;
       reanchorFor = null;
       hover = null;
@@ -1068,6 +1111,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   }
 
   function renderHover() {
+    hoverOutlineEl.dataset.variant = cards() ? "card" : "";
     const frame = hover ? frameOf(hover.key) : null;
     if ((!modeOn && reanchorFor === null) || !hover || !frame) {
       hoverOutlineEl.hidden = true;

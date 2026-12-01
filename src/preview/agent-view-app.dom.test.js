@@ -13,6 +13,7 @@ const MOCKUPS = [
   { name: "nav", title: "Nav", tags: [], variants: [{ id: "a", title: "A" }] },
 ];
 let sources;
+let useCaseReads;
 
 const memoryStorage = new Map();
 const storageStub = {
@@ -28,6 +29,7 @@ function stubDaemon() {
   vi.stubGlobal("localStorage", storageStub);
   Object.defineProperty(window, "localStorage", { configurable: true, value: storageStub });
   sources = [];
+  useCaseReads = [];
   vi.stubGlobal("EventSource", class { constructor() { sources.push(this); } close() {} });
   vi.stubGlobal("requestAnimationFrame", (cb) => cb());
   vi.stubGlobal("CSS", { escape: (v) => v });
@@ -50,7 +52,10 @@ function stubDaemon() {
       const all = [{ id: "map-step", title: rawUseCase.title, group: "alpha", status: "ready", steps: 3 }];
       return json({ total: 1, use_cases: body.group || body.limit !== 1 ? all : [], counts: { use_cases: 1, personas: personas.length, dimensions: dimensions.length, data_objects: objects.length }, facets: { status: {}, group: { alpha: 1 }, tag: {}, persona: {} }, personas, dimensions, data_objects: objects });
     }
-    if (path === "/api/tools/get_use_case") return json(baseBundle);
+    if (path === "/api/tools/get_use_case") {
+      useCaseReads.push(body);
+      return json(baseBundle);
+    }
     if (path === "/api/tools/suggest_use_case_variants") return json({ suggestions: [] });
     if (path === "/api/use-case") return json({ use_case: rawUseCase });
     if (path.startsWith("/api/render/")) return { ok: true, status: 200, text: async () => '<div id="root"><p id="card">A</p></div>' };
@@ -269,5 +274,105 @@ describe("the Use Cases view", () => {
     call(UX, "get_use_case", "read", { kind: "persona", name: "dana" });
     expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is reading the persona dana"]);
     expect(entries()).toHaveLength(0);
+  });
+});
+
+describe("the panes of the open use case (CHR-1349)", () => {
+  it("a write that names panes outlines each and puts one avatar at the first, on the pane itself", async () => {
+    await openUseCase();
+    call(UX, "set_use_cases", "write", { kind: "use_case", name: "map-step" }, ["use_case:map-step.step:pick", "use_case:map-step.goal", "use_case:map-step.step:tap"]);
+    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing step pick of use case map-step"]);
+    expect($$("#usecases-agent-outlines .agent-outline").map((o) => o.dataset.kind)).toEqual(["write", "write", "write"]);
+    expect(entries()).toHaveLength(0);
+  });
+
+  it("a write of several items sits on the open case's panes; the ones the view does not show are left out", async () => {
+    await openUseCase();
+    call(UX, "set_use_cases", "write", null, ["use_case:map-step.who", "use_case:map-step.inputs", "use_case:map-step.outputs", "use_case:map-step.step:ghost", "use_case:other.header", "persona:dana"]);
+    expect(labels(inLayer("usecases-agent-layer"))).toEqual(["ux is writing who of use case map-step"]);
+    expect($$("#usecases-agent-outlines .agent-outline")).toHaveLength(3); // Who, the header line (inputs) and Produces
+  });
+
+  it("a read of the case sits on the case header, as does a call on the use cases in general; generate_personas has a place now", async () => {
+    await openUseCase();
+    call(UX, "get_use_case", "read", { kind: "use_case", name: "map-step" });
+    call(BUILDER, "generate_personas", "write", null);
+    expect(labels(inLayer("usecases-agent-layer")).sort()).toEqual(["builder is writing the open use case", "ux is reading use case map-step"].sort());
+  });
+
+  it("a broad call on a pool page hangs under the Use Cases tab; an unnamed agent is placed like a named one", async () => {
+    await openUseCase();
+    $("#uc-view-tab-personas").click();
+    await flush();
+    call(null, "list_use_cases", "read", null);
+    call(UX, "generate_personas", "write", null);
+    expect(inLayer("usecases-agent-layer")).toHaveLength(0);
+    expect(entries().map(([mode, host]) => [mode, host])).toEqual([["under", tab("usecases").querySelector(".view-tab-label")]]);
+    expect(entries()[0][2]).toMatch(/2 agents/);
+  });
+});
+
+describe("follow in the Use Cases view (CHR-1349)", () => {
+  const follow = async () => {
+    $("#follow-switch").click();
+    await flush();
+  };
+  const view = () => $(".view-tab[aria-pressed=true]").dataset.view;
+
+  it("a use case opens in the Use Cases view, with its variant", async () => {
+    await boot();
+    await follow();
+    expect(view()).toBe("screens");
+    call(UX, "get_use_case", "read", { kind: "use_case", name: "map-step", variant: "agent" });
+    await flush();
+    await flush();
+    expect(view()).toBe("usecases");
+    expect($("#sb-head")).not.toBeNull();
+    expect(useCaseReads.some((body) => body.id === "map-step" && body.variant === "agent")).toBe(true);
+  });
+
+  it("a persona or data object opens its pool page", async () => {
+    await boot();
+    await follow();
+    call(UX, "set_use_cases", "write", { kind: "persona", name: "dana" });
+    await flush();
+    await flush();
+    expect(view()).toBe("usecases");
+    expect($(".uc-view-tab[aria-selected=true]").dataset.view).toBe("personas");
+    await new Promise((r) => setTimeout(r, 350)); // the throttle window
+    call(UX, "set_use_cases", "write", { kind: "data_object", name: "mapping" });
+    await flush();
+    expect($(".uc-view-tab[aria-selected=true]").dataset.view).toBe("objects");
+  });
+
+  it("a call on the use cases in general shows the view; a human navigation pauses follow", async () => {
+    await boot();
+    await follow();
+    call(UX, "list_use_cases", "read", null);
+    await flush();
+    await flush();
+    expect(view()).toBe("usecases");
+    tab("screens").click();
+    await flush();
+    expect($("#agent-follow-paused-row").hidden).toBe(false);
+    await new Promise((r) => setTimeout(r, 350));
+    call(UX, "generate_personas", "write", null);
+    await flush();
+    expect(view()).toBe("screens");
+  });
+
+  it("does nothing while follow is off", async () => {
+    await boot();
+    call(UX, "get_use_case", "read", { kind: "use_case", name: "map-step" });
+    await flush();
+    expect(view()).toBe("screens");
+  });
+
+  it("a removal never navigates", async () => {
+    await boot();
+    await follow();
+    call(UX, "delete_entity", "write", { kind: "use_case", name: "map-step" });
+    await flush();
+    expect(view()).toBe("screens");
   });
 });

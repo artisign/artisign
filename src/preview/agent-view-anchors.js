@@ -7,6 +7,7 @@
 
 import { createPresenceLayer } from "./agent-presence.js";
 import { boxIn, mockupPoint, cardPoint, inlinePoint } from "./agent-anchors.js";
+import { parsePaneRef, useCaseSubject } from "./activity.js";
 
 const OUTLINE_PAD = 4;
 /** A token row (design `presence-ds-token`): the avatar sits just above the row, a little left of it, and its outline hugs the row. */
@@ -61,29 +62,78 @@ export function resolveMockupAnchor(view, { columns, origin, resolveNode }) {
   return { placement: { view, surface: `mockup:${target.name}`, anchorId: `${column.variantId}#${nodeId ?? ""}`, where: nodeId ? `${nodeId} in ${name}` : name, ...point }, outline };
 }
 
+/** The element a pane of the open case is (the first of them for Produces) and the box it occupies, null when the storyboard does not show it. `inputs` has no pane of its own: it is the header line. @param {HTMLElement} root @param {string} pane @returns {{ el: Element, rect: { left: number, top: number, width: number, height: number } } | null} */
+function paneBox(root, pane) {
+  const colon = pane.indexOf(":");
+  const kind = colon === -1 ? pane : pane.slice(0, colon);
+  const id = colon === -1 ? "" : pane.slice(colon + 1);
+  const selector = {
+    header: "#sb-head .sb-head-row",
+    inputs: "#sb-head .sb-head-row",
+    who: '#sb-head [data-cell="who"]',
+    when: '#sb-head [data-cell="when"]',
+    goal: '#sb-head [data-cell="goal"]',
+    world: '#sb-head [data-cell="world"]',
+    outcome: ".sb-outcome",
+    outputs: ".sb-produces",
+    step: `[data-step="${quote(id)}"]`,
+    branch: `[data-branch="${quote(id)}"]`,
+  }[kind];
+  if (!selector) return null;
+  const el = root.querySelector(selector) ?? (kind === "outputs" ? root.querySelector(".sb-outcome") : null);
+  if (!el) return null;
+  if (kind !== "outputs") return { el, rect: el.getBoundingClientRect() };
+  // The Produces entries as one block (an outcome without any: the outcome card).
+  const rects = [...root.querySelectorAll(".sb-produces")].map((entry) => entry.getBoundingClientRect());
+  if (rects.length === 0) return { el, rect: el.getBoundingClientRect() };
+  const left = Math.min(...rects.map((r) => r.left));
+  const top = Math.min(...rects.map((r) => r.top));
+  return { el, rect: { left, top, width: Math.max(...rects.map((r) => r.right)) - left, height: Math.max(...rects.map((r) => r.bottom)) - top } };
+}
+
 /**
- * The Use Cases view. The events name no step, so a use case (or a call on the use cases in general) hangs at the open case's header; a persona or data object at its line in the open case or on its card in the pool page.
- * @param {{ event: { target: { kind: string, name: string } | null } } & object} view
- * @param {{ root: HTMLElement, section: "cases" | "personas" | "world" | "objects", origin: { left: number, top: number } }} deps
+ * The Use Cases view. A write names the panes it changed (`nodes`, src/mcp/use-case-panes.ts): the avatar sits at the first of them on the open case and every one is outlined, like the nodes of a screen write. Without a pane (a read, a call on the use cases in general) a use case hangs at the open case's header; a persona or data object at its line in the open case or on its card in the pool page.
+ * @param {{ event: { tool?: string, nodes?: string[], target: { kind: string, name: string } | null } } & object} view
+ * @param {{ root: HTMLElement, section: "cases" | "personas" | "world" | "objects", origin: { left: number, top: number }, openCaseId?: string | null }} deps `openCaseId`: the case on screen, the one whose panes can be drawn
  * @returns {Anchor | null}
  */
-export function resolveUseCasesAnchor(view, { root, section, origin }) {
-  const target = view.event.target;
-  const kind = target?.kind;
+export function resolveUseCasesAnchor(view, { root, section, origin, openCaseId = null }) {
+  const subject = useCaseSubject(view.event);
+  const kind = subject?.kind;
   const find = (selector) => root.querySelector(selector);
-  if (section === "cases" && (!target || kind === "use_case")) {
+  if (section === "cases" && openCaseId !== null) {
+    /** @type {{ ref: string, rect: { left: number, top: number, width: number, height: number } }[]} */
+    const panes = [];
+    const seen = new Set();
+    for (const ref of view.event.nodes ?? []) {
+      const parsed = parsePaneRef(ref);
+      if (parsed?.kind !== "use_case" || parsed.name !== openCaseId || parsed.pane === null) continue;
+      const box = paneBox(root, parsed.pane);
+      if (!box || seen.has(box.el)) continue; // two panes that are one element (the inputs and the header line) are drawn once
+      seen.add(box.el);
+      panes.push({ ref, rect: box.rect });
+    }
+    if (panes.length > 0) {
+      const first = panes[0];
+      const pane = parsePaneRef(first.ref)?.pane ?? "header";
+      const label = pane === "header" ? `use case ${openCaseId}` : `${pane.replace(":", " ")} of use case ${openCaseId}`;
+      const outlines = panes.map(({ ref, rect }) => outlineOf(view, `usecases:pane:${ref}`, rect, origin));
+      return { placement: { view, surface: "usecases", anchorId: `pane:${first.ref}`, where: label, ...cardPoint(first.rect, origin) }, outline: outlines[0], more: outlines.slice(1).filter(Boolean) };
+    }
+  }
+  if (section === "cases" && (!subject || kind === "use_case")) {
     const head = find("#sb-head");
     if (!head) return null;
     const rect = head.getBoundingClientRect();
-    const id = target?.name ?? "";
+    const id = subject?.name ?? "";
     return { placement: { view, surface: "usecases", anchorId: `case:${id}`, where: id ? `use case ${id}` : "the open use case", ...cardPoint(rect, origin) }, outline: outlineOf(view, `usecases:case:${id}`, rect, origin) };
   }
-  if (kind === "persona" || kind === "data_object") {
+  if (subject && (kind === "persona" || kind === "data_object")) {
     const persona = kind === "persona";
     const attr = persona ? "data-persona" : "data-object";
-    const id = quote(target.name);
-    const where = `the ${persona ? "persona" : "data object"} ${target.name}`;
-    const anchorId = `${kind}:${target.name}`;
+    const id = quote(subject.name);
+    const where = `the ${persona ? "persona" : "data object"} ${subject.name}`;
+    const anchorId = `${kind}:${subject.name}`;
     let el = null;
     let card = false;
     if (section === "cases") el = find(persona ? `#sb-head .sb-person[${attr}="${id}"]` : `.sb-produces[${attr}="${id}"]`);

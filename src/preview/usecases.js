@@ -1286,6 +1286,20 @@ export function createUseCasesView(options) {
       listFolded = true;
       await openCase(id);
     },
+    /**
+     * CHR-1349 — follow takes the tab to what an agent works on (the tab itself is shown by the caller): a use case opens in the list's section (with its variant), a persona or data object shows its pool page. `kind: "usecases"` (a call on the use cases in general) leaves the tab where it is. The list stays as the user has it.
+     * @param {{ kind: string, name: string, variant?: string }} target
+     */
+    async showTarget({ kind, name, variant }) {
+      project = options.getProject();
+      if (loadedFor !== project) await start();
+      if (kind === "use_case") {
+        autoSelected = true; // the case an agent works on, not the landing one
+        if (section !== "cases") setSection("cases", { focus: false });
+        if (detail?.id !== name || (detail.variantId ?? null) !== (variant ?? null)) await openCase(name, variant ?? null);
+      } else if (kind === "persona" && section !== "personas") setSection("personas", { focus: false });
+      else if (kind === "data_object" && section !== "objects") setSection("objects", { focus: false });
+    },
     openCase,
     /** The zoom of the storyboard's flow, for the shell's zoom pill (CHR-1307): `state()` is null while no flow is on screen. */
     zoom: {

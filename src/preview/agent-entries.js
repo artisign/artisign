@@ -14,6 +14,7 @@
 
 import { createAvatarGroup, signature } from "./agent-presence.js";
 import { buildSpots, describeStack } from "./agent-registry.js";
+import { useCaseSubject } from "./activity.js";
 
 export const VIEW_LABELS = { screens: "Screens", board: "Board", "design-system": "Design System", usecases: "Use Cases" };
 export const SECTION_LABELS = { cases: "Use cases", personas: "Personas", world: "World", objects: "Data objects" };
@@ -26,6 +27,7 @@ const TOOL_VIEW = {
   get_use_case: "usecases",
   set_use_cases: "usecases",
   suggest_use_case_variants: "usecases",
+  generate_personas: "usecases",
 };
 
 /** The Use Cases view a target of this kind lives in. */
@@ -107,17 +109,19 @@ export function entryAnchor(event, ctx, { inViewShown = true } = {}) {
   // Use Cases
   const uc = ctx.useCases;
   if (ctx.view !== "usecases" || !uc) return { place: "view-tab", view: "usecases" };
-  const kind = target?.kind;
-  if (!target || !(kind in KIND_SECTION)) return inViewShown ? mine : { place: "view-tab", view: "usecases" }; // a call on the use cases in general: it hangs at the open case's header, else under the tab
+  // A write of several items has no target: it is about the first pane it changed (CHR-1349).
+  const subject = useCaseSubject(event);
+  if (!subject) return inViewShown ? mine : { place: "view-tab", view: "usecases" }; // a call on the use cases in general: it hangs at the open case's header, else under the tab
+  const { kind } = subject;
   const section = KIND_SECTION[kind];
   if (kind === "use_case") {
     if (uc.section !== "cases") return { place: "uc-subtab", section: "cases" };
-    if (inViewShown && target.name === uc.openCaseId) return mine;
+    if (inViewShown && subject.name === uc.openCaseId) return mine;
     if (uc.listFolded) return { place: "uc-list-button" };
-    return uc.hasCaseRow(target.name) ? { place: "uc-row", id: target.name } : { place: "uc-subtab", section: "cases" };
+    return uc.hasCaseRow(subject.name) ? { place: "uc-row", id: subject.name } : { place: "uc-subtab", section: "cases" };
   }
   if (inViewShown && uc.section === section) return mine; // the pool page shows it
-  if (inViewShown && uc.section === "cases" && uc.caseShows(kind, target.name)) return mine; // the open case shows it
+  if (inViewShown && uc.section === "cases" && uc.caseShows(kind, subject.name)) return mine; // the open case shows it
   return { place: "uc-subtab", section };
 }
 

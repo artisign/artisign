@@ -853,6 +853,13 @@ export function createUseCasesView(options) {
     }
   }
 
+  // A card or row reached by the keyboard comes into view: nothing scrolls any more, the block pans (as the use case's step cards, CHR-1326).
+  content.addEventListener("focusin", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || !poolOnScreen() || !target.matches(":focus-visible")) return;
+    poolsZoom.reveal(target.closest(".uc-pool-card, .uc-object-card") ?? target);
+  });
+
   /** The pool page just drawn is the block the canvas moves (its zoom and pan are the pool's own). */
   function attachPoolBlock() {
     poolsZoom.attach(section, visible ? content.querySelector(".uc-pool-page") : null);
@@ -1212,6 +1219,7 @@ export function createUseCasesView(options) {
       project = options.getProject();
       loadedFor = null;
       detail = null;
+      poolsZoom.reset(); // another project's pools open at 100 % at their start position, not where the last project's were left (CHR-1326)
       syncDrawer();
       shownInvalid = "";
       pendingInvalid = null;

@@ -21,8 +21,10 @@ export const MAX_SCALE = MAX_ZOOM_PERCENT / 100;
 const KEEP_VISIBLE = 120;
 // The bottom of the free area: the zoom pill (18 px from the window's bottom, 40 px high) and a 16 px margin above it.
 const BOTTOM_BAND = 74;
-// Shell controls inside the surface that keep their own pointer and wheel: the nav card, the tables that scroll sideways, the menus.
-const IGNORE_SELECTOR = ".uc-pool-nav, .uc-ps-table, .uc-menu, [role=menu], [role=dialog]";
+// Shell controls inside the surface that keep their own pointer and wheel: the nav card and the menus. The tables that scroll sideways are not
+// among them: only a sideways scroll over a table that can scroll stays with it (see `keepTableScroll`); a pinch, Ctrl/Cmd + wheel, a vertical
+// scroll and a drag over a table belong to the canvas, so the browser's page zoom never happens over a pool.
+const IGNORE_SELECTOR = ".uc-pool-nav, .uc-menu, [role=menu], [role=dialog]";
 
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
@@ -152,6 +154,14 @@ export function createPoolsZoom({ surfaceEl, onChange }) {
     move(left - before.left, top - before.top);
   }
 
+  /** A sideways scroll over a table that can scroll sideways scrolls the table: it never reaches the canvas controller (which would pan). */
+  const keepTableScroll = (evt) => {
+    if (evt.ctrlKey || evt.metaKey || Math.abs(evt.deltaX) <= Math.abs(evt.deltaY)) return;
+    const table = evt.target instanceof Element ? evt.target.closest(".uc-ps-table") : null;
+    if (table && table.scrollWidth > table.clientWidth) evt.stopPropagation();
+  };
+  surfaceEl.addEventListener("wheel", keepTableScroll, { capture: true, passive: true });
+
   const input = createCanvasInput({
     surfaceEl,
     isToolActive: () => false,
@@ -207,7 +217,26 @@ export function createPoolsZoom({ surfaceEl, onChange }) {
       if (area.known) zoomTo(zoom, (area.left + area.right) / 2, (area.top + area.bottom) / 2);
       else zoomTo(zoom, corner.left, corner.top); // an unmeasured canvas (hidden): keep the corner
     },
+    /** Forget every pool's zoom and pan (a project switch): each pool opens at 100 % at its start position again. */
+    reset() {
+      views.clear();
+      blockEl = null;
+      notify();
+    },
+    /** Pans the least that brings an element into the free area of the canvas (a card or row reached by the keyboard: nothing scrolls any more). Fit stays on. */
+    reveal(el) {
+      if (!blockEl) return;
+      const area = freeArea();
+      if (!area.known) return;
+      const v = view();
+      if (v.manual === null) v.manual = v.scale; // moved by the keyboard: the view stays where it is now, a redraw or a resize does not put it back
+      const rect = el.getBoundingClientRect();
+      const dx = rect.left < area.left ? area.left - rect.left : rect.right > area.right ? Math.max(area.left - rect.left, area.right - rect.right) : 0;
+      const dy = rect.top < area.top ? area.top - rect.top : rect.bottom > area.bottom ? Math.max(area.top - rect.top, area.bottom - rect.bottom) : 0;
+      move(dx, dy);
+    },
     destroy() {
+      surfaceEl.removeEventListener("wheel", keepTableScroll, true);
       observer?.disconnect();
       unmount();
     },

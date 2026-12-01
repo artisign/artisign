@@ -112,6 +112,27 @@ describe("the zoom pill on Use Cases", () => {
     expect($(".uc-pool-page").style.transform).toContain("scale(");
   });
 
+  it("a card reached by the keyboard comes into view: nothing scrolls any more, the block pans (CHR-1326)", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    $("#uc-view-tab-personas").click();
+    await flush();
+    const page = $(".uc-pool-page");
+    const view = $("#usecases-view");
+    view.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0 });
+    for (const [prop, value] of Object.entries({ offsetWidth: 808, offsetHeight: 2000, offsetLeft: 352, offsetTop: 122 })) Object.defineProperty(page, prop, { configurable: true, get: () => value });
+    const card = $(".uc-pool-card");
+    card.getBoundingClientRect = () => ({ left: 400, right: 600, top: 900, bottom: 1000, width: 200, height: 100, x: 400, y: 900 });
+    const matches = Element.prototype.matches;
+    vi.spyOn(Element.prototype, "matches").mockImplementation(function (selector) {
+      return selector === ":focus-visible" ? true : matches.call(this, selector);
+    });
+    card.querySelector("button").dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    expect(page.style.transform).toBe("translate(0px, -174px)"); // the card's bottom lands on the free area's bottom line
+    vi.restoreAllMocks();
+  });
+
   it("Fit is a mode of the pool: the pill reads Fit while it is on, and a zoom by hand turns it off", async () => {
     await import("./app.js");
     await flush();

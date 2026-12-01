@@ -104,3 +104,80 @@ describe("pools zoom", () => {
     expect(onChange).toHaveBeenCalled();
   });
 });
+
+describe("pools zoom, review round 1", () => {
+  it("forgets every pool's zoom and pan on a project switch (reset): the next project's pools open at 100 %", () => {
+    const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+    zoom.attach("personas", block());
+    zoom.set(1.5);
+    zoom.reset();
+    expect(zoom.state()).toBeNull();
+    const el = block();
+    zoom.attach("personas", el);
+    expect(zoom.state()).toEqual({ zoom: 1, scale: 1, manual: null });
+    expect(el.style.transform).toBe("");
+  });
+
+  /** A world table that can scroll sideways, inside the block. */
+  function withTable(el, { scrollable }) {
+    const table = document.createElement("div");
+    table.className = "uc-ps-table";
+    Object.defineProperty(table, "scrollWidth", { configurable: true, get: () => (scrollable ? 1200 : 400) });
+    Object.defineProperty(table, "clientWidth", { configurable: true, get: () => 400 });
+    const cell = document.createElement("span");
+    table.append(cell);
+    el.append(table);
+    return cell;
+  }
+  const wheel = (target, init) => {
+    const evt = new WheelEvent("wheel", { bubbles: true, cancelable: true, clientX: 700, clientY: 400, ...init });
+    target.dispatchEvent(evt);
+    return evt;
+  };
+
+  it("zooms the canvas, not the page, on a pinch or Ctrl+wheel over a table", () => {
+    const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+    const el = block();
+    zoom.attach("world", el);
+    const cell = withTable(el, { scrollable: true });
+    const evt = wheel(cell, { ctrlKey: true, deltaY: -10 });
+    expect(evt.defaultPrevented).toBe(true); // the browser's page zoom never happens
+    expect(zoom.state().scale).toBeGreaterThan(1);
+  });
+
+  it("pans the canvas on a vertical two-finger scroll over a table", () => {
+    const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+    const el = block();
+    zoom.attach("world", el);
+    const cell = withTable(el, { scrollable: true });
+    const evt = wheel(cell, { deltaX: 0.5, deltaY: 12.5 });
+    expect(evt.defaultPrevented).toBe(true);
+    expect(el.style.transform).toMatch(/translate\(/);
+  });
+
+  it("leaves a sideways scroll to a table that can scroll sideways, and pans when it cannot", () => {
+    const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+    const el = block();
+    zoom.attach("world", el);
+    const scrolls = withTable(el, { scrollable: true });
+    const sideways = wheel(scrolls, { deltaX: 40.5, deltaY: 2.5 });
+    expect(sideways.defaultPrevented).toBe(false); // the table scrolls itself
+    expect(el.style.transform).toBe("");
+    const fixed = withTable(el, { scrollable: false });
+    const panned = wheel(fixed, { deltaX: 40.5, deltaY: 2.5 });
+    expect(panned.defaultPrevented).toBe(true);
+    expect(el.style.transform).toMatch(/translate\(/);
+  });
+
+  it("reveals an element outside the free area by the least pan, and pins the view there", () => {
+    const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+    const el = block();
+    zoom.attach("personas", el);
+    const far = document.createElement("div");
+    far.getBoundingClientRect = () => ({ left: 400, right: 600, top: 900, bottom: 1000, width: 200, height: 100, x: 400, y: 900 });
+    el.append(far);
+    zoom.reveal(far);
+    expect(el.style.transform).toBe("translate(0px, -174px)"); // its bottom (1000) lands at the free area's bottom line (900 - 74 = 826)
+    expect(typeof zoom.state().manual).toBe("number");
+  });
+});

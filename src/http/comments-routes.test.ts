@@ -8,6 +8,7 @@ import { setupArtisignHome, type ArtisignHomeFixture } from "../tools/test-fixtu
 import { startDaemon, type DaemonHandle } from "../daemon/start.js";
 import { FsStore } from "../store/index.js";
 import { writeMockup } from "../tools/mockups.js";
+import { setUseCases } from "../tools/usecases.js";
 
 async function waitForSseEvent(response: Response, predicate: (evt: Record<string, unknown>) => boolean, timeoutMs: number): Promise<Record<string, unknown>> {
   const reader = response.body!.getReader();
@@ -418,6 +419,97 @@ describe("/api/comments", () => {
       for (const q of ["screen=home", "scope=screens", "mockup=cart-options"]) {
         expect((await get(`/api/comments?${q}`)).json.skipped_malformed_lines, q).toBe(1);
       }
+    });
+  });
+
+  // CHR-1337 / ADR-013 — use-case item threads and the scope=usecases selector.
+  describe("use-case item threads", () => {
+    beforeEach(async () => {
+      await setUseCases(store, {
+        dimensions: [{ id: "membership", name: "Membership", values: [{ id: "student", label: "Student" }] }],
+        personas: [{ id: "member-ana", name: "Ana", traits: { membership: "student" } }],
+        data_objects: [{ id: "loan", name: "Loan", fields: [{ name: "status", type: "string" }] }],
+        use_cases: [
+          {
+            id: "borrow-a-book",
+            title: "Borrow a book",
+            personas: ["member-ana"],
+            inputs: [{ object: "loan", example: { status: "available" } }],
+            outputs: [{ object: "loan", example: { status: "on-loan" } }],
+            steps: [{ id: "borrow", actor: "member-ana", action: "Borrows" }],
+          },
+        ],
+      });
+    });
+
+    it("POST creates a root on a step and on a pool card, node_id defaulting to the item", async () => {
+      const step = await post("/api/comments", { item: "use_case:borrow-a-book", node_id: "use_case:borrow-a-book/borrow", text: "Who confirms?" });
+      expect(step.status).toBe(201);
+      expect(step.json).toMatchObject({ item: "use_case:borrow-a-book", node_id: "use_case:borrow-a-book/borrow", author: "human", parent_id: null });
+      expect(step.json).not.toHaveProperty("screen");
+      const card = await post("/api/comments", { item: "persona:member-ana", text: "Too generic" });
+      expect(card.json).toMatchObject({ item: "persona:member-ana", node_id: "persona:member-ana" });
+    });
+
+    it("POST refuses a bad item root: 400 for grammar and mixed targets, 404 for an anchor that does not resolve", async () => {
+      expect((await post("/api/comments", { item: "persona:member-ana", screen: "home", text: "x" })).status).toBe(400);
+      expect((await post("/api/comments", { item: "persona:member-ana", mockup: "m", variant: "a", text: "x" })).status).toBe(400);
+      expect((await post("/api/comments", { item: "persona:member-ana", node_id: "persona:other", text: "x" })).status).toBe(400);
+      expect((await post("/api/comments", { item: "persona:member-ana", node_id: "n1", text: "x" })).status).toBe(400);
+      expect((await post("/api/comments", { item: "nonsense", text: "x" })).status).toBe(400);
+      expect((await post("/api/comments", { item: "persona:member-ana", text: "" })).status).toBe(400);
+      expect((await post("/api/comments", { item: "use_case:borrow-a-book", node_id: "use_case:borrow-a-book/gone", text: "x" })).status).toBe(404);
+      expect((await post("/api/comments", { item: "persona:nobody", text: "x" })).status).toBe(404);
+      expect(((await get("/api/comments?scope=usecases")).json.comments as unknown[]).length).toBe(0);
+    });
+
+    it("GET scope=usecases lists item threads only, with item and detached computed on read", async () => {
+      await post("/api/comments", { screen: "home", node_id: "n2", text: "screen thread" });
+      const step = await post("/api/comments", { item: "use_case:borrow-a-book", node_id: "use_case:borrow-a-book/borrow", text: "step" });
+      await post("/api/comments", { text: "yes", parent_id: step.json.id });
+      await post("/api/comments", { item: "persona:member-ana", text: "persona" });
+
+      const { status, json } = await get("/api/comments?scope=usecases");
+      expect(status).toBe(200);
+      expect(json.threads).toEqual([
+        { id: step.json.id, item: "use_case:borrow-a-book", node_id: "use_case:borrow-a-book/borrow", author: "human", status: "open", detached: false, reply_count: 1 },
+        expect.objectContaining({ item: "persona:member-ana", node_id: "persona:member-ana", detached: false, reply_count: 0 }),
+      ]);
+      expect(json.comments).toHaveLength(3);
+      expect(json.comments).toEqual(expect.arrayContaining([expect.objectContaining({ item: "use_case:borrow-a-book", text: "yes", parent_id: step.json.id })]));
+
+      // scope=screens and screen= leave item threads out
+      expect(((await get("/api/comments?scope=screens")).json.threads as unknown[]).length).toBe(1);
+      expect(((await get("/api/comments?screen=home")).json.threads as unknown[]).length).toBe(1);
+
+      await setUseCases(store, { use_cases: [{ id: "borrow-a-book", steps: [{ id: "other", actor: "member-ana", action: "x" }] }] });
+      const after = (await get("/api/comments?scope=usecases")).json.threads as { item: string; detached: boolean }[];
+      expect(after.map((t) => [t.item, t.detached])).toEqual([["use_case:borrow-a-book", true], ["persona:member-ana", false]]);
+    });
+
+    it("rejects two selectors and an unknown scope", async () => {
+      expect((await get("/api/comments?scope=usecases&screen=home")).status).toBe(400);
+      expect((await get("/api/comments?scope=nope")).status).toBe(400);
+    });
+
+    it("POST action reanchor moves an item thread; a kind mismatch is 400, a missing anchor 404", async () => {
+      const root = await post("/api/comments", { item: "use_case:borrow-a-book", node_id: "use_case:borrow-a-book/borrow", text: "q" });
+      const id = root.json.id as string;
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, item: "persona:member-ana", node_id: "persona:member-ana" })).status).toBe(200);
+      expect(((await get("/api/comments?scope=usecases")).json.threads as { item: string; node_id: string }[])[0]).toMatchObject({ item: "persona:member-ana", node_id: "persona:member-ana" });
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, item: "persona:gone", node_id: "persona:gone" })).status).toBe(404);
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, item: "persona:member-ana", node_id: "use_case:borrow-a-book" })).status).toBe(400);
+      expect((await post("/api/comments", { action: "reanchor", comment_id: id, screen: "home", node_id: "n2" })).status).toBe(400);
+      const screenThread = await post("/api/comments", { screen: "home", node_id: "n2", text: "s" });
+      expect((await post("/api/comments", { action: "reanchor", comment_id: screenThread.json.id, item: "persona:member-ana", node_id: "persona:member-ana" })).status).toBe(400);
+    });
+
+    it("resolves and deletes an item thread through the existing actions", async () => {
+      const root = await post("/api/comments", { item: "persona:member-ana", text: "q" });
+      await post("/api/comments", { parent_id: root.json.id, resolved: true });
+      expect(((await get("/api/comments?scope=usecases")).json.threads as { status: string }[])[0]!.status).toBe("resolved");
+      await post("/api/comments", { action: "delete", comment_id: root.json.id });
+      expect((await get("/api/comments?scope=usecases")).json.threads).toEqual([]);
     });
   });
 });

@@ -299,9 +299,11 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1262 (ADR-012): comments on mockup variants — list_comments gains mockup and variant,
   // create_comment takes screen or mockup + variant, reply_comment names the same-kind re-anchor:
   // 43,375 to 43,683 (+308 chars, ~+77 tokens).
+  // CHR-1337 (ADR-013): comments on use-case cards — list_comments gains use_case and kind, create_comment
+  // the item input, reply_comment and create_comment name the use-case anchor refs: 43,683 to 44,113 (+430 chars, ~+108 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (43,683 chars, ~10,921 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(43_683);
+  it("pins the measured tools/list size as information, not a limit (44,113 chars, ~11,028 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(44_113);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own

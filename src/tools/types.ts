@@ -175,8 +175,8 @@ export type PublicFlow = {
 export type CommentStatus = "open" | "resolved";
 export type CommentAuthor = "human" | "agent";
 
-/** A comment names a screen, or (CHR-1262, ADR-012) one variant of a mockup. */
-export type PublicCommentTarget = { screen: string } | { mockup: string; variant: string };
+/** A comment names a screen, one variant of a mockup (CHR-1262, ADR-012), or a use-case item (ADR-013). */
+export type PublicCommentTarget = { screen: string } | { mockup: string; variant: string } | { item: string };
 
 export type PublicComment = PublicCommentTarget & {
   id: string;

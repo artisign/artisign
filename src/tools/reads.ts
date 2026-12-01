@@ -25,7 +25,8 @@ import { backdropHint, rootBackdrop } from "./backdrop.js";
 import { renderScreenDocument, describeViewport } from "./render-context.js";
 import { parseNodeRef, formatNodeRef } from "./node-ref.js";
 import { readAllFlows, readScreenFlows, toPublicFlowRecord } from "./flows.js";
-import { readCommentRecords, readCommentRecordsWithStats, groupThreads, threadStatus, toPublicComment, detachedRootIds, isMockupTarget, type CommentRecord } from "./comments.js";
+import { anchorTypeOf, type AnchorType } from "./comment-items.js";
+import { readCommentRecords, readCommentRecordsWithStats, groupThreads, threadStatus, toPublicComment, detachedRootIds, isMockupTarget, isItemTarget, isScreenTarget, type CommentRecord } from "./comments.js";
 import { selectFields } from "./fields.js";
 import { variantLinks, variantFields } from "./variants.js";
 import { isValidTagName } from "./name-validation.js";
@@ -155,6 +156,7 @@ export async function getProject(store: Store, input: GetProjectInput): Promise<
   const openCommentCountByMockup = new Map<string, number>();
   for (const thread of openThreads) {
     const root = thread.root;
+    if (isItemTarget(root)) continue; // counted in open_comment_count only (ADR-013)
     if (isMockupTarget(root)) openCommentCountByMockup.set(root.mockup, (openCommentCountByMockup.get(root.mockup) ?? 0) + 1);
     else openCommentCountByScreen.set(root.screen, (openCommentCountByScreen.get(root.screen) ?? 0) + 1);
   }
@@ -315,7 +317,7 @@ export async function getScreen(store: Store, input: GetScreenInput): Promise<Re
     }),
   ]);
   const openCommentCount = groupThreads(commentRecords).filter(
-    (t) => !isMockupTarget(t.root) && t.root.screen === input.screen && threadStatus(t) === "open",
+    (t) => isScreenTarget(t.root) && t.root.screen === input.screen && threadStatus(t) === "open",
   ).length;
 
   const summary: Record<string, unknown> = {
@@ -401,7 +403,7 @@ export async function getScreen(store: Store, input: GetScreenInput): Promise<Re
 }
 
 function commentsForScreen(records: CommentRecord[], screen: string, includeReplies: boolean, nodes: Record<string, unknown>): PublicComment[] {
-  const threads = groupThreads(records).filter((t) => !isMockupTarget(t.root) && t.root.screen === screen);
+  const threads = groupThreads(records).filter((t) => isScreenTarget(t.root) && t.root.screen === screen);
   const out: PublicComment[] = [];
   for (const thread of threads) {
     const nodeId = thread.root.node_id?.slice(screen.length + 1);
@@ -526,7 +528,7 @@ export async function getNode(store: Store, input: GetNodeInput): Promise<Record
     if (flow) full.flow = toPublicFlowRecord(flow);
     if (input.fields?.includes("comments")) {
       const commentRecords = await readCommentRecords(store);
-      const threads = groupThreads(commentRecords).filter((t) => t.root.node_id === input.node);
+      const threads = groupThreads(commentRecords).filter((t) => isScreenTarget(t.root) && t.root.node_id === input.node);
       full.comments = threads.flatMap((t) => [
         toPublicComment(t.root, t.replies.length, { status: t.status, detached: false }),
         ...t.replies.map((r) => toPublicComment(r, 0)),
@@ -796,7 +798,7 @@ export async function findNodes(store: Store, input: FindNodesInput): Promise<Re
   const commentedNodes = new Map<string, boolean>();
   // Current anchors only (CHR-1249): a re-anchored thread marks its new node, a deleted one none.
   for (const thread of groupThreads(commentRecords)) {
-    if (isMockupTarget(thread.root)) continue; // mockups stay outside find_nodes (ADR-012)
+    if (!isScreenTarget(thread.root)) continue; // mockups (ADR-012) and use-case items (ADR-013) stay outside find_nodes
     if (thread.root.node_id) commentedNodes.set(thread.root.node_id, true);
   }
   const flowFroms = new Set(flowRecords.map((f) => f.from));
@@ -909,6 +911,10 @@ export type ListCommentsInput = {
   screen?: string;
   mockup?: string;
   variant?: string;
+  /** ADR-013: one case's threads — header, outcome, steps, branches. */
+  use_case?: string;
+  /** ADR-013: threads of one anchor type; alone every use-case thread of that type, with `use_case` narrowed to that case. */
+  kind?: AnchorType;
   node?: string;
   status?: "open" | "resolved" | "detached" | "any";
   include_replies?: boolean;
@@ -918,7 +924,8 @@ export type ListCommentsInput = {
 
 /**
  * Threads with their CURRENT anchor (CHR-1254): every root carries `screen`
- * (or, for a mockup thread, `mockup` and `variant`, ADR-012) and `node` (the
+ * (or, for a mockup thread, `mockup` and `variant`, ADR-012; for a use-case
+ * thread, `item`, ADR-013) and `node` (the
  * same node ref get_node/find_nodes/patch_html use),
  * `detached: true` when that node no longer exists, and `agent` on agent
  * comments. `status: "detached"` lists the open threads that lost their node.
@@ -926,6 +933,9 @@ export type ListCommentsInput = {
 export async function listComments(store: Store, input: ListCommentsInput): Promise<Record<string, unknown>> {
   if (input.screen !== undefined && input.mockup !== undefined) throw new ToolError("validation_failed", "pass either screen or mockup, not both");
   if (input.variant !== undefined && input.mockup === undefined) throw new ToolError("validation_failed", "variant needs mockup");
+  if ((input.use_case !== undefined || input.kind !== undefined) && (input.screen !== undefined || input.mockup !== undefined)) {
+    throw new ToolError("validation_failed", "use_case and kind select use-case threads — they cannot be combined with screen or mockup");
+  }
   const status = input.status ?? "open";
   const includeReplies = input.include_replies ?? false;
   const limit = input.limit ?? 50;
@@ -936,9 +946,12 @@ export async function listComments(store: Store, input: ListCommentsInput): Prom
   if (input.node) {
     threads = threads.filter((t) => t.root.node_id === input.node);
   } else if (input.screen) {
-    threads = threads.filter((t) => !isMockupTarget(t.root) && t.root.screen === input.screen);
+    threads = threads.filter((t) => isScreenTarget(t.root) && t.root.screen === input.screen);
   } else if (input.mockup) {
     threads = threads.filter((t) => isMockupTarget(t.root) && t.root.mockup === input.mockup && (input.variant === undefined || t.root.variant === input.variant));
+  } else if (input.use_case !== undefined || input.kind !== undefined) {
+    const item = input.use_case !== undefined ? `use_case:${input.use_case}` : undefined;
+    threads = threads.filter((t) => isItemTarget(t.root) && (item === undefined || t.root.item === item) && (input.kind === undefined || anchorTypeOf(t.root.node_id) === input.kind));
   }
   const detached = await detachedRootIds(store, threads);
   if (status === "detached") {

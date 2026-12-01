@@ -81,7 +81,7 @@ function objectCell(entity, pool) {
 function poolTable({ label, columns, rows }) {
   const body = rows.flatMap((row) => {
     const warnId = row.warnings.length > 0 ? `uc-ps-warn-${label.replaceAll(" ", "-").toLowerCase()}-${row.id}` : null;
-    const main = h("tr", { class: `uc-pool-row${warnId ? " has-warning" : ""}`, dataset: { id: row.id } }, h("th", { scope: "row" }, row.header(warnId)), row.cells.map((cell, i) => h("td", { class: i === row.mono ? "uc-mono" : null }, cell)));
+    const main = h("tr", { class: `uc-pool-row${warnId ? " has-warning" : ""}`, dataset: { id: row.id } }, h("th", { scope: "row" }, row.header(warnId)), row.cells.map((cell, i) => h("td", { class: i === row.mono ? "uc-mono" : null, title: i === row.mono && typeof cell === "string" ? cell : null }, cell)));
     return warnId ? [main, h("tr", { class: "uc-pool-row is-warning-row", dataset: { warningFor: row.id } }, h("td", { colspan: String(columns.length), id: warnId }, icon("warning"), row.warnings.join(" ")))] : [main];
   });
   return h("div", { class: "uc-ps-table", role: "region", "aria-label": label, tabindex: "0" }, h("table", null, h("thead", null, h("tr", null, columns.map((c) => h("th", { scope: "col" }, c)))), h("tbody", null, body)));

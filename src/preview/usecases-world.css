@@ -9,7 +9,7 @@
 
 .uc-row-icon {
   flex: none;
-  width: 24px;
+  width: var(--size-icon);
   text-align: center;
   font-size: var(--size-icon);
   color: var(--chrome-text-tertiary);
@@ -179,9 +179,11 @@
   padding: var(--space-sm) var(--space-lg);
   border-top: 1px solid var(--chrome-border);
   text-align: left;
-  vertical-align: middle;
+  vertical-align: baseline; /* the cells sit on the baseline of the row header's first line (CHR-1325) */
   font-weight: 400;
   color: var(--chrome-text-secondary);
+  white-space: normal;
+  overflow-wrap: break-word; /* words stay whole while the column has room; the table scrolls sideways before a word breaks */
 }
 
 /* The row header stays in view while a narrow window scrolls the table sideways (guide `responsive-table`). */
@@ -190,10 +192,17 @@
   inset-inline-start: 0;
   z-index: 1;
   min-width: 160px;
+  max-width: 280px;
   background: var(--chrome-raised);
   font-weight: 500;
   color: var(--chrome-text);
-  white-space: nowrap;
+  white-space: normal; /* the row header wraps (CHR-1325) */
+  overflow-wrap: anywhere;
+}
+
+/* The row header is an avatar and a name: they sit on one baseline, so the cells line up with the name's first line when it wraps (CHR-1325; `uc-pool-row`). */
+.uc-ps-table .uc-subject {
+  align-items: baseline;
 }
 
 .uc-ps-table .uc-pool-row {
@@ -225,10 +234,15 @@
 
 .uc-ps-table .uc-pool-traits {
   gap: var(--space-xs);
+  min-width: 220px; /* the chips wrap as a whole inside a cell that is wide enough for one */
 }
 
 .uc-ps-table .uc-mono {
+  max-width: 220px;
+  overflow: hidden;
   font-size: var(--ui-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap; /* a mono id or example stays on one line (the cell's title has it in full) */
 }
 
 .uc-ps-table .uc-orphan-note {

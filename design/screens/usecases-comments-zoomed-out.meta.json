@@ -1,0 +1,8 @@
+{
+  "notes": "Below 60% zoom, pins give way to one comment-count-chip `dot` per card, centred on the card's top-right corner, showing the card's open thread count (a step with two threads shows 2). Detached threads do not get a card dot; they keep their pin on the case header's top-left.\n\nClicking a dot zooms to that card at 100% and opens its first open thread. Comments (M) shows the open count as a badge while the pane is closed.",
+  "tags": [
+    "chr-1336"
+  ],
+  "variant_of": "usecases-storyboard-long-flow",
+  "variant_kind": "state"
+}

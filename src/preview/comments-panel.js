@@ -80,6 +80,7 @@ export function renderCommentsPanel(els, { threads, comments, tab, activeId, var
       btn.className = "comment-row";
       btn.dataset.thread = row.id;
       btn.dataset.state = row.kind;
+      btn.dataset.kind = row.author; // CHR-1334: the row takes the colour of the thread's opener
       btn.setAttribute("aria-label", `${row.label}: ${row.preview}`);
       btn.setAttribute("aria-current", String(row.id === activeId));
       if (row.id === activeId) btn.classList.add("is-active");

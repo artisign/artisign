@@ -1963,6 +1963,16 @@ function revealPendingTreeGroup() {
   setTimeout(() => row.classList.remove("tree-reveal"), TREE_FLASH_MS);
 }
 
+// CHR-1334 — comments coloured by author: a per-browser setting, off by default. On, `.comment-colours` on <html> rebinds the --comment-* and --chrome-comment-* variables (style.css); no component markup changes.
+const COMMENT_COLOURS_KEY = "artisign.commentColours";
+let commentColoursOn = readBoolPref(prefsStorage, COMMENT_COLOURS_KEY, false);
+document.documentElement.classList.toggle("comment-colours", commentColoursOn);
+function setCommentColours(on) {
+  commentColoursOn = on;
+  document.documentElement.classList.toggle("comment-colours", on);
+  writeBoolPref(prefsStorage, COMMENT_COLOURS_KEY, on);
+}
+
 screenTagsToggle.setAttribute("aria-pressed", String(showSidebarTags));
 /** Tags in the sidebar on/off, shared by the Tags button and the settings menu (CHR-926). */
 function setSidebarTags(on) {
@@ -3474,6 +3484,7 @@ const settingsMenu = createSettingsMenu({
     clusters: { get: () => boardClustersOn, set: setBoardClusters },
     edges: { get: () => boardEdgesVisible, set: setBoardEdges },
     "sidebar-tags": { get: () => showSidebarTags, set: setSidebarTags },
+    "comment-colours": { get: () => commentColoursOn, set: setCommentColours },
   },
   onOpenMcp: () => mcpDialog.show(),
   onOpen: refreshAbout,

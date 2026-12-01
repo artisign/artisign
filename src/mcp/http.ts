@@ -4,6 +4,7 @@ import type { Store } from "../store/index.js";
 import type { ToolHandlerContext } from "../tools/index.js";
 import { createMcpServer, type ProjectResolver } from "./server.js";
 import type { ActivitySink } from "./activity.js";
+import { readAgentIdentity } from "./agent-identity.js";
 
 /**
  * Builds a `/mcp` request handler backed by the streamable-HTTP transport,
@@ -23,7 +24,7 @@ export function createMcpHttpHandler(
   resolveProject?: ProjectResolver,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const server = createMcpServer(store, ctx, activity, resolveProject);
+    const server = createMcpServer(store, ctx, activity, resolveProject, readAgentIdentity(req.headers));
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();

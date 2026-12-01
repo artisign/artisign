@@ -22,6 +22,7 @@ const health = (version: string): Response => Response.json({ status: "ok", vers
 function setup(
   route: (url: string, init?: RequestInit) => Response | Promise<Response>,
   ports = [4711],
+  agentDeps: { agent?: string } = {},
 ) {
   const out: string[] = [];
   const warnings: string[] = [];
@@ -38,6 +39,8 @@ function setup(
     write: (l) => out.push(l),
     warn: (l) => warnings.push(l),
     version: "2.0.0",
+    bridgeId: "a8d9fcc5-1111-4222-8333-444455556666",
+    ...agentDeps,
   };
   return { bridge: createBridge(deps), out, warnings, ensureDaemon, fetchMock };
 }
@@ -226,3 +229,27 @@ describe("bridge version warning", () => {
   });
 });
 
+
+describe("bridge identity headers", () => {
+  const init = { jsonrpc: "2.0", id: 0, method: "initialize", params: { clientInfo: { name: "claude-code", version: "1" } } };
+  const ok = (url: string): Response => (url.endsWith("/health") ? health("2.0.0") : new Response(null, { status: 202 }));
+  const posts = (m: ReturnType<typeof setup>["fetchMock"]): RequestInit[] => m.mock.calls.filter(([u]) => String(u).endsWith("/mcp")).map(([, i]) => i as RequestInit);
+
+  it("sends the same bridge id on every request, the agent name, and the client name from initialize on (the initialize request itself included)", async () => {
+    const { bridge, fetchMock } = setup(ok, [4711], { agent: "ux" });
+    await bridge.handleMessage(JSON.stringify(init));
+    await bridge.handleMessage(JSON.stringify(call));
+    const [first, second] = posts(fetchMock);
+    expect(first?.headers).toMatchObject({ "x-artisign-bridge-id": "a8d9fcc5-1111-4222-8333-444455556666", "x-artisign-agent": "ux" });
+    expect(second?.headers).toMatchObject({ "x-artisign-bridge-id": "a8d9fcc5-1111-4222-8333-444455556666", "x-artisign-agent": "ux", "x-artisign-client": "claude-code" });
+  });
+
+  it("omits the agent header when ARTISIGN_AGENT is unset or not a clean label", async () => {
+    const plain = setup(ok);
+    await plain.bridge.handleMessage(JSON.stringify(call));
+    expect(posts(plain.fetchMock)[0]?.headers).not.toHaveProperty("x-artisign-agent");
+    const bad = setup(ok, [4711], { agent: "x".repeat(80) });
+    await bad.bridge.handleMessage(JSON.stringify(call));
+    expect(posts(bad.fetchMock)[0]?.headers).not.toHaveProperty("x-artisign-agent");
+  });
+});

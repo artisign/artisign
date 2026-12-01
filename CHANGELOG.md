@@ -24,6 +24,7 @@ A redesigned browser preview, comments on any element, and agents that show up a
 - Comments can be coloured by author (a setting, off by default).
 - The Use Cases list lives in the left card and can be folded.
 - The left card and the right column can be resized, and the tool bar can be docked at the bottom.
+- Some old preview controls are gone: the Status bar overlay (S), the variant bar with its variant map, "Show on screens" and the floating comment toolbar.
 
 ### Bugfixes
 

@@ -300,6 +300,26 @@ describe("with use cases", () => {
       expect(card().hidden).toBe(false);
     });
 
+    it("a real mouse press-and-release on a row (pointer, mouse and click events) keeps the card unfolded (CHR-1346)", async () => {
+      await import("./app.js");
+      await flush();
+      await openTab();
+      button().click();
+      await flush();
+      const row = $$("#uc-list-card .uc-list-row").find((r) => r.textContent.includes("Case 2"));
+      const PointerOrMouse = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+      const fire = (Type, type, init = {}) => row.dispatchEvent(new Type(type, { bubbles: true, cancelable: true, composed: true, button: 0, clientX: 10, clientY: 10, ...init }));
+      fire(PointerOrMouse, "pointerdown", { buttons: 1, pointerId: 1, pointerType: "mouse" });
+      fire(MouseEvent, "mousedown", { buttons: 1 });
+      fire(PointerOrMouse, "pointerup", { pointerId: 1, pointerType: "mouse" });
+      fire(MouseEvent, "mouseup");
+      fire(MouseEvent, "click");
+      await flush();
+      expect($(".sb-title").textContent).toBe("Case 2");
+      expect(card().hidden).toBe(false);
+      expect(button().hidden).toBe(true);
+    });
+
     it("with no use case at all the card shows the list and cannot fold", async () => {
       store.cases = [];
       store.personas = [];

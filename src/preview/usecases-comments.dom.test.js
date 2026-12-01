@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createStoryboard } from "./usecases-storyboard.js";
 import { makePool, baseBundle, rawUseCase } from "./usecases.test-helper.js";
 import { installDialogStubs } from "./dialog-stub.test-helper.js";
+import { createCardHost } from "./comment-hosts.js";
 import { cardAt, findCard, cardLabel, createUseCaseComments } from "./usecases-comments.js";
 
 installDialogStubs();
@@ -241,7 +242,7 @@ describe("the controller", () => {
     expect(pin.dataset.state).toBe("detached");
     expect([pin.style.left, pin.style.top]).toEqual(["88px", "8px"]); // the pool header's top-left, pin centred on it
     comments.openThread("d1");
-    expect(focusCard).not.toHaveBeenCalled(); // nothing to bring into view
+    expect(focusCard).toHaveBeenCalledWith($(".uc-pool-header", rootEl)); // its pin hangs off the header: that comes into view
     const chip = $(".comment-popover-node", layerEl);
     expect([chip.textContent, chip.classList.contains("is-detached")]).toEqual(["persona:old", true]);
     expect($(".comment-popover-alert", layerEl).textContent).toContain("Move the thread to the card that replaced it");
@@ -254,6 +255,35 @@ describe("the controller", () => {
     card.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
     await Promise.resolve();
     expect(actions.reanchor).toHaveBeenCalledWith("d1", "persona:ana", null);
+  });
+
+  it("Pick card works with comment mode OFF: the pointer goes to the cards while the pick waits, and the screen shots give way", async () => {
+    feed([thread("d1", "persona:old", { detached: true })], [record("d1", "Deleted", { item: "persona:old", node_id: "persona:old" })]);
+    comments.openThread("d1");
+    expect(rootEl.hasAttribute("data-comment-mode")).toBe(false);
+    $$(".comment-popover-alert button", layerEl).find((b) => b.textContent === "Pick card").click();
+    expect(rootEl.hasAttribute("data-comment-mode")).toBe(true); // the iframe rule applies while picking
+    const card = $(".uc-persona-card", rootEl);
+    card.dispatchEvent(new MouseEvent("pointermove", { bubbles: true }));
+    expect($(".comment-hover-outline", layerEl).hidden).toBe(false);
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    card.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    await Promise.resolve();
+    expect(actions.reanchor).toHaveBeenCalledWith("d1", "persona:ana", null);
+    expect(rootEl.hasAttribute("data-comment-mode")).toBe(false);
+  });
+
+  it("a click on a card with comment mode off and nothing to pick is left alone", () => {
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    $(".uc-persona-card", rootEl).dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(false);
+  });
+
+  it("the popover's free area starts below the top chrome and ends left of the right column", () => {
+    const host = createCardHost({ layerEl, stageEl: rootEl, findCard: () => null, labelOf: (a) => a, headerEl: () => null, dots: () => false, freeRight: () => 900, freeTop: () => 130 });
+    expect(host.view()).toEqual({ left: 0, top: 130, right: 892, bottom: 800 });
+    expect(createCardHost({ layerEl, stageEl: rootEl, findCard: () => null, labelOf: (a) => a, headerEl: () => null, dots: () => false }).view()).toEqual({ left: 0, top: 0, right: 1000, bottom: 800 });
   });
 
   it("an agent-opened thread carries its author on the pin", () => {

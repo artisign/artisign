@@ -177,15 +177,16 @@ export function cardLabel(anchor, root) {
  *   section: () => "cases" | "personas" | "world" | "objects",
  *   scale: () => number,
  *   freeRight?: () => number | null,
+ *   freeTop?: () => number | null,
  *   focusCard: (el: Element) => void,
  *   actions: import("./comment-canvas.js").CanvasActions,
  *   onActiveChange?: () => void,
  *   onChange?: () => void,
  *   fallbackFocus?: (threadId: string | null) => HTMLElement | null,
  *   prefs?: { showResolved: boolean },
- * }} deps `rootEl`: the Use Cases view; `layerEl`/`bannerEl`: the overlay and comment mode's banner; `section`, `scale`: what is on screen and how far it is zoomed; `freeRight`: where the right column starts; `focusCard`: pans (and zooms) the canvas to a card; `onChange`: the scope's threads changed (the pane redraws)
+ * }} deps `rootEl`: the Use Cases view; `layerEl`/`bannerEl`: the overlay and comment mode's banner; `section`, `scale`: what is on screen and how far it is zoomed; `freeRight`/`freeTop`: where the right column starts and where the free canvas starts below the top chrome; `focusCard`: pans (and zooms) the canvas to a card; `onChange`: the scope's threads changed (the pane redraws)
  */
-export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scale, freeRight, focusCard, actions, onActiveChange, onChange, fallbackFocus }) {
+export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scale, freeRight, freeTop, focusCard, actions, onActiveChange, onChange, fallbackFocus }) {
   let modeOn = false;
   /** @type {Threads} everything the project has on use-case cards */
   let all = { comments: [], threads: [] };
@@ -203,6 +204,7 @@ export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scal
     headerEl: () => rootEl.querySelector(".sb-head, .uc-pool-header"),
     dots: () => scale() < DOTS_BELOW,
     freeRight,
+    freeTop,
   });
 
   const canvas = createCommentCanvas({
@@ -214,17 +216,26 @@ export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scal
       const id = canvas.activeThread();
       if (id !== null && id !== lastFocused) {
         const thread = shown.threads.find((t) => t.id === id);
-        const el = thread && !thread.detached ? findCard(thread.node_id, rootEl) : null;
+        const el = thread ? cardOrHeader(thread) : null;
         if (el) {
           focusCard(el);
           canvas.layout();
         }
       }
       lastFocused = id;
+      syncPicking();
       onActiveChange?.();
     },
     actions,
   });
+
+  /** The element a thread's pin hangs off: its card, or — detached — the header the pin hangs off, so it is on screen when the thread opens. */
+  const cardOrHeader = (thread) => (thread.detached ? rootEl.querySelector(".sb-head, .uc-pool-header") : findCard(thread.node_id, rootEl));
+
+  /** Comment mode and a pending re-anchor pick both hand the pointer to the cards (a card's screen shot takes none). */
+  function syncPicking() {
+    rootEl.toggleAttribute("data-comment-mode", modeOn || canvas.picking());
+  }
 
   /** The view on screen: its scope key (what the popover is tied to), or null while nothing commentable shows. */
   function currentScope() {
@@ -282,7 +293,7 @@ export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scal
   rootEl.addEventListener(
     "pointermove",
     (evt) => {
-      if (!modeOn || outside(evt.target)) return;
+      if ((!modeOn && !canvas.picking()) || outside(evt.target)) return;
       const hit = cardAt(/** @type {Element} */ (evt.target), rootEl);
       canvas.hover(null, hit);
     },
@@ -292,7 +303,7 @@ export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scal
   rootEl.addEventListener(
     "click",
     (evt) => {
-      if (!modeOn || outside(evt.target)) return;
+      if ((!modeOn && !canvas.picking()) || outside(evt.target)) return;
       const hit = cardAt(/** @type {Element} */ (evt.target), rootEl);
       if (!hit) return;
       evt.preventDefault();
@@ -312,8 +323,8 @@ export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scal
     /** Comment mode on or off (the Comment tool, C). @param {boolean} on */
     setMode(on) {
       modeOn = on;
-      rootEl.toggleAttribute("data-comment-mode", on);
       canvas.setMode(on);
+      syncPicking();
     },
     /** The view changed or redrew: re-filter and re-measure now. */
     refresh: sync,
@@ -324,7 +335,7 @@ export function createUseCaseComments({ rootEl, layerEl, bannerEl, section, scal
       const thread = shown.threads.find((t) => t.id === id);
       if (!thread) return;
       if (canvas.activeThread() === id) {
-        const el = thread.detached ? null : findCard(thread.node_id, rootEl);
+        const el = cardOrHeader(thread);
         if (el) {
           focusCard(el);
           canvas.layout();

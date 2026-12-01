@@ -25,6 +25,7 @@ let sources;
 let calls;
 let posts;
 let threadData;
+let screenThreads;
 const TS = "2026-12-01T10:00:00.000Z";
 
 function stubDaemon() {
@@ -47,7 +48,7 @@ function stubDaemon() {
       posts.push(body);
       return json({});
     }
-    if (path === "/api/comments") return json(String(url).includes("scope=usecases") ? threadData : { comments: [], threads: [] });
+    if (path === "/api/comments") return json(String(url).includes("scope=usecases") ? threadData : screenThreads);
     if (path === "/api/projects") return json({ active: "/p", open: [{ root: "/p", name: "demo" }], recent: [] });
     if (path === "/api/screens") return json({ screens: [{ name: "editor", tags: [], notes: "" }] });
     if (path === "/api/board-state") return json({ filter: null, pinned: [], expanded: [] });
@@ -101,6 +102,7 @@ beforeEach(() => {
     comments: [message("c1", `persona:${ana.id}`, "Too generic"), message("c2", "persona:retired", "Persona was deleted.")],
     threads: [thread("c1", `persona:${ana.id}`), thread("c2", "persona:retired", { detached: true })],
   };
+  screenThreads = { comments: [], threads: [] };
   stubDaemon();
 });
 // app.js registers document-level listeners on import; drop them between tests so a previous boot's handlers do not also react.
@@ -159,6 +161,19 @@ describe("comments on the cards of the Use Cases views", () => {
     $("#usecases-comment-layer .comment-popover-composer").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await flush();
     expect(posts).toEqual([{ item: `persona:${ana.id}`, node_id: `persona:${ana.id}`, text: "Which role is this?" }]);
+  });
+
+  it("the badge keeps the cards' count when the open screen's threads reload (an SSE comments event)", async () => {
+    await openPersonas();
+    expect($("#comment-count-badge").textContent).toBe("2");
+    screenThreads = { comments: [message("s1", "editor.btn", "Bigger"), message("s2", "editor.cta", "Colour")], threads: [thread("s1", "editor.btn", { item: undefined }), thread("s2", "editor.cta", { item: undefined }), thread("s3", "editor.x", { item: undefined })] };
+    sources.at(-1).onmessage({ data: JSON.stringify({ type: "change", kind: "comments", name: "comments" }) });
+    await flush();
+    expect($("#comment-count-badge").textContent).toBe("2");
+    expect($("#comments-tool-toggle").getAttribute("aria-label")).toBe("Comments, 2 open");
+    $('[data-view="screens"]').click();
+    await flush();
+    expect($("#comment-count-badge").textContent).toBe("3"); // back in Screens the screen's count shows again
   });
 
   it("refetches on the comments and usecases change events", async () => {

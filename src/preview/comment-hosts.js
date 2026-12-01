@@ -172,11 +172,12 @@ export function createBoardHost({ layerEl, stageEl, getFrames, getZoom }) {
  *   headerEl: () => Element | null,
  *   dots: () => boolean,
  *   freeRight?: () => number | null,
+ *   freeTop?: () => number | null,
  *   modeText?: string,
- * }} deps `findCard`: the card of an anchor in what is on screen; `labelOf`: its readable name ("Step 2 · System"); `headerEl`: the part of the view a detached pin hangs off (the case header, the pool header); `dots`: the view is zoomed far out; `freeRight`: the window x where the right column starts (the view runs under it, a popover must not)
+ * }} deps `findCard`: the card of an anchor in what is on screen; `labelOf`: its readable name ("Step 2 · System"); `headerEl`: the part of the view a detached pin hangs off (the case header, the pool header); `dots`: the view is zoomed far out; `freeRight`: the window x where the right column starts (the view runs under it, a popover must not); `freeTop`: the window y below the top bar and the view switch
  * @returns {CommentHost}
  */
-export function createCardHost({ layerEl, stageEl, findCard, labelOf, headerEl, dots, freeRight = () => null, modeText = "Comment mode: click a card to start a thread" }) {
+export function createCardHost({ layerEl, stageEl, findCard, labelOf, headerEl, dots, freeRight = () => null, freeTop = () => null, modeText = "Comment mode: click a card to start a thread" }) {
   const origin = () => layerEl.getBoundingClientRect();
   /** @type {CommentFrame} */
   const frame = {
@@ -218,7 +219,8 @@ export function createCardHost({ layerEl, stageEl, findCard, labelOf, headerEl, 
     view() {
       const r = origin();
       const edge = freeRight();
-      return { left: 0, top: 0, right: edge === null ? r.width : Math.min(r.width, edge - r.left - 8), bottom: r.height };
+      const top = freeTop();
+      return { left: 0, top: top === null ? 0 : Math.max(0, top - r.top),  right: edge === null ? r.width : Math.min(r.width, edge - r.left - 8), bottom: r.height };
     },
   };
 }

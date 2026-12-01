@@ -74,7 +74,7 @@ export function pinnedThreads(threads, { showResolved }) {
 export function placePopover(anchor, size, view, gap = POPOVER_GAP) {
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, Math.max(lo, hi)));
   const y = clamp(anchor.top - 8, view.top + 8, view.bottom - size.height - 8);
-  if (anchor.right + gap + size.width <= view.right) return { left: anchor.right + gap, top: y, side: "right" };
+  if (anchor.right + gap + size.width <= view.right) return { left: Math.max(view.left + 8, anchor.right + gap), top: y, side: "right" };
   if (anchor.left - gap - size.width >= view.left) return { left: anchor.left - gap - size.width, top: y, side: "left" };
   const x = clamp(anchor.left, view.left + 8, view.right - size.width - 8);
   if (anchor.bottom + gap + size.height <= view.bottom) return { left: x, top: anchor.bottom + gap, side: "below" };
@@ -1229,6 +1229,8 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     /** Closes the popover (or a new thread) without moving the focus — a view change. */
     dismiss: () => close(false),
     isOpen: () => activeId !== null,
+    /** A re-anchor pick waits for a click on an element (a card), whether or not comment mode is on. */
+    picking: () => reanchorFor !== null,
     /** The open thread's id, or null (also for a new thread). */
     activeThread: () => (activeId === "new" ? null : activeId),
     prefs: () => ({ showResolved }),

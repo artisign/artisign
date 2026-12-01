@@ -2304,8 +2304,11 @@ async function loadComments() {
   if (requestId !== commentsRequestId) return; // a newer request has since started — drop this stale result
   commentCanvas.setData({ scope: screen ? `screen:${screen}` : mockup ? `mockup:${mockup}` : null, comments: result.comments, threads: result.threads });
   latestComments = { comments: result.comments, threads: result.threads };
-  renderCommentCount(result.threads);
-  renderCommentsList();
+  if (currentView === "usecases") syncUseCaseCommentsView(); // the badge and the pane show the cards' threads there, not this screen's
+  else {
+    renderCommentCount(result.threads);
+    renderCommentsList();
+  }
   if (mockup) {
     mockupThreads = result.threads;
     renderMockupChips();
@@ -2520,6 +2523,11 @@ const useCaseComments = createUseCaseComments({
   freeRight: () => {
     const column = document.getElementById("agent-bar")?.getBoundingClientRect();
     return column && column.width > 0 ? column.left : null;
+  },
+  // ... and below the top bar and the view switch.
+  freeTop: () => {
+    const bar = document.getElementById("uc-view-switch")?.getBoundingClientRect();
+    return bar && bar.height > 0 ? bar.bottom : null;
   },
   focusCard: (el) => useCases.comments.focusCard(el),
   onActiveChange: () => markActiveCommentRow(),
@@ -3431,6 +3439,7 @@ function setView(view) {
   if (view === "design-system") loadDesignSystem();
   if (view === "usecases") useCases.show();
   else useCases.hide();
+  if (view !== "usecases") renderCommentCount(latestComments.threads); // the badge follows the view it was left for
   useCaseComments.setHidden(view !== "usecases"); // the layer and its banner belong to the Use Cases views
   if (view === "usecases") {
     void loadUseCaseComments();

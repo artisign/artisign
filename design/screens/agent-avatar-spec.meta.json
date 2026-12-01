@@ -1,0 +1,8 @@
+{
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Reference sheet for the agent avatar in light (`spec-light`) and dark (`spec-dark`):\n\n- states (present, reading, writing, failed, away)\n- palette slots 1 to 5\n- canvas flags and stacks\n- tab placement in another view\n- the folded Agent bar with idle agents (`agent-bar-folded` variant `agents`)\n- movement values (`spec-motion`)\n\nNot a product screen.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "spec"
+  ]
+}

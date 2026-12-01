@@ -1,0 +1,8 @@
+{
+  "notes": "**CHR-1340 (approved by Christian 2026-12-01).** Screens view, Follow off, four agents. One avatar per agent, in exactly one place. Placement rule: see tag note `chr-1340`.\n\n- `presence-node`: ux is writing the New order button, so its avatar and name flag sit on that node's top-left corner, above the existing write highlight (`node-highlight`). For CHR-1342.\n- `tab-ds-presence`: Claude Code is reading tokens. That target lives in another view, so its avatar hangs under the Design System tab: centred under the label and straddling the pill's lower edge, as an overlay that does not resize the tab (Christian, 2026-12-01). `tab-ds-tooltip` shows the hover hint below the avatar (`interestfor` + `popover=\"hint\"`). For CHR-1343.\n- `st-checkout-presence`: builder is reading another screen. Its avatar sits in that screen row's `action` slot in the nav card. For CHR-1343.\n- Agent bar (`agent-status` `by-agent-off`, roster `agent-roster`, feed `by-agent`): working agents show a dashed `away` seat. pm is idle, so its filled avatar rests in its roster row. For CHR-1343.",
+  "tags": [
+    "chr-1340",
+    "agent-presence",
+    "view"
+  ]
+}

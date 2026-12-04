@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Comments take the colour of whoever wrote last:** with "Colour comments by author" on, a thread's pin, popover and Comments row follow its newest message, and an agent keeps its own avatar colour. The colour changes live when a reply arrives.
+
 ### Fixes
 
 - **Screenshots after a browser hang:** `get_screenshot` no longer keeps failing with "browser connection closed" until you restart artisign when the headless browser lost its connection but kept running. artisign now starts a fresh browser.

@@ -137,6 +137,20 @@ describe("comments on the cards of the Use Cases views", () => {
     expect($("#comment-count-badge").textContent).toBe("2");
   });
 
+  it("a card pin and its open popover take an agent's palette slot when the agent connects after its comment arrived (CHR-1359)", async () => {
+    threadData.comments[0] = message("c1", `persona:${ana.id}`, "Too generic", { author: "agent", agent: "late-agent" });
+    threadData.threads[0] = thread("c1", `persona:${ana.id}`, { author: "agent", agent: "late-agent" });
+    await openPersonas();
+    const pin = () => $("#usecases-comment-layer .comment-pin[data-thread='c1']");
+    pin().click();
+    await flush();
+    const popover = $("#usecases-comment-layer .comment-popover");
+    expect([pin().dataset.last, pin().dataset.lastSlot ?? null, popover.dataset.lastSlot ?? null]).toEqual(["agent", null, null]);
+    sources.at(-1).onmessage({ data: JSON.stringify({ type: "activity", tool: "get_project", kind: "read", target: null, nodes: [], ok: true, at: Date.now(), agent: { name: "late-agent" } }) });
+    await flush();
+    expect([pin().dataset.lastSlot, popover.dataset.lastSlot]).toEqual(["1", "1"]);
+  });
+
   it("the pane names each card; the detached thread shows its raw anchor and the foot line speaks of cards", async () => {
     await openPersonas();
     $("#comments-tool-toggle").click();

@@ -8137,17 +8137,27 @@ body.is-panel-resizing {
   display: none;
 }
 
+/* CHR-1365 — variants.js measures the width a stage needs: the bar at its natural width, the current name at its 64px floor. Never visible: the same task draws the stage that fits. */
+#variant-bar.is-measuring {
+  width: max-content;
+  max-width: none;
+}
+
+#variant-bar.is-measuring .crumb-group.on .crumb-name {
+  max-width: 64px; /* min(natural width, 64px): a short name keeps its natural width */
+}
+
 /* Comparing: the bar sits over the compare view's top, which makes room. */
 #app[data-comparing="true"] #compare-view {
   margin-top: 52px;
 }
 
+/* Ancestors never shrink (their names are capped, CHR-1365); the current crumb is the one that gives way. */
 .crumb-group {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 0 1 auto;
-  min-width: 56px;
+  flex: none;
   height: var(--size-control);
   border-radius: var(--radius-pill);
   color: var(--chrome-text-secondary);
@@ -8158,7 +8168,8 @@ body.is-panel-resizing {
 }
 
 .crumb-group.on {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
   background: var(--chrome-accent-subtle);
   color: var(--chrome-accent);
   font-weight: 600;
@@ -8191,12 +8202,33 @@ body.is-panel-resizing {
 
 .crumb-name {
   min-width: 0;
-  max-width: 180px;
+  max-width: 120px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   direction: rtl;
   text-align: left;
+}
+
+/* The current name truncates first, from the left, down to 64px (CHR-1365). */
+.crumb-group.on .crumb-name {
+  max-width: 180px; /* no min-width: a short name keeps its natural width; the stage choice (measured with the name at 64px) is what keeps the name from going below 64px */
+}
+
+/* Medium stage: an ancestor is its icon alone. */
+#variant-bar .crumb--icon {
+  padding-right: var(--space-2xs);
+}
+
+/* Narrow stage: the folded ancestors behind one crumb, its caret inside the button. */
+#variant-bar .crumb-path {
+  gap: var(--space-xs);
+  padding-right: var(--space-sm);
+}
+
+.crumb-path-more {
+  font-size: var(--size-icon-xs);
+  color: var(--chrome-text-tertiary);
 }
 
 .crumb-toggle {
@@ -8246,8 +8278,44 @@ body.is-panel-resizing {
   color: var(--chrome-warning);
 }
 
+/* Medium stage: kind icon and depth number in one chip (CHR-1365). */
+.variant-chip-kind-depth {
+  gap: var(--space-2xs);
+  padding: 0 var(--space-sm) 0 var(--space-xs);
+  text-transform: none;
+}
+
+.variant-chip-kind-depth .kind-icon.icon {
+  font-size: 12px;
+}
+
 .variant-back {
   flex: none;
+}
+
+/* Narrow stage: Back is its arrow alone, Single | Compare its two icons (labels stay as hidden text and tooltips). */
+.variant-back--icon {
+  width: var(--size-control-compact);
+  padding: 0;
+  border-radius: var(--radius-pill);
+}
+
+.compare-seg--icons > button {
+  padding: 0 var(--space-md);
+}
+
+/* Narrow stage: the kind and depth chips lead the current crumb's popover. */
+.variant-pop-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-md) var(--space-xs);
+}
+
+.variant-pop-rule {
+  height: 1px;
+  margin: var(--space-xs) var(--space-sm);
+  background: var(--chrome-border);
 }
 
 .variant-pop {

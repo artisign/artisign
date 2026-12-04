@@ -82,6 +82,19 @@
   color: var(--chrome-text-secondary);
 }
 
+/* ---- CHR-1365: when the full switch does not fit between the columns it goes compact (design `sub-view-tab` `icon`): the selected view keeps icon, label and count ---- */
+
+.uc-view-switch.is-compact .uc-view-tab:not([aria-selected="true"]) {
+  justify-content: center;
+  width: var(--size-float-control);
+  padding: 0;
+}
+
+.uc-view-switch.is-compact .uc-view-tab:not([aria-selected="true"]) .uc-view-tab-label,
+.uc-view-switch.is-compact .uc-view-tab:not([aria-selected="true"]) .uc-view-tab-count {
+  display: none;
+}
+
 /* ---- The main column: 122px from the top in every Use Cases view ---- */
 
 #app[data-shell-view="usecases"] #usecases-view {

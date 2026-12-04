@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, it, expect } from "vitest";
-import { createVariantUI } from "./variants.js";
+import { ancestorItems, createVariantUI, pickStage } from "./variants.js";
 
 const v = (name, variant_of, variant_kind) => ({ name, tags: [], ...(variant_of ? { variant_of, variant_kind } : {}) });
 const screens = [
@@ -160,7 +160,203 @@ describe("variant breadcrumb", () => {
   it("re-renders on a new current screen from the stored chain (not the arrival path)", () => {
     const { ui, bar } = setup("cart");
     ui.update(screens, flows, "confirm-error");
-    expect(crumbNames(bar)).toEqual(["cart", "clear", "confirm", "confirm-error"]);
+    // CHR-1365: at depth 4 only the root and the parent stay as crumbs; what lies between folds into the path crumb.
+    expect(crumbNames(bar)).toEqual(["@path", "confirm", "confirm-error"]);
+    expect([...bar.querySelectorAll(".crumb-group--path .crumb")].map((c) => c.getAttribute("aria-label"))).toEqual(["Path: cart, clear"]);
+  });
+});
+
+// CHR-1365 — the stages. jsdom has no layout: the bar's natural width is stubbed per stage, `--bar-max` is the free width app.js sets.
+describe("breadcrumb stages (CHR-1365)", () => {
+  const NEED = { wide: 800, medium: 600, narrow: 320 };
+  function setupStages(current, free, compareState) {
+    document.body.innerHTML = '<nav id="bar"></nav>';
+    const bar = document.getElementById("bar");
+    bar.getBoundingClientRect = () => ({ width: NEED[bar.dataset.stage] ?? 0, height: 0, left: 0, right: 0, top: 0, bottom: 0 });
+    if (free !== undefined) bar.style.setProperty("--bar-max", `${free}px`);
+    const calls = [];
+    const ui = createVariantUI({
+      barEl: bar,
+      onSelect: (n) => calls.push(["select", n]),
+      compare: { state: () => ({ cap: 3, selected: [], on: false, ...compareState }), onMode: (on) => calls.push(["mode", on]), onPick: () => {} },
+    });
+    ui.update(screens, flows, current);
+    return { ui, bar, calls };
+  }
+  const setFree = (ui, bar, free) => {
+    bar.style.setProperty("--bar-max", `${free}px`);
+    ui.refit();
+  };
+
+  it("pickStage takes the first stage that fits and falls back to narrow", () => {
+    const required = { wide: 800, medium: 600 };
+    expect(pickStage(required, 800)).toBe("wide");
+    expect(pickStage(required, 799)).toBe("medium");
+    expect(pickStage(required, 600)).toBe("medium");
+    expect(pickStage(required, 599)).toBe("narrow");
+    expect(pickStage(required, 100)).toBe("narrow");
+    expect(pickStage(required, Infinity)).toBe("wide"); // no --bar-max yet
+    expect(pickStage({ wide: 0, medium: 0 }, 300)).toBe("wide"); // not laid out: nothing to decide on
+  });
+
+  it("ancestorItems folds everything in narrow and everything between root and parent otherwise", () => {
+    const names = (items) => items.map((i) => (i.path ? `[${i.path.map((n) => n.name).join(",")}]` : i.node.name));
+    const chain = (...ns) => ns.map((name) => ({ name }));
+    expect(names(ancestorItems(chain("a", "b", "c"), "wide"))).toEqual(["a", "b"]);
+    expect(names(ancestorItems(chain("a", "b", "c"), "narrow"))).toEqual(["[a,b]"]);
+    expect(names(ancestorItems(chain("a", "b", "c", "d", "e"), "medium"))).toEqual(["a", "[b,c]", "d"]);
+    expect(names(ancestorItems(chain("a", "b", "c", "d", "e"), "wide"))).toEqual(["[a,b,c]", "d"]);
+    expect(ancestorItems(chain("a"), "narrow")).toEqual([]);
+  });
+
+  it("wide: everything named, separate depth and kind chips, Back with its text, Single | Compare with text", () => {
+    const { bar } = setupStages("confirm", 900);
+    expect(bar.dataset.stage).toBe("wide");
+    expect(bar.classList.contains("is-measuring")).toBe(false);
+    expect([...bar.querySelectorAll(".crumb-name")].map((n) => n.textContent)).toEqual(["cart", "clear", "confirm"]);
+    expect([...bar.querySelectorAll(".variant-chip")].map((c) => c.textContent)).toEqual(["depth 3", "step"]);
+    expect(bar.querySelector(".variant-back").textContent).toBe("arrow_backBack to cart");
+    expect([...bar.querySelectorAll(".compare-seg-button")].map((b) => b.textContent)).toEqual(["Single", "Compare"]);
+  });
+
+  it("medium: ancestors icon-only with their name as the accessible name, one kind+depth chip, the current crumb keeps its name", () => {
+    const { bar } = setupStages("confirm", 700);
+    expect(bar.dataset.stage).toBe("medium");
+    const ancestors = [...bar.querySelectorAll(".crumb-group:not(.on) .crumb")];
+    expect(ancestors.map((c) => [c.getAttribute("aria-label"), c.querySelector(".crumb-name")])).toEqual([
+      ["cart", null],
+      ["clear", null],
+    ]);
+    expect(ancestors.every((c) => c.dataset.tooltip)).toBe(true);
+    expect(bar.querySelector(".crumb-group.on .crumb-name").textContent).toBe("confirm");
+    const chips = [...bar.querySelectorAll(".variant-chip")];
+    expect(chips).toHaveLength(1);
+    expect(chips[0].classList.contains("variant-chip-step")).toBe(true);
+    expect(chips[0].querySelector(".kind-icon").dataset.kind).toBe("step");
+    expect(chips[0].textContent.replace(chips[0].querySelector(".kind-icon").textContent, "")).toBe("Step, depth 3");
+    expect(chips[0].querySelector(".visually-hidden").textContent).toBe("Step, depth ");
+    expect(chips[0].dataset.tooltip).toBe("Step, depth 3");
+    expect(bar.querySelector(".variant-back").textContent).toContain("Back to cart");
+  });
+
+  it("narrow: ancestors in one path crumb with a popover, icon-only Back, icon-only Single | Compare that stays in the bar", () => {
+    const { bar, calls } = setupStages("confirm", 400, { on: true, selected: ["confirm"] });
+    expect(bar.dataset.stage).toBe("narrow");
+    expect(crumbNames(bar)).toEqual(["@path", "confirm"]);
+    expect(bar.querySelector(".variant-chip")).toBeNull();
+    const path = bar.querySelector(".crumb-path");
+    expect(path.getAttribute("aria-label")).toBe("Path: cart, clear");
+    expect(path.getAttribute("aria-haspopup")).toBe("menu");
+    const back = bar.querySelector(".variant-back");
+    expect(back.getAttribute("aria-label")).toBe("Back to cart");
+    expect(back.textContent).toBe("arrow_back");
+    expect(back.dataset.tooltip).toBe("Back to cart");
+    const seg = [...bar.querySelectorAll(".compare-seg-button")];
+    expect(seg.map((b) => b.querySelector(".visually-hidden").textContent)).toEqual(["Single", "Compare · 2"]);
+    expect(seg.map((b) => b.getAttribute("aria-pressed"))).toEqual(["false", "true"]);
+    back.click();
+    seg[0].click();
+    expect(calls).toEqual([["select", "cart"], ["mode", false]]);
+  });
+
+  it("narrow: the path popover lists the ancestors root first and a row navigates", () => {
+    const { bar, calls } = setupStages("confirm", 400);
+    bar.querySelector(".crumb-path").click();
+    const rows = [...bar.querySelectorAll(".variant-pop .variant-pop-row")];
+    expect(rows.map((r) => r.dataset.screen)).toEqual(["cart", "clear"]);
+    expect(bar.querySelector(".crumb-path").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(rows[0]);
+    rows[1].click();
+    expect(calls).toEqual([["select", "clear"]]);
+  });
+
+  it("narrow: Escape on the path popover returns focus to the path crumb", () => {
+    const { bar } = setupStages("confirm", 400);
+    bar.querySelector(".crumb-path").click();
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(bar.querySelector(".crumb-path"));
+  });
+
+  it("narrow: kind and depth move into the current crumb's popover as its first row", () => {
+    const { bar } = setupStages("confirm", 400);
+    bar.querySelector(".crumb-group.on .crumb-toggle").click();
+    const pop = bar.querySelector(".variant-pop");
+    expect(pop.firstElementChild.classList.contains("variant-pop-meta")).toBe(true);
+    expect([...pop.querySelectorAll(".variant-pop-meta .variant-chip")].map((c) => c.textContent)).toEqual(["step", "depth 3"]);
+    // other crumbs' popovers carry no meta row
+    bar.querySelector(".crumb-path").click();
+    expect(bar.querySelector(".variant-pop-meta")).toBeNull();
+  });
+
+  it("narrow: a cluster root moves its variant count into its popover", () => {
+    const { bar } = setupStages("cart", 400);
+    expect(bar.querySelector(".crumb-group + .variant-bar-spacer + .variant-chip")).toBeNull();
+    bar.querySelector(".crumb-toggle").click();
+    expect(bar.querySelector(".variant-pop-meta .variant-chip").textContent).toBe("6 variants");
+  });
+
+  it("the stage follows the free width: refit redraws on a change, keeps the popover and does nothing for the same width", () => {
+    const { ui, bar } = setupStages("confirm", 900);
+    expect(bar.dataset.stage).toBe("wide");
+    const first = bar.firstElementChild;
+    ui.refit();
+    expect(bar.firstElementChild).toBe(first); // same width: not redrawn
+    setFree(ui, bar, 700);
+    expect(bar.dataset.stage).toBe("medium");
+    setFree(ui, bar, 500);
+    expect(bar.dataset.stage).toBe("narrow");
+    setFree(ui, bar, 799);
+    expect(bar.dataset.stage).toBe("medium");
+    setFree(ui, bar, 800);
+    expect(bar.dataset.stage).toBe("wide");
+    setFree(ui, bar, 1000);
+    bar.querySelector(".crumb-group.on .crumb-toggle").click();
+    setFree(ui, bar, 400);
+    expect(bar.querySelector(".crumb-group.on .variant-pop")).not.toBeNull();
+  });
+
+  it("a bar drawn before --bar-max is known is chosen again once it is set", () => {
+    const { ui, bar } = setupStages("confirm", undefined);
+    expect(bar.dataset.stage).toBe("wide");
+    setFree(ui, bar, 400);
+    expect(bar.dataset.stage).toBe("narrow");
+  });
+
+  it("an open popover on a screen the stage folds away reopens on the path crumb", () => {
+    const { ui, bar } = setupStages("confirm", 1000);
+    ui.openPopover("clear");
+    expect(bar.querySelector(".crumb-group[data-screen=clear] .variant-pop")).not.toBeNull();
+    setFree(ui, bar, 400);
+    expect(bar.querySelector(".crumb-group--path .variant-pop")).not.toBeNull();
+    ui.openPopover("clear");
+    expect(bar.querySelector(".crumb-group--path .variant-pop")).not.toBeNull();
+  });
+
+  it("a depth-4 chain: wide shows the path crumb (root first inside) then the parent, medium keeps the root icon, narrow folds all", () => {
+    const { ui, bar } = setupStages("confirm-error", 1000);
+    expect(crumbNames(bar)).toEqual(["@path", "confirm", "confirm-error"]);
+    expect(bar.querySelector(".crumb-path").getAttribute("aria-label")).toBe("Path: cart, clear");
+    setFree(ui, bar, 700);
+    expect(crumbNames(bar)).toEqual(["cart", "@path", "confirm", "confirm-error"]);
+    setFree(ui, bar, 400);
+    expect(crumbNames(bar)).toEqual(["@path", "confirm-error"]);
+    expect(bar.querySelector(".crumb-path").getAttribute("aria-label")).toBe("Path: cart, clear, confirm");
+  });
+
+  it("a popover that would cross the bar's right edge shifts left", () => {
+    const { bar } = setupStages("confirm", 400);
+    const rect = (left, width) => ({ left, right: left + width, width, top: 0, bottom: 0, height: 0 });
+    bar.getBoundingClientRect = () => rect(0, 376);
+    const orig = HTMLElement.prototype.getBoundingClientRect;
+    HTMLElement.prototype.getBoundingClientRect = function () {
+      return this.classList.contains("variant-pop") ? rect(180 + (parseFloat(this.style.left) || 0), 262) : orig.call(this);
+    };
+    try {
+      bar.querySelector(".crumb-group.on .crumb-toggle").click();
+      expect(bar.querySelector(".variant-pop").style.left).toBe("-66px"); // 180 + 262 = 442 → 376
+    } finally {
+      HTMLElement.prototype.getBoundingClientRect = orig;
+    }
   });
 });
 

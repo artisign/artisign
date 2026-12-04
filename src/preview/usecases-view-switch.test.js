@@ -23,6 +23,11 @@ describe("stylesheet", () => {
     expect(html.indexOf("/usecases-view-switch.css")).toBeGreaterThan(html.indexOf("/style.css"));
   });
 
+  it("compact (CHR-1365): only the unselected tabs lose their label and count", () => {
+    expect(css).toMatch(/\.uc-view-switch\.is-compact \.uc-view-tab:not\(\[aria-selected="true"\]\)\s*\{[^}]*width:\s*var\(--size-float-control\)/);
+    expect(css).toMatch(/\.uc-view-switch\.is-compact \.uc-view-tab:not\(\[aria-selected="true"\]\) \.uc-view-tab-label,[^{]*\.uc-view-tab-count\s*\{\s*display:\s*none/);
+  });
+
   it("sits 66px from the top, centred on the window, and the main column starts at 122px", () => {
     expect(css).toMatch(/\.uc-view-switch-anchor\s*\{[^}]*top:\s*66px[^}]*left:\s*50%/);
     expect(css).toMatch(/--content-top-view-switch:\s*122px/);

@@ -51,4 +51,11 @@ describe("screen tree: gutter chevron for nested rows with children", () => {
   it("the root chevron is centred 10.5px from the list edge (left 2.5px of a 16px box)", () => {
     expect(rule('.screen-item-row[data-depth="0"] > .screen-item-toggle')).toMatch(/left:\s*2\.5px/);
   });
+
+  it("the Mockups list keeps its own x: variant leaves guide 11px / pad 4px, mockup rows keep the 4px chevron", () => {
+    const v = rule('.screen-item-row.mockup-variant-row[data-depth="1"]');
+    expect(v).toMatch(/--tree-guide:\s*11px/);
+    expect(v).toMatch(/--tree-pad:\s*var\(--space-xs\)/);
+    expect(rule('.screen-item-row[data-depth="0"]:not(.mockup-item-row) > .screen-item-toggle')).toMatch(/left:\s*2\.5px/);
+  });
 });

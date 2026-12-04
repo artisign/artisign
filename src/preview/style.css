@@ -7769,6 +7769,12 @@ body.is-panel-resizing {
   border-left: 1px solid var(--chrome-border);
 }
 
+/* The Mockups list keeps its pre-CHR-1360 x ("Mockups list: unchanged", screen-tree-nested): variants are leaves at depth 1, icon x 26, guide 11px. */
+.screen-item-row.mockup-variant-row[data-depth="1"] {
+  --tree-guide: 11px;
+  --tree-pad: var(--space-xs);
+}
+
 .screen-item {
   display: flex;
   align-items: flex-start;
@@ -7910,7 +7916,7 @@ body.is-panel-resizing {
 }
 
 /* Root chevron (CHR-1374): centred 10.5px from the list edge, as in design `tree-row`. */
-.screen-item-row[data-depth="0"] > .screen-item-toggle {
+.screen-item-row[data-depth="0"]:not(.mockup-item-row) > .screen-item-toggle {
   left: 2.5px;
 }
 

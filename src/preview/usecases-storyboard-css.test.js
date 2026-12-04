@@ -102,6 +102,8 @@ describe("the canvas layer", () => {
     expect(body('#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #zoom-menu')).toMatch(/left:\s*calc\(50vw - 136px \+ \(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)/);
     expect(pill).toMatch(/translateX\(calc\(\(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)\)/);
     expect(body('.sb[data-scaled="true"] .sb-flow-head')).toMatch(/zoom:\s*max\(1, calc\(1 \/ var\(--sb-zoom/);
+    expect(css).not.toMatch(/\.sb-lanes\s*\{[^}]*zoom:/); // CHR-1356: the lanes scale with the block, no counter-scale of their own
+    expect(css).not.toMatch(/\.sb-flow\[data-scaled="true"\] \.sb-lane\s*\{/);
   });
 
   it("long text stays inside its card (CHR-1322): capped height, scrolling text, foot at the bottom", () => {

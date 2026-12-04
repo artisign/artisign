@@ -8,8 +8,8 @@
 // Fit frames the whole block, header included, inside the free area (the block's own width, below the view switch, above the zoom pill),
 // horizontally and vertically. A block that fits at full size opens at 100 % at its start position. The human zooms or pans by hand; from
 // then on the view stays where they put it, also across a resize — only Fit (the pill's button) hands the decision back. Text is
-// counter-scaled in CSS (--sb-zoom) so it never drops below a readable size, the branch lanes keep their full size on screen while the
-// main flow shrinks, and the cards turn compact and, far out, drop their text. A vector scale otherwise: text and shots stay sharp.
+// counter-scaled in CSS (--sb-zoom) so it never drops below a readable size, the branch lanes scale with the block like every other card
+// (CHR-1356), and the cards turn compact and, far out, drop their text. A vector scale otherwise: text and shots stay sharp.
 
 import { createCanvasInput, anchoredPosition } from "./canvas-input.js";
 import { MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT } from "./zoom-pill.js";
@@ -22,10 +22,6 @@ export const COMPACT_BELOW = 0.75;
 export const TINY_BELOW = 0.3;
 // The text counter-scale makes the block a little larger as it shrinks, so the fit is solved by a few passes.
 const FIT_PASSES = 8;
-// The branch lanes keep their full size on screen while the main flow shrinks (design usecases-storyboard-long-flow). When that would
-// push Fit below READABLE_FIT (a narrow canvas, a right panel open), the lanes give up size step by step, never below the last entry.
-const LANE_SCALES = [1, 0.85, 0.7];
-const READABLE_FIT = 0.4;
 // The block may be panned far out of the window, but a strip of it stays reachable so it can never be lost.
 const KEEP_VISIBLE = 120;
 // The bottom of the free area: the zoom pill (18 px from the window's bottom, 40 px high) and a 16 px margin above it.
@@ -91,10 +87,9 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     blockEl.style.transform = parts.join(" ");
   }
 
-  /** Sets what the CSS needs to size the text and the cards for a scale (and the lanes' share of it). The transform follows in placeBlock. */
-  function paint(next, lane = 1) {
+  /** Sets what the CSS needs to size the text and the cards for a scale. The transform follows in placeBlock. */
+  function paint(next) {
     blockEl.style.setProperty("--sb-zoom", String(next));
-    blockEl.style.setProperty("--sb-lane", String(lane));
     blockEl.dataset.scaled = String(next < 1);
     listEl.dataset.size = next < TINY_BELOW ? "tiny" : next < COMPACT_BELOW ? "compact" : "full";
     listEl.dataset.scaled = String(next < 1);
@@ -103,17 +98,17 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
   const state = () => ({ zoom: fitting ? "fit" : scale, scale, manual });
   const notify = () => onChange?.(state());
 
-  /** The largest scale (at most 1) at which the whole block fits `available` px wide and `availableH` px high (0 = unknown) with the lanes at `lane`. */
-  function solve(lane, available, availableH) {
+  /** The largest scale (at most 1) at which the whole block fits `available` px wide and `availableH` px high (0 = unknown). */
+  function solve(available, availableH) {
     const ratio = () => {
       const wide = listEl.scrollWidth > available ? available / listEl.scrollWidth : 1;
       const high = availableH > 0 && blockEl.offsetHeight > availableH ? availableH / blockEl.offsetHeight : 1;
       return Math.min(wide, high);
     };
-    paint(1, lane);
+    paint(1);
     let fit = clampScale(ratio());
     for (let pass = 0; pass < FIT_PASSES && fit < 1; pass++) {
-      paint(fit, lane);
+      paint(fit);
       const next = ratio();
       if (next >= fit - 0.001) break;
       fit = clampScale(next);
@@ -142,14 +137,8 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
       if (available <= 0) return;
       const area = freeArea();
       const availableH = area.known ? area.bottom - area.top : 0;
-      let fit = 1;
-      let lane = 1;
-      for (const candidate of LANE_SCALES) {
-        lane = candidate;
-        fit = solve(candidate, available, availableH);
-        if (fit >= READABLE_FIT) break;
-      }
-      paint(fit, lane);
+      const fit = solve(available, availableH);
+      paint(fit);
       scale = fit;
       fitting = manual === "fit" || fit < 1;
       if (fitting) {

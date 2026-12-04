@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Fixes
+
+- **Screenshots after a browser hang:** `get_screenshot` no longer keeps failing with "browser connection closed" until you restart artisign when the headless browser lost its connection but kept running. artisign now starts a fresh browser.
+
 ## [2.4.0] - 2026-12-01
 
 A redesigned browser preview, comments on any element, and agents that show up as avatars where they work.

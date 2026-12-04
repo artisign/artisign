@@ -35,7 +35,7 @@ export type Browser = {
   name: string;
   newContext(options: { viewport: Viewport; deviceScaleFactor: number }): Promise<BrowserContext>;
   close(): Promise<void>;
-  /** Resolves once the browser process is gone — closed, crashed or killed — so it is never reused. */
+  /** Resolves once the browser is unusable — process gone (closed, crashed, killed) or control connection closed — so it is never reused. */
   disconnected: Promise<void>;
 };
 
@@ -422,6 +422,21 @@ function exited(child: ChildProcess): Promise<void> {
   return new Promise((resolve) => child.once("exit", () => resolve()));
 }
 
+/**
+ * Resolves when the browser is unusable: its process exited, or its control
+ * socket closed while the process lived on (a hung or half-dead browser).
+ * Only the exit alone used to count, so a browser with a dead socket stayed
+ * cached and every later call failed with "browser connection closed" until
+ * the daemon restarted (CHR-1355). A live process behind a dead socket is
+ * killed, so it cannot linger.
+ */
+function browserGone(child: ChildProcess, conn: { closed: Promise<void> }): Promise<void> {
+  void conn.closed.then(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  });
+  return Promise.race([exited(child), conn.closed]);
+}
+
 /** Runs a post-spawn launch step; if it fails, the already running browser is killed instead of leaking. */
 async function killOnFailure<T>(child: ChildProcess, step: () => Promise<T>): Promise<T> {
   try {
@@ -469,7 +484,10 @@ type Pending = {
 class Connection {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  /** Resolves once the socket is gone, whether or not the browser process is. */
+  readonly closed: Promise<void>;
   private constructor(private readonly ws: WebSocket) {
+    this.closed = new Promise<void>((resolve) => ws.addEventListener("close", () => resolve(), { once: true }));
     ws.addEventListener("message", (event) => this.onMessage(String(event.data)));
     ws.addEventListener("close", () => this.failAll(new Error("browser connection closed")));
   }
@@ -587,7 +605,7 @@ async function launchCdp(installed: InstalledBrowser, profile: string): Promise<
 
   return {
     name: `${LABELS[installed.kind]} ${versionNumber}`.trim(),
-    disconnected: exited(child),
+    disconnected: browserGone(child, conn),
     async newContext({ viewport, deviceScaleFactor }) {
       const { browserContextId } = (await cdp("Target.createBrowserContext", {
         disposeOnDetach: true,
@@ -726,7 +744,7 @@ async function launchBidi(installed: InstalledBrowser, profile: string): Promise
 
   return {
     name: `${LABELS[installed.kind]} ${session.capabilities?.browserVersion ?? ""}`.trim(),
-    disconnected: exited(child),
+    disconnected: browserGone(child, conn),
     async newContext({ viewport, deviceScaleFactor }) {
       const { userContext } = (await bidi("browser.createUserContext")) as { userContext: string };
       return {

@@ -22,6 +22,8 @@ import {
 import { parseScreen, loadRegistry } from "../model/index.js";
 import { FsStore } from "../store/index.js";
 import { ToolError } from "./types.js";
+import { writeMockup } from "./mockups.js";
+import type { Browser, Page } from "./browser.js";
 
 /** The real-browser suites run wherever a supported browser is installed (CI: Chrome and Firefox). */
 function isBrowserAvailable(): boolean {
@@ -353,6 +355,57 @@ describe("getScreenshot — no usable browser", () => {
     await expect(getScreenshot(fx.store, { screen: "home" })).rejects.toMatchObject({ code: "io_error" });
     await expect(getScreenshot(fx.store, { screen: "home" })).rejects.toMatchObject({ code: "io_error" });
     expect(calls).toBe(2);
+  });
+});
+
+describe("getScreenshot — mockup written, then screenshot (CHR-1355)", () => {
+  let fx: ProjectFixture;
+  beforeEach(async () => {
+    fx = await setupProject();
+  });
+  afterEach(async () => {
+    fx.cleanup();
+    __setBrowserForTests(undefined);
+    await __resetBrowserForTests();
+  });
+
+  const page = (): Page => ({
+    setContent: async () => {},
+    evaluate: async () => null,
+    screenshot: async () => Buffer.concat([PNG_MAGIC, Buffer.alloc(8), Buffer.from([0, 0, 1, 0, 0, 0, 2, 0])]),
+    setViewportSize: async () => {},
+  });
+
+  it("takes the screenshot of a just-written mockup, and gets a fresh browser when the cached one lost its connection", async () => {
+    await writeMockup(fx.store, { mockup: "m", variant: "a", mode: "create", html: "<h1>Hi</h1>" });
+    let launches = 0;
+    let drop: () => void = () => {};
+    __setBrowserForTests({
+      select: () => ({ kind: "chrome", executable: "/fake/chrome" }),
+      launch: async (): Promise<Browser> => {
+        launches += 1;
+        const own = launches;
+        let gone = false;
+        const disconnected = new Promise<void>((resolve) => {
+          if (own === 1) drop = () => ((gone = true), resolve());
+        });
+        return {
+          name: `Fake ${own}`,
+          disconnected,
+          close: async () => {},
+          newContext: async () => {
+            if (gone) throw new Error("browser connection closed");
+            return { newPage: async () => page(), close: async () => {} };
+          },
+        };
+      },
+    });
+
+    expect((await getScreenshot(fx.store, { mockup: "m", variant: "a" })).browser).toBe("Fake 1");
+    drop(); // the browser's control connection closes while the daemon keeps running
+    const again = await getScreenshot(fx.store, { mockup: "m", variant: "a" });
+    expect(again.browser).toBe("Fake 2");
+    expect(launches).toBe(2);
   });
 });
 

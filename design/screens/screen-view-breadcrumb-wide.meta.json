@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1368, wide stage.** Screens view, 1440 window, both cards open: the pill's free width is 792px; this path needs 786px in the wide stage. Path `home` › `home-empty` › `home-empty-sheet-import-orders` (an overlay at depth 2).\n\n- Everything is shown: named ancestor crumbs, the current crumb, the chips `Depth 2` and `Overlay`, `Back to home` with its label, and Single | Compare with labels.\n- Only the current name gives way, always from the left, so the distinguishing end stays (`…rt-orders`); ancestors keep their names (capped at 120px). Full names are in `title` and in the crumb popovers.\n- The pill is centred over the frame and clamped to the free width; the frame's stand-in shows `home-empty` only (the overlay sheet is not drawn, it is not part of this ticket).\n\nStages and collapse order: tag note `chr-1365`.",
+  "tags": [
+    "chr-1368",
+    "chr-1365",
+    "view"
+  ],
+  "variant_of": "screen-view-variant-breadcrumb",
+  "variant_kind": "state"
+}

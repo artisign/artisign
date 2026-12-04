@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1368, the Use Cases view switch in a 1024 window (top crop, 280px high).** The full switch (about 494px with counts) is centred on the window; at 1024 it would run under the nav card and the tool bar on the left (the free span there is 352–744px).\n\n- Compact form: the selected view keeps icon, label and count (`sub-view-tab` `selected`); the other views become icon-only (`sub-view-tab` `icon`), with `aria-label` and `title` naming view and count (\\\"World, 20\\\").\n- The switch stays centred on the window, as the view tabs.\n\nThe other floating bars were checked at 1024 and need no change: the top bar groups, the vertical tool bar and the zoom pill (centred in the free area) all fit. Rule and threshold: tag note `chr-1365`.",
+  "tags": [
+    "chr-1368",
+    "chr-1365",
+    "chr-1330"
+  ],
+  "variant_of": "usecases-personas",
+  "variant_kind": "state"
+}

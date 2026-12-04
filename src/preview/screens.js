@@ -384,7 +384,12 @@ function appendScreenRows(listEl, rows, ctx) {
     const isActive = screen.name === activeScreen;
     button.setAttribute("aria-current", String(isActive));
     button.setAttribute("aria-selected", String(isActive));
-    if (node.children.length > 0) button.setAttribute("aria-expanded", String(row.expanded));
+    if (node.children.length > 0) {
+      button.setAttribute("aria-expanded", String(row.expanded));
+      li.classList.add("has-children");
+      // Design `tree-variant-row` (CHR-1360): a nested branch row is named by its screen name, not by the tags and count inside it.
+      if (row.depth > 0) button.setAttribute("aria-label", node.name);
+    }
 
     const shown = displayName(node);
     if (shown !== node.name) button.dataset.tooltip = `${node.name}\n${[...ancestorNames(tree, node.name), node.name].join(" › ")}`;

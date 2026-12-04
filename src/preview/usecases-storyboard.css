@@ -1309,22 +1309,6 @@
   --ui-2xs: max(11px, calc(9px / var(--sb-zoom, 1)));
 }
 
-/* Design usecases-storyboard-long-flow: the branch lanes keep their full size under their fork step, their steps side by side; only the main flow shrinks. */
-.sb-flow[data-scaled="true"] .sb-lanes {
-  --ui-base: 13px;
-  --ui-sm: 12px;
-  --ui-xs: 11.5px;
-  --ui-2xs: 11px;
-  font-size: var(--ui-base);
-  zoom: max(1, calc(var(--sb-lane, 1) / var(--sb-zoom, 1)));
-}
-
-/* Each lane has a fixed width (design: 334 px), its title ellipsises and its condition chips wrap. */
-.sb-flow[data-scaled="true"] .sb-lane {
-  width: 334px;
-  max-width: none;
-}
-
 /* Compact cards: the action clamps to two lines (the full text is the accessible name and the drawer), the via chip and the foot hide. */
 .sb-flow[data-size="compact"] .sb-step .sb-action,
 .sb-flow[data-size="tiny"] .sb-step .sb-action {

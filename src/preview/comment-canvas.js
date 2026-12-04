@@ -1266,6 +1266,9 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       renderPins();
       renderDims();
       renderOutline();
+      // CHR-1359: an open popover keeps its colour in step (an agent may just have got its palette slot).
+      const open = activeId !== null && activeId !== "new" ? thread(activeId) : null;
+      if (open) markLastAuthor(popoverEl, lastOf(open));
       placeNow();
       renderHover();
     },

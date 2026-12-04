@@ -1612,6 +1612,7 @@ function handleActivityFeedSelect(event) {
 function refreshCommentColours() {
   commentCanvas.layout();
   boardCanvas.layout();
+  useCaseComments.canvas.layout();
   boardComments.layout();
   renderCommentsList();
 }

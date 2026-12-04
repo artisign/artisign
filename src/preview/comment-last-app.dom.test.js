@@ -153,6 +153,16 @@ describe("comment colour by last author (CHR-1359)", () => {
     expect(marks(pin("t3"))).toEqual(["agent", "agent", "3"]);
   });
 
+  it("an open popover takes an agent's slot when the agent connects after its comment arrived", async () => {
+    seed();
+    await boot();
+    pin("t3").click();
+    expect(marks($(".comment-popover"))).toEqual(["agent", "agent", null]);
+    activity("stranger");
+    await flush();
+    expect(marks($(".comment-popover"))).toEqual(["agent", "agent", "3"]);
+  });
+
   it("the popover and the open popover follow a new reply; a resolved thread keeps its state and takes the rule too", async () => {
     seed();
     data.comments.push(msg("t4", null, "human", undefined, "btn-b"), msg("t4a", "t4", "agent", "review-agent", "btn-b"));

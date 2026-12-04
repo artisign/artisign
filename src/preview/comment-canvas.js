@@ -855,10 +855,24 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
   function placeNow() {
     if (!popoverEl.open) return;
     let anchor = null;
-    if (activeId === "new") anchor = newTarget === undefined ? null : boxFor(newKey, newTarget);
-    else {
+    if (activeId === "new") {
+      anchor = newTarget === undefined ? null : boxFor(newKey, newTarget);
+      // CHR-1358: a new thread opens at the click point (where its pin will sit), not beside the whole element.
+      const offset = newTarget != null ? newOffsets?.[newTarget] : undefined;
+      if (anchor && offset && !host.cards) {
+        const spot = offsetSpot(anchor, offset);
+        anchor = { left: spot.x - PIN_SIZE / 2, top: spot.y - PIN_SIZE / 2, right: spot.x + PIN_SIZE / 2, bottom: spot.y + PIN_SIZE / 2 };
+      }
+    } else {
       const t = thread(/** @type {string} */ (activeId));
       if (t && !t.detached) anchor = boxFor(keyOf(t), domIdOf(t));
+      // CHR-1358: the popover belongs to the pin, not to the element's box (a section is as wide as its frame).
+      const own = t && !t.detached ? pinFor(t.id) : null;
+      if (own) {
+        const x = Number.parseFloat(own.style.left) || 0;
+        const y = Number.parseFloat(own.style.top) || 0;
+        anchor = { left: x, top: y, right: x + PIN_SIZE, bottom: y + PIN_SIZE };
+      }
       // Where the host draws no pins, a detached thread hangs off its frame's top-left corner.
       if (!anchor && t && host.pins === false) {
         const box = frameOf(keyOf(t)) ? boxFor(keyOf(t), null) : null;

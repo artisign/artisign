@@ -8130,6 +8130,7 @@ body.is-panel-resizing {
 }
 
 #variant-bar.is-measuring .crumb-group.on .crumb-name {
+  min-width: 64px;
   max-width: 64px;
 }
 
@@ -8198,7 +8199,7 @@ body.is-panel-resizing {
 
 /* The current name truncates first, from the left, down to 64px (CHR-1365; the stage choice in variants.js guarantees it fits). */
 .crumb-group.on .crumb-name {
-  min-width: min(64px, max-content);
+  min-width: 64px;
   max-width: 180px;
 }
 

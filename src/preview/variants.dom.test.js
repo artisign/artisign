@@ -161,8 +161,8 @@ describe("variant breadcrumb", () => {
     const { ui, bar } = setup("cart");
     ui.update(screens, flows, "confirm-error");
     // CHR-1365: at depth 4 only the root and the parent stay as crumbs; what lies between folds into the path crumb.
-    expect(crumbNames(bar)).toEqual(["cart", "@path", "confirm", "confirm-error"]);
-    expect([...bar.querySelectorAll(".crumb-group--path .crumb")].map((c) => c.getAttribute("aria-label"))).toEqual(["Path: clear"]);
+    expect(crumbNames(bar)).toEqual(["@path", "confirm", "confirm-error"]);
+    expect([...bar.querySelectorAll(".crumb-group--path .crumb")].map((c) => c.getAttribute("aria-label"))).toEqual(["Path: cart, clear"]);
   });
 });
 
@@ -205,6 +205,7 @@ describe("breadcrumb stages (CHR-1365)", () => {
     expect(names(ancestorItems(chain("a", "b", "c"), "wide"))).toEqual(["a", "b"]);
     expect(names(ancestorItems(chain("a", "b", "c"), "narrow"))).toEqual(["[a,b]"]);
     expect(names(ancestorItems(chain("a", "b", "c", "d", "e"), "medium"))).toEqual(["a", "[b,c]", "d"]);
+    expect(names(ancestorItems(chain("a", "b", "c", "d", "e"), "wide"))).toEqual(["[a,b,c]", "d"]);
     expect(ancestorItems(chain("a"), "narrow")).toEqual([]);
   });
 
@@ -331,10 +332,10 @@ describe("breadcrumb stages (CHR-1365)", () => {
     expect(bar.querySelector(".crumb-group--path .variant-pop")).not.toBeNull();
   });
 
-  it("a depth-4 chain keeps root and parent in wide and medium, with the middle in the path crumb", () => {
+  it("a depth-4 chain: wide shows the path crumb (root first inside) then the parent, medium keeps the root icon, narrow folds all", () => {
     const { ui, bar } = setupStages("confirm-error", 1000);
-    expect(crumbNames(bar)).toEqual(["cart", "@path", "confirm", "confirm-error"]);
-    expect(bar.querySelector(".crumb-path").getAttribute("aria-label")).toBe("Path: clear");
+    expect(crumbNames(bar)).toEqual(["@path", "confirm", "confirm-error"]);
+    expect(bar.querySelector(".crumb-path").getAttribute("aria-label")).toBe("Path: cart, clear");
     setFree(ui, bar, 700);
     expect(crumbNames(bar)).toEqual(["cart", "@path", "confirm", "confirm-error"]);
     setFree(ui, bar, 400);

@@ -70,9 +70,6 @@ export function flowCounts(flows, name) {
   return { in: into, out };
 }
 
-/** The stages of the breadcrumb pill, widest first (CHR-1365): all named, then ancestors icon-only with one kind+depth chip, then ancestors folded into a path crumb. */
-export const STAGES = /** @type {const} */ (["wide", "medium", "narrow"]);
-
 /** The open-crumb key of the path crumb (the folded ancestors); no screen is ever named like this. */
 const PATH_KEY = "@path";
 
@@ -93,7 +90,7 @@ export function pickStage(required, free) {
 }
 
 /**
- * What the pill shows as ancestors in a stage. Narrow folds every ancestor into one path crumb; otherwise at most the root and the parent stay as crumbs and whatever lies between them is folded (root › … › parent › current).
+ * What the pill shows as ancestors in a stage. Narrow folds every ancestor into one path crumb. Deeper than two ancestors, wide shows `… › parent › current` (the path crumb replaces the root) and medium `root › … › parent › current`.
  * @param {{ node: object }[]} chain root … current
  * @param {"wide" | "medium" | "narrow"} stage
  * @returns {({ node: object } | { path: object[] })[]} the items before the current crumb
@@ -103,7 +100,10 @@ export function ancestorItems(chain, stage) {
   if (ancestors.length === 0) return [];
   if (stage === "narrow") return [{ path: ancestors }];
   if (ancestors.length <= 2) return ancestors.map((node) => ({ node }));
-  return [{ node: ancestors[0] }, { path: ancestors.slice(1, -1) }, { node: ancestors[ancestors.length - 1] }];
+  const parent = ancestors[ancestors.length - 1];
+  // Wide: the path crumb replaces the root (root first in its popover); medium keeps the root as an icon.
+  if (stage === "wide") return [{ path: ancestors.slice(0, -1) }, { node: parent }];
+  return [{ node: ancestors[0] }, { path: ancestors.slice(1, -1) }, { node: parent }];
 }
 
 function el(tag, className, text) {

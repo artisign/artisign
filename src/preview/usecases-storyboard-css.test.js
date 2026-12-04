@@ -96,12 +96,11 @@ describe("the canvas layer", () => {
     expect(body(".sb")).toMatch(/transform-origin:\s*0 0/);
   });
 
-  it("the zoom pill is centred on the free area (CHR-1320) by moving the pill, not the wrap the tool bar docks against; the flow head is counter-scaled", () => {
+  it("the zoom pill is centred on the free area (CHR-1320) by moving the pill, not the wrap the tool bar docks against", () => {
     expect(css).not.toMatch(/#zoom-pill-wrap\s*\{[^}]*(left|right):/);
     const pill = body('#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #canvas-controls');
     expect(body('#app[data-shell-view="usecases"] #zoom-pill-wrap:not([style*="padding"]) #zoom-menu')).toMatch(/left:\s*calc\(50vw - 136px \+ \(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)/);
     expect(pill).toMatch(/translateX\(calc\(\(var\(--reserve-left\) - var\(--sb-free-right\)\) \/ 2\)\)/);
-    expect(body('.sb[data-scaled="true"] .sb-flow-head')).toMatch(/zoom:\s*max\(1, calc\(1 \/ var\(--sb-zoom/);
     expect(css).not.toMatch(/\.sb-lanes\s*\{[^}]*zoom:/); // CHR-1356: the lanes scale with the block, no counter-scale of their own
     expect(css).not.toMatch(/\.sb-flow\[data-scaled="true"\] \.sb-lane\s*\{/);
   });
@@ -120,10 +119,14 @@ describe("the canvas layer", () => {
 
   it("the no-screen placeholder stays inside its box at every zoom (CHR-1322)", () => {
     expect(body(".sb-no-shot")).toMatch(/overflow:\s*hidden/);
-    const scaled = body('.sb-flow[data-scaled="true"] .sb-no-shot');
-    expect(scaled).toMatch(/--ui-sm:\s*12px/);
-    expect(scaled).toMatch(/--ui-xs:\s*11\.5px/);
     expect(body(".sb-no-shot-detail")).toMatch(/line-clamp:\s*3/);
-    expect(body('.sb-flow[data-size="tiny"] .sb-step,\n.sb-flow[data-size="tiny"] .sb-outcome')).toMatch(/overflow:\s*hidden/);
+  });
+
+  it("one sizing mechanism for the whole block (CHR-1373): the transform. No text counter-scale, no zoom-dependent font sizes, no compact or tiny card variants", () => {
+    expect(css).not.toMatch(/--sb-zoom/);
+    expect(css).not.toMatch(/data-scaled/);
+    expect(css).not.toMatch(/\.sb-flow\[data-size="(compact|tiny)"\]/);
+    expect(css).not.toMatch(/zoom:\s*max\(/);
+    expect(css).not.toMatch(/--ui-[a-z0-9]+:\s*max\(/);
   });
 });

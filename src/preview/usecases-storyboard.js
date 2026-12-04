@@ -50,14 +50,12 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
   const cards = () => (board ? [...board.querySelectorAll("[data-step]")] : []);
 
   /**
-   * CHR-1322: text that overflows its card scrolls inside it (uc-step-card `scroll`). It is marked while it does (the CSS draws the fade and the thin scrollbar, the canvas leaves wheel and press to it) and reachable by Tab with a name. Compact main-flow step cards clamp their lines instead and never scroll.
+   * CHR-1322: text that overflows its card scrolls inside it (uc-step-card `scroll`). It is marked while it does (the CSS draws the fade and the thin scrollbar, the canvas leaves wheel and press to it) and reachable by Tab with a name.
    */
   function syncScrollers() {
     if (!board) return;
-    const size = board.querySelector(".sb-flow")?.dataset.size;
-    const clamped = size === "compact" || size === "tiny"; // the main-flow step texts clamp their lines there; lane steps (kept at full size) and the outcome text keep scrolling
     for (const el of board.querySelectorAll(".sb-action, .sb-outcome-text")) {
-      const scrolls = !(clamped && el.closest(".sb-step")) && el.scrollHeight > el.clientHeight + 1;
+      const scrolls = el.scrollHeight > el.clientHeight + 1;
       if (scrolls) {
         const step = el.closest("[data-step]");
         el.dataset.scroll = "true";

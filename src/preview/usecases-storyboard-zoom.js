@@ -7,21 +7,15 @@
 //
 // Fit frames the whole block, header included, inside the free area (the block's own width, below the view switch, above the zoom pill),
 // horizontally and vertically. A block that fits at full size opens at 100 % at its start position. The human zooms or pans by hand; from
-// then on the view stays where they put it, also across a resize — only Fit (the pill's button) hands the decision back. Text is
-// counter-scaled in CSS (--sb-zoom) so it never drops below a readable size, the branch lanes scale with the block like every other card
-// (CHR-1356), and the cards turn compact and, far out, drop their text. A vector scale otherwise: text and shots stay sharp.
+// then on the view stays where they put it, also across a resize — only Fit (the pill's button) hands the decision back. Everything
+// in the block (header, flow head, cards, branch lanes, outcome) scales linearly with it and looks at every zoom as it does at 100 % (CHR-1356,
+// CHR-1373): no text counter-scale and no compact cards. A vector scale: text and shots stay sharp.
 
 import { createCanvasInput, anchoredPosition } from "./canvas-input.js";
 import { MIN_ZOOM_PERCENT, MAX_ZOOM_PERCENT } from "./zoom-pill.js";
 
 export const MIN_SCALE = MIN_ZOOM_PERCENT / 100;
 export const MAX_SCALE = MAX_ZOOM_PERCENT / 100;
-/** Below this scale the cards are compact: the action clamps to two lines, the via chip and the foot hide. */
-export const COMPACT_BELOW = 0.75;
-/** Below this scale the text would be unreadable even counter-scaled: the card keeps its number, avatar and shot. */
-export const TINY_BELOW = 0.3;
-// The text counter-scale makes the block a little larger as it shrinks, so the fit is solved by a few passes.
-const FIT_PASSES = 8;
 // The block may be panned far out of the window, but a strip of it stays reachable so it can never be lost.
 const KEEP_VISIBLE = 120;
 // The bottom of the free area: the zoom pill (18 px from the window's bottom, 40 px high) and a 16 px margin above it.
@@ -90,14 +84,6 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     blockEl.style.transform = parts.join(" ");
   }
 
-  /** Sets what the CSS needs to size the text and the cards for a scale. The transform follows in placeBlock. */
-  function paint(next) {
-    blockEl.style.setProperty("--sb-zoom", String(next));
-    blockEl.dataset.scaled = String(next < 1);
-    listEl.dataset.size = next < TINY_BELOW ? "tiny" : next < COMPACT_BELOW ? "compact" : "full";
-    listEl.dataset.scaled = String(next < 1);
-  }
-
   const state = () => ({ zoom: fitting ? "fit" : scale, scale, manual });
   const notify = () => onChange?.(state());
 
@@ -108,15 +94,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
       const high = availableH > 0 && blockEl.offsetHeight > availableH ? availableH / blockEl.offsetHeight : 1;
       return Math.min(wide, high);
     };
-    paint(1);
-    let fit = clampScale(ratio());
-    for (let pass = 0; pass < FIT_PASSES && fit < 1; pass++) {
-      paint(fit);
-      const next = ratio();
-      if (next >= fit - 0.001) break;
-      fit = clampScale(next);
-    }
-    return fit;
+    return clampScale(ratio());
   }
 
   /** Where Fit puts a block drawn at `z`: its start position when it is not shrunk, else centred in the free area on the axis that has room left. */
@@ -135,13 +113,11 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
       scale = clampScale(manual);
       fitting = false;
       fitPlaced = false;
-      paint(scale);
     } else {
       if (available <= 0) return;
       const area = freeArea();
       const availableH = area.known ? area.bottom - area.top : 0;
       const fit = solve(available, availableH);
-      paint(fit);
       scale = fit;
       fitting = manual === "fit" || fit < 1;
       if (fitting) {
@@ -196,9 +172,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
   }
 
   /**
-   * Zooms to `next` around a client point that stays where it is. Below 100 % the text is counter-scaled (--sb-zoom), so the layout inside the
-   * block does not scale linearly: the block's corner is no reference for where the content goes (CHR-1361). The zoom anchors on the card
-   * nearest to the point instead, and moves the block until that card sits where a plain scale around the point would put it.
+   * Zooms to `next` around a client point that stays where it is. The zoom anchors on the card nearest to the point (CHR-1361), and moves the block until that card sits where a plain scale around the point would put it.
    */
   function zoomTo(next, clientX, clientY) {
     const before = blockEl.getBoundingClientRect();
@@ -248,7 +222,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
       fitting = false;
       notify();
     }
-    // The text counter-scale may have moved the card with the zoom: measure again, then centre it.
+    // Measure the card again after the zoom, then centre it.
     const rect = el.getBoundingClientRect();
     move((area.left + area.right) / 2 - (rect.left + rect.width / 2), (area.top + area.bottom) / 2 - (rect.top + rect.height / 2));
   }

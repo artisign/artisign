@@ -902,13 +902,6 @@
   overflow: hidden; /* CHR-1322: the placeholder never draws outside its fixed-size box, at any zoom */
 }
 
-/* The placeholder is a picture of a screen: it scales with the card and keeps its own design sizes. The text counter-scale of a zoomed-out flow (usecases-storyboard-zoom.js) would blow it up beyond the box. */
-.sb-flow[data-scaled="true"] .sb-no-shot {
-  --ui-sm: 12px;
-  --ui-xs: 11.5px;
-  --ui-2xs: 11px;
-}
-
 .sb-no-shot > * {
   max-width: 100%;
   min-width: 0;
@@ -1347,48 +1340,7 @@
 
 /* --- Fit and zoom (CHR-1307) ------------------------------------------------------------------------------------- */
 
-/* CHR-1320: the whole block scales (usecases-storyboard-zoom.js sets --sb-zoom on it). The header scales with it, as drawn. The flow head and the flow's text are counter-scaled so they stay about as large on screen as the project minimum (9 px), however far out. */
-.sb[data-scaled="true"] .sb-flow-head {
-  zoom: max(1, calc(1 / var(--sb-zoom, 1)));
-}
-
-.sb-flow[data-scaled="true"] {
-  --ui-base: max(13px, calc(10px / var(--sb-zoom, 1)));
-  --ui-sm: max(12px, calc(9.5px / var(--sb-zoom, 1)));
-  --ui-xs: max(11.5px, calc(9px / var(--sb-zoom, 1)));
-  --ui-2xs: max(11px, calc(9px / var(--sb-zoom, 1)));
-}
-
-/* Compact cards: the action clamps to two lines (the full text is the accessible name and the drawer), the via chip and the foot hide. */
-.sb-flow[data-size="compact"] .sb-step .sb-action,
-.sb-flow[data-size="tiny"] .sb-step .sb-action {
-  display: -webkit-box;
-  min-height: 0;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-}
-
-.sb-flow[data-size="compact"] .sb-step .sb-via,
-.sb-flow[data-size="tiny"] .sb-step .sb-via,
-.sb-flow[data-size="compact"] .sb-step .sb-foot > :not(.sb-fork-hint, .sb-rejoin-hint),
-.sb-flow[data-size="tiny"] .sb-step .sb-foot > :not(.sb-fork-hint, .sb-rejoin-hint) {
-  display: none;
-}
-
-/* Far out (below 30 %) the counter-scaled text is wider than the card itself: the card clips what does not fit (CHR-1322), so nothing is ever drawn outside it. */
-.sb-flow[data-size="tiny"] .sb-step,
-.sb-flow[data-size="tiny"] .sb-outcome {
-  overflow: hidden;
-}
-
-/* Far out the text would be unreadable: the card keeps its number, avatar and shot. */
-.sb-flow[data-size="tiny"] .sb-step .sb-action,
-.sb-flow[data-size="tiny"] .sb-step .sb-actor,
-.sb-flow[data-size="tiny"] .sb-outcome-text {
-  display: none;
-}
+/* CHR-1373: the whole block is one transform (usecases-storyboard-zoom.js): header, flow head, cards, lanes and outcome scale together, linearly, and look at every zoom exactly as at 100 %. No text counter-scale, no compact or tiny card variants: a second sizing mechanism inside the block is what let text outgrow its boxes. */
 
 /* ==========================================================================================================
    CHR-1311 — the Coverage panel (design `usecases-storyboard-coverage`, `uc-coverage-mark`): a float card in the right column,

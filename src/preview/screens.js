@@ -387,6 +387,8 @@ function appendScreenRows(listEl, rows, ctx) {
     if (node.children.length > 0) {
       button.setAttribute("aria-expanded", String(row.expanded));
       li.classList.add("has-children");
+      // Design `tree-variant-row` (CHR-1360): a nested branch row is named by its screen name, not by the tags and count inside it.
+      if (row.depth > 0) button.setAttribute("aria-label", node.name);
     }
 
     const shown = displayName(node);

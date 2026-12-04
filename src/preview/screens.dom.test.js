@@ -160,6 +160,17 @@ describe("renderScreenList — variant tree", () => {
     expect(listEl.querySelector('[data-screen="solo"] .screen-item-toggle')).toBeNull();
   });
 
+  it("a nested row with children is labelled with its name and has the has-children class; leaves and top level are not (CHR-1360)", () => {
+    const listEl = render({ expanded: new Set(["cart", "cart-sheet", "cart-sheet-confirm"]) });
+    const item = (name) => listEl.querySelector(`[data-screen="${name}"] > .screen-item`);
+    expect(item("cart-sheet").getAttribute("aria-label")).toBe("cart-sheet");
+    expect(item("cart-sheet-confirm").getAttribute("aria-label")).toBe("cart-sheet-confirm");
+    expect(listEl.querySelector('[data-screen="cart-sheet"]').classList.contains("has-children")).toBe(true);
+    expect(item("cart-sheet-confirm-error").hasAttribute("aria-label")).toBe(false);
+    expect(listEl.querySelector('[data-screen="cart-sheet-confirm-error"]').classList.contains("has-children")).toBe(false);
+    expect(item("cart").hasAttribute("aria-label")).toBe(false);
+  });
+
   it("disclosure triangle toggles via onToggleExpand without selecting", () => {
     const toggled = [];
     const selected = [];

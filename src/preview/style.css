@@ -7754,7 +7754,8 @@ body.is-panel-resizing {
 }
 
 .screen-item-row[data-depth]:not([data-depth="0"]) > .screen-item {
-  padding-left: var(--space-pad);
+  /* Same fixed chevron column as the top level (26px), so the toggle never sits on the icon (CHR-1360). */
+  padding-left: 26px;
   border-radius: var(--radius-md);
   color: var(--chrome-text-secondary);
   font-size: var(--ui-sm);
@@ -7876,7 +7877,8 @@ body.is-panel-resizing {
 }
 
 .screen-item-row[data-depth]:not([data-depth="0"]) > .screen-item-toggle {
-  left: var(--space-sm);
+  /* The row's own padding-left (--space-xs) moves the button right; the toggle follows it. */
+  left: calc(var(--space-xs) + var(--space-xs));
 }
 
 .screen-item-toggle:hover:not(:disabled) {

@@ -1,0 +1,11 @@
+{
+  "notes": "**CHR-1371 (awaiting Christian's approval).** Comments on the free mockup canvas at 100 %, thread #1 open on variant A. Derived from `mockup-comments-thread`; the comment model is unchanged (CHR-1260 B1: per-variant pins, thread numbers across the mockup, `comment-popover` with variant badge, count chips in the variant header).\n\n- Variants sit on the canvas with the 80 px gap (A 0, B 328, C 656 px), so C runs under the Comments card. Pins (`pin-3`) and the popover belong to the canvas layer and stay **under** the floating cards; they move and scale with their frame.\n- A row in the Comments card pans the canvas so the thread's variant and pin are visible, then opens the popover (hint text in the card says so).\n- Close / Comments tool → `mockup-canvas`.\n- Frame contents are raw-HTML stand-ins (intended drift).",
+  "tags": [
+    "chr-1371",
+    "chr-1357",
+    "mockups",
+    "comments"
+  ],
+  "variant_of": "mockup-canvas",
+  "variant_kind": "overlay"
+}

@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1371 (awaiting Christian's approval).** Mockups tab, mockup `orders-layout` open, state right after opening: **Fit**. Replaces `chrome-c-mockup-columns` (fixed columns in a stage).\n\n- `canvas-layer` (`role=region`, full window, `inset: 0`) holds the frames; it is the same free canvas as the Screens view. No clipping container: frames pan and zoom under the floating cards (nav card, tool bar, Agent bar, zoom pill).\n- `mockup-frames`: one `frame-label` + `canvas-frame` per variant, in variant order, one top-aligned row, **80 px canvas gap** (scaled with the zoom: 25 px at 31 %).\n- Each frame is drawn at its **rendered size** (the variant's own width and height, here 792 × 504) and scaled as a whole by the canvas zoom; no per-column scaling.\n- **Fit** (zoom pill) fits all frames into the free area between the left card / tool bar and the Agent bar, centred; Fit is applied every time a mockup opens. Here: 31 %.\n- Selection as on Screens: click a frame → teal ring (`canvas-frame` `selected`) and the variant row selected in the list.\n- Frame contents are raw-HTML stand-ins (literal values, intended drift).",
+  "tags": [
+    "chr-1371",
+    "chr-1357",
+    "mockups"
+  ],
+  "variant_of": "app-shell",
+  "variant_kind": "state"
+}

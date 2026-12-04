@@ -8632,5 +8632,59 @@
     "event": "tap",
     "to": "usecases-storyboard-zoomed-in",
     "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-comments.pin-5",
+    "event": "tap",
+    "to": "mockup-comments-detached",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-comments.toolbar-side-comment",
+    "event": "tap",
+    "to": "mockup-comments-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-comments.comments-header",
+    "event": "tap",
+    "to": "mockup-canvas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-comments.comments-close",
+    "event": "tap",
+    "to": "mockup-canvas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-comments.comments-filter",
+    "event": "tap",
+    "to": "mockup-comments-resolved",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-comments.thread-5",
+    "event": "tap",
+    "to": "mockup-comments-detached",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas.comments-header",
+    "event": "tap",
+    "to": "mockup-canvas-comments",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-panned.comments-header",
+    "event": "tap",
+    "to": "mockup-canvas-comments",
+    "to_kind": "screen"
+  },
+  {
+    "from": "mockup-canvas-panned.zoom",
+    "event": "tap",
+    "to": "mockup-canvas",
+    "to_kind": "screen"
   }
 ]

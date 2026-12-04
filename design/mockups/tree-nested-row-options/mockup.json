@@ -12,7 +12,7 @@
     }
   ],
   "title": "Nested tree rows: chevron options (CHR-1370)",
-  "description": "Open question for Christian: where the chevron of a nested row with children goes. Same sample tree (levels 1–3, a nested branch next to nested leaves, plus a Mockups variant list). chevron-in-gutter: chevron hangs left in the gutter, leaves, siblings and Mockups rows keep their x (recommended, drawn in screen-tree-nested). fixed-chevron-column: PR #314's approach, every nested row reserves a 26 px column. The differences are explained in Artisign comments on the variants.",
+  "description": "Decided by Christian 2026-12-04, kept as history: chevron-in-gutter (option 1) chosen; fixed-chevron-column (PR #314's approach) rejected. Same sample tree in both variants; the differences are explained in Artisign comments on the variants. Spec: tag note chr-1360, drawn in screen-tree-nested.",
   "tags": [
     "chr-1370",
     "chr-1360",

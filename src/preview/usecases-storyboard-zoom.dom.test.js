@@ -273,6 +273,94 @@ describe("the block on the canvas (CHR-1319)", () => {
     expect(placed(root)).toBe(`translate(${Math.round(left - 100)}px, ${Math.round(top - 100)}px)`);
   });
 
+  describe("the focus point stays put although the text is counter-scaled (CHR-1361)", () => {
+    // jsdom has no layout: model a block whose content does NOT scale linearly, as the real one does below 100 % (the flow head is counter-scaled,
+    // so the cards sit lower in block units the further out it is). A card's centre is the block's corner + translate + (content + head(z)) * z.
+    const HEAD = (z) => 100 * Math.max(1, 1 / z);
+    const cardOffset = [300, 200]; // in block units, without the head
+    const rectOf = (left, top, width, height) => ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) });
+
+    function stubLayout(root) {
+      const sizes = { offsetWidth: 1076, offsetHeight: 478, offsetLeft: 84, offsetTop: 122 };
+      for (const [name, value] of Object.entries(sizes)) vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function () { return this.classList.contains("sb") ? value : 0; });
+      const block = $(".sb", root);
+      const pose = () => {
+        const [, tx = "0", ty = "0"] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(block.style.transform) ?? [];
+        const z = Number(/scale\(([\d.]+)\)/.exec(block.style.transform)?.[1] ?? 1);
+        return { x: 84 + Number(tx), y: 122 + Number(ty), z };
+      };
+      vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+        const { x, y, z } = pose();
+        if (this.classList.contains("sb")) return rectOf(x, y, 1076 * z, 478 * z);
+        if (this.classList.contains("sb-outcome")) return rectOf(0, 0, 0, 0); // not drawn in this model
+        if (this.classList.contains("sb-step")) return rectOf(x + cardOffset[0] * z, y + (cardOffset[1] + HEAD(z)) * z, 200 * z, 80 * z);
+        // a branch card hangs under its fork step, with a counter-scaled lane head of its own in between: not linear either
+        if (this.classList.contains("sb-lane-step")) return rectOf(x + cardOffset[0] * z, y + (cardOffset[1] + 400 + 2 * HEAD(z)) * z, 200 * z, 80 * z);
+        return rectOf(0, 0, 1440, 900);
+      });
+      return { pose, lane: () => { const r = $(".sb-lane-step", root).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, card: () => { const r = $(".sb-step", root).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } };
+    }
+
+    /** Where the card centre must be after a zoom around `focus`: a plain scale around the point. */
+    const expected = (before, focus, ratio) => [focus[0] + (before[0] - focus[0]) * ratio, focus[1] + (before[1] - focus[1]) * ratio];
+
+    it("a pinch or Ctrl/Cmd + scroll keeps the card under the cursor where it is, over three steps", () => {
+      const root = mount(longFlow);
+      const view = stubLayout(root);
+      for (let step = 0; step < 3; step++) {
+        const before = view.card();
+        const zBefore = board.zoom.state().scale;
+        root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, clientX: before[0] + 10, clientY: before[1] + 5, bubbles: true, cancelable: true }));
+        const ratio = board.zoom.state().scale / zBefore;
+        expect(ratio).toBeGreaterThan(1);
+        const [x, y] = expected(before, [before[0] + 10, before[1] + 5], ratio);
+        const after = view.card();
+        expect(Math.abs(after[0] - x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(after[1] - y)).toBeLessThanOrEqual(1);
+      }
+    });
+
+    it("a branch card under a fork keeps its place too: wheel and pill, three steps each (focus on the lane card)", () => {
+      const root = mount(longFlow);
+      const view = stubLayout(root);
+      expect($(".sb-lane-step", root)).not.toBeNull();
+      for (let step = 0; step < 3; step++) {
+        const before = view.lane();
+        const zBefore = board.zoom.state().scale;
+        root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, clientX: before[0], clientY: before[1], bubbles: true, cancelable: true }));
+        const [x, y] = expected(before, before, board.zoom.state().scale / zBefore);
+        const after = view.lane();
+        expect(Math.abs(after[0] - x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(after[1] - y)).toBeLessThanOrEqual(1);
+      }
+      const centre = [84 + 1076 / 2, (122 + 900 - 74) / 2];
+      for (const zoom of [0.9, 1.1, 1.4]) {
+        const before = view.lane();
+        const zBefore = board.zoom.state().scale;
+        board.zoom.set(zoom);
+        const [x, y] = expected(before, centre, board.zoom.state().scale / zBefore);
+        const after = view.lane();
+        expect(Math.abs(after[0] - x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(after[1] - y)).toBeLessThanOrEqual(1);
+      }
+    });
+
+    it("the pill, the slider and the keys keep the card at the centre of the free area where it is, over three steps", () => {
+      const root = mount(longFlow);
+      const view = stubLayout(root);
+      const centre = [84 + 1076 / 2, (122 + 900 - 74) / 2];
+      for (const zoom of [0.75, 0.9, 1.1]) {
+        const before = view.card();
+        const zBefore = board.zoom.state().scale;
+        board.zoom.set(zoom);
+        const [x, y] = expected(before, centre, board.zoom.state().scale / zBefore);
+        const after = view.card();
+        expect(Math.abs(after[0] - x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(after[1] - y)).toBeLessThanOrEqual(1);
+      }
+    });
+  });
+
   it("a reveal (a pane opened, a card focused) keeps Fit and follows the narrower free area", () => {
     mount(longFlow);
     expect(board.zoom.state().zoom).toBe("fit");
@@ -349,6 +437,7 @@ describe("the block on the canvas (CHR-1319)", () => {
     const sizes = { offsetWidth: 1076, offsetHeight: 478, offsetLeft: 84, offsetTop: 122 };
     for (const [name, value] of Object.entries(sizes)) vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function () { return this.classList.contains("sb") ? value : 0; });
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+      if (this.matches(".sb-step, .sb-lane-step, .sb-outcome")) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }; // no card is drawn: the zoom falls back to the block's corner
       return this.classList.contains("sb") ? { left: 84, top: 122, right: 1160, bottom: 600, width: 1076, height: 478, x: 84, y: 122, toJSON: () => ({}) } : { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0, toJSON: () => ({}) };
     });
     board.zoom.set(1);

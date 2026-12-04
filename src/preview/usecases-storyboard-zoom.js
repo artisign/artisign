@@ -29,6 +29,9 @@ const BOTTOM_BAND = 74;
 // Panels inside the block that scroll or select on their own (the World panel, the menus): the canvas leaves pointer and wheel there, like the comment layer on Screens and the Board.
 const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog], [data-scroll=true], #usecases-comment-layer *"; // data-scroll: card text that scrolls inside its card (CHR-1322)
 
+// The cards a zoom can anchor on: the main flow, the branch lanes under their fork step, the outcome.
+const CARD_SELECTOR = ".sb-step, .sb-lane-step, .sb-outcome";
+
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
 /**
@@ -178,7 +181,7 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
   function anchorCard(clientX, clientY) {
     let best = null;
     let bestDistance = Infinity;
-    for (const el of listEl.querySelectorAll(".sb-step")) {
+    for (const el of blockEl.querySelectorAll(CARD_SELECTOR)) {
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) continue; // not drawn (hidden, or an unmeasured canvas)
       const x = rect.left + rect.width / 2;

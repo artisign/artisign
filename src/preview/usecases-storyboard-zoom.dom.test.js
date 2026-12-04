@@ -292,10 +292,13 @@ describe("the block on the canvas (CHR-1319)", () => {
       vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
         const { x, y, z } = pose();
         if (this.classList.contains("sb")) return rectOf(x, y, 1076 * z, 478 * z);
+        if (this.classList.contains("sb-outcome")) return rectOf(0, 0, 0, 0); // not drawn in this model
         if (this.classList.contains("sb-step")) return rectOf(x + cardOffset[0] * z, y + (cardOffset[1] + HEAD(z)) * z, 200 * z, 80 * z);
+        // a branch card hangs under its fork step, with a counter-scaled lane head of its own in between: not linear either
+        if (this.classList.contains("sb-lane-step")) return rectOf(x + cardOffset[0] * z, y + (cardOffset[1] + 400 + 2 * HEAD(z)) * z, 200 * z, 80 * z);
         return rectOf(0, 0, 1440, 900);
       });
-      return { pose, card: () => { const r = $(".sb-step", root).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } };
+      return { pose, lane: () => { const r = $(".sb-lane-step", root).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }, card: () => { const r = $(".sb-step", root).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } };
     }
 
     /** Where the card centre must be after a zoom around `focus`: a plain scale around the point. */
@@ -312,6 +315,31 @@ describe("the block on the canvas (CHR-1319)", () => {
         expect(ratio).toBeGreaterThan(1);
         const [x, y] = expected(before, [before[0] + 10, before[1] + 5], ratio);
         const after = view.card();
+        expect(Math.abs(after[0] - x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(after[1] - y)).toBeLessThanOrEqual(1);
+      }
+    });
+
+    it("a branch card under a fork keeps its place too: wheel and pill, three steps each (focus on the lane card)", () => {
+      const root = mount(longFlow);
+      const view = stubLayout(root);
+      expect($(".sb-lane-step", root)).not.toBeNull();
+      for (let step = 0; step < 3; step++) {
+        const before = view.lane();
+        const zBefore = board.zoom.state().scale;
+        root.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, ctrlKey: true, clientX: before[0], clientY: before[1], bubbles: true, cancelable: true }));
+        const [x, y] = expected(before, before, board.zoom.state().scale / zBefore);
+        const after = view.lane();
+        expect(Math.abs(after[0] - x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(after[1] - y)).toBeLessThanOrEqual(1);
+      }
+      const centre = [84 + 1076 / 2, (122 + 900 - 74) / 2];
+      for (const zoom of [0.9, 1.1, 1.4]) {
+        const before = view.lane();
+        const zBefore = board.zoom.state().scale;
+        board.zoom.set(zoom);
+        const [x, y] = expected(before, centre, board.zoom.state().scale / zBefore);
+        const after = view.lane();
         expect(Math.abs(after[0] - x)).toBeLessThanOrEqual(1);
         expect(Math.abs(after[1] - y)).toBeLessThanOrEqual(1);
       }
@@ -409,7 +437,7 @@ describe("the block on the canvas (CHR-1319)", () => {
     const sizes = { offsetWidth: 1076, offsetHeight: 478, offsetLeft: 84, offsetTop: 122 };
     for (const [name, value] of Object.entries(sizes)) vi.spyOn(HTMLElement.prototype, name, "get").mockImplementation(function () { return this.classList.contains("sb") ? value : 0; });
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
-      if (this.classList.contains("sb-step")) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }; // no card is drawn: the zoom falls back to the block's corner
+      if (this.matches(".sb-step, .sb-lane-step, .sb-outcome")) return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON: () => ({}) }; // no card is drawn: the zoom falls back to the block's corner
       return this.classList.contains("sb") ? { left: 84, top: 122, right: 1160, bottom: 600, width: 1076, height: 478, x: 84, y: 122, toJSON: () => ({}) } : { left: 0, top: 0, right: 1440, bottom: 900, width: 1440, height: 900, x: 0, y: 0, toJSON: () => ({}) };
     });
     board.zoom.set(1);

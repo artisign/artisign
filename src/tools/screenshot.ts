@@ -147,9 +147,19 @@ async function withPage<T>(
   scale: number,
   kind: BrowserKind | undefined,
   capture: (page: Page, browser: Browser) => Promise<T>,
+  retry = true,
 ): Promise<T> {
   const browser = await getBrowser(kind);
-  const context = await browser.newContext({ viewport, deviceScaleFactor: scale });
+  let context: Awaited<ReturnType<Browser["newContext"]>>;
+  try {
+    context = await browser.newContext({ viewport, deviceScaleFactor: scale });
+  } catch (err) {
+    // The cached browser died between calls (CHR-1355): it drops out of the cache once its
+    // connection closes, so one retry gets a fresh one instead of failing the agent's call.
+    if (!retry || !(err instanceof Error) || err.message !== "browser connection closed") throw err;
+    await browser.disconnected;
+    return withPage(documentHtml, viewport, scale, kind, capture, false);
+  }
   try {
     const page = await context.newPage();
     await page.setContent(documentHtml);

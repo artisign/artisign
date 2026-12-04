@@ -118,6 +118,8 @@
   --size-field-lg: 32px;
   --size-tag: 17px;
   --size-nav-card: 256px;
+  --size-uc-pool-card-min: 200px; /* CHR-1362: the narrowest persona or constellation card; the pool shows fewer columns before a card gets thinner */
+  --size-uc-object-card-min: 240px; /* the narrowest data object card */
   --size-agent-bar: 248px;
   --size-dot-grid: 22px;
   --size-presence: 20px;
@@ -2439,8 +2441,8 @@ button.chrome-section-header:focus-visible {
 /* The toggle (design `cluster-toggle`) keeps one size at every zoom. Collapsed it waits beside the card until the header is hovered or focused; expanded it sits in the header, always shown. */
 .board-cluster-toggle {
   position: absolute;
-  /* On the label's row: its bottom edge is 8px (on screen) above the main frame, which starts 64 board px (header + label room) below the card's top. */
-  top: calc(64px - 28px / var(--bz, 1));
+  /* On the label's row: its bottom edge is 8px (on screen) above the main frame, which starts 40 board px (the header zone) below the card's top. */
+  top: calc(40px - 28px / var(--bz, 1));
   left: calc(100% + 8px / var(--bz, 1));
   display: inline-flex;
   align-items: center;
@@ -6285,6 +6287,12 @@ li.has-compare > .screen-item {
   --comment-agent-resolved-edge: #8a8780;
   --comment-on: #070707;
   --comment-ring: #ffffff;
+  /* CHR-1359: the agent palette (--chrome-agent-1..5, light values) for the rim of a thread an agent wrote last; comment surfaces are themeless, so the light value serves both themes. */
+  --comment-slot-1: #6a4bd6;
+  --comment-slot-2: #0f8a7e;
+  --comment-slot-3: #2a3edb;
+  --comment-slot-4: #d97706;
+  --comment-slot-5: #16a34a;
 }
 
 /* On: the soft author colours, themeless (the same in light and dark). Declared after the dark theme block, so the equal specificity still resolves to this. */
@@ -6316,6 +6324,36 @@ li.has-compare > .screen-item {
   --chrome-comment-field: #ffffff;
   --chrome-comment-field-border: #e3e0db;
   --chrome-comment-placeholder: #9a968f;
+}
+
+/* CHR-1359 — with the setting on, a thread wears its last author (design CHR-1369, tag note chr-1359): the pin's rim, the popover's border and the row's inset border take --comment-last-edge at 2px (--comment-last-w). You: the human edge; an agent: its palette slot, else the agent edge. The components read both with today's value as the fallback, so with the setting off nothing is set. comment-last.js marks the elements (data-last, data-last-slot); a detached thread stays neutral. */
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-human-edge);
+  --comment-last-w: 2px;
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-agent-edge);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="1"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-1);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="2"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-2);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="3"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-3);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="4"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-4);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="5"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-5);
 }
 
 /* One palette for everything a thread colours: popover, message card, pane row, Board list row (and CHR-1328's card comments). data-kind is the colour's author (a thread's opener, or a message's own author); data-state "resolved" greys it. */
@@ -6412,7 +6450,7 @@ li.has-compare > .screen-item {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 2px solid var(--comment-human-edge);
+  border: 2px solid var(--comment-last-edge, var(--comment-human-edge));
   border-radius: 50% 50% 50% 4px;
   background: var(--comment-human);
   color: var(--comment-on);
@@ -6425,17 +6463,17 @@ li.has-compare > .screen-item {
 }
 
 .comment-pin[data-kind="agent"] {
-  border-color: var(--comment-agent-edge);
+  border-color: var(--comment-last-edge, var(--comment-agent-edge));
   background: var(--comment-agent);
 }
 
 .comment-pin[data-state="resolved"] {
-  border-color: var(--comment-human-resolved-edge);
+  border-color: var(--comment-last-edge, var(--comment-human-resolved-edge));
   background: var(--comment-human-resolved);
 }
 
 .comment-pin[data-state="resolved"][data-kind="agent"] {
-  border-color: var(--comment-agent-resolved-edge);
+  border-color: var(--comment-last-edge, var(--comment-agent-resolved-edge));
   background: var(--comment-agent-resolved);
 }
 
@@ -6454,22 +6492,22 @@ li.has-compare > .screen-item {
 .comment-pin:focus-visible,
 .comment-pin[data-active="true"] {
   outline: none;
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-human-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-human-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-kind="agent"]:focus-visible,
 .comment-pin[data-kind="agent"][data-active="true"] {
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-agent-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-agent-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-state="resolved"]:focus-visible,
 .comment-pin[data-state="resolved"][data-active="true"] {
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-human-resolved-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-human-resolved-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-state="resolved"][data-kind="agent"]:focus-visible,
 .comment-pin[data-state="resolved"][data-kind="agent"][data-active="true"] {
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-agent-resolved-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-agent-resolved-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-state="detached"]:focus-visible,
@@ -6488,7 +6526,7 @@ li.has-compare > .screen-item {
   inset: auto;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--cc-frame);
+  border: var(--comment-last-w, 1px) solid var(--comment-last-edge, var(--cc-frame));
   width: 320px;
   max-width: calc(100vw - 32px);
   border-radius: var(--radius-card);
@@ -7110,7 +7148,7 @@ li.has-compare > .screen-item {
   border: none;
   border-radius: var(--radius-item);
   background: var(--cc-fill);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-frame) 50%, transparent);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, color-mix(in srgb, var(--cc-frame) 50%, transparent));
   color: var(--chrome-comment-text);
   font: inherit;
   text-align: left;
@@ -7118,7 +7156,7 @@ li.has-compare > .screen-item {
 }
 
 .board-comment-row[data-state="resolved"] {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 var(--comment-last-w, 0px) var(--comment-last-edge, transparent);
 }
 
 .board-comment-row[data-state="detached"] {
@@ -7130,7 +7168,7 @@ li.has-compare > .screen-item {
 }
 
 .board-comment-row:hover {
-  box-shadow: inset 0 0 0 1px var(--cc-frame);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, var(--cc-frame));
 }
 
 .board-comment-row:focus-visible {
@@ -9308,7 +9346,7 @@ button.agent-activity:focus-visible {
   border: none;
   border-radius: var(--radius-item);
   background: var(--cc-fill);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-frame) 50%, transparent);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, color-mix(in srgb, var(--cc-frame) 50%, transparent));
   color: var(--chrome-comment-text);
   font: inherit;
   font-size: var(--ui-sm);
@@ -9317,7 +9355,7 @@ button.agent-activity:focus-visible {
 }
 
 .comment-row[data-state="resolved"] {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 var(--comment-last-w, 0px) var(--comment-last-edge, transparent);
 }
 
 .comment-row[data-state="detached"] {
@@ -9329,12 +9367,12 @@ button.agent-activity:focus-visible {
 }
 
 .comment-row:hover {
-  box-shadow: inset 0 0 0 1px var(--cc-frame);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, var(--cc-frame));
 }
 
 /* The selected row: a 2px ring in the card's text colour. */
 .comment-row.is-active {
-  box-shadow: inset 0 0 0 2px var(--chrome-comment-text);
+  box-shadow: inset 0 0 0 2px var(--chrome-comment-text), inset 0 0 0 4px var(--comment-last-edge, transparent);
 }
 
 .comment-row[data-state="detached"].is-active {
@@ -11984,8 +12022,9 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-header-row {
   display: flex;
+  flex-wrap: wrap; /* the actions drop under the title when they do not fit (CHR-1362) */
   align-items: center;
-  gap: var(--space-pad);
+  gap: var(--space-md) var(--space-pad);
   min-width: 0;
 }
 
@@ -12002,9 +12041,13 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-actions {
   display: inline-flex;
+  flex-wrap: wrap; /* the buttons wrap among themselves before they leave the header (CHR-1362) */
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-md);
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
 }
 
 .uc-pool-sub {
@@ -12239,13 +12282,17 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 }
 
 .uc-pool-grid {
+  --card-min: var(--size-uc-pool-card-min);
+  --grid-gap: var(--space-lg);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-lg);
+  /* At most three columns, never a card below its minimum: a narrower pool shows fewer columns (CHR-1362, tag chr-1362). */
+  grid-template-columns: repeat(auto-fill, minmax(max(var(--card-min), (100% - 2 * var(--grid-gap)) / 3), 1fr));
+  gap: var(--grid-gap);
   margin-top: var(--space-md);
 }
 
 .uc-pool-card {
+  container: uc-pool-card / inline-size; /* the trait chips stack by the card's own width (CHR-1362) */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -12297,7 +12344,7 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   align-items: baseline;
   gap: var(--space-xs);
   min-width: 0;
-  overflow-wrap: anywhere; /* a long name wraps, never clipped (CHR-1325) */
+  overflow-wrap: break-word; /* a long name wraps at word boundaries, never clipped; `anywhere` would let the flex row squeeze it (CHR-1325, CHR-1362) */
   margin: 0;
   font-size: var(--ui-md, 14px);
   font-weight: 600;
@@ -12315,7 +12362,7 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   text-align: left;
   cursor: pointer;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .uc-persona-open::after {
@@ -12369,13 +12416,45 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   color: var(--chrome-text);
   font-size: var(--ui-chip);
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  overflow-wrap: break-word;
 }
 
+/* Side by side: the label may wrap at spaces only (its min-content is its longest word: no `min-width: 0`, no break-word), the value wraps at word boundaries (CHR-1362). */
 .uc-pool-trait-dim {
-  flex: none;
+  flex: 0 1 auto;
   color: var(--chrome-text-tertiary);
-  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.uc-pool-trait-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* A card narrower than 240px: label on its own line (small, tertiary), the value under it (`uc-trait-chip` stacked / any-stacked). */
+@container uc-pool-card (width < 240px) {
+  .uc-pool-trait {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 3px 7px var(--space-2xs);
+  }
+
+  .uc-pool-trait-dim {
+    max-width: 100%;
+    font-size: var(--ui-2xs);
+    line-height: 13px;
+  }
+
+  .uc-pool-trait-value {
+    max-width: 100%;
+  }
+
+  .uc-pool-trait.is-any {
+    padding: 2px 6px 1px;
+  }
 }
 
 .uc-pool-trait.is-any {
@@ -12418,19 +12497,25 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-card-usage {
   display: flex;
+  flex-wrap: wrap; /* the Generated chip drops to its own line before the count is squeezed (CHR-1362) */
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm) var(--space-xs);
+  min-width: 0;
   font-size: var(--ui-2xs);
   color: var(--chrome-text-tertiary);
 }
 
 .uc-pool-card-usage .icon {
+  flex: none;
   font-size: var(--size-icon-xs);
 }
 
 .uc-pool-card-usage-text {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap; /* the count stays on one line; it ends in an ellipsis before it breaks word by word */
 }
 
 .uc-pool-generated {
@@ -12821,9 +12906,11 @@ dialog.uc-float-dialog {
 }
 
 .uc-object-grid {
+  --card-min: var(--size-uc-object-card-min);
+  --grid-gap: var(--space-lg);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fill, minmax(max(var(--card-min), (100% - var(--grid-gap)) / 2), 1fr)); /* at most two columns, never below 240px (CHR-1362) */
+  gap: var(--grid-gap);
   align-items: stretch; /* the cards of a row share the tallest height (CHR-1325) */
 }
 
@@ -12843,6 +12930,7 @@ dialog.uc-float-dialog {
 
 /* `uc-object-card` */
 .uc-object-card {
+  container: uc-object-card / inline-size; /* the field table stacks by the card's own width (CHR-1362) */
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -12884,7 +12972,7 @@ dialog.uc-float-dialog {
   margin: 0;
   font-size: var(--ui-md, 14px);
   font-weight: 600;
-  overflow-wrap: anywhere; /* the name wraps (CHR-1325); the mono id below keeps one line */
+  overflow-wrap: break-word; /* the name wraps at word boundaries (CHR-1325, CHR-1362); the mono id below keeps one line */
 }
 
 .uc-object-code {
@@ -12972,6 +13060,51 @@ dialog.uc-float-dialog {
 
 .uc-object-none {
   color: var(--chrome-text-tertiary);
+}
+
+/* A data object card narrower than 360px (`uc-pool-row` stacked): name and type on line 1 (the type right-aligned), the example on line 2 on one line with an ellipsis; the head row is gone. */
+@container uc-object-card (width < 360px) {
+  .uc-object-table,
+  .uc-object-table tbody {
+    display: block;
+  }
+
+  .uc-object-table thead {
+    display: none;
+  }
+
+  .uc-object-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-md);
+    row-gap: var(--space-2xs);
+    align-items: baseline;
+    padding: var(--space-sm) var(--space-lg);
+    border-top: 1px solid var(--chrome-border);
+  }
+
+  .uc-object-table tbody th,
+  .uc-object-table tbody td {
+    min-width: 0;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .uc-object-table .uc-object-type {
+    max-width: 14em;
+    font-size: var(--ui-xs);
+    color: var(--chrome-text-tertiary);
+    text-align: right;
+    overflow-wrap: break-word;
+  }
+
+  .uc-object-table .uc-object-example {
+    grid-column: 1 / -1;
+  }
+
+  .uc-object-table tbody td.uc-object-none {
+    grid-column: 1 / -1;
+  }
 }
 
 /* The object dialog: 760px wide; field rows are name, type, values or target, example and remove. */

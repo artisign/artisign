@@ -26,6 +26,7 @@ import {
   screenIdFromRef,
   clampZoom,
   computeFitAllZoom,
+  planTileFocus,
   computeBoardColumns,
   computeZoomAroundCursor,
   labelDisplayMode,
@@ -133,6 +134,8 @@ export function createBoardView({
   // off it is exactly the visible set as plain tiles, i.e. today's flat board.
   let allScreens = [];
   let expandedNames = [];
+  /** CHR-1364 — the screen the side pane selected; its tile is ringed. */
+  let selectedName = null;
   let clustersOn = false;
   let currentProject = "";
   let model = buildBoardModel([], [], [], { clusters: false });
@@ -274,6 +277,34 @@ export function createBoardView({
     const { left, top } = scrollToCenter({ x: tile.x * scale, y: tile.y * scale, width: tile.width * scale, height: tile.height * scale });
     surfaceEl.scrollLeft = left;
     surfaceEl.scrollTop = top;
+    return true;
+  }
+
+  /** The tile the side pane selected (CHR-1364), ringed like an expanded cluster's main tile; null clears it. */
+  function setSelected(screen) {
+    selectedName = screen;
+    for (const el of tilesEl.querySelectorAll(".board-tile")) applyTileRole(el, el.dataset.screen);
+  }
+
+  /**
+   * CHR-1364 — a pick in the side pane: the tile is selected and brought into view. Already fully visible: only selected. Otherwise a short smooth pan centres it (a jump with prefers-reduced-motion), after a zoom-in when it would be too small to read or a zoom-out when it does not fit (planTileFocus). False when the screen has no tile here.
+   * @param {string} screen
+   */
+  function focusScreen(screen) {
+    const tile = findTile(layout.tiles, screen) ?? resolveEdgeEnd(layout, screen)?.rect;
+    setSelected(findTile(layout.tiles, screen) ? screen : null);
+    if (!tile || isHidden()) return false;
+    const plan = planTileFocus({ zoom, tile, free: freeArea(), pad: contentPad(), scroll: { left: surfaceEl.scrollLeft, top: surfaceEl.scrollTop }, room: 2 * BASE_PADDING });
+    if (!plan.move) return true;
+    if (plan.zoom !== zoom) setZoom(plan.zoom);
+    const scale = zoom / 100;
+    const { left, top } = scrollToCenter({ x: tile.x * scale, y: tile.y * scale, width: tile.width * scale, height: tile.height * scale });
+    const reduced = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+    if (!reduced && typeof surfaceEl.scrollTo === "function") surfaceEl.scrollTo({ left, top, behavior: "smooth" });
+    else {
+      surfaceEl.scrollLeft = left;
+      surfaceEl.scrollTop = top;
+    }
     return true;
   }
 
@@ -828,7 +859,9 @@ export function createBoardView({
     // Inside a cluster's frame the frame is the card; every other tile draws its own.
     tile.classList.toggle("in-cluster", Boolean(cluster));
     tile.classList.toggle("member", member);
-    tile.classList.toggle("current", Boolean(cluster?.expanded && isRoot));
+    const selected = screen === selectedName;
+    tile.classList.toggle("current", Boolean(cluster?.expanded && isRoot) || selected); // the selection wears the same accent ring as an expanded cluster's main tile
+    tile.classList.toggle("selected", selected);
     tile.classList.toggle("writing", screen === writingName);
     tile.querySelector(".board-tile-label")?.remove();
     tile.querySelector(".board-tile-caption")?.remove();
@@ -1111,6 +1144,8 @@ export function createBoardView({
     tileCardCorner,
     tileFrames,
     revealTile,
+    focusScreen,
+    setSelected,
     /** @param {boolean} on */
     setPickTool(on) {
       pickToolOn = on;

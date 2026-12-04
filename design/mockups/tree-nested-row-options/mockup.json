@@ -1,0 +1,21 @@
+{
+  "variants": [
+    {
+      "id": "chevron-in-gutter",
+      "title": "Option 1 · Chevron in the gutter (recommended)",
+      "description": "CHR-1370 option 1 (recommended): only rows with children get a chevron, hung left in the gutter. Points are Artisign comments on n-delete-chevron, n-profile and m-a."
+    },
+    {
+      "id": "fixed-chevron-column",
+      "title": "Option 2 · Fixed chevron column (PR #314)",
+      "description": "CHR-1370 option 2 (PR #314): every nested row reserves a 26 px chevron column. Points are Artisign comments on n-delete-chevron, n-profile and m-a."
+    }
+  ],
+  "title": "Nested tree rows: chevron options (CHR-1370)",
+  "description": "Decided by Christian 2026-12-04, kept as history: chevron-in-gutter (option 1) chosen; fixed-chevron-column (PR #314's approach) rejected. Same sample tree in both variants; the differences are explained in Artisign comments on the variants. Spec: tag note chr-1360, drawn in screen-tree-nested.",
+  "tags": [
+    "chr-1370",
+    "chr-1360",
+    "shell"
+  ]
+}

@@ -305,6 +305,50 @@ describe("getBrowser — cached browser lifecycle", () => {
     expect(launches).toBe(2);
   });
 
+  // CHR-1355: a browser whose control socket is gone but whose process lives on must not stay cached.
+  it.skipIf(process.platform === "win32")(
+    "drops a browser whose connection closed while its process lives on, and kills it",
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), "artisign-fake-browser-"));
+      try {
+        const fake = join(dir, "chrome");
+        const pidFile = join(dir, "pid");
+        const wsModule = JSON.stringify(new URL("../../node_modules/ws/index.js", import.meta.url).pathname);
+        await writeFile(
+          fake,
+          `#!${process.execPath}\nconst fs = require("node:fs");\nfs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n` +
+            `const { WebSocketServer } = require(${wsModule});\nconst wss = new WebSocketServer({ port: 0, host: "127.0.0.1" });\n` +
+            `wss.on("listening", () => console.error("DevTools listening on ws://127.0.0.1:" + wss.address().port + "/devtools/browser/x"));\n` +
+            `wss.on("connection", (ws) => ws.on("message", (m) => { const { id } = JSON.parse(String(m)); ws.send(JSON.stringify({ id, result: { product: "Chrome/1.0" } })); setTimeout(() => ws.close(), 100); }));\n` +
+            `setInterval(() => {}, 1000);\n`,
+        );
+        await chmod(fake, 0o755);
+        __setBrowserForTests({ select: () => ({ kind: "chrome", executable: fake }) });
+
+        const first = await getBrowser();
+        await first.disconnected; // resolves on the socket closing, the process is still alive here
+        const pid = Number(await readFile(pidFile, "utf8"));
+        const deadline = Date.now() + 5000;
+        const alive = (): boolean => {
+          try {
+            process.kill(pid, 0);
+            return true;
+          } catch {
+            return false;
+          }
+        };
+        while (alive() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 50));
+        expect(alive()).toBe(false);
+
+        const second = await getBrowser();
+        expect(second).not.toBe(first);
+        await second.disconnected;
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
+
   // The fake browser is a shebang script, which Windows cannot execute.
   it.skipIf(process.platform === "win32")(
     "kills a browser whose launch fails after it was spawned",

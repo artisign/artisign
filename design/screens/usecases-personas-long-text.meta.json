@@ -2,7 +2,9 @@
   "notes": "CHR-1331 (for CHR-1325). The Persona pool with long persona names, long role values and generated personas with long names. Spec: tag note `chr-1325`.\n\n- **Persona cards.** Names wrap in both variants (no clamp); the role/id line stays one line with an ellipsis. Trait chips: \"Role\" stays on the first line, the long value wraps under it inside the chip. Goals wrap. Cards in one grid row share the tallest height; the \"Generated\" marker stays at the bottom.\n- **Left pane.** One line per row, name ellipsized, tag (\"Library reader\", \"Generated\") always visible on the right, same indentation, full text on hover.\n- **Dimension band.** Long role values ellipsize inside their chip because each chip alone is wider than the cell; the counts stay.",
   "tags": [
     "chr-1331",
-    "chr-1325"
+    "chr-1325",
+    "chr-1367",
+    "chr-1362"
   ],
   "variant_of": "usecases-personas",
   "variant_kind": "state"

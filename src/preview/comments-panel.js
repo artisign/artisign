@@ -1,12 +1,13 @@
 // CHR-1268 — the Comments tool's thread list (design `comments-panel`): the shown scope's threads in the right column, Open | Resolved, a row per thread; a row opens that thread's pin popover on the canvas. Pure rendering — app.js owns the data and hands in `onOpen`.
 
 import { icon } from "./icons.js";
+import { lastAuthorOf, markLastAuthor } from "./comment-last.js";
 import { authorLabel, bareId, numberThreads, relativeTime, threadKind } from "./comment-canvas.js";
 
 /**
  * @typedef {{ id: string, node_id: string | null, screen?: string, author: "human" | "agent", agent?: string, status: "open" | "resolved", detached: boolean, variant?: string }} PanelThread
  * @typedef {{ id: string, text: string, author: "human" | "agent", agent?: string, parent_id: string | null, ts: string }} PanelComment
- * @typedef {{ id: string, number: number, kind: "open" | "detached" | "resolved", author: "human" | "agent", node: string | null, time: string, preview: string, variant: string | null, screen: string | null, label: string }} PanelRow
+ * @typedef {{ id: string, number: number, kind: "open" | "detached" | "resolved", author: "human" | "agent", agent?: string, node: string | null, time: string, preview: string, variant: string | null, screen: string | null, label: string }} PanelRow
  */
 
 /**
@@ -25,13 +26,15 @@ export function panelRows(threads, comments, tab, { now = Date.now(), variantLab
       const messages = comments.filter((c) => c.id === t.id || c.parent_id === t.id);
       const last = messages[messages.length - 1];
       const kind = threadKind(t);
+      const who = lastAuthorOf(t, last);
       const variant = t.variant !== undefined && variantLabel ? variantLabel(t.variant) : null;
       const node = nodeLabel && t.node_id !== null && !t.detached ? nodeLabel(t.node_id) : nodeLabel ? t.node_id : bareId(t.node_id);
       return {
         id: t.id,
         number: /** @type {number} */ (numbers.get(t.id)),
         kind,
-        author: t.author,
+        author: who.author, // CHR-1359: the last author, not the opener
+        ...(who.agent ? { agent: who.agent } : {}),
         node,
         time: relativeTime(last?.ts, now),
         preview: last ? `${authorLabel(last)}: ${last.text}` : "",
@@ -86,7 +89,7 @@ export function renderCommentsPanel(els, { threads, comments, tab, activeId, var
       btn.className = "comment-row";
       btn.dataset.thread = row.id;
       btn.dataset.state = row.kind;
-      btn.dataset.kind = row.author; // CHR-1334: the row takes the colour of the thread's opener
+      markLastAuthor(btn, row); // CHR-1334/CHR-1359: the row takes the colour of the thread's last author
       btn.setAttribute("aria-label", `${row.label}: ${row.preview}`);
       btn.setAttribute("aria-current", String(row.id === activeId));
       if (row.id === activeId) btn.classList.add("is-active");

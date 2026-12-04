@@ -1,0 +1,11 @@
+{
+  "notes": "CHR-1367 (for CHR-1362). The Personas pool in a 1100px window: the content column is 468px, so the grid shows 2 columns of about 226px. Spec: tag note `chr-1362`.\n\n- **Grid.** `repeat(auto-fill, minmax(max(var(--card-min), (100% - 2 * var(--grid-gap)) / 3), 1fr))` with `--card-min: size.uc-pool-card-min` (200px): never narrower than 200px, never more than 3 columns. 1440: 3 × 261px (unchanged), 1100: 2 × 226px, 1024: 1 column.\n- **Trait chips** use `uc-trait-chip` `stacked` (label above value) because the card is narrower than 240px. In the app this is a container query on the card, not a variant the code picks.\n- **Long dimension label** (\"Branches and reading rooms\") wraps inside the dimension cell and in the stacked chip.\n- **Footer.** The usage text stays one line with an ellipsis; the \"Generated\" chip moves to its own line when it does not fit next to it.\n- **View switch (CHR-1368).** With the nav card open the full switch ran under the nav card and the tool bar at 1100, so the unselected views are `sub-view-tab` `icon`; the selected view keeps label and count. Rule: tag note `chr-1365`, section 7.",
+  "tags": [
+    "chr-1367",
+    "chr-1362",
+    "chr-1368",
+    "chr-1365"
+  ],
+  "variant_of": "usecases-personas-long-text",
+  "variant_kind": "state"
+}

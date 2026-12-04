@@ -1,0 +1,8 @@
+{
+  "notes": "CHR-1370 (for CHR-1360). The left card's screen tree with nested rows that have children of their own, and the Mockups list next to it for comparison. Spec: tag note `chr-1360`.\n\n- Level 2: `settings-profile` and `settings-dark` (leaves) and `settings-delete-sheet` (expanded) and `settings-language-menu` (collapsed) — all four icons and names on one vertical line.\n- Level 3 under `settings-delete-sheet`: leaves, a collapsed branch (`delete-error`), an expanded branch (`delete-reason`) and the selected leaf (`delete-done`). Level 4: `reason-other-text`.\n- The guide line of each group sits under the chevron that opened it.\n- Mockups list: unchanged `tree-variant-row` leaves, same x as before.",
+  "tags": [
+    "chr-1370",
+    "chr-1360",
+    "shell"
+  ]
+}

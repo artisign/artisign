@@ -1,0 +1,11 @@
+{
+  "notes": "CHR-1367 (for CHR-1362). The World pool in a 1100px window (content column 468px). Spec: tag note `chr-1362`.\n\n- **Constellation grid** follows the same rule as the Personas grid (min 200px, max 3 columns): 2 × 226px here. Trait chips are `stacked` (card below 240px).\n- **Members row** wraps: the summary (\"7 members, 6 relationships\") drops under the avatars when both do not fit. At most 4 avatars, then a `+N` chip (`uc-avatar` `more-sm`, `c-family-more`) whose `title` lists the hidden members.\n- **Entities and Relationship types tables** stack below 600px table width (`uc-pool-row` `stacked` / `stacked-warning`, no head row): line 1 is the name (wraps) with the type right-aligned; line 2 holds id, traits and \"Data object <id>\" and wraps item by item. Without the head row, the data object cell carries its own label.\n- **Section heads** keep title and action on one line; the meta text ellipsizes (\"Read from left to right: …\").\n- **View switch (CHR-1368).** With the nav card open the full switch ran under the nav card and the tool bar at 1100, so the unselected views are `sub-view-tab` `icon`; the selected view keeps label and count. Rule: tag note `chr-1365`, section 7.",
+  "tags": [
+    "chr-1367",
+    "chr-1362",
+    "chr-1368",
+    "chr-1365"
+  ],
+  "variant_of": "usecases-world-long-text",
+  "variant_kind": "state"
+}

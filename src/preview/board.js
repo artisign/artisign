@@ -971,3 +971,23 @@ export function formatBoardStatus(count, { filtered, presented }) {
   if (presented) return `${count} shown by the agent`;
   return filtered ? `${count} on the board` : `All ${count} on the board`;
 }
+
+/** Below this zoom a focused tile is zoomed in: it would be too small to read (CHR-1364). */
+export const FOCUS_MIN_ZOOM = 50;
+
+/**
+ * CHR-1364 — what focusing a tile does to the board. A tile that is fully inside the free area only gets highlighted (`move: false`, zoom untouched). Otherwise the board pans to centre it, and zooms only when the tile would be below `FOCUS_MIN_ZOOM` % or does not fit the free area (then to the largest zoom at which it fits, with `room` board px around it).
+ * @param {{ zoom: number, tile: { x: number, y: number, width: number, height: number }, free: { left: number, top: number, width: number, height: number }, pad: { left: number, top: number }, scroll: { left: number, top: number }, room?: number }} args `tile` is the tile's box in board px at 100 %; `free` and `pad` are surface px; `scroll` the surface's scroll offset
+ * @returns {{ move: boolean, zoom: number }}
+ */
+export function planTileFocus({ zoom, tile, free, pad, scroll, room = 0 }) {
+  const scale = zoom / 100;
+  const left = pad.left + tile.x * scale - scroll.left;
+  const top = pad.top + tile.y * scale - scroll.top;
+  const visible = left >= free.left && top >= free.top && left + tile.width * scale <= free.left + free.width && top + tile.height * scale <= free.top + free.height;
+  if (visible) return { move: false, zoom };
+  const fit = Math.min(free.width / (tile.width + room), free.height / (tile.height + room)) * 100;
+  let next = Math.max(zoom, FOCUS_MIN_ZOOM);
+  if (Number.isFinite(fit) && fit > 0 && next > fit) next = fit;
+  return { move: true, zoom: clampZoom(next) };
+}

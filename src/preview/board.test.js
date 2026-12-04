@@ -26,6 +26,7 @@ import {
   formatBoardStatus,
   countBoardItems,
   OVERVIEW_ZOOM_BELOW,
+  planTileFocus,
 } from "./board.js";
 
 describe("screenIdFromRef", () => {
@@ -1044,5 +1045,23 @@ describe("label room in cluster frames", () => {
       }
       expect(tile.y + tile.height).toBeLessThanOrEqual(frame.y + frame.height);
     }
+  });
+});
+
+describe("planTileFocus (CHR-1364)", () => {
+  const free = { left: 0, top: 0, width: 1000, height: 800 };
+  const base = { free, pad: { left: 0, top: 0 }, scroll: { left: 0, top: 0 }, room: 0 };
+  it("leaves a fully visible tile alone", () => {
+    expect(planTileFocus({ ...base, zoom: 100, tile: { x: 100, y: 100, width: 300, height: 400 } })).toEqual({ move: false, zoom: 100 });
+  });
+  it("pans to a tile outside the free area without touching a readable zoom", () => {
+    expect(planTileFocus({ ...base, zoom: 80, tile: { x: 3000, y: 100, width: 300, height: 400 } })).toEqual({ move: true, zoom: 80 });
+  });
+  it("zooms in to 50 % when the tile would be smaller", () => {
+    expect(planTileFocus({ ...base, zoom: 15, tile: { x: 9000, y: 100, width: 300, height: 400 } })).toEqual({ move: true, zoom: 50 });
+  });
+  it("zooms out to fit a tile larger than the free area", () => {
+    const plan = planTileFocus({ ...base, zoom: 100, tile: { x: 100, y: 100, width: 600, height: 1600 } });
+    expect(plan).toEqual({ move: true, zoom: 50 });
   });
 });

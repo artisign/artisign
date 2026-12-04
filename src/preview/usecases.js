@@ -207,8 +207,8 @@ export function createUseCasesView(options) {
     if (!drawer) return;
     // A pinned drawer waits through the load of another case: it shows the old one until the new flow is there.
     if (drawerShown && drawer.pinned() && detail?.loading && !detail.view) return;
-    // A pinned drawer also stays while the list is unfolded to pick the next case.
-    const stepId = coverageAvailable() || (drawer.pinned() && caseOnScreen()) ? storyboard.selected : null;
+    // CHR-1363: the drawer follows the case on screen, whether the list card is unfolded or folded (the card floats on the left, the drawer takes the right column: they never overlap). Only the Coverage tool needs the folded list.
+    const stepId = caseOnScreen() ? storyboard.selected : null;
     if (stepId === null) {
       if (drawerShown) options.onDrawerChange?.(false);
       return;
@@ -841,7 +841,7 @@ export function createUseCasesView(options) {
   /** Draws the Coverage panel's section and tells the shell when the tool's availability or the case it names changed. */
   function renderCoverageSection() {
     const available = coverageAvailable();
-    if (drawerShown && !available) syncDrawer(); // the list unfolded: its drawer goes with the case, unless it is pinned
+    if (drawerShown && !available) syncDrawer(); // the case left the screen (or the list unfolded, which the drawer survives): the drawer follows the case
     if (options.coverageEl) {
       if (coverageOpen && available && !detail.loading) renderCoverage(options.coverageEl, { ...detailCtx(), project });
       else if (!coverageOpen) options.coverageEl.replaceChildren();

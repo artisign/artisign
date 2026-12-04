@@ -250,10 +250,38 @@ describe("the slot shared with the Coverage panel", () => {
   });
 });
 
+describe("list card unfolded (CHR-1363)", () => {
+  it("a click on a step opens the drawer while the list card is unfolded; Previous / Next walk the flow", async () => {
+    await import("./app.js");
+    await flush();
+    await openTab();
+    $("#uc-list-button").click();
+    await flush();
+    expect($("#uc-list-card").dataset.collapsed).toBe("false");
+    card("one-b").click();
+    await flush();
+    expect($("#step-drawer-panel").hidden).toBe(false);
+    expect($("#tool-panel").dataset.panel).toBe("drawer");
+    expect(pos()).toBe("Step 2 of 3");
+    expect(selected()).toEqual(["one-b"]);
+    $('#step-drawer [data-sd="next"]').click();
+    await flush();
+    expect(pos()).toBe("Branch 2A, step 1 of 1"); // Next walks into the branch after step 2
+    expect(selected()).toEqual(["one-late-1"]);
+    $('#step-drawer [data-sd="prev"]').click();
+    await flush();
+    expect(selected()).toEqual(["one-b"]);
+    expect($("#uc-list-card").dataset.collapsed).toBe("false");
+  });
+});
+
 describe("pin", () => {
-  it("without a pin, another case closes the drawer", async () => {
+  it("without a pin, another case closes the drawer (the unfolded list alone does not)", async () => {
     await openDrawer("one-b");
     $("#uc-list-button").click();
+    await flush();
+    expect($("#step-drawer-panel").hidden).toBe(false); // CHR-1363
+    [...document.querySelectorAll("#uc-list-card .uc-list-row")].find((row) => row.textContent.includes("Case two")).click();
     await flush();
     expect($("#tool-panel").hidden).toBe(true);
   });

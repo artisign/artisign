@@ -122,6 +122,21 @@ const boardPins = () => [...document.querySelectorAll("#board-comment-layer .com
 const boardRequests = () => requests.filter((q) => q.includes("scope=screens"));
 
 describe("Board comments in the app", () => {
+  it("a Board pin takes the last author of its thread (CHR-1359), and follows a new reply", async () => {
+    seed();
+    boardData.comments.push({ id: "r1", screen: "one", node_id: "one.btn-a", text: "On it", author: "agent", agent: "ux-agent", parent_id: "c1", resolved: false, ts: TS });
+    boardData.threads[0].reply_count = 1;
+    await openBoard();
+    const pinOf = (id) => boardPins().find((p) => p.dataset.thread === id);
+    expect([pinOf("c1").dataset.kind, pinOf("c1").dataset.last, pinOf("c1").getAttribute("aria-label")]).toEqual(["agent", "agent", "Comment 1 on btn-a, open, last reply by ux-agent"]);
+    expect([pinOf("c2").dataset.kind, pinOf("c2").dataset.last]).toEqual(["agent", "agent"]);
+    boardData.comments.push({ id: "r2", screen: "one", node_id: "one.btn-a", text: "Thanks", author: "human", parent_id: "c1", resolved: false, ts: TS });
+    boardData.threads[0].reply_count = 2;
+    emit({ type: "change", kind: "comments", name: "comments" });
+    await flush();
+    expect([pinOf("c1").dataset.kind, pinOf("c1").dataset.last, pinOf("c1").getAttribute("aria-label")]).toEqual(["human", "human", "Comment 1 on btn-a, open, last reply by you"]);
+  });
+
   it("fetches every screen's threads with one request and draws their pins and chips", async () => {
     seed();
     await openBoard();

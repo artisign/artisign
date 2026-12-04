@@ -6285,6 +6285,12 @@ li.has-compare > .screen-item {
   --comment-agent-resolved-edge: #8a8780;
   --comment-on: #070707;
   --comment-ring: #ffffff;
+  /* CHR-1359: the agent palette (--chrome-agent-1..5, light values) for the rim of a thread an agent wrote last; comment surfaces are themeless, so the light value serves both themes. */
+  --comment-slot-1: #6a4bd6;
+  --comment-slot-2: #0f8a7e;
+  --comment-slot-3: #2a3edb;
+  --comment-slot-4: #d97706;
+  --comment-slot-5: #16a34a;
 }
 
 /* On: the soft author colours, themeless (the same in light and dark). Declared after the dark theme block, so the equal specificity still resolves to this. */
@@ -6316,6 +6322,36 @@ li.has-compare > .screen-item {
   --chrome-comment-field: #ffffff;
   --chrome-comment-field-border: #e3e0db;
   --chrome-comment-placeholder: #9a968f;
+}
+
+/* CHR-1359 — with the setting on, a thread wears its last author (design CHR-1369, tag note chr-1359): the pin's rim, the popover's border and the row's inset border take --comment-last-edge at 2px (--comment-last-w). You: the human edge; an agent: its palette slot, else the agent edge. The components read both with today's value as the fallback, so with the setting off nothing is set. comment-last.js marks the elements (data-last, data-last-slot); a detached thread stays neutral. */
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-human-edge);
+  --comment-last-w: 2px;
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-agent-edge);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="1"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-1);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="2"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-2);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="3"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-3);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="4"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-4);
+}
+
+:root.comment-colours :is(.comment-pin, .comment-popover, .comment-row, .board-comment-row)[data-last="agent"][data-last-slot="5"]:not([data-state="detached"]) {
+  --comment-last-edge: var(--comment-slot-5);
 }
 
 /* One palette for everything a thread colours: popover, message card, pane row, Board list row (and CHR-1328's card comments). data-kind is the colour's author (a thread's opener, or a message's own author); data-state "resolved" greys it. */
@@ -6412,7 +6448,7 @@ li.has-compare > .screen-item {
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 2px solid var(--comment-human-edge);
+  border: 2px solid var(--comment-last-edge, var(--comment-human-edge));
   border-radius: 50% 50% 50% 4px;
   background: var(--comment-human);
   color: var(--comment-on);
@@ -6425,17 +6461,17 @@ li.has-compare > .screen-item {
 }
 
 .comment-pin[data-kind="agent"] {
-  border-color: var(--comment-agent-edge);
+  border-color: var(--comment-last-edge, var(--comment-agent-edge));
   background: var(--comment-agent);
 }
 
 .comment-pin[data-state="resolved"] {
-  border-color: var(--comment-human-resolved-edge);
+  border-color: var(--comment-last-edge, var(--comment-human-resolved-edge));
   background: var(--comment-human-resolved);
 }
 
 .comment-pin[data-state="resolved"][data-kind="agent"] {
-  border-color: var(--comment-agent-resolved-edge);
+  border-color: var(--comment-last-edge, var(--comment-agent-resolved-edge));
   background: var(--comment-agent-resolved);
 }
 
@@ -6454,22 +6490,22 @@ li.has-compare > .screen-item {
 .comment-pin:focus-visible,
 .comment-pin[data-active="true"] {
   outline: none;
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-human-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-human-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-kind="agent"]:focus-visible,
 .comment-pin[data-kind="agent"][data-active="true"] {
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-agent-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-agent-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-state="resolved"]:focus-visible,
 .comment-pin[data-state="resolved"][data-active="true"] {
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-human-resolved-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-human-resolved-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-state="resolved"][data-kind="agent"]:focus-visible,
 .comment-pin[data-state="resolved"][data-kind="agent"][data-active="true"] {
-  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-agent-resolved-edge), 0 1px 3px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 0 0 2px var(--comment-ring), 0 0 0 4px var(--comment-last-edge, var(--comment-agent-resolved-edge)), 0 1px 3px rgba(0, 0, 0, 0.3);
 }
 
 .comment-pin[data-state="detached"]:focus-visible,
@@ -6488,7 +6524,7 @@ li.has-compare > .screen-item {
   inset: auto;
   margin: 0;
   padding: 0;
-  border: 1px solid var(--cc-frame);
+  border: var(--comment-last-w, 1px) solid var(--comment-last-edge, var(--cc-frame));
   width: 320px;
   max-width: calc(100vw - 32px);
   border-radius: var(--radius-card);
@@ -7110,7 +7146,7 @@ li.has-compare > .screen-item {
   border: none;
   border-radius: var(--radius-item);
   background: var(--cc-fill);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-frame) 50%, transparent);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, color-mix(in srgb, var(--cc-frame) 50%, transparent));
   color: var(--chrome-comment-text);
   font: inherit;
   text-align: left;
@@ -7118,7 +7154,7 @@ li.has-compare > .screen-item {
 }
 
 .board-comment-row[data-state="resolved"] {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 var(--comment-last-w, 0px) var(--comment-last-edge, transparent);
 }
 
 .board-comment-row[data-state="detached"] {
@@ -7130,7 +7166,7 @@ li.has-compare > .screen-item {
 }
 
 .board-comment-row:hover {
-  box-shadow: inset 0 0 0 1px var(--cc-frame);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, var(--cc-frame));
 }
 
 .board-comment-row:focus-visible {
@@ -9306,7 +9342,7 @@ button.agent-activity:focus-visible {
   border: none;
   border-radius: var(--radius-item);
   background: var(--cc-fill);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc-frame) 50%, transparent);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, color-mix(in srgb, var(--cc-frame) 50%, transparent));
   color: var(--chrome-comment-text);
   font: inherit;
   font-size: var(--ui-sm);
@@ -9315,7 +9351,7 @@ button.agent-activity:focus-visible {
 }
 
 .comment-row[data-state="resolved"] {
-  box-shadow: none;
+  box-shadow: inset 0 0 0 var(--comment-last-w, 0px) var(--comment-last-edge, transparent);
 }
 
 .comment-row[data-state="detached"] {
@@ -9327,12 +9363,12 @@ button.agent-activity:focus-visible {
 }
 
 .comment-row:hover {
-  box-shadow: inset 0 0 0 1px var(--cc-frame);
+  box-shadow: inset 0 0 0 var(--comment-last-w, 1px) var(--comment-last-edge, var(--cc-frame));
 }
 
 /* The selected row: a 2px ring in the card's text colour. */
 .comment-row.is-active {
-  box-shadow: inset 0 0 0 2px var(--chrome-comment-text);
+  box-shadow: inset 0 0 0 2px var(--chrome-comment-text), inset 0 0 0 4px var(--comment-last-edge, transparent);
 }
 
 .comment-row[data-state="detached"].is-active {

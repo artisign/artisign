@@ -43,6 +43,7 @@ import { createToolBar } from "./tool-bar.js";
 import { createToolPanels } from "./tool-panels.js";
 import { createRightColumn } from "./right-column.js";
 import { renderCommentsPanel } from "./comments-panel.js";
+import { setAgentSlotLookup } from "./comment-last.js";
 import { renderScreenChips, renderTagNotes } from "./notes-panel.js";
 import { renderScreenUseCases } from "./usecases-screen-link.js";
 import { setMarkdown } from "./markdown.js";
@@ -353,6 +354,8 @@ let persistedFollowEnabled = null;
 let activityFeed = [];
 // CHR-1342 — the agents of this session and the two overlays that draw their avatars (the open screen's canvas, the Board's tiles); see syncAgentPresence.
 const agentRegistry = createAgentRegistry();
+// CHR-1359 — a comment thread's rim takes the palette slot of the agent who wrote last (the same slot the avatars use).
+setAgentSlotLookup((name) => agentRegistry.entries().find((entry) => entry.name === name)?.slot ?? null);
 const canvasPresence = createPresenceLayer(agentLayerEl, { onFrame: true });
 const boardPresence = createPresenceLayer(boardAgentLayerEl, { onFrame: true });
 // CHR-1343 — and the avatars of the entry points around the view that is open: nav card rows and tabs, the top-bar tabs, the Use Cases sub-view tabs and list.
@@ -1605,6 +1608,14 @@ function handleActivityFeedSelect(event) {
   navigateToActivity(event);
 }
 
+/** Redraws the pins and the Comments list of the open view (the agent palette slots changed). */
+function refreshCommentColours() {
+  commentCanvas.layout();
+  boardCanvas.layout();
+  boardComments.layout();
+  renderCommentsList();
+}
+
 /**
  * One per MCP tool call (src/mcp/activity.ts), regardless of follow's own
  * state — the feed fills even while follow is off/paused; only navigation
@@ -1613,7 +1624,10 @@ function handleActivityFeedSelect(event) {
  */
 function handleActivityEvent(event) {
   activityFeed = pushActivityEntry(activityFeed, event);
+  const knownAgents = agentRegistry.entries().length;
   agentRegistry.record(event);
+  // CHR-1359: an agent that just got its slot may already have comments on screen; redraw their pins and rows with its colour.
+  if (agentRegistry.entries().length !== knownAgents) refreshCommentColours();
   syncAgentPresence();
   renderAgentBar();
   // A failed call never navigates or highlights — by design, not an

@@ -29,6 +29,7 @@
 // actions that post to the daemon.
 
 import { icon } from "./icons.js";
+import { lastAuthorName, lastAuthorOf, lastMessages, markLastAuthor } from "./comment-last.js";
 
 const PIN_SIZE = 24;
 const POPOVER_GAP = 14;
@@ -483,7 +484,20 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     const name = frameName(keyOf(t));
     const node = t.node_id === null ? null : t.detached ? domIdOf(t) : nodeText(domIdOf(t));
     const target = name === null ? (node ?? "screen") : `${name}${node ? `, ${node}` : ""}`;
-    return `Comment ${number} on ${target}${t.detached ? ", detached" : ""}${t.status === "resolved" ? ", resolved" : ""}`;
+    const last = t.reply_count > 0 ? `, last reply by ${lastAuthorName(lastOf(t))}` : "";
+    return `Comment ${number} on ${target}${t.detached ? ", detached" : ""}${t.status === "resolved" ? ", resolved" : ""}${last}`;
+  }
+
+  /** CHR-1359: who wrote the thread's newest message (derived from the messages; no model field). @param {ThreadInfo} t */
+  function lastOf(t) {
+    return lastAuthorOf(t, lastByThread().get(t.id));
+  }
+
+  /** The newest message per thread; dropped whenever setData brings new messages. @type {Map<string, CommentRecord> | null} */
+  let lastCache = null;
+  function lastByThread() {
+    lastCache ??= lastMessages(comments);
+    return lastCache;
   }
 
   // ---------------------------------------------------------------------------
@@ -589,7 +603,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       pin.type = "button";
       pin.className = "comment-pin";
       pin.dataset.thread = t.id;
-      pin.dataset.kind = t.author;
+      markLastAuthor(pin, lastOf(t)); // CHR-1359: fill by the last author's kind, rim by the last author (style.css, setting on)
       if (t.variant !== undefined) pin.dataset.variant = t.variant;
       pin.dataset.state = t.status === "resolved" ? "resolved" : t.detached ? "detached" : "open";
       if (t.id === activeId) pin.dataset.active = "true";
@@ -668,8 +682,13 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
     const writable = canWrite();
     wasWritable = writable;
     popoverEl.dataset.mode = isNew ? "new" : "thread";
-    // CHR-1334: the popover takes the colour of the person who opened the thread (a new thread is yours); resolved greys it, detached makes it neutral.
-    popoverEl.dataset.kind = t ? t.author : "human";
+    // CHR-1334/CHR-1359: the popover takes the colour of the last author (a new thread is yours); resolved greys it, detached makes it neutral.
+    if (t) markLastAuthor(popoverEl, lastOf(t));
+    else {
+      popoverEl.dataset.kind = "human";
+      delete popoverEl.dataset.last;
+      delete popoverEl.dataset.lastSlot;
+    }
     popoverEl.dataset.state = t?.status === "resolved" ? "resolved" : t?.detached ? "detached" : "open";
     const popKey = isNew ? newKey : keyOf(/** @type {ThreadInfo} */ (t));
     const popFrame = popKey === null ? null : frameName(popKey);
@@ -1195,6 +1214,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       }
       scope = data.scope;
       comments = data.comments;
+      lastCache = null;
       threads = data.threads;
       render();
     },
@@ -1215,6 +1235,7 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
       scope = null;
       threads = [];
       comments = [];
+      lastCache = null;
       mount();
       render();
       onActiveChange?.();

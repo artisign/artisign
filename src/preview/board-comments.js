@@ -15,6 +15,7 @@
 // answer and the actions.
 
 import { icon } from "./icons.js";
+import { lastAuthorName, lastAuthorOf, lastMessages, markLastAuthor } from "./comment-last.js";
 import { authorLabel, bareId, offsetSpot, numberThreads, pinnedThreads, placePopover, relativeTime, threadKind } from "./comment-canvas.js";
 import { OVERVIEW_ZOOM_BELOW } from "./board.js";
 
@@ -104,6 +105,8 @@ export function createBoardComments({ layerEl, surfaceEl, geometry, onOpenInScre
   let threads = [];
   /** @type {BoardRecord[]} */
   let comments = [];
+  /** The newest message per thread; dropped whenever setData brings new messages. @type {Map<string, BoardRecord> | null} */
+  let lastCache = null;
   /** @type {Active | null} */
   let active = null;
   /** The thread whose popover the comment canvas has open: its marker shows as active. @type {string | null} */
@@ -258,19 +261,26 @@ export function createBoardComments({ layerEl, surfaceEl, geometry, onOpenInScre
     return el;
   }
 
+  /** CHR-1359: who wrote the thread's newest message. @param {BoardThread} t */
+  function lastOf(t) {
+    lastCache ??= lastMessages(comments);
+    return lastAuthorOf(t, lastCache.get(t.id));
+  }
+
   /** @param {BoardThread} t @param {Map<string, number>} numbers */
   function buildPin(t, numbers, x, y) {
     const pin = document.createElement("button");
     pin.type = "button";
     pin.className = "comment-pin board-comment-pin";
     pin.dataset.thread = t.id;
-    pin.dataset.kind = t.author;
+    const who = lastOf(t);
+    markLastAuthor(pin, who); // CHR-1359: fill by the last author's kind, rim by the last author (style.css, setting on)
     pin.dataset.state = t.status === "resolved" ? "resolved" : t.detached ? "detached" : "open";
     pin.style.left = `${x - PIN_SIZE / 2}px`;
     pin.style.top = `${y - PIN_SIZE / 2}px`;
     const node = bareId(t.node_id);
     const state = t.status === "resolved" ? "resolved" : t.detached ? "detached" : "open";
-    pin.setAttribute("aria-label", t.detached ? `Comment ${numbers.get(t.id)}${t.status === "resolved" ? ", resolved" : ""}, detached: its element is gone` : `Comment ${numbers.get(t.id)} on ${node ?? "screen"}, ${state}`);
+    pin.setAttribute("aria-label", t.detached ? `Comment ${numbers.get(t.id)}${t.status === "resolved" ? ", resolved" : ""}, detached: its element is gone` : `Comment ${numbers.get(t.id)} on ${node ?? "screen"}, ${state}${t.reply_count > 0 ? `, last reply by ${lastAuthorName(who)}` : ""}`);
     pin.setAttribute("aria-expanded", "false");
     if (t.status === "resolved") pin.append(icon("check"));
     else pin.textContent = String(numbers.get(t.id));
@@ -457,12 +467,13 @@ export function createBoardComments({ layerEl, surfaceEl, geometry, onOpenInScre
     const row = document.createElement("button");
     row.type = "button";
     row.className = "board-comment-row";
-    row.dataset.kind = t.author; // CHR-1334: the opener's colour, resolved greyed
+    const who = lastOf(t);
+    markLastAuthor(row, who); // CHR-1334/CHR-1359: the last author's colour, resolved greyed
     row.dataset.state = t.status === "resolved" ? "resolved" : t.detached ? "detached" : "open";
     row.setAttribute("role", "listitem");
     const no = document.createElement("span");
     no.className = "board-comment-row-no";
-    no.dataset.kind = t.author;
+    no.dataset.kind = who.author;
     no.dataset.state = t.status === "resolved" ? "resolved" : t.detached ? "detached" : "open";
     no.setAttribute("aria-hidden", "true");
     no.textContent = String(number);
@@ -573,6 +584,7 @@ export function createBoardComments({ layerEl, surfaceEl, geometry, onOpenInScre
     /** @param {{ comments: BoardRecord[], threads: BoardThread[] }} data */
     setData(data) {
       comments = data.comments;
+      lastCache = null;
       threads = data.threads;
       layout();
     },

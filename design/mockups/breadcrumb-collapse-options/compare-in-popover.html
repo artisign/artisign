@@ -1,0 +1,39 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:13px;color:#1d1c1a;background:#f3f3f1;background-image:radial-gradient(#d3d1cc 1.1px,transparent 1.2px);background-size:22px 22px}
+.wrap{padding:28px 32px 40px;max-width:1080px}
+h1{font-size:20px;font-weight:600;margin:0 0 6px}
+.lede{margin:0 0 24px;color:#6b6863;font-size:14px;line-height:1.45;max-width:720px}
+.lane{position:relative;padding:12px 0 12px;}
+.free{position:relative;border:1.5px dashed #9a968f;border-radius:14px;padding:6px;display:flex;justify-content:center}
+.free .w{position:absolute;top:-9px;left:12px;background:#f3f3f1;padding:0 6px;font-size:11px;color:#6b6863}
+.pill{display:flex;align-items:center;gap:6px;height:36px;padding:0 4px 0 6px;max-width:100%;border-radius:999px;background:rgba(255,255,255,.92);box-shadow:0 0 0 1px rgba(0,0,0,.05),0 8px 30px rgba(40,30,20,.10);white-space:nowrap}
+.crumbs{display:flex;align-items:center;gap:2px;min-width:0;flex:0 1 auto}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 6px;border-radius:999px;color:#6b6863;flex:none}
+.crumb .n{max-width:120px;overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.crumb.cur{color:#1d1c1a;font-weight:500;flex:0 1 auto;min-width:0;background:#ebe9e5}
+.crumb.cur .n{max-width:180px;min-width:0}
+.crumb.open{background:#dcf0ed;color:#0f8a7e}
+.sep{color:#9a968f;flex:none}
+.ic{font-family:'Material Symbols Outlined';font-size:16px;line-height:1;font-weight:400;flex:none}
+.car{font-family:'Material Symbols Outlined';font-size:14px;line-height:1;color:#9a968f}
+.sp{flex:1 1 0;min-width:8px}
+.chip{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 7px;border-radius:999px;background:#efede9;color:#6b6863;font-size:11.5px;font-weight:500;flex:none}
+.chip.ov{background:#dcf0ed;color:#0f8a7e}
+.btn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px 0 8px;border-radius:999px;color:#1d1c1a;flex:none}
+.btn.icon{padding:0;width:28px;justify-content:center}
+.seg{display:inline-flex;align-items:center;padding:2px;border-radius:999px;background:#efede9;flex:none}
+.seg span{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;padding:0 10px;border-radius:999px;color:#6b6863;font-size:12px}
+.seg span.on{background:#fff;color:#1d1c1a;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.pop{position:absolute;width:262px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 8px 30px rgba(40,30,20,.14);padding:10px 8px 8px;font-size:12.5px;z-index:3}
+.pop .meta{display:flex;gap:6px;padding:0 4px 8px;border-bottom:1px solid #e3e0db;margin-bottom:8px;align-items:center}
+.pop .lab{color:#9a968f;font-size:11.5px;font-weight:500;padding:2px 6px 6px}
+.pop .row{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:10px;color:#1d1c1a}
+.pop .row.sel{background:#dcf0ed;color:#0f8a7e}
+.pop .row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pop .viewrow{display:flex;align-items:center;justify-content:space-between;padding:0 4px 8px;border-bottom:1px solid #e3e0db;margin-bottom:8px}
+.pop .viewrow b{font-weight:500;color:#6b6863;font-size:11.5px}
+.pros{margin:14px 0 0;padding-left:18px;color:#1d1c1a;font-size:12.5px;line-height:1.6;max-width:640px}
+</style>
+<div class="wrap"><h1>Narrow stage, Single | Compare moved into the popover</h1><p class="lede">Below Medium the toggle leaves the pill and becomes the first row of the current crumb's popover, above kind, depth and the sibling variants.</p><div style="position:relative;height:290px"><div class="lane"><div class="free" style="width:376px"><span class="w">free width 376px (1024px window)</span><div class="pill"><span class="crumbs"><span class="crumb" title="home / home-empty" aria-label="Path: home / home-empty"><span class="ic" aria-hidden="true">more_horiz</span><span class="car" aria-hidden="true">expand_more</span></span><span class="sep" aria-hidden="true">/</span><span class="crumb cur open" title="home-empty-sheet-import-orders"><span class="ic" aria-hidden="true">web_asset</span><span class="n"><bdi>home-empty-sheet-import-orders</bdi></span><span class="car" aria-hidden="true">expand_more</span></span></span><span class="sp"></span><span class="btn icon" title="Back to home" aria-label="Back to home"><span class="ic" aria-hidden="true">arrow_back</span></span></div></div></div><div class="pop" style="left:40px;top:62px"><div class="viewrow"><b>View</b><span class="seg" role="radiogroup" aria-label="View mode"><span class="on">Single</span><span>Compare</span></span></div><div class="meta"><span class="chip ov">Overlay</span><span class="chip">Depth 2</span></div><div class="lab">Variants of home-empty</div><div class="row sel"><span class="ic" aria-hidden="true">web_asset</span><span class="t">home-empty-sheet-import-orders</span><span class="ic" aria-hidden="true">check</span></div><div class="row"><span class="ic" aria-hidden="true">web_asset</span><span class="t">home-empty-sheet-help</span></div></div></div><ul class="pros"><li>The current name gets the 68px the toggle used.</li><li>Switching view takes two clicks (open the popover, pick Compare), and the pill no longer shows whether Compare is on.</li><li>In the popover the toggle keeps its text labels.</li></ul></div>

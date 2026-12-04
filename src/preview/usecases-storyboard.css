@@ -110,6 +110,7 @@
 /* --- Header ------------------------------------------------------------------------------------------------------ */
 
 .sb-head-wrap {
+  container: sb-head / inline-size; /* the header switches to its narrow layout by its own width (CHR-1362) */
   position: relative;
   z-index: 3;
 }
@@ -290,6 +291,55 @@
   margin: var(--space-xs);
   border: 0;
   background: var(--chrome-border);
+}
+
+/* A header narrower than 760px (`uc-case-header` narrow, CHR-1362): the crumb, title and actions stay on row 1, the chips move to row 2 and the band is 2 x 2. */
+@container sb-head (width < 760px) {
+  .sb-head-row {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    column-gap: var(--space-pad);
+    row-gap: var(--space-sm);
+  }
+
+  .sb-head-row > .sb-crumb {
+    grid-row: 1;
+    grid-column: 1;
+  }
+
+  .sb-head-row > .sb-crumb-sep-title {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .sb-head-row > .sb-title {
+    grid-row: 1;
+    grid-column: 3;
+  }
+
+  .sb-head-row > .sb-actions {
+    grid-row: 1;
+    grid-column: 4;
+  }
+
+  .sb-head-row > .sb-chips {
+    display: flex;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .sb-head .sb-band {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Below about 440px the band is one column. */
+@container sb-head (width < 440px) {
+  .sb-head .sb-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* --- Brief band -------------------------------------------------------------------------------------------------- */

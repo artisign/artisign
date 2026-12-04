@@ -1,0 +1,10 @@
+{
+  "notes": "CHR-1369 state sheet: comment threads coloured by their **last** author, setting \"Colour comments by author\" on (light chrome). Not a product screen: it lines up the states the builder implements for CHR-1359, on the real components. Spec: tag note `chr-1359`.\n\n- **Pins** (on white content and on dark content `chrome-dark.raised`): you last (`default`), ux-agent last (`agent`, slot 1), review-agent last (`agent`, slot 2), review-agent last and open (`agent-active`), resolved with you last (`resolved`), resolved with review-agent last (`agent-resolved`), resolved and open (`agent-resolved-active`).\n- **Popovers:** you answered last in a thread an agent opened (`default`); ux-agent last (`agent`); review-agent last in a thread with two agents (`agent`); resolved with review-agent last (`agent-resolved`). Message cards keep their own author colour.\n- **Comments pane, on:** `default`, `agent-selected` (ink ring outside, author colour inside), `agent`, `resolved`, `agent-resolved`.\n- **Off:** the same rows and pins with the off bindings and no last-author variables: identical to today.\n- Every coloured instance sets `--comment-last-edge` (you: `$comment.human-edge`; agent N: `$chrome-light.agent-N`) and `--comment-last-w: 2px` on itself. The legend shows the agents' presence avatars so the rim colour has a key.\n- Example names and nodes are neutral (`ux-agent`, `review-agent`, café pickup app).",
+  "tags": [
+    "chr-1369",
+    "chr-1359",
+    "comments"
+  ],
+  "variant_of": "comment-colours",
+  "variant_kind": "state"
+}

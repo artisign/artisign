@@ -2439,8 +2439,8 @@ button.chrome-section-header:focus-visible {
 /* The toggle (design `cluster-toggle`) keeps one size at every zoom. Collapsed it waits beside the card until the header is hovered or focused; expanded it sits in the header, always shown. */
 .board-cluster-toggle {
   position: absolute;
-  /* On the label's row: its bottom edge is 8px (on screen) above the main frame, which starts 64 board px (header + label room) below the card's top. */
-  top: calc(64px - 28px / var(--bz, 1));
+  /* On the label's row: its bottom edge is 8px (on screen) above the main frame, which starts 40 board px (the header zone) below the card's top. */
+  top: calc(40px - 28px / var(--bz, 1));
   left: calc(100% + 8px / var(--bz, 1));
   display: inline-flex;
   align-items: center;

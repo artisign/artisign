@@ -688,6 +688,7 @@ import {
   CAPTION_ROOM,
   MAX_ROW_WIDTH,
   tileAboveExtent,
+  FRAME_HEADER,
   MAX_TILES_PER_DEPTH,
 } from "./board.js";
 
@@ -847,6 +848,24 @@ describe("computeClusterLayout", () => {
     }
   });
 
+  // CHR-1366: the row's top edge is the tile top for every item; a plain tile's card reaches FRAME_HEADER above it, a cluster's frame starts there.
+  it("single screens and clusters in one row share one top edge: cards, main tiles and labels", () => {
+    for (const expanded of [[], ["cart"]]) {
+      const model = buildBoardModel(clusterScreens, allNames, expanded);
+      const layout = computeClusterLayout(model.items, sizes, { columns: 3, gapX: 10, gapY: 10, padding: 60 });
+      const rowTop = layout.tiles.find((t) => t.screen === "dashboard").y;
+      const cardTops = [];
+      for (const item of model.items) {
+        const name = item.type === "tile" ? item.screen : item.root;
+        const tile = layout.tiles.find((t) => t.screen === name);
+        expect(tile.y, `${name} tile (expanded: ${expanded.length > 0})`).toBe(rowTop);
+        const frame = layout.frames.find((f) => f.root === name);
+        cardTops.push(frame ? frame.y : tile.y - FRAME_HEADER);
+      }
+      expect(new Set(cardTops).size, `card tops ${cardTops} (expanded: ${expanded.length > 0})`).toBe(1);
+    }
+  });
+
   it("the grid's row gap holds a label (26px on screen) down to the overview zoom, with the card's own padding", () => {
     expect(26 / (OVERVIEW_ZOOM_BELOW / 100) + 16).toBeLessThanOrEqual(BASE_GAP_Y);
   });
@@ -872,7 +891,7 @@ describe("computeClusterLayout", () => {
       expect(t.x + t.width).toBeLessThanOrEqual(frame.x + frame.width);
       expect(t.y + t.height + CAPTION_ROOM).toBeLessThanOrEqual(frame.y + frame.height); // the caption room is inside the card
     }
-    expect(at("cart").y).toBeGreaterThanOrEqual(frame.y + frame.headerHeight + tileAboveExtent()); // the label of the main screen is above
+    expect(at("cart").y).toBe(frame.y + frame.headerHeight); // the label of the main screen is in the header zone above
     expect(layout.mores).toEqual([]);
     expect(layout.connectors).toBeUndefined();
   });
@@ -1022,23 +1041,23 @@ describe("label room in cluster frames", () => {
   /** The y the tile's label starts at. */
   const top = (tile) => tile.y - tileAboveExtent();
 
-  it("reserves the extent in the collapsed frame: the label stays below the header", () => {
+  it("the label of the main tile stays inside the collapsed frame", () => {
     const layout = layoutOf([]);
     for (const root of ["cart", "dashboard"]) {
       const frame = layout.frames.find((f) => f.root === root);
       const main = layout.tiles.find((t) => t.screen === root);
-      expect(top(main)).toBeGreaterThanOrEqual(frame.y + frame.headerHeight);
+      expect(top(main)).toBeGreaterThanOrEqual(frame.y);
       expect(main.y + main.height).toBeLessThanOrEqual(frame.y + frame.height);
     }
   });
 
-  it("an expanded frame clears the header for the first tile of every column and the tile above for the rest", () => {
+  it("an expanded frame holds the first tile of every column and clears the tile above for the rest", () => {
     const layout = layoutOf(["cart"]);
     const frame = layout.frames.find((f) => f.root === "cart");
     const inFrame = layout.tiles.filter((t) => frame.members.includes(t.screen));
     expect(inFrame.length).toBe(6);
     for (const tile of inFrame) {
-      expect(top(tile), `${tile.screen} vs header`).toBeGreaterThanOrEqual(frame.y + frame.headerHeight);
+      expect(top(tile), `${tile.screen} vs frame top`).toBeGreaterThanOrEqual(frame.y);
       for (const above of inFrame) {
         const sameColumn = above.x < tile.x + tile.width && tile.x < above.x + above.width;
         if (above !== tile && sameColumn && above.y < tile.y) expect(top(tile), `${tile.screen} vs ${above.screen}`).toBeGreaterThanOrEqual(above.y + above.height);

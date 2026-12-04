@@ -7760,23 +7760,19 @@ body.is-panel-resizing {
   position: relative;
 }
 
-/* Icon x of a nested row (from the list edge): 26 / 34 / 43 / 52px for levels 1-4, 9px per level from level 2 on (CHR-1360). The guide sits under the parent's chevron centre, the group padding is 12px from level 3. */
+/* Icon x of a nested row (from the list edge): 26 for the root, then 34 / 43 / 52px for depth 1-3, 9px per level (CHR-1360, CHR-1374). The guide of the children of a depth-d row sits at 9d + 1px, under the parent's chevron; the row's own chevron and icon sit right of it (pad 13px, so a row with children never reaches over the guide). */
 .screen-item-row[data-depth]:not([data-depth="0"]) {
-  --tree-guide: calc(var(--depth, 1) * 9px - 7px);
-  --tree-pad: 12px;
+  --tree-guide: calc(var(--depth, 1) * 9px + 1px);
+  --tree-pad: 13px;
   margin-left: var(--tree-guide);
   padding-left: var(--tree-pad);
   border-left: 1px solid var(--chrome-border);
 }
 
-.screen-item-row[data-depth="1"]:not([data-depth="0"]) {
+/* The Mockups list keeps its pre-CHR-1360 x ("Mockups list: unchanged", screen-tree-nested): variants are leaves at depth 1, icon x 26, guide 11px. */
+.screen-item-row.mockup-variant-row[data-depth="1"] {
   --tree-guide: 11px;
   --tree-pad: var(--space-xs);
-}
-
-.screen-item-row[data-depth="2"]:not([data-depth="0"]) {
-  --tree-guide: 12px;
-  --tree-pad: 11px;
 }
 
 .screen-item {
@@ -7919,10 +7915,15 @@ body.is-panel-resizing {
   cursor: pointer;
 }
 
+/* Root chevron (CHR-1374): centred 10.5px from the list edge, as in design `tree-row`. */
+.screen-item-row[data-depth="0"]:not(.mockup-item-row) > .screen-item-toggle {
+  left: 2.5px;
+}
+
 .screen-item-row[data-depth]:not([data-depth="0"]) > .screen-item-toggle {
-  /* Gutter chevron (CHR-1360): a 24px hit area centred on the 14px glyph, in the 20px (14 + 6 gap) the row's left edge reaches into. Leaves get no chevron and no placeholder. */
+  /* Gutter chevron (CHR-1360): a 24px hit area centred on the 14px glyph, centred 10px right of the guide. Leaves get no chevron and no placeholder. */
   top: 2px;
-  left: calc(var(--tree-pad) - 15px);
+  left: calc(var(--tree-pad) - 16px);
   width: 24px;
   height: 24px;
 }

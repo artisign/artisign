@@ -1,7 +1,4 @@
-// Mockup view: a horizontally scrolling column per variant, each rendered
-// live in a sandboxed, measure-and-grow-to-fit iframe fetched via
-// `fetchRenderFor` — see iframe-fit.js (shared with design-system.js's
-// renderVariantCell).
+// Mockup view (CHR-1357): one frame per variant in one top-aligned row on the free canvas (the same pane the Screens canvas pans and zooms — see mockup-zoom.js), each rendered live at its own size in a sandboxed, measure-and-grow-to-fit iframe fetched via `fetchRenderFor` — see iframe-fit.js (shared with design-system.js's renderVariantCell).
 
 import { createFittingIframe } from "./iframe-fit.js";
 import { icon } from "./icons.js";
@@ -12,19 +9,20 @@ import { setMarkdown } from "./markdown.js";
  * @param {{ name: string, title?: string, description?: string, variants: { id: string, title: string, description?: string }[] }} mockup
  * @param {{
  *   fetchRenderFor: (variantId: string) => Promise<{ ok: true, html: string } | { ok: false, message: string }>,
- *   onColumnMeasured?: () => void,
+ *   onColumnMeasured?: (variantId: string) => void,
  *   onFrameLoad?: (variantId: string, iframe: HTMLIFrameElement) => void,
+ *   onSelect?: (variantId: string) => void,
  * }} deps `onColumnMeasured` fires once per column, each time its iframe's
  *   FINAL size (width and height, via createFittingIframe's `onFitted`) is
- *   known — the caller (app.js) uses it to re-apply mockup zoom as columns
+ *   known — the caller (app.js) uses it to re-lay the row out on the canvas as frames
  *   arrive asynchronously. Must not fire any earlier: at `load`,
- *   before iframe-fit.js's own rAF has set the real height, every column
+ *   before iframe-fit.js's own rAF has set the real height, every frame
  *   still reports its CSS-default placeholder height. `onFrameLoad` fires
  *   on every load of a column's iframe (the comment layer attaches to the
- *   fresh document there).
+ *   fresh document there). `onSelect` fires when the human presses a frame's label (the frame's own document is wired by the caller in `onFrameLoad`).
  * @returns {{ variantId: string, letter: string, iframe: HTMLIFrameElement, countsEl: HTMLElement, columnEl: HTMLElement }[]} the columns, in order
  */
-export function renderMockupView(container, mockup, { fetchRenderFor, onColumnMeasured, onFrameLoad }) {
+export function renderMockupView(container, mockup, { fetchRenderFor, onColumnMeasured, onFrameLoad, onSelect }) {
   container.innerHTML = "";
 
   const header = document.createElement("div");
@@ -49,15 +47,13 @@ export function renderMockupView(container, mockup, { fetchRenderFor, onColumnMe
     return [];
   }
 
-  // The wrap is the zoom target's parent — see applyMockupZoom (mockup-zoom.js),
-  // which resizes it to the scaled box so #mockup-view's scrollbars follow
-  // the current zoom instead of the row's un-scaled layout size.
+  // The wrap is the holder the canvas positions and scales (applyMockupCanvas in mockup-zoom.js, like #screen-holder); the row inside it sizes to its own unscaled content.
   const columnsWrap = document.createElement("div");
   columnsWrap.className = "mockup-columns-wrap";
   const columns = document.createElement("div");
   columns.className = "mockup-columns";
   const rendered = mockup.variants.map((variant, index) => {
-    const column = renderColumn(variant, index, mockup.title ?? mockup.name, fetchRenderFor, onColumnMeasured, onFrameLoad);
+    const column = renderColumn(variant, index, mockup.title ?? mockup.name, fetchRenderFor, onColumnMeasured, onFrameLoad, onSelect);
     columns.appendChild(column.el);
     return column.handle;
   });
@@ -120,22 +116,27 @@ export function renderColumnChips(countsEl, counts, { showResolved, activeKind, 
 
 /**
  * @param {{ id: string, title: string, description?: string }} variant
- * @param {number} index array position — array order is column order, per
- *   ADR-003 — rendered as the 1-based "Variant N" label.
+ * @param {number} index array position — array order is frame order, per
+ *   ADR-003 — rendered as the variant's letter.
  * @param {string} mockupTitle the column group's accessible name is "<mockup title>: <variant title>"
  * @param {(variantId: string) => Promise<{ ok: true, html: string } | { ok: false, message: string }>} fetchRenderFor
  * @param {(() => void) | undefined} onColumnMeasured
  * @param {((variantId: string, iframe: HTMLIFrameElement) => void) | undefined} onFrameLoad
+ * @param {((variantId: string) => void) | undefined} onSelect
  */
-function renderColumn(variant, index, mockupTitle, fetchRenderFor, onColumnMeasured, onFrameLoad) {
+function renderColumn(variant, index, mockupTitle, fetchRenderFor, onColumnMeasured, onFrameLoad, onSelect) {
   const column = document.createElement("div");
   column.className = "mockup-column";
   column.setAttribute("role", "group");
   column.setAttribute("aria-label", `${mockupTitle}: ${variant.title || variant.id}`);
 
-  // The label is chrome text, kept at native size under the row's zoom (see applyMockupZoom / .mockup-column-head).
+  // The label is chrome text, kept at native size under the canvas zoom and hung above the frame (.mockup-column-head).
   const head = document.createElement("div");
   head.className = "mockup-column-head";
+  head.addEventListener("click", (evt) => {
+    if (!(evt.target instanceof Element) || evt.target.closest("button")) return; // the count chips open threads, they do not select
+    onSelect?.(variant.id);
+  });
   column.appendChild(head);
 
   // The frame label (design `frame-label`): the mockup icon, the variant's letter and "<mockup title>: <variant title>", with the count chips next to it. The variant's description is its tooltip.
@@ -162,31 +163,9 @@ function renderColumn(variant, index, mockupTitle, fetchRenderFor, onColumnMeasu
   errorEl.hidden = true;
   column.appendChild(errorEl);
 
-  // onFitted fires once BOTH dimensions are final (see iframe-fit.js) —
-  // only then is columnsEl.scrollHeight in applyMockupZoom trustworthy.
-  const iframe = createFittingIframe(() => onColumnMeasured?.());
+  // onFitted fires once BOTH dimensions are final (see iframe-fit.js) — only then is the row's size trustworthy.
+  const iframe = createFittingIframe(() => onColumnMeasured?.(variant.id));
   iframe.className = "mockup-column-frame";
-  // createFittingIframe()'s own `load` listener (attached first, so it's
-  // already run by the time this one fires) grows the IFRAME to the
-  // rendered variant's natural width. Pin the COLUMN to that same width
-  // (plus its own padding/border) so a long title/description can't
-  // stretch the column past the variant it's describing — they
-  // wrap inside it instead (see .mockup-column-text's
-  // overflow-wrap). .mockup-column's own min-width is the floor if the
-  // variant itself renders narrower than that.
-  iframe.addEventListener("load", () => {
-    const frameWidth = parseFloat(iframe.style.width);
-    if (!Number.isFinite(frameWidth)) return;
-    const columnStyle = getComputedStyle(column);
-    const extra =
-      parseFloat(columnStyle.paddingLeft) +
-      parseFloat(columnStyle.paddingRight) +
-      parseFloat(columnStyle.borderLeftWidth) +
-      parseFloat(columnStyle.borderRightWidth);
-    column.style.width = `${Math.ceil(frameWidth + extra)}px`;
-    // The column just changed width, which re-wraps its header: the fit pass that already ran (it fires first) measured the row at the old width.
-    onColumnMeasured?.();
-  });
   iframe.addEventListener("load", () => onFrameLoad?.(variant.id, iframe));
   column.appendChild(iframe);
 
@@ -196,6 +175,7 @@ function renderColumn(variant, index, mockupTitle, fetchRenderFor, onColumnMeasu
     } else {
       errorEl.textContent = result.message;
       errorEl.hidden = false;
+      onColumnMeasured?.(variant.id); // a failed variant has no frame to wait for
     }
   });
 

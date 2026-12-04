@@ -1,11 +1,29 @@
-// Mockup view zoom: scales the whole comparison row (`.mockup-columns`) as
-// one unit via a CSS transform — not per-column scaling — same approach as
-// the screen canvas's `applyCanvas` (see canvas.js), reusing its `fitScale`.
+// Zoom of rows of frames. `applyMockupCanvas` (CHR-1357) lays the Mockups tab's variants out on the free canvas through canvas.js's `applyCanvas` — the code the Screens canvas runs. `applyMockupZoom` scales the Compare view's row of columns (compare.js) as one unit via a CSS transform, reusing canvas.js's `fitScale`.
 
-import { fitScale } from "./canvas.js";
+import { applyCanvas, fitScale } from "./canvas.js";
 
 /**
- * Scales `columnsEl` to fit within `paneEl` ("fit") or to a fixed zoom
+ * Lays the open mockup's row of frames out on the canvas: sizes the holder (`.mockup-columns-wrap`) to the row's own unscaled box, scales it by `zoom` ("fit" fits all frames into the free area the cards leave) and places it like a screen, centred in that area and moved by `pan`. Frame sizes settle asynchronously as each variant's iframe loads (`onColumnMeasured` in mockup-view.js) — callers re-invoke this after each one so "fit" keeps converging on the final row size.
+ *
+ * @param {{
+ *   paneEl: HTMLElement,
+ *   zoom: "fit" | number,
+ *   topInset?: number,
+ *   insets?: { left: number, right: number, top: number, bottom: number },
+ *   pan?: { x: number, y: number },
+ * }} args `paneEl` is the surface the frames pan in (`#mockup-view`)
+ * @returns {{ width: number, height: number, pan: { x: number, y: number } } | null} the row's unscaled size and the pan actually applied; null while no row is rendered
+ */
+export function applyMockupCanvas({ paneEl, zoom, topInset = 0, insets, pan }) {
+  const holderEl = /** @type {HTMLElement | null} */ (paneEl.querySelector(".mockup-columns-wrap"));
+  const rowEl = /** @type {HTMLElement | null} */ (holderEl?.querySelector(".mockup-columns"));
+  if (!holderEl || !rowEl) return null;
+  // offsetWidth/offsetHeight are layout sizes: the holder's transform never changes them.
+  return applyCanvas({ canvasEl: paneEl, holderEl, size: { width: rowEl.offsetWidth, height: rowEl.offsetHeight }, zoom, topInset, insets, pan });
+}
+
+/**
+ * Compare view only: scales `columnsEl` to fit within `paneEl` ("fit") or to a fixed zoom
  * level, and resizes `columnsEl`'s parent (the zoom wrapper) to the scaled
  * box — a CSS `transform` never changes an element's own layout size, so
  * without this the wrapper (and `paneEl`'s scrollbars) would still reflect

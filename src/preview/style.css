@@ -1075,12 +1075,10 @@ button.chrome-section-header:focus-visible {
   display: none;
 }
 
-/* Mockup view: a header plus a row of comparison columns, one per variant,
-   scaled as one unit by the topbar's zoom group (mockup-zoom.js) — #mockup-view
-   itself (a .main-view, overflow: auto) scrolls if the scaled row still
-   doesn't fit (e.g. a fixed zoom level above "fit"). */
+/* Mockup view (CHR-1357): the free canvas of the Mockups tab, the Screens canvas's twin — a full-window pane (see the layout rules below) carrying one holder with one row of variant frames at their rendered size. The holder is positioned, scaled and fitted by applyCanvas (mockup-zoom.js); the pane scrolls where the row overflows. */
 #mockup-view {
-  padding: var(--space-2xl);
+  inset: 0; /* the whole window: the cards float over it and the frames pan and zoom under them, as on #screens-view (the .main-view box would end at the cards) */
+  padding: 0;
 }
 
 .mockup-view-header h1 {
@@ -1104,26 +1102,18 @@ button.chrome-section-header:focus-visible {
   font-size: 0.9rem;
 }
 
-/* Sized in JS (mockup-zoom.js) to `.mockup-columns`'s own scaled box — a
-   `transform` never changes an element's layout size, so without an
-   explicitly-sized wrapper #mockup-view's scrollbars would still reflect
-   the un-scaled row regardless of the current zoom level. */
+/* The holder the canvas places (left/top), sizes (the row's own size) and scales in JS, like #screen-holder; nothing clips it, so the frames run under the cards and past the window edge. */
 .mockup-columns-wrap {
-  overflow: hidden;
+  position: absolute;
+  transform-origin: top left;
 }
 
+/* One top-aligned row at the frames' rendered size; the gap is 80 px in canvas units, so it scales with the zoom (design `mockup-canvas`). */
 .mockup-columns {
   display: flex;
   flex-wrap: nowrap;
-  /* The gap between frames stays 24px on screen at any zoom (counter-scaled like the headers), about what the design draws. */
-  gap: calc(var(--space-2xl) / var(--zoom, 1));
-  /* Room for the selected frame's ring (counter-scaled like the headers), which the zoom wrapper's overflow would clip at the row's edges. */
-  padding: calc(6px / var(--zoom, 1)) calc(6px / var(--zoom, 1)) var(--space-md);
-  /* Always sizes to its own (unscaled) content, never to its zoom wrapper's
-     JS-set width — otherwise, as a block-level flex container, it would
-     shrink to that width and its own scrollable overflow would clip the row
-     to whatever's currently scrolled into view before the `transform` in
-     mockup-zoom.js ever gets to scale it. */
+  align-items: flex-start;
+  gap: 80px;
   width: max-content;
 }
 
@@ -1206,21 +1196,21 @@ button.chrome-section-header:focus-visible {
   outline-offset: 1px;
 }
 
-/* Counter-scaled against the row's zoom (--zoom, set by applyMockupZoom): the header paints at native chrome size, laid out at width x zoom so its wrapping matches the column. */
+/* The label hangs above its frame on the canvas, counter-scaled against the canvas zoom (--zoom, set by applyCanvas): it paints at native chrome size, laid out at the frame's drawn width, spacing.md above the frame. It sits in the band the canvas reserves above the row (applyCanvas topInset). */
 .mockup-column-head {
-  /* Padding, not a child's margin: a margin would collapse out of the head and drop out of its measured height (layoutHeads). */
-  padding-bottom: var(--space-md);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + var(--space-md) / var(--zoom, 1));
   width: calc(100% * var(--zoom, 1));
   transform: scale(calc(1 / var(--zoom, 1)));
-  transform-origin: top left;
+  transform-origin: bottom left;
 }
 
-/* The frame label sits on the canvas above the frame; the frame itself is the white card. */
+/* A frame at its rendered size: the column is as wide as its iframe, nothing else sets it. */
 .mockup-column {
-  flex: 0 0 auto;
-  min-width: 280px;
-  /* Matches .mockup-column-frame's own default size below until the iframe measures its rendered variant and JS (see mockup-view.js) narrows/widens the column to match exactly — the column's width must follow the variant, never the description text. */
-  width: 360px;
+  position: relative;
+  flex: none;
+  width: max-content;
 }
 
 .mockup-column-text {
@@ -7978,9 +7968,30 @@ body.is-panel-resizing {
   overflow: auto;
 }
 
-#mockup-view {
-  right: calc(var(--reserve-right) + var(--panel-right-extra, 0px));
-  bottom: var(--shell-bottom);
+/* CHR-1357: pan cursors and the scroll room of the Mockups canvas, as on #canvas. */
+#mockup-view[data-pan="grab"] {
+  cursor: grab;
+}
+
+#mockup-view[data-pan="grabbing"],
+#mockup-view[data-pan="grabbing"] * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+#mockup-view[data-pan="grabbing"] iframe {
+  pointer-events: none;
+}
+
+/* The scroll range runs to the row's far edge plus what the cards cover there (applyCanvas sets the sizes), as on #canvas. */
+#mockup-view::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--room-w, 0);
+  height: var(--room-h, 0);
+  pointer-events: none;
 }
 
 /* CHR-1299: the Screens canvas fills the window like the Board's; the cards float over it. */
@@ -8004,7 +8015,7 @@ body.is-panel-resizing {
 }
 
 #mockup-comment-layer {
-  inset: var(--shell-top) calc(var(--reserve-right) + var(--panel-right-extra, 0px)) var(--shell-bottom) var(--reserve-left);
+  inset: 0; /* the whole window, under the cards: pins and the popover pass beneath them like the frames (CHR-1357) */
 }
 
 /* Pane the frame is clipped and centred in — its own size (not the frame's) is what "fit" zoom measures against. The workspace dots show through. */
@@ -13210,7 +13221,7 @@ dialog.uc-float-dialog[data-dialog="object"] {
 }
 
 #mockup-agent-clip {
-  inset: var(--shell-top) calc(var(--reserve-right) + var(--panel-right-extra, 0px)) var(--shell-bottom) var(--reserve-left);
+  inset: 0; /* the whole window, like the comment layer (CHR-1357) */
 }
 
 #design-system-agent-clip {

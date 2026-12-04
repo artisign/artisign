@@ -56,7 +56,7 @@ import { TOOLS, toolShown, toolStates } from "./tool-states.js";
 import { writingScreen, createAgentBar, IDLE_AFTER_MS } from "./agent-bar.js";
 import { renderMockupList, filterMockups, mockupExpandKey } from "./mockups.js";
 import { renderMockupView, renderColumnChips, markSelectedColumn } from "./mockup-view.js";
-import { applyMockupZoom } from "./mockup-zoom.js";
+import { applyMockupCanvas } from "./mockup-zoom.js";
 import { applyFlowMode, updateFlowOverlay } from "./flows.js";
 import { bareNodeId } from "./comments.js";
 import { createAgentRegistry, agentKey, agentView, buildSpots, nextViewChange } from "./agent-registry.js";
@@ -331,11 +331,16 @@ let zoom = "fit";
 // CHR-1290/CHR-1291 — the canvas pans by scrolling where the frame overflows (drag, trackpad scroll) and by `canvasPan` where it fits; wheel zoom re-anchors through whichever applies.
 /** How far the frame was moved off its centring by hand on an axis where it fits (an overflowing axis scrolls instead); applyCanvas hands back what it could apply. */
 let canvasPan = { x: 0, y: 0 };
-// Separate zoom state for the mockup comparison row (see applyMockupZoom in
-// mockup-zoom.js) — the topbar's zoom buttons are shared between it and the
-// screen canvas, but each remembers its own level (see setZoom/isMockupZoomActive).
+// CHR-1357 — the open mockup's own view on the free canvas (applyMockupCanvas in mockup-zoom.js): zoom, the hand-moved offset where the row fits, and (below) the scroll where it overflows. The zoom buttons are shared with the screen canvas; each keeps its own state (see setZoom/isMockupZoomActive).
 /** @type {"fit" | number} */
 let mockupZoom = "fit";
+let mockupPan = { x: 0, y: 0 };
+/** Zoom and pan remembered per mockup for this session (project root + name): switching away and back, or leaving the Mockups tab, restores them. Only a mockup without an entry opens in Fit. @type {Map<string, { zoom: "fit" | number, pan: { x: number, y: number }, scroll: { left: number, top: number } }>} */
+let mockupViews = new Map();
+/** The scroll to put back once the open mockup's frames are measured (a switch back, or a re-render of the same mockup): their sizes arrive one by one and the scroll range grows with them. */
+let pendingMockupScroll = null;
+/** How many of the open mockup's frames have reported their final size (or failed to render). */
+let mockupFramesMeasured = new Set();
 // CHR-628/CHR-629/CHR-630/CHR-631, ADR-005 — follow mode. `followState`
 // itself is off/following/paused (see activity.js's nextFollowState);
 // `activityFeed` is the last ACTIVITY_FEED_LIMIT tool calls, newest first,
@@ -1123,6 +1128,8 @@ function resetProjectState() {
   commentCanvas.setData({ scope: null, comments: [], threads: [] });
   mockupColumns = [];
   mockupThreads = [];
+  mockupViews = new Map();
+  pendingMockupScroll = null;
   screens = [];
   screenFlows = [];
   screenViewports = new Map();
@@ -2170,6 +2177,12 @@ function selectMockupVariantHuman(name, variantId) {
   return Promise.resolve();
 }
 
+/** A press on a variant frame or its label: selects the variant, like its row in the tree. */
+function selectMockupVariantOnCanvas(variantId) {
+  pauseFollow();
+  setMockupVariant(variantId);
+}
+
 /** Moves the selected variant of the open mockup — tree row and canvas ring follow. */
 function setMockupVariant(variantId) {
   if (currentMockupVariant === variantId) return;
@@ -2550,6 +2563,16 @@ async function selectMockup(name, variantId) {
   pendingActivityHighlight = null;
   clearTimeout(activityHighlightGraceTimer);
   currentScreen = null;
+  if (name !== currentMockup) {
+    rememberMockupView(); // the mockup we leave keeps its zoom and pan
+    // The one we open gets its own back — only a mockup without a remembered view opens in Fit (CHR-1357).
+    const saved = mockupViews.get(name);
+    mockupZoom = saved?.zoom ?? "fit";
+    mockupPan = saved?.pan ?? { x: 0, y: 0 };
+    pendingMockupScroll = saved ? saved.scroll : null;
+    mockupFramesMeasured = new Set();
+    if (!saved) canvasInsets = null; // a first fit measures the free area as the cards are now
+  }
   const variants = mockups.find((m) => m.name === name)?.variants ?? [];
   const wanted = variantId ?? (name === currentMockup ? currentMockupVariant : null);
   currentMockupVariant = variants.some((v) => v.id === wanted) ? wanted : (variants[0]?.id ?? null);
@@ -2617,6 +2640,28 @@ async function loadComments() {
     renderMockupChips();
   }
   syncPanelContext();
+}
+
+/** A thread row of the Comments card: on a mockup the canvas first pans so the thread's pin (and the popover beside it) lies in the free area, then the popover opens (CHR-1357). @param {string} id */
+function openCanvasThread(id) {
+  if (currentMockup !== null) revealMockupPin(id);
+  commentCanvas.openThread(id);
+}
+
+/** Pans the Mockups canvas just far enough to bring a pin into the area the cards leave free, with room to its right and below for the popover. @param {string} id */
+function revealMockupPin(id) {
+  const pin = mockupCommentLayerEl.querySelector(`.comment-pin[data-thread="${CSS.escape(id)}"]`);
+  if (!pin || !canvasInsets || mockupViewEl.hidden) return;
+  const pinRect = pin.getBoundingClientRect();
+  const view = mockupViewEl.getBoundingClientRect();
+  const POPOVER_ROOM = { right: 340, bottom: 200 };
+  const margin = 24;
+  const bounds = { left: view.left + canvasInsets.left + margin, right: view.right - canvasInsets.right - POPOVER_ROOM.right, top: view.top + canvasInsets.top + margin, bottom: view.bottom - canvasInsets.bottom - POPOVER_ROOM.bottom };
+  const x = pinRect.left + pinRect.width / 2;
+  const y = pinRect.top + pinRect.height / 2;
+  const dx = x < bounds.left ? bounds.left - x : x > bounds.right ? bounds.right - x : 0;
+  const dy = y < bounds.top ? bounds.top - y : y > bounds.bottom ? bounds.bottom - y : 0;
+  if (dx !== 0 || dy !== 0) moveCanvasFrame(mockupSubject, dx, dy);
 }
 
 /** The count chips of every column header, from the mockup's current threads (CHR-1263). */
@@ -2694,7 +2739,7 @@ function renderCommentsList() {
       variantLabel: currentMockup === null || onBoard || onCards ? undefined : (variant) => mockupColumns.find((c) => c.variantId === variant)?.letter ?? variant,
       perScreen: onBoard,
       nodeLabel: onCards ? (ref) => useCaseComments.labelOf(ref) : undefined,
-      onOpen: onCards ? (id) => useCaseComments.openThread(id) : onBoard ? openBoardThread : (id) => commentCanvas.openThread(id),
+      onOpen: onCards ? (id) => useCaseComments.openThread(id) : onBoard ? openBoardThread : (id) => openCanvasThread(id),
     },
   );
 }
@@ -3204,82 +3249,157 @@ function resetCanvasMove() {
   canvasEl.scrollTop = 0;
 }
 
-/** Whether the frame overflows the pane on an axis (then that axis scrolls) or fits it (then it is moved by `canvasPan`). */
-function frameOverflows(axis) {
-  const scale = parseFloat(screenHolderEl.style.getPropertyValue("--zoom")) || 1;
-  return axis === "x" ? (parseFloat(screenHolderEl.style.width) || 0) * scale > canvasEl.clientWidth - canvasInsets.left - canvasInsets.right : (parseFloat(screenHolderEl.style.height) || 0) * scale > canvasEl.clientHeight - canvasInsets.top - canvasInsets.bottom - canvasTopInset;
+/**
+ * What the canvas input moves and zooms: the screen's frame on the Screens canvas, the open mockup's row of frames on the Mockups canvas (CHR-1357). Both run the same pan and zoom code below; they differ only in the pane, the holder and where zoom and pan are kept.
+ * @typedef {{
+ *   surfaceEl: HTMLElement,
+ *   holderEl: () => HTMLElement | null,
+ *   getZoom: () => "fit" | number,
+ *   setZoomValue: (value: number) => void,
+ *   getPan: () => { x: number, y: number },
+ *   setPan: (pan: { x: number, y: number }) => void,
+ *   topInset: () => number,
+ *   update: () => void,
+ *   zoomChanged: () => void,
+ * }} CanvasSubject
+ */
+
+/** The Screens canvas's subject. @type {CanvasSubject} */
+const screenSubject = {
+  surfaceEl: canvasEl,
+  holderEl: () => (screenHolderEl.hidden ? null : screenHolderEl),
+  getZoom: () => zoom,
+  setZoomValue: (value) => (zoom = value),
+  getPan: () => canvasPan,
+  setPan: (pan) => (canvasPan = pan),
+  topInset: () => canvasTopInset,
+  update: () => updateCanvas(),
+  zoomChanged: () => {
+    clearTimeout(canvasZoomPrefTimer);
+    canvasZoomPrefTimer = setTimeout(() => writeStringPref(prefsStorage, "artisign.zoom", String(zoom)), 200);
+  },
+};
+
+/** The Mockups canvas's subject: the row of the open mockup's frames. @type {CanvasSubject} */
+const mockupSubject = {
+  surfaceEl: mockupViewEl,
+  holderEl: () => mockupViewEl.querySelector(".mockup-columns-wrap"),
+  getZoom: () => mockupZoom,
+  setZoomValue: (value) => (mockupZoom = value),
+  getPan: () => mockupPan,
+  setPan: (pan) => (mockupPan = pan),
+  topInset: () => FRAME_CAPTION_BAND,
+  update: () => updateMockupCanvas(),
+  zoomChanged: () => {},
+};
+
+/** Whether the holder overflows the pane on an axis (then that axis scrolls) or fits it (then it is moved by the pan offset). @param {CanvasSubject} subject @param {"x" | "y"} axis */
+function frameOverflows(subject, axis) {
+  const holderEl = subject.holderEl();
+  if (!holderEl) return false;
+  const { surfaceEl } = subject;
+  const scale = parseFloat(holderEl.style.getPropertyValue("--zoom")) || 1;
+  return axis === "x" ? (parseFloat(holderEl.style.width) || 0) * scale > surfaceEl.clientWidth - canvasInsets.left - canvasInsets.right : (parseFloat(holderEl.style.height) || 0) * scale > surfaceEl.clientHeight - canvasInsets.top - canvasInsets.bottom - subject.topInset();
 }
 
-/** Pans by the pointer's delta (a drag, or a trackpad two-finger scroll): per axis the canvas scrolls the other way where the frame overflows, and the frame moves with the pointer where it fits. */
-function moveCanvasFrame(dx, dy) {
-  if (screenHolderEl.hidden) return;
-  if (frameOverflows("x")) canvasEl.scrollLeft -= dx;
-  else canvasPan = { ...canvasPan, x: canvasPan.x + dx };
-  if (frameOverflows("y")) canvasEl.scrollTop -= dy;
-  else canvasPan = { ...canvasPan, y: canvasPan.y + dy };
-  updateCanvas();
+/** Pans by the pointer's delta (a drag, or a trackpad two-finger scroll): per axis the canvas scrolls the other way where the frame overflows, and the frame moves with the pointer where it fits. @param {CanvasSubject} subject */
+function moveCanvasFrame(subject, dx, dy) {
+  if (!subject.holderEl()) return;
+  if (frameOverflows(subject, "x")) subject.surfaceEl.scrollLeft -= dx;
+  else subject.setPan({ ...subject.getPan(), x: subject.getPan().x + dx });
+  if (frameOverflows(subject, "y")) subject.surfaceEl.scrollTop -= dy;
+  else subject.setPan({ ...subject.getPan(), y: subject.getPan().y + dy });
+  subject.update();
 }
 
 let canvasZoomPrefTimer = null;
-/** Wheel zoom: scales the frame by `factor` (5-200 %) and keeps the point under the pointer where it is. */
-function zoomCanvasAt(factor, clientX, clientY) {
-  if (screenHolderEl.hidden) return;
-  const oldScale = effectiveZoomScale();
+/** Wheel zoom: scales the frame by `factor` (5-200 %) and keeps the point under the pointer where it is. @param {CanvasSubject} subject */
+function zoomCanvasAt(subject, factor, clientX, clientY) {
+  const holderEl = subject.holderEl();
+  if (!holderEl) return;
+  const { surfaceEl } = subject;
+  const oldScale = parseFloat(holderEl.style.getPropertyValue("--zoom")) || 1;
   const nextScale = Math.min(MAX_ZOOM_PERCENT, Math.max(MIN_ZOOM_PERCENT, oldScale * factor * 100)) / 100;
   if (nextScale === oldScale) return;
-  const rect = canvasEl.getBoundingClientRect();
+  const rect = surfaceEl.getBoundingClientRect();
   const pointerX = clientX - rect.left;
   const pointerY = clientY - rect.top;
   // The frame's edge in pane coordinates (scroll taken off), before the zoom; where it must sit after.
-  const oldLeft = (parseFloat(screenHolderEl.style.left) || 0) - canvasEl.scrollLeft;
-  const oldTop = (parseFloat(screenHolderEl.style.top) || 0) - canvasEl.scrollTop;
+  const oldLeft = (parseFloat(holderEl.style.left) || 0) - surfaceEl.scrollLeft;
+  const oldTop = (parseFloat(holderEl.style.top) || 0) - surfaceEl.scrollTop;
   const wantedLeft = anchoredPosition({ pointer: pointerX, position: oldLeft, oldScale, newScale: nextScale });
   const wantedTop = anchoredPosition({ pointer: pointerY, position: oldTop, oldScale, newScale: nextScale });
-  zoom = nextScale;
-  updateCanvas(); // the new scale, its centring and its scroll range
+  subject.setZoomValue(nextScale);
+  subject.update(); // the new scale, its centring and its scroll range
   // Per axis: a frame that still fits is placed by the pan offset, an overflowing one by the scroll position.
-  const left = parseFloat(screenHolderEl.style.left) || 0;
-  const top = parseFloat(screenHolderEl.style.top) || 0;
-  const overflowX = frameOverflows("x");
-  const overflowY = frameOverflows("y");
-  if (!overflowX) canvasPan = { ...canvasPan, x: canvasPan.x + wantedLeft - left };
-  if (!overflowY) canvasPan = { ...canvasPan, y: canvasPan.y + wantedTop - top };
-  if (!overflowX || !overflowY) updateCanvas();
-  if (overflowX) canvasEl.scrollLeft = left - wantedLeft;
-  if (overflowY) canvasEl.scrollTop = top - wantedTop;
+  const left = parseFloat(holderEl.style.left) || 0;
+  const top = parseFloat(holderEl.style.top) || 0;
+  const overflowX = frameOverflows(subject, "x");
+  const overflowY = frameOverflows(subject, "y");
+  if (!overflowX) subject.setPan({ ...subject.getPan(), x: subject.getPan().x + wantedLeft - left });
+  if (!overflowY) subject.setPan({ ...subject.getPan(), y: subject.getPan().y + wantedTop - top });
+  if (!overflowX || !overflowY) subject.update();
+  if (overflowX) surfaceEl.scrollLeft = left - wantedLeft;
+  if (overflowY) surfaceEl.scrollTop = top - wantedTop;
   commentCanvas.layout();
-  clearTimeout(canvasZoomPrefTimer);
-  canvasZoomPrefTimer = setTimeout(() => writeStringPref(prefsStorage, "artisign.zoom", String(zoom)), 200);
+  subject.zoomChanged();
 }
 
-// CHR-1290/CHR-1291 — left-drag pan, wheel zoom at the pointer, pinch and trackpad scroll on the Screens canvas. The screen's own document forwards through attachDoc (re-attached after every load).
-const canvasInput = createCanvasInput({
-  surfaceEl: canvasEl,
-  isToolActive: () => activeMode !== "none",
-  ignoreSelector: "#comment-layer *",
-  onManual: () => pauseFollow(),
-  onPan: moveCanvasFrame,
-  onWheelPan: moveCanvasFrame,
-  onZoom: zoomCanvasAt,
-  canHandle: () => !screenHolderEl.hidden, // the empty guide scrolls with the wheel
-});
+// CHR-1290/CHR-1291 — left-drag pan, wheel zoom at the pointer, pinch and trackpad scroll on the Screens canvas, and (CHR-1357) the same controller on the Mockups canvas. The screen's own document forwards through attachDoc (re-attached after every load).
+/** @param {CanvasSubject} subject */
+function createSubjectInput(subject, extra = {}) {
+  return createCanvasInput({
+    surfaceEl: subject.surfaceEl,
+    isToolActive: () => activeMode !== "none",
+    onManual: () => {
+      pendingMockupScroll = null; // the human took the view: nothing is put back over it
+      pauseFollow();
+    },
+    onPan: (dx, dy) => moveCanvasFrame(subject, dx, dy),
+    onWheelPan: (dx, dy) => moveCanvasFrame(subject, dx, dy),
+    onZoom: (factor, x, y) => zoomCanvasAt(subject, factor, x, y),
+    canHandle: () => subject.holderEl() !== null, // the empty guide scrolls with the wheel
+    ...extra,
+  });
+}
+const canvasInput = createSubjectInput(screenSubject, { ignoreSelector: "#comment-layer *" });
 canvasInput.mount();
+const mockupInput = createSubjectInput(mockupSubject);
+mockupInput.mount();
 let canvasInputDocCleanup = () => {};
+/** Teardown of the forwarded documents of the open mockup's frames. @type {(() => void)[]} */
+let mockupDocCleanups = [];
 
 /** Whether the zoom buttons currently control the mockup row instead of the screen canvas — see applyMainVisibility. */
 function isMockupZoomActive() {
   return currentView === "screens" && currentMockup !== null;
 }
 
+/** Remembers the open mockup's view (zoom, pan, scroll) for this session. Not while a restore is still waiting for the frames: the scroll then is not the human's. */
+function rememberMockupView() {
+  if (currentMockup === null || pendingMockupScroll !== null || mockupViewEl.hidden) return;
+  mockupViews.set(currentMockup, { zoom: mockupZoom, pan: mockupPan, scroll: { left: mockupViewEl.scrollLeft, top: mockupViewEl.scrollTop } });
+}
+
 /**
- * Re-applies mockup zoom from the current `mockupZoom` level. A no-op while
- * no mockup is showing yet (`.mockup-columns` not rendered) — safe to call
- * eagerly from applyMainVisibility() right after a view/selection switch.
+ * Lays the open mockup's row of frames out on the canvas from the current zoom and pan (the same applyCanvas as the Screens canvas). A no-op while no row is rendered yet — safe to call eagerly from applyMainVisibility() right after a view/selection switch.
  */
-function updateMockupZoom() {
-  const columnsEl = mockupViewEl.querySelector(".mockup-columns");
-  if (columnsEl) applyMockupZoom({ paneEl: mockupViewEl, columnsEl, zoom: mockupZoom });
-  if (currentMockup !== null) commentCanvas.layout(); // pins follow the zoomed and re-fitted columns
+function updateMockupCanvas() {
+  if (currentMockup === null || mockupViewEl.hidden) return;
+  canvasInsets ??= measureCanvasInsets();
+  const applied = applyMockupCanvas({ paneEl: mockupViewEl, zoom: mockupZoom, topInset: FRAME_CAPTION_BAND, insets: canvasInsets, pan: mockupPan });
+  if (applied) mockupPan = applied.pan;
+  const wanted = pendingMockupScroll;
+  if (wanted) {
+    mockupViewEl.scrollLeft = wanted.left;
+    mockupViewEl.scrollTop = wanted.top;
+    // Put back for good once every frame has its size (an empty or failed row never will measure more).
+    const expected = mockups.find((m) => m.name === currentMockup)?.variants.length ?? 0;
+    if (mockupFramesMeasured.size >= expected) pendingMockupScroll = null;
+  }
+  rememberMockupView();
+  commentCanvas.layout(); // pins follow the zoomed and re-fitted frames
+  syncAgentPresence(); // so do the avatars
   syncZoomUI();
 }
 
@@ -3288,12 +3408,12 @@ function refitActivePane() {
   if (compare.isOn()) {
     compare.relayout();
     syncVariantBar();
-  } else if (isMockupZoomActive()) updateMockupZoom();
+  } else if (isMockupZoomActive()) updateMockupCanvas();
   else updateCanvas();
 }
 
 /**
- * Wires the left card's fold control: applies the persisted state up front, then toggles + persists + re-fits the canvas on every click. The DOM (`panelEl.dataset.collapsed`) is the single source of truth — no parallel module-level boolean to keep in sync. The Screens canvas and the Board fill the window and the card floats over them (CHR-1299): folding does not touch them. Only the mockup row still takes its left reserve from the card's state, so it re-fits.
+ * Wires the left card's fold control: applies the persisted state up front, then toggles + persists + re-fits the canvas on every click. The DOM (`panelEl.dataset.collapsed`) is the single source of truth — no parallel module-level boolean to keep in sync. The Screens canvas and the Board fill the window and the card floats over them (CHR-1299): folding does not touch them. The Mockups canvas is the same full-window layer (CHR-1357).
  */
 function setupCardFold(panelEl, collapseBtn, prefKey) {
   const iconEl = collapseBtn.querySelector(".side-panel-collapse-icon");
@@ -3309,7 +3429,6 @@ function setupCardFold(panelEl, collapseBtn, prefKey) {
     const collapsed = panelEl.dataset.collapsed !== "true";
     apply(collapsed);
     writeBoolPref(prefsStorage, prefKey, collapsed);
-    if (isMockupZoomActive()) updateMockupZoom();
     revealPendingTreeGroup();
   });
 }
@@ -3320,11 +3439,10 @@ makeCardDraggable({ cardEl: sidebarScreensEl, gripEl: sidebarScreensGripEl, stor
 // CHR-1305: the Use Cases tab's list card moves and resizes like it (its own remembered place, the one shared width).
 makeCardDraggable({ cardEl: useCases.listCard.cardEl, gripEl: useCases.listCard.gripEl, storage: prefsStorage, key: "artisign.uc-list-card.position", label: "Use cases card", liveEl: useCases.listCard.liveEl });
 
-// CHR-1281 — the panels' widths. The width is a CSS variable on #app; only the cards, the tool bar beside the left card and the mockup row's reserve follow it. The Screens and Board canvases keep their constant pad (style.css `--canvas-pad-left`), so a resize never moves them or the breadcrumb: a wider panel simply floats over more of the canvas until the next Fit, which measures the cards as they are.
+// CHR-1281 — the panels' widths. The width is a CSS variable on #app; only the cards and the tool bar beside the left card follow it. The Screens, Mockups and Board canvases keep their constant pad (style.css `--canvas-pad-left`), so a resize never moves them or the breadcrumb: a wider panel simply floats over more of the canvas until the next Fit, which measures the cards as they are.
 const setPanelVar = (name, value) => (value === null ? appEl.style.removeProperty(name) : appEl.style.setProperty(name, `${value}px`));
 const afterPanelResize = () => {
   syncVariantBar();
-  if (isMockupZoomActive()) updateMockupZoom();
 };
 let leftPanel = null;
 let rightPanel = null;
@@ -3364,7 +3482,6 @@ leftPanel = makePanelResizable({
 });
 
 zoom = parseZoomPref(readStringPref(prefsStorage, "artisign.zoom", null), zoom);
-mockupZoom = parseZoomPref(readStringPref(prefsStorage, "artisign.mockupZoom", null), mockupZoom);
 
 // CHR-631 — follow's `enabled` bit is the one per-browser preference here
 // (off by default); `paused` never persists — see the module-level doc.
@@ -3422,7 +3539,15 @@ canvasEl.addEventListener("scroll", () => syncVariantBar(), { passive: true }); 
 const variantBarObserver = new ResizeObserver(() => syncVariantBar());
 variantBarObserver.observe(variantBarEl);
 variantBarObserver.observe(compareViewEl);
-mockupViewEl.addEventListener("scroll", () => commentCanvas.layout(), { passive: true }); // the layer is not part of the scrolled content: pins are re-placed per scroll
+mockupViewEl.addEventListener(
+  "scroll",
+  () => {
+    commentCanvas.layout(); // the layer is not part of the scrolled content: pins are re-placed per scroll
+    syncAgentPresence();
+    rememberMockupView();
+  },
+  { passive: true },
+);
 window.addEventListener("resize", () => {
   canvasInsets = null; // a new window size is a new fit: measure the free area again
   if (compare.isOn()) {
@@ -3438,7 +3563,7 @@ function effectiveZoomScale() {
   if (currentView === "usecases") return useCases.zoom.state()?.scale ?? 1;
   const current = isMockupZoomActive() ? mockupZoom : zoom;
   if (current !== "fit") return current;
-  const drawn = isMockupZoomActive() ? mockupViewEl.querySelector(".mockup-columns") : screenHolderEl;
+  const drawn = isMockupZoomActive() ? mockupViewEl.querySelector(".mockup-columns-wrap") : screenHolderEl;
   return parseFloat(drawn?.style.getPropertyValue("--zoom") ?? "") || 1;
 }
 
@@ -3506,8 +3631,14 @@ function setZoom(next) {
     else board.setZoom(Math.round(next * 100));
   } else if (isMockupZoomActive()) {
     mockupZoom = next;
-    writeStringPref(prefsStorage, "artisign.mockupZoom", String(next));
-    updateMockupZoom();
+    if (next === "fit") {
+      mockupPan = { x: 0, y: 0 };
+      mockupViewEl.scrollLeft = 0;
+      mockupViewEl.scrollTop = 0;
+      canvasInsets = null; // Fit fits the area the cards leave free right now
+    }
+    pendingMockupScroll = null;
+    updateMockupCanvas();
   } else {
     zoom = next;
     if (next === "fit") resetCanvasMove();
@@ -3596,15 +3727,38 @@ async function loadCurrentMockup() {
   if (!mockup) return; // vanished — the SSE mockup handler/resync fall back themselves
   const mockupName = currentMockup;
   const projectRoot = activeProjectRoot;
+  // Re-rendering the open mockup (a file change) empties the pane, which would throw its scroll away: put it back once the frames are measured again.
+  if (pendingMockupScroll === null && mockupColumns.length > 0) pendingMockupScroll = { left: mockupViewEl.scrollLeft, top: mockupViewEl.scrollTop };
+  mockupFramesMeasured = new Set();
+  for (const cleanup of mockupDocCleanups) cleanup();
+  mockupDocCleanups = [];
   mockupColumns = renderMockupView(mockupViewEl, mockup, {
     fetchRenderFor: async (variantId) => {
       const result = await fetchMockupRender(mockupName, variantId, projectRoot);
       return requestId === mockupRequestId ? result : { ok: false, message: "stale mockup selection" };
     },
-    onColumnMeasured: updateMockupZoom,
+    onColumnMeasured: (variantId) => {
+      mockupFramesMeasured.add(variantId);
+      updateMockupCanvas();
+    },
+    onSelect: selectMockupVariantOnCanvas,
     onFrameLoad: (variantId, iframe) => {
       commentCanvas.attachDoc(variantId, iframe.contentDocument);
       commentCanvas.layout();
+      const doc = iframe.contentDocument;
+      if (!doc) return;
+      // The frame's own document takes part in the canvas: a drag, the wheel and Space inside it pan and zoom the canvas, and a plain press on it selects the variant (while a tool is on, a press belongs to the tool).
+      const detach = mockupInput.attachDoc(doc, iframe);
+      const onPress = () => {
+        if (activeMode === "none") selectMockupVariantOnCanvas(variantId);
+      };
+      doc.addEventListener("click", onPress);
+      doc.addEventListener("keydown", onShortcutKeydown);
+      mockupDocCleanups.push(() => {
+        detach();
+        doc.removeEventListener("click", onPress);
+        doc.removeEventListener("keydown", onShortcutKeydown);
+      });
     },
   });
   // A rewrite may have dropped the selected variant: fall back to the first one.
@@ -3612,7 +3766,7 @@ async function loadCurrentMockup() {
   markSelectedColumn(mockupColumns, currentMockupVariant);
   refreshSidebar();
   renderMockupChips(); // the new header's chips, from the threads already loaded
-  updateMockupZoom(); // initial pass — columns start at their CSS default width, before any iframe has measured its variant
+  updateMockupCanvas(); // initial pass — the frames start at their CSS default size, before any iframe has measured its variant
 }
 
 let designSystemRequestId = 0;
@@ -3702,7 +3856,7 @@ function applyMainVisibility() {
   commentCanvas.setLayerHidden(currentView !== "screens" || comparing || (showMockup ? false : !currentScreen));
   if (comparing || (currentView !== "screens" && currentView !== "board" && currentView !== "usecases")) zoomPill?.close();
   syncZoomUI();
-  if (showMockup) updateMockupZoom();
+  if (showMockup) updateMockupCanvas();
   if (comparing) {
     compare.show(); // renders held back while another tab was showing
     compare.relayout();
@@ -3772,6 +3926,7 @@ function setView(view) {
   // again, in case its available width changed while we were away.
   canvasInsets = null;
   if (view === "screens" && currentMockup === null) updateCanvas();
+  else if (view === "screens") updateMockupCanvas();
 }
 
 /**

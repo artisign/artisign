@@ -224,11 +224,12 @@ describe("mockup comments", () => {
     seedThreads();
     await boot();
     const docs = loadColumns();
-    const before = docs.a.documentElement.outerHTML;
+    // The body is the user's markup; the root only carries the canvas's transient pan cursor, as on a screen (CHR-1290).
+    const before = docs.a.body.outerHTML;
     $("#comment-mode-toggle").click();
     pins()[0].click();
     docs.a.getElementById("a-card").dispatchEvent(new Event("pointermove", { bubbles: true }));
-    expect(docs.a.documentElement.outerHTML).toBe(before);
+    expect(docs.a.body.outerHTML).toBe(before);
   });
 
   it("a count chip still opens its thread while another popover is open (pointerdown first, then click)", async () => {

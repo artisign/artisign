@@ -185,3 +185,36 @@ describe("renderMockupView", () => {
     expect(container.querySelectorAll(".mockup-column")).toHaveLength(1);
   });
 });
+
+describe("renderMockupView on the canvas (CHR-1357)", () => {
+  it("selects a variant on a press of its label, but not on a count chip", () => {
+    const container = document.createElement("div");
+    const onSelect = vi.fn();
+    const mockup = { name: "m", title: "M", variants: [{ id: "a", title: "A" }, { id: "b", title: "B" }] };
+    const columns = renderMockupView(container, mockup, { fetchRenderFor: () => new Promise(() => {}), onSelect });
+    columns[1].columnEl.querySelector(".frame-label-name").click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    expect(onSelect).toHaveBeenCalledWith("b");
+    const chip = document.createElement("button");
+    columns[0].countsEl.appendChild(chip);
+    chip.click();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells which variant was measured, and counts a variant whose render failed as done", async () => {
+    const container = document.createElement("div");
+    const onColumnMeasured = vi.fn();
+    const mockup = { name: "m", title: "M", variants: [{ id: "a", title: "A" }] };
+    renderMockupView(container, mockup, { fetchRenderFor: async () => ({ ok: false, message: "boom" }), onColumnMeasured });
+    await flush();
+    expect(onColumnMeasured).toHaveBeenCalledWith("a");
+  });
+
+  it("gives the column no fixed width: a frame is as wide as its own render", () => {
+    const container = document.createElement("div");
+    renderMockupView(container, { name: "m", variants: [{ id: "a", title: "A" }] }, { fetchRenderFor: () => new Promise(() => {}) });
+    const column = container.querySelector(".mockup-column");
+    expect(column.style.width).toBe("");
+  });
+});
+

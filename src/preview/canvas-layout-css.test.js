@@ -60,3 +60,25 @@ describe("the tool bar is fixed to the window (CHR-1282)", () => {
     expect(css).not.toMatch(/--toolbar-top/); // the frame-aligned top moved with the zoom
   });
 });
+
+describe("the Mockups canvas is the Screens canvas's twin (CHR-1357)", () => {
+  it("covers the whole window with no padding and no clipping holder, so frames run under the cards", () => {
+    expect(rule("#mockup-view")).toMatch(/inset:\s*0/);
+    expect(rule(".mockup-columns-wrap")).not.toMatch(/overflow/);
+    expect(rule("#mockup-comment-layer")).toMatch(/inset:\s*0/);
+    expect(rule("#mockup-agent-clip")).toMatch(/inset:\s*0/);
+    for (const name of ["--reserve-left", "--reserve-right", "--shell-top"]) expect(rule("#mockup-view")).not.toContain(name);
+  });
+
+  it("lays the frames out in one top-aligned row with an 80 px canvas gap (it scales with the holder)", () => {
+    const row = rule(".mockup-columns");
+    expect(row).toMatch(/align-items:\s*flex-start/);
+    expect(row).toMatch(/gap:\s*80px/);
+    expect(row).not.toMatch(/var\(--zoom/); // a gap counter-scaled by the zoom would stay 80 px on screen
+  });
+
+  it("scrolls past the row's far edge like #canvas and pans with the same cursor states", () => {
+    expect(rule("#mockup-view::after")).toMatch(/var\(--room-w/);
+    expect(rule('#mockup-view[data-pan="grab"]')).toMatch(/cursor:\s*grab/);
+  });
+});

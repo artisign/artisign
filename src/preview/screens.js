@@ -384,7 +384,10 @@ function appendScreenRows(listEl, rows, ctx) {
     const isActive = screen.name === activeScreen;
     button.setAttribute("aria-current", String(isActive));
     button.setAttribute("aria-selected", String(isActive));
-    if (node.children.length > 0) button.setAttribute("aria-expanded", String(row.expanded));
+    if (node.children.length > 0) {
+      button.setAttribute("aria-expanded", String(row.expanded));
+      li.classList.add("has-children");
+    }
 
     const shown = displayName(node);
     if (shown !== node.name) button.dataset.tooltip = `${node.name}\n${[...ancestorNames(tree, node.name), node.name].join(" › ")}`;

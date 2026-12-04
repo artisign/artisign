@@ -7767,10 +7767,23 @@ body.is-panel-resizing {
   position: relative;
 }
 
+/* Icon x of a nested row (from the list edge): 26 / 34 / 43 / 52px for levels 1-4, 9px per level from level 2 on (CHR-1360). The guide sits under the parent's chevron centre, the group padding is 12px from level 3. */
 .screen-item-row[data-depth]:not([data-depth="0"]) {
-  margin-left: calc(var(--depth, 1) * 16px - 5px);
-  padding-left: var(--space-xs);
+  --tree-guide: calc(var(--depth, 1) * 9px - 7px);
+  --tree-pad: 12px;
+  margin-left: var(--tree-guide);
+  padding-left: var(--tree-pad);
   border-left: 1px solid var(--chrome-border);
+}
+
+.screen-item-row[data-depth="1"]:not([data-depth="0"]) {
+  --tree-guide: 11px;
+  --tree-pad: var(--space-xs);
+}
+
+.screen-item-row[data-depth="2"]:not([data-depth="0"]) {
+  --tree-guide: 12px;
+  --tree-pad: 11px;
 }
 
 .screen-item {
@@ -7792,8 +7805,7 @@ body.is-panel-resizing {
 }
 
 .screen-item-row[data-depth]:not([data-depth="0"]) > .screen-item {
-  /* Same fixed chevron column as the top level (26px), so the toggle never sits on the icon (CHR-1360). */
-  padding-left: 26px;
+  padding-left: var(--space-pad);
   border-radius: var(--radius-md);
   color: var(--chrome-text-secondary);
   font-size: var(--ui-sm);
@@ -7915,8 +7927,18 @@ body.is-panel-resizing {
 }
 
 .screen-item-row[data-depth]:not([data-depth="0"]) > .screen-item-toggle {
-  /* The row's own padding-left (--space-xs) moves the button right; the toggle follows it. */
-  left: calc(var(--space-xs) + var(--space-xs));
+  /* Gutter chevron (CHR-1360): a 24px hit area centred on the 14px glyph, in the 20px (14 + 6 gap) the row's left edge reaches into. Leaves get no chevron and no placeholder. */
+  top: 2px;
+  left: calc(var(--tree-pad) - 15px);
+  width: 24px;
+  height: 24px;
+}
+
+/* A nested row with children reaches 10px into the gutter and keeps its icon where a leaf's would be. The selected fill covers the chevron. */
+.screen-item-row.has-children[data-depth]:not([data-depth="0"]) > .screen-item {
+  width: calc(100% + 10px);
+  margin-left: -10px;
+  padding-left: 20px;
 }
 
 .screen-item-toggle:hover:not(:disabled) {

@@ -137,6 +137,40 @@ describe("canvas comments", () => {
     expect($("#comment-mode-toggle").getAttribute("aria-label")).toBe("Comment");
   });
 
+  it("the popover opens next to the pin, not next to the element's box (CHR-1358)", async () => {
+    seedThreads();
+    threadData.threads[0].offset = { x: 0.25, y: 0.5 };
+    await boot("one");
+    const doc = loadFrame();
+    // A wide element: its box ends far to the right of the pin point.
+    doc.getElementById("card-goal").getBoundingClientRect = () => ({ left: 0, top: 100, right: 800, bottom: 200, width: 800, height: 100, x: 0, y: 100 });
+    Object.defineProperty($("#canvas"), "clientWidth", { configurable: true, value: 1200 });
+    Object.defineProperty($("#canvas"), "clientHeight", { configurable: true, value: 800 });
+    window.dispatchEvent(new Event("resize"));
+    await flush();
+    pins()[0].click();
+    const pinLeft = Number.parseFloat(pins()[0].style.left);
+    const left = Number.parseFloat(popover().style.left);
+    expect(popover().dataset.side).toBe("right");
+    expect(left).toBeGreaterThanOrEqual(pinLeft + 24);
+    expect(left).toBeLessThan(pinLeft + 24 + 40); // pin edge plus the gap, not the element's right edge (800)
+  });
+
+  it("a new thread opens at the click point on a wide element, not at the element's right edge (CHR-1358)", async () => {
+    await boot("one");
+    const doc = loadFrame();
+    doc.getElementById("card-goal").getBoundingClientRect = () => ({ left: 0, top: 100, right: 800, bottom: 200, width: 800, height: 100, x: 0, y: 100 });
+    Object.defineProperty($("#canvas"), "clientWidth", { configurable: true, value: 1200 });
+    Object.defineProperty($("#canvas"), "clientHeight", { configurable: true, value: 800 });
+    $("#comment-mode-toggle").click();
+    doc.getElementById("card-goal").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 100, clientY: 150 }));
+    await flush();
+    expect(popover().dataset.mode).toBe("new");
+    expect(popover().dataset.side).toBe("right");
+    // The click point plus the pin's half width and the gap; the element's right edge would put it past 800.
+    expect(Number.parseFloat(popover().style.left)).toBeLessThan(300);
+  });
+
   it("the Comments tool carries no count without threads", async () => {
     await boot("one");
     loadFrame();

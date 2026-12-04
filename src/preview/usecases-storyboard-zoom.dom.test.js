@@ -79,7 +79,6 @@ describe("the Fit decision", () => {
     const root = mount(shortFlow);
     expect(board.zoom.state()).toEqual({ zoom: 1, scale: 1, manual: null });
     expect($(".sb", root).style.transform).toBe("");
-    expect($(".sb-flow", root).dataset.size).toBe("full");
   });
 
   it("a long flow opens at Fit: scaled until the main flow and the outcome fit the canvas", () => {
@@ -88,7 +87,7 @@ describe("the Fit decision", () => {
     expect(state.zoom).toBe("fit");
     expect(state.scale).toBeCloseTo(1000 / 1400, 3);
     expect($(".sb", root).style.transform).toBe(`scale(${state.scale})`); // the whole block scales, header included
-    expect($(".sb-flow", root).dataset.size).toBe("compact");
+    expect($(".sb-flow", root).dataset.size).toBeUndefined(); // CHR-1373: no compact variant, the block only scales
   });
 
   it("the branch lanes are part of the scaled grid, under their fork step", () => {
@@ -106,12 +105,6 @@ describe("the Fit decision", () => {
     expect($(".sb", root).style.getPropertyValue("--sb-lane")).toBe("");
     expect($(".sb", root).style.transform).toMatch(/^scale\(0\./); // the block shrinks, the lanes with it
     expect($(".sb", root).contains($(".sb-lane", root))).toBe(true); // inside the transformed block
-  });
-
-  it("far out, the cards keep number, avatar and shot and drop their text", () => {
-    natural = 10000;
-    const root = mount(longFlow);
-    expect($(".sb-flow", root).dataset.size).toBe("tiny");
   });
 
   it("the full action text is the accessible name of a card, clamped or not", () => {

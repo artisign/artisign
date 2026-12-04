@@ -74,9 +74,9 @@ describe("text that scrolls inside its card", () => {
     expect($(".sb-action[tabindex]")).toBeNull();
   });
 
-  it("compact cards clamp their lines instead: the step text is not a scroller there, the outcome text still is", () => {
+  it("zoomed out, the cards look as at 100 % (CHR-1373): step and outcome text keep scrolling, nothing is clamped away", () => {
     board.zoom.set(0.5);
-    expect($("[data-step=s2] .sb-action").dataset.scroll).toBeUndefined();
+    expect($("[data-step=s2] .sb-action").dataset.scroll).toBe("true");
     expect($(".sb-outcome-text").dataset.scroll).toBe("true");
   });
 
@@ -94,12 +94,12 @@ describe("text that scrolls inside its card", () => {
 });
 
 describe("lane steps and keyboard focus", () => {
-  it("a lane step keeps its scrolling text at compact zoom (it stays full size), a main-flow step does not", () => {
+  it("a lane step and a main-flow step both keep their scrolling text when zoomed out", () => {
     overflowing.add("a-1");
     board.zoom.set(0.5);
     expect($("[data-step=a-1] .sb-action").dataset.scroll).toBe("true");
     expect($("[data-step=a-1] .sb-action").getAttribute("aria-label")).toBe("Step 1A.1 text");
-    expect($("[data-step=s2] .sb-action").dataset.scroll).toBeUndefined();
+    expect($("[data-step=s2] .sb-action").dataset.scroll).toBe("true");
   });
 
   it("focusing the scrolling text by keyboard reveals its card, a pointer focus does not", () => {

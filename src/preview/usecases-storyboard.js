@@ -50,7 +50,7 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
   const cards = () => (board ? [...board.querySelectorAll("[data-step]")] : []);
 
   /**
-   * CHR-1322: text that overflows its card scrolls inside it (uc-step-card `scroll`). It is marked while it does (the CSS draws the fade and the thin scrollbar, the canvas leaves wheel and press to it) and reachable by Tab with a name.
+   * CHR-1322: text that overflows its card scrolls inside it (uc-step-card `scroll`). It is marked while it does (the CSS draws the fade and the thin scrollbar) and reachable by Tab with a name; keyboard arrows scroll it. The wheel never does: it zooms the canvas (CHR-1375).
    */
   function syncScrollers() {
     if (!board) return;

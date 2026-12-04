@@ -21,7 +21,7 @@ const KEEP_VISIBLE = 120;
 // The bottom of the free area: the zoom pill (18 px from the window's bottom, 40 px high) and a 16 px margin above it.
 const BOTTOM_BAND = 74;
 // Panels inside the block that scroll or select on their own (the World panel, the menus): the canvas leaves pointer and wheel there, like the comment layer on Screens and the Board.
-const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog], [data-scroll=true], #usecases-comment-layer *"; // data-scroll: card text that scrolls inside its card (CHR-1322)
+const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog], #usecases-comment-layer *"; // no card takes the wheel or the press, not even text that overflows (CHR-1375)
 
 // The cards a zoom can anchor on: the main flow, the branch lanes under their fork step, the outcome.
 const CARD_SELECTOR = ".sb-step, .sb-lane-step, .sb-outcome";

@@ -80,16 +80,21 @@ describe("text that scrolls inside its card", () => {
     expect($(".sb-outcome-text").dataset.scroll).toBe("true");
   });
 
-  it("a wheel gesture over it leaves the canvas alone; over text that does not scroll it pans the block", () => {
-    const wheel = (target, init) => target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 3.5, deltaY: 12.5, ...init }));
-    const scrolling = wheel($("[data-step=s2] .sb-action"), {});
-    expect(scrolling).toBe(true); // not prevented: the browser scrolls the text
-    expect($(".sb").style.transform).toBe("");
-    const pinch = wheel($("[data-step=s2] .sb-action"), { ctrlKey: true, deltaX: 0, deltaY: -100 });
-    expect(pinch).toBe(false); // no page zoom either
-    expect($(".sb").style.transform).toBe("");
-    wheel($("[data-step=s1] .sb-action"), {});
-    expect($(".sb").style.transform).toMatch(/^translate\(/);
+  it("the wheel over it zooms the canvas around the pointer and never scrolls the text; the text stays keyboard-reachable (CHR-1375)", () => {
+    const wheel = (target, init) => target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 0, deltaY: -100, clientX: 400, clientY: 300, ...init }));
+    for (const target of [$("[data-step=s2] .sb-action"), $(".sb-outcome-text")]) {
+      const before = JSON.stringify(board.zoom.state());
+      const text = target;
+      const top = text.scrollTop;
+      const notPrevented = wheel(target, {});
+      expect(notPrevented).toBe(false); // the canvas took it: the browser does not scroll the text
+      expect(text.scrollTop).toBe(top);
+      expect(JSON.stringify(board.zoom.state())).not.toBe(before);
+      expect(text.tabIndex).toBe(0);
+    }
+    expect(wheel($("[data-step=s2] .sb-action"), { ctrlKey: true })).toBe(false); // pinch
+    wheel($("[data-step=s1] .sb-action"), { deltaX: 3.5, deltaY: 12.5 }); // trackpad pan still pans
+    expect($(".sb").style.transform).toMatch(/translate\(/);
   });
 });
 

@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1368, medium stage.** 1280 window, both cards open: free width 632px; the wide stage would need 786px, the medium stage needs 584px.\n\n- Ancestor crumbs are icon-only (`crumb` `icon`): kind icon + caret; the name is the `aria-label` and the `title`, and the crumb's popover still lists the siblings.\n- `Depth 2` and `Overlay` condense into one chip (`chrome-chip` `kind-depth-overlay`): the kind icon plus the depth number, colour by kind. Its text reads \\\"Overlay, depth 2\\\" to screen readers (visually hidden prefix) and in the `title`.\n- The current crumb keeps its name (truncating from the left, at least 64px of text); `Back to home` keeps its label; Single | Compare keeps its labels.\n- The frame's stand-in is not scaled to the narrower frame; only the chrome matters here.\n\nStages and collapse order: tag note `chr-1365`.",
+  "tags": [
+    "chr-1368",
+    "chr-1365",
+    "view"
+  ],
+  "variant_of": "screen-view-variant-breadcrumb",
+  "variant_kind": "state"
+}

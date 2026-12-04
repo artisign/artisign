@@ -129,6 +129,8 @@
 }
 
 .uc-cstc-more {
+  position: relative;
+  z-index: 1; /* above the name button's stretched ::after, so its title (the hidden members) can be reached */
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -340,7 +342,22 @@
     color: var(--chrome-text-tertiary);
   }
 
-  .uc-ps-table tbody tr.uc-pool-row > td:has(> .uc-muted:only-child) {
+  .uc-ps-table tbody tr.uc-pool-row > td > .uc-mono {
+    display: inline-block; /* a long mono id stays inside its cell and ends in an ellipsis */
+    max-width: 100%;
+    vertical-align: bottom;
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row .uc-orphan-note {
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere; /* a missing data object's long id wraps inside its cell */
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > td:has(> .uc-muted:only-child),
+  .uc-ps-table tbody tr.uc-pool-row > td:has(> .uc-pool-traits > .uc-muted:only-child),
+  .uc-ps-table tbody tr.uc-pool-row > td:has(> .uc-mono > .uc-muted:only-child) {
     display: none; /* an empty cell says nothing in the stacked row; the head row that explained it is gone */
   }
 

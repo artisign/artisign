@@ -12382,12 +12382,11 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   overflow-wrap: break-word;
 }
 
-/* Side by side: the label may wrap at spaces, the value wraps at word boundaries (CHR-1362). */
+/* Side by side: the label may wrap at spaces only (its min-content is its longest word: no `min-width: 0`, no break-word), the value wraps at word boundaries (CHR-1362). */
 .uc-pool-trait-dim {
   flex: 0 1 auto;
-  min-width: 0;
   color: var(--chrome-text-tertiary);
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
 }
 
 .uc-pool-trait-value {

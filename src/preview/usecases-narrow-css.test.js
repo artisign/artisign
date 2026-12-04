@@ -71,6 +71,10 @@ describe("container queries use the card's, table's and header's own width", () 
     const stacked = container(world, "uc-ps-table", "width < 600px");
     expect(stacked).toMatch(/\.uc-ps-table thead \{[^}]*display:\s*none/);
     expect(stacked).toMatch(/flex-wrap:\s*wrap/);
+    expect(stacked).toMatch(/td > \.uc-mono \{[^}]*display:\s*inline-block[^}]*max-width:\s*100%/);
+    expect(stacked).toMatch(/\.uc-orphan-note \{[^}]*max-width:\s*100%[^}]*overflow-wrap:\s*anywhere/);
+    expect(stacked).toMatch(/td:has\(> \.uc-pool-traits > \.uc-muted:only-child\)/);
+    expect(stacked).toMatch(/td:has\(> \.uc-mono > \.uc-muted:only-child\)/);
     expect(stacked).toMatch(/td:last-child::before \{[^}]*content:\s*attr\(data-label\)/);
   });
 
@@ -90,8 +94,8 @@ describe("wrap rules", () => {
     expect(rule(style, ".uc-pool-trait")).toMatch(/overflow-wrap:\s*break-word/);
     expect(rule(style, ".uc-pool-trait")).not.toMatch(/anywhere/);
     expect(rule(style, ".uc-pool-trait-value")).toMatch(/overflow-wrap:\s*break-word/);
-    expect(rule(style, ".uc-pool-trait-dim")).toMatch(/overflow-wrap:\s*break-word/);
-    expect(rule(style, ".uc-pool-trait-dim")).not.toMatch(/nowrap/);
+    // The label wraps at spaces only: no `min-width: 0` (it would shrink below the longest word), no break-word.
+    expect(rule(style, ".uc-pool-trait-dim")).not.toMatch(/min-width:\s*0|break-word|nowrap/);
   });
 
   it("keeps `anywhere` in table cells, so a long snake_case field name still breaks", () => {
@@ -112,6 +116,8 @@ describe("footers stay inside the card", () => {
     expect(rule(world, ".uc-cstc-members")).toMatch(/flex-wrap:\s*wrap/);
     expect(rule(world, ".uc-cstc-summary")).not.toMatch(/nowrap/);
     expect(rule(world, ".uc-cstc-more")).toMatch(/border-radius:\s*var\(--radius-pill\)/);
+    expect(rule(world, ".uc-cstc-more")).toMatch(/position:\s*relative/); // above the name button's stretched ::after
+    expect(rule(world, ".uc-cstc-more")).toMatch(/z-index:\s*1/);
   });
 
   it("wraps the pool header's actions instead of letting them leave the header", () => {

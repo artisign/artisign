@@ -872,6 +872,15 @@ export function createCommentCanvas({ host: initialHost, bannerEl, actions, pref
         const x = Number.parseFloat(own.style.left) || 0;
         const y = Number.parseFloat(own.style.top) || 0;
         anchor = { left: x, top: y, right: x + PIN_SIZE, bottom: y + PIN_SIZE };
+      } else if (t && !t.detached && anchor && host.pins === false) {
+        // The host draws the pins itself (the Board): put the popover where the pin sits, by the same rule — click offset, else the corner stack.
+        let index = 0;
+        if (!t.offset) {
+          const slot = (/** @type {ThreadInfo} */ x) => `${keyOf(x) ?? ""}/${domIdOf(x) ?? ""}`;
+          index = pinnedThreads(threads, { showResolved }).filter((x) => !x.detached && !x.offset && slot(x) === slot(t)).findIndex((x) => x.id === t.id);
+        }
+        const spot = t.offset ? offsetSpot(anchor, t.offset) : { x: anchor.right - Math.max(0, index) * (PIN_SIZE - 4), y: anchor.top };
+        anchor = { left: spot.x - PIN_SIZE / 2, top: spot.y - PIN_SIZE / 2, right: spot.x + PIN_SIZE / 2, bottom: spot.y + PIN_SIZE / 2 };
       }
       // Where the host draws no pins, a detached thread hangs off its frame's top-left corner.
       if (!anchor && t && host.pins === false) {

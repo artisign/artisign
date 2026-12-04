@@ -156,6 +156,21 @@ describe("canvas comments", () => {
     expect(left).toBeLessThan(pinLeft + 24 + 40); // pin edge plus the gap, not the element's right edge (800)
   });
 
+  it("a new thread opens at the click point on a wide element, not at the element's right edge (CHR-1358)", async () => {
+    await boot("one");
+    const doc = loadFrame();
+    doc.getElementById("card-goal").getBoundingClientRect = () => ({ left: 0, top: 100, right: 800, bottom: 200, width: 800, height: 100, x: 0, y: 100 });
+    Object.defineProperty($("#canvas"), "clientWidth", { configurable: true, value: 1200 });
+    Object.defineProperty($("#canvas"), "clientHeight", { configurable: true, value: 800 });
+    $("#comment-mode-toggle").click();
+    doc.getElementById("card-goal").dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: 100, clientY: 150 }));
+    await flush();
+    expect(popover().dataset.mode).toBe("new");
+    expect(popover().dataset.side).toBe("right");
+    // The click point plus the pin's half width and the gap; the element's right edge would put it past 800.
+    expect(Number.parseFloat(popover().style.left)).toBeLessThan(300);
+  });
+
   it("the Comments tool carries no count without threads", async () => {
     await boot("one");
     loadFrame();

@@ -288,6 +288,40 @@ describe("Board comments in the app", () => {
     expect(screensPopover.textContent).toContain("Check spacing");
   });
 
+  /** Opens the Board with two open threads on one element of tile "two" and returns each thread's popover left after pressing its pin. jsdom has no layout, so the tests compare the two popovers with each other: with the popover at the element's box they would sit at the same spot whatever the pins do. */
+  async function popoverLefts(patch2, patch3) {
+    seed();
+    Object.assign(boardData.threads[1], patch2);
+    Object.assign(boardData.threads[2], { status: "open" }, patch3);
+    await openBoard();
+    for (const id of ["board-comment-layer", "board-comment-canvas-layer"]) $(`#${id}`).getBoundingClientRect = () => ({ left: 0, top: 0, right: 5000, bottom: 4000, width: 5000, height: 4000, x: 0, y: 0 });
+    for (const iframe of document.querySelectorAll(".board-tile-iframe")) {
+      iframe.contentDocument.getElementById("btn-a").getBoundingClientRect = () => ({ left: 0, top: 0, right: 600, bottom: 80, width: 600, height: 80, x: 0, y: 0 });
+      iframe.dispatchEvent(new Event("load"));
+    }
+    await new Promise((r) => setTimeout(r, 120));
+    const lefts = {};
+    for (const id of ["c2", "c3"]) {
+      const pin = boardPins().find((p) => p.dataset.thread === id);
+      expect(pin, `a pin for ${id}`).toBeTruthy();
+      press(pin);
+      const popover = $("#board-comment-canvas-layer .comment-popover");
+      expect(popover.hasAttribute("open")).toBe(true);
+      lefts[id] = Number.parseFloat(popover.style.left);
+    }
+    return lefts;
+  }
+
+  it("a Board pin's popover follows the pin's click offset, not the element's box (CHR-1358)", async () => {
+    const lefts = await popoverLefts({ offset: { x: 0.1, y: 0.5 } }, { offset: { x: 0.9, y: 0.5 } });
+    expect(lefts.c3).toBeGreaterThan(lefts.c2);
+  });
+
+  it("pins stacked in an element's corner get their own popover spots, one pin step apart (CHR-1358)", async () => {
+    const lefts = await popoverLefts({}, {});
+    expect(lefts.c2 - lefts.c3).toBe(20); // the second pin sits one pin step (24 - 4) to the left of the first
+  });
+
   it("an SSE comments event refetches with one more request; a screen event refetches only for a screen with threads", async () => {
     seed();
     await openBoard();

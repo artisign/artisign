@@ -1,5 +1,5 @@
 {
-  "notes": "**CHR-1371 (awaiting Christian's approval).** Same mockup at **100 %**, panned. Frames keep their rendered size (792 × 504) and the 80 px gap; variant A runs under the nav card and tool bar, B (selected) runs past the right window edge. Nothing clips the frames; the floating cards sit on top (canvas layer below them in paint order). Pan with drag on empty canvas, Space+drag or trackpad, as on Screens; Fit returns to `mockup-canvas`.",
+  "notes": "**CHR-1371 (approved by Christian 2026-12-04).** Same mockup at **100 %**, panned. Frames keep their rendered size (792 × 504) and the 80 px gap; variant A runs under the nav card and tool bar, B (selected) runs past the right window edge. Nothing clips the frames; the floating cards sit on top (canvas layer below them in paint order). Pan with drag on empty canvas, Space+drag or trackpad, as on Screens; this zoom and pan are remembered for the mockup. Fit returns to `mockup-canvas`.",
   "tags": [
     "chr-1371",
     "chr-1357",

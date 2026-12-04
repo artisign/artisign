@@ -3171,6 +3171,7 @@ function syncVariantBar() {
   const freeLeft = (parseFloat(style.paddingLeft) || 0) + extra("--panel-left-extra");
   const freeWidth = Math.max(0, viewRect.width - freeLeft - (parseFloat(style.paddingRight) || 0) - extra("--panel-right-extra"));
   variantBarEl.style.setProperty("--bar-max", `${freeWidth}px`);
+  variantUI.refit(); // CHR-1365: the stage (all named, icon-only ancestors, folded path) is chosen by fit to this width
   const target = compare.isOn() ? compareViewEl.getBoundingClientRect() : screenHolderEl.getBoundingClientRect();
   const center = target.left + target.width / 2 - viewRect.left;
   variantBarEl.style.setProperty("--bar-center", `${clampBarCenter(center, variantBarEl.offsetWidth, freeLeft, freeLeft + freeWidth)}px`);

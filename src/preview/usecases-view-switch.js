@@ -32,6 +32,21 @@ export function viewCounts(casesCount, pools) {
   return { cases: casesCount, personas: pools.personas, world: pools.world, objects: pools.objects };
 }
 
+/** CHR-1365 — what the left column (nav card and tool bar end at 336px, plus a 16px gap) and the right column (the Agent bar, 264px from the window's edge, plus a 16px gap) keep from the centred switch. */
+export const SWITCH_LEFT_RESERVE = 352;
+export const SWITCH_RIGHT_RESERVE = 280;
+
+/**
+ * Whether the switch has to go compact: its full width does not fit symmetrically between the columns (it stays centred on the window, so the tighter side sets the room on both).
+ * @param {number} fullWidth the measured width of the switch with every label
+ * @param {number} windowWidth the width it is centred on
+ * @returns {boolean} false while either is unknown (0)
+ */
+export function switchNeedsCompact(fullWidth, windowWidth) {
+  if (!(fullWidth > 0) || !(windowWidth > 0)) return false;
+  return fullWidth > windowWidth - 2 * Math.max(SWITCH_LEFT_RESERVE, SWITCH_RIGHT_RESERVE);
+}
+
 /**
  * @param {{ parent: HTMLElement, before?: Node | null, onGo: (section: "cases" | "personas" | "world" | "objects") => void }} args `parent` is where the switch floats (the app shell: it centres on the window like the view tabs, not on the view); `before` puts it in the tab order right after the top bar
  */
@@ -63,6 +78,23 @@ export function createViewSwitch({ parent, before = null, onGo }) {
   const el = h("div", { class: "uc-view-switch-anchor", id: "uc-view-switch-anchor", hidden: true }, barEl);
   parent.insertBefore(el, before);
 
+  // CHR-1365 — compact: the selected view keeps icon, label and count, the others are their icon alone (name and count in the tooltip and the accessible name). Measured with every label, again on a change of counts or window width.
+  function layout() {
+    if (el.hidden) return;
+    barEl.classList.remove("is-compact");
+    const full = barEl.getBoundingClientRect().width;
+    const compact = switchNeedsCompact(full, parent.clientWidth || window.innerWidth);
+    barEl.classList.toggle("is-compact", compact);
+    for (const view of VIEWS) {
+      const tab = tabs[view.id];
+      // A tab that is its icon alone gets the shared tooltip with its name and count.
+      if (compact && tab.getAttribute("aria-selected") !== "true") tab.dataset.tooltip = tab.getAttribute("aria-label") ?? view.label;
+      else delete tab.dataset.tooltip;
+    }
+  }
+  window.addEventListener("resize", layout);
+  document.fonts?.ready?.then(layout); // the icon font changes the widths once loaded
+
   function select(id) {
     if (id === current) return; // the selected tab does nothing
     onGo(id);
@@ -86,6 +118,7 @@ export function createViewSwitch({ parent, before = null, onGo }) {
     /** @param {boolean} shown the Use Cases tab is on screen */
     setShown(shown) {
       el.hidden = !shown;
+      layout();
     },
     /** @param {{ section: string, counts: Record<string, number> }} state */
     update({ section, counts }) {
@@ -99,6 +132,7 @@ export function createViewSwitch({ parent, before = null, onGo }) {
         tabs[view.id].setAttribute("aria-label", `${view.label}, ${count}`);
         countEls[view.id].textContent = formatCount(count);
       }
+      layout();
     },
   };
 }

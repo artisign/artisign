@@ -117,5 +117,5 @@ export function scopedDimensionCell({ dimension, head, holders, counts, noun }) 
 
 /** `uc-trait-chip` (`any`, `warning`): a dimension's name and a value, as the pool cards show a trait. */
 export function traitPill(dimensionName, value, variant = "") {
-  return h("span", { class: `uc-pool-trait${variant ? ` is-${variant}` : ""}` }, dimensionName ? h("span", { class: "uc-pool-trait-dim" }, dimensionName) : null, h("span", null, value));
+  return h("span", { class: `uc-pool-trait${variant ? ` is-${variant}` : ""}` }, dimensionName ? h("span", { class: "uc-pool-trait-dim" }, dimensionName) : null, h("span", { class: "uc-pool-trait-value" }, value));
 }

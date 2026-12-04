@@ -112,8 +112,10 @@
 .uc-cstc-members {
   flex: 1;
   display: flex;
+  flex-wrap: wrap; /* the summary drops under the faces when it does not fit beside them (CHR-1362) */
   align-items: center;
-  gap: var(--space-md);
+  align-content: center;
+  gap: var(--space-xs) var(--space-md);
   min-width: 0;
   font-size: var(--ui-xs);
   color: var(--chrome-text-secondary);
@@ -127,16 +129,30 @@
 }
 
 .uc-cstc-more {
-  margin-left: var(--space-2xs);
+  position: relative;
+  z-index: 1; /* above the name button's stretched ::after, so its title (the hidden members) can be reached */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--space-2xs);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  box-shadow: 0 0 0 1.5px var(--chrome-raised);
   font-size: var(--ui-2xs);
-  color: var(--chrome-text-tertiary);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--chrome-text-secondary);
+  white-space: nowrap; /* `uc-avatar` more-sm (CHR-1362) */
 }
 
 .uc-cstc-summary {
+  flex: 1 1 auto;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: break-word;
 }
 
 .uc-cstc .uc-avatar[data-kind="unknown"] {
@@ -146,6 +162,7 @@
 /* ---- The tables (`uc-pool-section` table, `uc-pool-row`) ---- */
 
 .uc-ps-table {
+  container: uc-ps-table / inline-size; /* the rows stack by the table's own width (CHR-1362) */
   overflow-x: auto;
   border-radius: var(--radius-frame);
   background: var(--chrome-raised);
@@ -254,6 +271,114 @@
 
 .uc-ps-table .uc-orphan-note .icon {
   font-size: var(--size-icon-xs);
+}
+
+/* A table narrower than 600px (`uc-pool-row` stacked / stacked-warning): the head row is gone. Line 1: the name and the type (or the label and the inverse label), the
+   second one right-aligned. Line 2: the id, the traits and the data object, item by item. A table cell keeps `anywhere`, so a long snake_case name still breaks. */
+@container uc-ps-table (width < 600px) {
+  .uc-ps-table table,
+  .uc-ps-table tbody {
+    display: block;
+  }
+
+  .uc-ps-table thead {
+    display: none;
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: var(--space-2xs) var(--space-lg);
+    min-height: 0;
+    padding: var(--space-sm) var(--space-lg);
+    border-top: 1px solid var(--chrome-border);
+    font-size: var(--ui-xs);
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row::after {
+    content: "";
+    order: 2;
+    flex: 0 0 100%;
+    height: 0; /* the line break between the two lines */
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > th,
+  .uc-ps-table tbody tr.uc-pool-row > td {
+    padding: 0;
+    border-top: 0;
+    background: none;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > th {
+    position: static;
+    flex: 1 1 0;
+    order: 0;
+    max-width: none;
+    font-size: var(--ui-sm);
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > td:nth-child(2) {
+    flex: none;
+    order: 1;
+    max-width: 50%;
+    text-align: right;
+    color: var(--chrome-text-tertiary);
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > td:nth-child(n + 3) {
+    order: 3;
+    flex: 0 1 auto;
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > td.uc-mono {
+    max-width: 100%;
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > td:last-child::before {
+    content: attr(data-label) " "; /* the head row that named this cell is gone */
+    color: var(--chrome-text-tertiary);
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > td > .uc-mono {
+    display: inline-block; /* a long mono id stays inside its cell and ends in an ellipsis */
+    max-width: 100%;
+    vertical-align: bottom;
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row .uc-orphan-note {
+    max-width: 100%;
+    min-width: 0;
+    flex-wrap: wrap;
+    overflow-wrap: anywhere; /* a missing data object's long id wraps inside its cell */
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row > td:has(> .uc-muted:only-child),
+  .uc-ps-table tbody tr.uc-pool-row > td:has(> .uc-pool-traits > .uc-muted:only-child),
+  .uc-ps-table tbody tr.uc-pool-row > td:has(> .uc-mono > .uc-muted:only-child) {
+    display: none; /* an empty cell says nothing in the stacked row; the head row that explained it is gone */
+  }
+
+  .uc-ps-table .uc-pool-traits {
+    min-width: 0;
+  }
+
+  .uc-ps-table tbody tr.uc-pool-row.has-warning {
+    background: var(--chrome-warning-subtle);
+  }
+
+  .uc-ps-table tbody tr.is-warning-row {
+    display: block;
+    background: var(--chrome-warning-subtle);
+  }
+
+  .uc-ps-table tbody tr.is-warning-row td {
+    display: block;
+    padding: 0 var(--space-lg) var(--space-sm);
+    overflow-wrap: anywhere;
+  }
 }
 
 /* ---- The empty guide (`usecases-world-empty`) ---- */

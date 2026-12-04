@@ -33,7 +33,8 @@ export function memberOf(id, { world, pool }) {
   return { id, name: id, unknown: true, art: h("span", { class: "uc-avatar", dataset: { size: "sm", kind: "unknown", orphan: "participant" }, title: `${id} is neither a persona nor an entity` }, initials(id), hiddenNote("neither a persona nor an entity")) };
 }
 
-const MEMBER_FACES = 6;
+/** At most four faces, then one `+N` pill (CHR-1362, design `uc-avatar more-sm`); the members it hides are in its title. */
+const MEMBER_FACES = 4;
 
 /** `uc-constellation-card` (`pool`, `pool-generated`, `pool-warning`): name, id, traits, the members' faces with the counts, the warnings; the name opens the dialog. */
 export function constellationCard(constellation, { world, pool, warnings, onEdit }) {
@@ -54,7 +55,7 @@ export function constellationCard(constellation, { world, pool, warnings, onEdit
     h(
       "div",
       { class: "uc-cstc-members" },
-      h("span", { class: "uc-cstc-faces" }, members.slice(0, MEMBER_FACES).map((m) => m.art), members.length > MEMBER_FACES ? h("span", { class: "uc-cstc-more" }, `+${members.length - MEMBER_FACES}`) : null),
+      h("span", { class: "uc-cstc-faces" }, members.slice(0, MEMBER_FACES).map((m) => m.art), members.length > MEMBER_FACES ? h("span", { class: "uc-cstc-more", title: members.slice(MEMBER_FACES).map((m) => m.name).join(", ") }, `+${members.length - MEMBER_FACES}`) : null),
       h("span", { class: "uc-cstc-summary" }, relationships.length === 0 ? "No relationships yet. Add who takes part." : `${plural(members.length, "member")}, ${plural(relationships.length, "relationship")}`),
     ),
     warnings.length > 0 ? h("p", { class: "uc-pool-card-warning", role: "note" }, icon("warning"), warnings.join(" ")) : null,
@@ -81,7 +82,7 @@ function objectCell(entity, pool) {
 function poolTable({ label, columns, rows }) {
   const body = rows.flatMap((row) => {
     const warnId = row.warnings.length > 0 ? `uc-ps-warn-${label.replaceAll(" ", "-").toLowerCase()}-${row.id}` : null;
-    const main = h("tr", { class: `uc-pool-row${warnId ? " has-warning" : ""}`, dataset: { id: row.id } }, h("th", { scope: "row" }, row.header(warnId)), row.cells.map((cell, i) => h("td", { class: i === row.mono ? "uc-mono" : null, title: i === row.mono && typeof cell === "string" ? cell : null }, cell)));
+    const main = h("tr", { class: `uc-pool-row${warnId ? " has-warning" : ""}`, dataset: { id: row.id } }, h("th", { scope: "row" }, row.header(warnId)), row.cells.map((cell, i) => h("td", { class: i === row.mono ? "uc-mono" : null, title: i === row.mono && typeof cell === "string" ? cell : null, dataset: i === row.cells.length - 1 ? { label: columns[columns.length - 1] } : null }, cell)));
     return warnId ? [main, h("tr", { class: "uc-pool-row is-warning-row", dataset: { warningFor: row.id } }, h("td", { colspan: String(columns.length), id: warnId }, icon("warning"), row.warnings.join(" ")))] : [main];
   });
   return h("div", { class: "uc-ps-table", role: "region", "aria-label": label, tabindex: "0" }, h("table", null, h("thead", null, h("tr", null, columns.map((c) => h("th", { scope: "col" }, c)))), h("tbody", null, body)));

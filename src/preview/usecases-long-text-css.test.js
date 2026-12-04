@@ -18,9 +18,9 @@ function rule(css, selector) {
 describe("card titles and chips wrap", () => {
   it("lets a persona, constellation or data object name wrap, with the avatar or icon on its first line", () => {
     expect(rule(style, ".uc-persona-open")).toMatch(/white-space:\s*normal/);
-    expect(rule(style, ".uc-persona-open")).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(rule(style, ".uc-persona-open")).toMatch(/overflow-wrap:\s*break-word/); // CHR-1362: word boundaries, never `anywhere` in a flex row
     expect(rule(style, ".uc-pool-card-head")).toMatch(/align-items:\s*flex-start/);
-    expect(rule(style, ".uc-object-name")).toMatch(/overflow-wrap:\s*anywhere/);
+    expect(rule(style, ".uc-object-name")).toMatch(/overflow-wrap:\s*break-word/);
     expect(rule(style, ".uc-object-name")).not.toMatch(/nowrap|ellipsis/);
     expect(rule(style, ".uc-object-head")).toMatch(/align-items:\s*flex-start/);
     expect(style).not.toMatch(/\.uc-pool-card\.is-generated \.uc-persona-open\s*\{/); // no line clamp any more
@@ -31,14 +31,14 @@ describe("card titles and chips wrap", () => {
     expect(rule(style, ".uc-object-code")).toMatch(/text-overflow:\s*ellipsis/);
   });
 
-  it("wraps a trait chip's value on the first baseline, the dimension label on one line", () => {
+  it("wraps a trait chip's value on the first baseline, the dimension label at spaces", () => {
     const chip = rule(style, ".uc-pool-trait");
     expect(chip).toMatch(/align-items:\s*baseline/);
     expect(chip).toMatch(/max-width:\s*100%/);
     expect(chip).toMatch(/min-width:\s*0/);
     expect(chip).toMatch(/border-radius:\s*var\(--radius-md\)/);
     expect(chip).not.toMatch(/white-space:\s*nowrap/);
-    expect(rule(style, ".uc-pool-trait-dim")).toMatch(/white-space:\s*nowrap/);
+    expect(rule(style, ".uc-pool-trait-dim")).not.toMatch(/white-space:\s*nowrap/); // CHR-1362: the label may wrap at spaces
   });
 
   it("wraps chips as a whole, and shortens a value chip's label only when that chip alone is wider than its cell", () => {

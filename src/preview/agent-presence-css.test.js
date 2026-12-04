@@ -44,7 +44,7 @@ describe("the avatar layers of the views (CHR-1345)", () => {
     expect(rule(".agent-clip")).toContain("overflow: hidden;");
     expect(rule(".agent-clip")).toContain("pointer-events: none;");
     expect(rule(".agent-clip[hidden]")).toContain("display: none;");
-    expect(rule("#mockup-agent-clip")).toContain("inset: var(--shell-top) calc(var(--reserve-right) + var(--panel-right-extra, 0px)) var(--shell-bottom) var(--reserve-left);");
+    expect(rule("#mockup-agent-clip")).toContain("inset: 0;"); // the whole window under the cards, like the free canvas it sits over (CHR-1357)
     expect(rule("#design-system-agent-clip")).toContain("top: var(--shell-top);");
     expect(rule("#usecases-agent-clip")).toContain("inset: 0;");
   });

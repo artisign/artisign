@@ -5,7 +5,7 @@
 // elements — but layout (clientWidth/scrollWidth) is stubbed since jsdom
 // never actually lays anything out. Mirrors the applyCanvas/fitScale split.
 import { describe, it, expect } from "vitest";
-import { applyMockupZoom } from "./mockup-zoom.js";
+import { applyMockupZoom, applyMockupCanvas } from "./mockup-zoom.js";
 
 /** Builds a paneEl > wrapperEl > columnsEl chain with stubbed layout sizes. */
 function setup({ paneW, paneH, columnsW, columnsH }) {
@@ -152,5 +152,58 @@ describe("applyMockupZoom", () => {
       expect(wrapperEl.style.width, `zoom ${zoom}`).toBe(`${2000 * zoom}px`);
       expect(columnsEl.style.transform, `zoom ${zoom}`).toBe(`scale(${zoom})`);
     }
+  });
+});
+
+
+/** A pane > holder > row chain like mockup-view.js renders, with the pane's and the row's layout sizes stubbed. */
+function canvasSetup({ paneW, paneH, rowW, rowH }) {
+  const paneEl = document.createElement("div");
+  Object.defineProperty(paneEl, "clientWidth", { value: paneW });
+  Object.defineProperty(paneEl, "clientHeight", { value: paneH });
+  const holderEl = document.createElement("div");
+  holderEl.className = "mockup-columns-wrap";
+  const rowEl = document.createElement("div");
+  rowEl.className = "mockup-columns";
+  Object.defineProperty(rowEl, "offsetWidth", { value: rowW });
+  Object.defineProperty(rowEl, "offsetHeight", { value: rowH });
+  holderEl.appendChild(rowEl);
+  paneEl.appendChild(holderEl);
+  return { paneEl, holderEl };
+}
+
+describe("applyMockupCanvas (CHR-1357)", () => {
+  const insets = { left: 100, right: 100, top: 50, bottom: 50 };
+
+  it("does nothing while no row is rendered", () => {
+    expect(applyMockupCanvas({ paneEl: document.createElement("div"), zoom: "fit" })).toBeNull();
+  });
+
+  it("sizes the holder to the row's own box and fits it into the free area, centred like a screen", () => {
+    const { paneEl, holderEl } = canvasSetup({ paneW: 1000, paneH: 800, rowW: 1600, rowH: 400 });
+    const applied = applyMockupCanvas({ paneEl, zoom: "fit", topInset: 30, insets });
+    // free area 800 x (800 - 100 - 30) = 800 x 670 -> width limits the fit
+    expect(holderEl.style.width).toBe("1600px");
+    expect(holderEl.style.height).toBe("400px");
+    expect(holderEl.style.transform).toBe("scale(0.5)");
+    expect(holderEl.style.getPropertyValue("--zoom")).toBe("0.5");
+    expect(holderEl.style.left).toBe("100px");
+    expect(holderEl.style.top).toBe("315px"); // 50 + 30 + (670 - 200) / 2
+    expect(applied).toMatchObject({ width: 1600, height: 400 });
+  });
+
+  it("never clips: a row wider than the pane at a fixed zoom keeps its full box and scrolls", () => {
+    const { paneEl, holderEl } = canvasSetup({ paneW: 500, paneH: 500, rowW: 2000, rowH: 300 });
+    applyMockupCanvas({ paneEl, zoom: 1, insets });
+    expect(holderEl.style.width).toBe("2000px");
+    expect(holderEl.style.left).toBe("100px"); // an overflowing axis starts at the free area's edge and scrolls
+    expect(paneEl.style.getPropertyValue("--room-w")).toBe("2200px"); // far edge + the right inset: scroll room under the cards
+  });
+
+  it("moves a row that fits by the pan offset, kept inside the pane", () => {
+    const { paneEl, holderEl } = canvasSetup({ paneW: 1000, paneH: 800, rowW: 400, rowH: 200 });
+    const applied = applyMockupCanvas({ paneEl, zoom: 1, insets, pan: { x: 40, y: -10 } });
+    expect(holderEl.style.left).toBe("340px"); // centred at 100 + (800 - 400) / 2, plus 40
+    expect(applied?.pan).toEqual({ x: 40, y: -10 });
   });
 });

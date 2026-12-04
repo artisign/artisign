@@ -554,7 +554,8 @@ const MIN_CLUSTER_TILE_SCALE = 0.2;
 /** Tiles per depth level of an expanded cluster before the rest fold into a "+N more" tile. */
 export const MAX_TILES_PER_DEPTH = 8;
 const FRAME_PAD = 24;
-const FRAME_HEADER = 40;
+/** The card's header zone above its main screen, board px: the label lives in it (design `board-cluster`). A plain tile's card (style.css `.board-tile::before`) reaches the same 40px above the tile, so a cluster's frame and a plain tile's card start on one line. */
+export const FRAME_HEADER = 40;
 const FRAME_MIN_WIDTH = 220;
 const THUMB_ROW = 36;
 const TILE_GAP = 28;
@@ -698,10 +699,10 @@ function layoutTile(screen, x, y, sizes, scale) {
 
 function collapsedBlock(cluster, sizes) {
   const main = screenSize(sizes, cluster.root);
-  const above = tileAboveExtent();
   const width = Math.max(FRAME_MIN_WIDTH, main.width + FRAME_PAD * 2);
   const others = cluster.variants;
-  const height = FRAME_HEADER + above + main.height + (others.length > 0 ? 12 + THUMB_ROW : 0) + FRAME_PAD;
+  // Measured from the main tile's top, like a plain tile's height: the header zone sits above that line (the row's top edge is the tile top for every item, CHR-1366).
+  const height = main.height + (others.length > 0 ? 12 + THUMB_ROW : 0) + FRAME_PAD;
   return {
     width,
     height,
@@ -712,15 +713,15 @@ function collapsedBlock(cluster, sizes) {
         size: cluster.size,
         depth: cluster.depth,
         x,
-        y,
+        y: y - FRAME_HEADER,
         width,
-        height,
+        height: FRAME_HEADER + height,
         headerHeight: FRAME_HEADER,
         members: cluster.members.map((m) => m.screen),
         thumbs: others.slice(0, MAX_THUMBS).map((m) => ({ screen: m.screen, kind: m.kind, deeper: m.depth >= 2 })),
         moreThumbs: Math.max(0, others.length - MAX_THUMBS),
       });
-      out.tiles.push(layoutTile(cluster.root, x + (width - main.width) / 2, y + FRAME_HEADER + above, sizes, 1));
+      out.tiles.push(layoutTile(cluster.root, x + (width - main.width) / 2, y, sizes, 1));
     },
   };
 }
@@ -759,8 +760,8 @@ function expandedBlock(cluster, sizes) {
   });
   const innerWidth = Math.max(...laid.map((r) => r.width));
   const width = Math.max(FRAME_MIN_WIDTH, innerWidth + FRAME_PAD * 2);
-  // The first row sits below the header and the main screen's label; each row has its members' captions below it.
-  const height = FRAME_HEADER + tileAboveExtent() + laid.reduce((sum, r) => sum + r.height + CAPTION_ROOM, 0);
+  // Measured from the first row's top (the row's top edge, as for a plain tile); the header zone with the main screen's label sits above it. Each row has its members' captions below it.
+  const height = laid.reduce((sum, r) => sum + r.height + CAPTION_ROOM, 0);
   return {
     width,
     height,
@@ -771,15 +772,15 @@ function expandedBlock(cluster, sizes) {
         size: cluster.size,
         depth: cluster.depth,
         x,
-        y,
+        y: y - FRAME_HEADER,
         width,
-        height,
+        height: FRAME_HEADER + height,
         headerHeight: FRAME_HEADER,
         members: cluster.members.map((m) => m.screen),
         thumbs: [],
         moreThumbs: 0,
       });
-      let cy = y + FRAME_HEADER + tileAboveExtent();
+      let cy = y;
       for (const { row, height: rowHeight } of laid) {
         let cx = x + FRAME_PAD;
         for (const member of row.tiles) {

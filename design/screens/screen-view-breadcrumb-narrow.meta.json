@@ -1,0 +1,10 @@
+{
+  "notes": "**CHR-1368, narrow stage, current crumb popover open.** 1024 window, both cards open: free width 376px; the medium stage would need 584px, the narrow stage needs 315px. The 1100 window (452px) is narrow too.\n\n- All ancestors fold into one path crumb (`crumb` `path`: `more_horiz` + caret, `aria-label` \\\"Path: home, home-empty\\\"). Its popover lists the ancestors from the root down, one row each; a click opens that screen.\n- The current crumb keeps its name (here `…eet-import-orders`).\n- The kind and depth chips move into the current crumb's popover, as its first row (`crumb-pop-meta`: `Overlay`, `Depth 2`), above the sibling list.\n- Back becomes icon-only (`float-icon-btn`, `arrow_back`, `aria-label` and `title` \\\"Back to home\\\").\n- Single | Compare becomes icon-only (`rectangle` / `view_column_2`), 68px; each segment keeps its text visually hidden and a tooltip.\n- The popover aligns with the left edge of the crumb that opened it and stays inside the free width.\n- The frame's stand-in is not scaled to the narrower frame; only the chrome matters here.\n\nStages and collapse order: tag note `chr-1365`.",
+  "tags": [
+    "chr-1368",
+    "chr-1365",
+    "view"
+  ],
+  "variant_of": "screen-view-variant-breadcrumb",
+  "variant_kind": "state"
+}

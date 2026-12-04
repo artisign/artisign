@@ -1,8 +1,10 @@
 {
-  "notes": "CHR-1367 (for CHR-1362). The use case header card in a 1100px window: the header is 736px wide, below the 760px threshold, so it uses `uc-case-header` `narrow`. Spec: tag note `chr-1362`.\n\n- **Row 1:** crumb, title (one line, ellipsis) and actions; the actions never move.\n- **Row 2:** status and tag chips, wrapping chip by chip.\n- **Band:** 2 × 2 brief cells instead of 4 in a row. Below about 440px header width the band becomes one column (not drawn; the app reaches it only with the panes unfolded in a very narrow window).\n- The flow canvas below is unchanged; it pans under the floating Agent panel as before.",
+  "notes": "CHR-1367 (for CHR-1362). The use case header card in a 1100px window: the header is 736px wide, below the 760px threshold, so it uses `uc-case-header` `narrow`. Spec: tag note `chr-1362`.\n\n- **Row 1:** crumb, title (one line, ellipsis) and actions; the actions never move.\n- **Row 2:** status and tag chips, wrapping chip by chip.\n- **Band:** 2 × 2 brief cells instead of 4 in a row. Below about 440px header width the band becomes one column (not drawn; the app reaches it only with the panes unfolded in a very narrow window).\n- The flow canvas below is unchanged; it pans under the floating Agent panel as before.\n- **View switch (CHR-1368).** The full switch does not fit centred between the tool bar and the Agent bar at 1100, so the unselected views are `sub-view-tab` `icon` (name and count in `aria-label` and `title`); the selected view keeps label and count. Rule: tag note `chr-1365`, section 7.",
   "tags": [
     "chr-1367",
-    "chr-1362"
+    "chr-1362",
+    "chr-1368",
+    "chr-1365"
   ],
   "variant_of": "usecases-storyboard",
   "variant_kind": "state"

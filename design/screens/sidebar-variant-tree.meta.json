@@ -9,7 +9,9 @@
     "chr-739",
     "CHR-905",
     "CHR-909",
-    "chr-1068"
+    "chr-1068",
+    "chr-1370",
+    "chr-1360"
   ],
   "variant_of": "app-shell",
   "variant_kind": "state"

@@ -7909,6 +7909,11 @@ body.is-panel-resizing {
   cursor: pointer;
 }
 
+/* Root chevron (CHR-1374): centred 10.5px from the list edge, as in design `tree-row`. */
+.screen-item-row[data-depth="0"] > .screen-item-toggle {
+  left: 2.5px;
+}
+
 .screen-item-row[data-depth]:not([data-depth="0"]) > .screen-item-toggle {
   /* Gutter chevron (CHR-1360): a 24px hit area centred on the 14px glyph, centred 10px right of the guide. Leaves get no chevron and no placeholder. */
   top: 2px;

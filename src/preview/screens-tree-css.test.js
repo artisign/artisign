@@ -47,4 +47,8 @@ describe("screen tree: gutter chevron for nested rows with children", () => {
     expect(toggle).toMatch(/width:\s*24px/);
     expect(toggle).toMatch(/height:\s*24px/);
   });
+
+  it("the root chevron is centred 10.5px from the list edge (left 2.5px of a 16px box)", () => {
+    expect(rule('.screen-item-row[data-depth="0"] > .screen-item-toggle')).toMatch(/left:\s*2\.5px/);
+  });
 });

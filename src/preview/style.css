@@ -118,6 +118,8 @@
   --size-field-lg: 32px;
   --size-tag: 17px;
   --size-nav-card: 256px;
+  --size-uc-pool-card-min: 200px; /* CHR-1362: the narrowest persona or constellation card; the pool shows fewer columns before a card gets thinner */
+  --size-uc-object-card-min: 240px; /* the narrowest data object card */
   --size-agent-bar: 248px;
   --size-dot-grid: 22px;
   --size-presence: 20px;
@@ -12018,8 +12020,9 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-header-row {
   display: flex;
+  flex-wrap: wrap; /* the actions drop under the title when they do not fit (CHR-1362) */
   align-items: center;
-  gap: var(--space-pad);
+  gap: var(--space-md) var(--space-pad);
   min-width: 0;
 }
 
@@ -12036,9 +12039,13 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-actions {
   display: inline-flex;
+  flex-wrap: wrap; /* the buttons wrap among themselves before they leave the header (CHR-1362) */
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-md);
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-left: auto;
 }
 
 .uc-pool-sub {
@@ -12273,13 +12280,17 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 }
 
 .uc-pool-grid {
+  --card-min: var(--size-uc-pool-card-min);
+  --grid-gap: var(--space-lg);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-lg);
+  /* At most three columns, never a card below its minimum: a narrower pool shows fewer columns (CHR-1362, tag chr-1362). */
+  grid-template-columns: repeat(auto-fill, minmax(max(var(--card-min), (100% - 2 * var(--grid-gap)) / 3), 1fr));
+  gap: var(--grid-gap);
   margin-top: var(--space-md);
 }
 
 .uc-pool-card {
+  container: uc-pool-card / inline-size; /* the trait chips stack by the card's own width (CHR-1362) */
   position: relative;
   display: flex;
   flex-direction: column;
@@ -12331,7 +12342,7 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   align-items: baseline;
   gap: var(--space-xs);
   min-width: 0;
-  overflow-wrap: anywhere; /* a long name wraps, never clipped (CHR-1325) */
+  overflow-wrap: break-word; /* a long name wraps at word boundaries, never clipped; `anywhere` would let the flex row squeeze it (CHR-1325, CHR-1362) */
   margin: 0;
   font-size: var(--ui-md, 14px);
   font-weight: 600;
@@ -12349,7 +12360,7 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   text-align: left;
   cursor: pointer;
   white-space: normal;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .uc-persona-open::after {
@@ -12403,13 +12414,45 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
   color: var(--chrome-text);
   font-size: var(--ui-chip);
   line-height: 1.3;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  overflow-wrap: break-word;
 }
 
+/* Side by side: the label may wrap at spaces only (its min-content is its longest word: no `min-width: 0`, no break-word), the value wraps at word boundaries (CHR-1362). */
 .uc-pool-trait-dim {
-  flex: none;
+  flex: 0 1 auto;
   color: var(--chrome-text-tertiary);
-  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+.uc-pool-trait-value {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+
+/* A card narrower than 240px: label on its own line (small, tertiary), the value under it (`uc-trait-chip` stacked / any-stacked). */
+@container uc-pool-card (width < 240px) {
+  .uc-pool-trait {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    padding: 3px 7px var(--space-2xs);
+  }
+
+  .uc-pool-trait-dim {
+    max-width: 100%;
+    font-size: var(--ui-2xs);
+    line-height: 13px;
+  }
+
+  .uc-pool-trait-value {
+    max-width: 100%;
+  }
+
+  .uc-pool-trait.is-any {
+    padding: 2px 6px 1px;
+  }
 }
 
 .uc-pool-trait.is-any {
@@ -12452,19 +12495,25 @@ body:has(#settings-menu:is(:popover-open, [data-open])) .update-toast {
 
 .uc-pool-card-usage {
   display: flex;
+  flex-wrap: wrap; /* the Generated chip drops to its own line before the count is squeezed (CHR-1362) */
   align-items: center;
-  gap: var(--space-xs);
+  gap: var(--space-sm) var(--space-xs);
+  min-width: 0;
   font-size: var(--ui-2xs);
   color: var(--chrome-text-tertiary);
 }
 
 .uc-pool-card-usage .icon {
+  flex: none;
   font-size: var(--size-icon-xs);
 }
 
 .uc-pool-card-usage-text {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap; /* the count stays on one line; it ends in an ellipsis before it breaks word by word */
 }
 
 .uc-pool-generated {
@@ -12855,9 +12904,11 @@ dialog.uc-float-dialog {
 }
 
 .uc-object-grid {
+  --card-min: var(--size-uc-object-card-min);
+  --grid-gap: var(--space-lg);
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-lg);
+  grid-template-columns: repeat(auto-fill, minmax(max(var(--card-min), (100% - var(--grid-gap)) / 2), 1fr)); /* at most two columns, never below 240px (CHR-1362) */
+  gap: var(--grid-gap);
   align-items: stretch; /* the cards of a row share the tallest height (CHR-1325) */
 }
 
@@ -12877,6 +12928,7 @@ dialog.uc-float-dialog {
 
 /* `uc-object-card` */
 .uc-object-card {
+  container: uc-object-card / inline-size; /* the field table stacks by the card's own width (CHR-1362) */
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -12918,7 +12970,7 @@ dialog.uc-float-dialog {
   margin: 0;
   font-size: var(--ui-md, 14px);
   font-weight: 600;
-  overflow-wrap: anywhere; /* the name wraps (CHR-1325); the mono id below keeps one line */
+  overflow-wrap: break-word; /* the name wraps at word boundaries (CHR-1325, CHR-1362); the mono id below keeps one line */
 }
 
 .uc-object-code {
@@ -13006,6 +13058,51 @@ dialog.uc-float-dialog {
 
 .uc-object-none {
   color: var(--chrome-text-tertiary);
+}
+
+/* A data object card narrower than 360px (`uc-pool-row` stacked): name and type on line 1 (the type right-aligned), the example on line 2 on one line with an ellipsis; the head row is gone. */
+@container uc-object-card (width < 360px) {
+  .uc-object-table,
+  .uc-object-table tbody {
+    display: block;
+  }
+
+  .uc-object-table thead {
+    display: none;
+  }
+
+  .uc-object-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-md);
+    row-gap: var(--space-2xs);
+    align-items: baseline;
+    padding: var(--space-sm) var(--space-lg);
+    border-top: 1px solid var(--chrome-border);
+  }
+
+  .uc-object-table tbody th,
+  .uc-object-table tbody td {
+    min-width: 0;
+    padding: 0;
+    border-top: 0;
+  }
+
+  .uc-object-table .uc-object-type {
+    max-width: 14em;
+    font-size: var(--ui-xs);
+    color: var(--chrome-text-tertiary);
+    text-align: right;
+    overflow-wrap: break-word;
+  }
+
+  .uc-object-table .uc-object-example {
+    grid-column: 1 / -1;
+  }
+
+  .uc-object-table tbody td.uc-object-none {
+    grid-column: 1 / -1;
+  }
 }
 
 /* The object dialog: 760px wide; field rows are name, type, values or target, example and remove. */

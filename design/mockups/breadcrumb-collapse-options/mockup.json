@@ -1,0 +1,31 @@
+{
+  "variants": [
+    {
+      "id": "stages-by-fit",
+      "title": "A · Stage chosen by fit",
+      "description": "CHR-1368 question 1, option A: the pill takes the first stage whose measured width fits the free space."
+    },
+    {
+      "id": "stages-fixed-px",
+      "title": "B · Fixed breakpoints 786 / 584px",
+      "description": "CHR-1368 question 1, option B: the stage switches at fixed free widths, whatever the names."
+    },
+    {
+      "id": "compare-icons-in-pill",
+      "title": "C · Narrow: Single | Compare as icons in the pill",
+      "description": "CHR-1368 question 2, option C: Compare on; the view toggle stays in the pill as two icon buttons. Points are Artisign comments on c-view-toggle, c-view-compare and c-crumb-current."
+    },
+    {
+      "id": "compare-in-popover",
+      "title": "D · Narrow: Single | Compare in the popover",
+      "description": "CHR-1368 question 2, option D: Compare on; the view toggle moves into the current crumb's popover as a View row. Popover closed and open. Points are Artisign comments on d-view-row, d-pill-end and d-crumb-current."
+    }
+  ],
+  "title": "Breadcrumb pill: collapse options (CHR-1368)",
+  "description": "Decided by Christian 2026-12-04, kept as history. Question 1, how the pill picks its stage: A stages-by-fit (B stages-fixed-px rejected). Question 2, where Single | Compare goes in the Narrow stage: C compare-icons-in-pill (D compare-in-popover rejected). The differences are explained in Artisign comments on the variants. Spec: tag note chr-1365.",
+  "tags": [
+    "chr-1368",
+    "chr-1365",
+    "screen-view"
+  ]
+}

@@ -3,19 +3,19 @@
     {
       "id": "chevron-in-gutter",
       "title": "Option 1 · Chevron in the gutter (recommended)",
-      "description": "CHR-1370: only rows with children get a chevron, hung left in the gutter; leaves, siblings and Mockups rows keep their x."
+      "description": "CHR-1370 option 1 (recommended): only rows with children get a chevron, hung left in the gutter. Points are Artisign comments on n-delete-chevron, n-profile and m-a."
     },
     {
       "id": "fixed-chevron-column",
       "title": "Option 2 · Fixed chevron column (PR #314)",
-      "description": "CHR-1370: every nested row reserves a 26 px chevron column; leaves and Mockups rows move 16 px right."
+      "description": "CHR-1370 option 2 (PR #314): every nested row reserves a 26 px chevron column. Points are Artisign comments on n-delete-chevron, n-profile and m-a."
     }
   ],
+  "title": "Nested tree rows: chevron options (CHR-1370)",
+  "description": "Open question for Christian: where the chevron of a nested row with children goes. Same sample tree (levels 1–3, a nested branch next to nested leaves, plus a Mockups variant list). chevron-in-gutter: chevron hangs left in the gutter, leaves, siblings and Mockups rows keep their x (recommended, drawn in screen-tree-nested). fixed-chevron-column: PR #314's approach, every nested row reserves a 26 px column. The differences are explained in Artisign comments on the variants.",
   "tags": [
     "chr-1370",
     "chr-1360",
     "shell"
-  ],
-  "title": "Nested tree rows: chevron options (CHR-1370)",
-  "description": "Open question for Christian: where the chevron of a nested row with children goes. Same sample tree (levels 1–3, a nested branch next to nested leaves, plus a Mockups variant list), annotated. chevron-in-gutter: chevron hangs left in the gutter, leaves, siblings and Mockups rows keep their x (recommended, drawn in screen-tree-nested). fixed-chevron-column: PR #314's approach, every nested row reserves a 26 px column, so leaves and Mockups rows move 16 px right."
+  ]
 }

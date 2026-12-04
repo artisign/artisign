@@ -9,7 +9,7 @@ import { setMarkdown } from "./markdown.js";
  * @param {{ name: string, title?: string, description?: string, variants: { id: string, title: string, description?: string }[] }} mockup
  * @param {{
  *   fetchRenderFor: (variantId: string) => Promise<{ ok: true, html: string } | { ok: false, message: string }>,
- *   onColumnMeasured?: (variantId: string) => void,
+ *   onColumnMeasured?: (variantId: string, settled: boolean) => void,
  *   onFrameLoad?: (variantId: string, iframe: HTMLIFrameElement) => void,
  *   onSelect?: (variantId: string) => void,
  * }} deps `onColumnMeasured` fires once per column, each time its iframe's
@@ -164,7 +164,8 @@ function renderColumn(variant, index, mockupTitle, fetchRenderFor, onColumnMeasu
   column.appendChild(errorEl);
 
   // onFitted fires once BOTH dimensions are final (see iframe-fit.js) — only then is the row's size trustworthy.
-  const iframe = createFittingIframe(() => onColumnMeasured?.(variant.id));
+  // `settled` is true once the variant's markup is in: the empty frame's own first load is no measurement.
+  const iframe = createFittingIframe(() => onColumnMeasured?.(variant.id, iframe.hasAttribute("srcdoc")));
   iframe.className = "mockup-column-frame";
   iframe.addEventListener("load", () => onFrameLoad?.(variant.id, iframe));
   column.appendChild(iframe);
@@ -175,7 +176,7 @@ function renderColumn(variant, index, mockupTitle, fetchRenderFor, onColumnMeasu
     } else {
       errorEl.textContent = result.message;
       errorEl.hidden = false;
-      onColumnMeasured?.(variant.id); // a failed variant has no frame to wait for
+      onColumnMeasured?.(variant.id, true); // a failed variant has no frame to wait for
     }
   });
 

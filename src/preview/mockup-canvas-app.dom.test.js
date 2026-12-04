@@ -22,6 +22,8 @@ const storageStub = {
 };
 
 let restoreLayout = () => {};
+/** Holds back the renders of a mockup (by name) until its promise resolves. @type {Map<string, Promise<void>>} */
+let renderGates = new Map();
 let threadData;
 let posts;
 let commentQueries;
@@ -54,6 +56,9 @@ function stubDaemon() {
       return json(threadData);
     }
     if (path === "/api/tools/get_screen") return json({ nodes: [] });
+    if (path.startsWith("/api/render/")) {
+      for (const [name, gate] of renderGates) if (path.includes(name)) await gate;
+    }
     if (path.startsWith("/api/render/")) return { ok: true, status: 200, text: async () => `<div id="root">${path}</div>` };
     return json({});
   });
@@ -100,6 +105,7 @@ beforeEach(() => {
   };
 });
 afterEach(() => {
+  renderGates = new Map();
   restoreLayout();
   for (const [type, fn, opts] of documentListeners) document.removeEventListener(type, fn, opts);
   document.addEventListener = nativeAddEventListener;
@@ -158,5 +164,66 @@ describe("the Mockups canvas", () => {
     expect(second.classList.contains("is-selected")).toBe(true);
     expect(first.classList.contains("is-selected")).toBe(false);
     expect(document.querySelector('.mockup-variant-item[aria-current="true"]')?.textContent).toContain("Summary sheet");
+  });
+
+  /** The pane's scroll as a plain value that records what the app writes to it, and a way to scroll it as the human would. */
+  function stubScroll() {
+    const el = $("#mockup-view");
+    let left = 0;
+    const writes = [];
+    Object.defineProperty(el, "scrollLeft", { configurable: true, get: () => left, set: (v) => {
+        left = v;
+        writes.push(v);
+      },
+    });
+    return { writes, scrollTo: (v) => { left = v; el.dispatchEvent(new Event("scroll")); } };
+  }
+
+  it("pans after a window resize at a fixed zoom (the insets snapshot is gone, nothing re-fits)", async () => {
+    await boot();
+    document.querySelector('[data-zoom="1"]').click();
+    const errors = [];
+    const onError = (e) => errors.push(e.error ?? e.message);
+    window.addEventListener("error", onError);
+    window.dispatchEvent(new Event("resize"));
+    const top = holder().style.top;
+    $("#mockup-view").dispatchEvent(new WheelEvent("wheel", { deltaX: 0, deltaY: 7.5, deltaMode: 0, bubbles: true, cancelable: true, clientX: 500, clientY: 300 }));
+    window.removeEventListener("error", onError);
+    expect(errors).toEqual([]);
+    expect(holder().style.top).not.toBe(top); // the row fits vertically: the wheel moved it by the pan offset
+  });
+
+  it("keeps the remembered scroll when the render of a mockup left behind reports back late", async () => {
+    await boot();
+    document.querySelector('[data-zoom="1"]').click();
+    await open("nav");
+    document.querySelector('[data-zoom="1"]').click();
+    const scroll = stubScroll();
+    scroll.scrollTo(200); // the human scrolled "nav"
+    let releaseCart;
+    let releaseNav;
+    renderGates.set("cart", new Promise((r) => (releaseCart = r)));
+    await open("cart"); // its renders are held back ...
+    renderGates.set("nav", new Promise((r) => (releaseNav = r)));
+    await open("nav"); // ... and the human is back on "nav" before they arrive, its own renders held too
+    releaseCart(); // "cart" answers now: a stale render, two variants reporting done
+    await flush();
+    scroll.writes.length = 0;
+    releaseNav();
+    await flush();
+    const frame = document.querySelector(".mockup-column-frame");
+    Object.defineProperty(frame.contentDocument.documentElement, "scrollHeight", { configurable: true, value: 120 }); // the rendered variant has a size
+    frame.dispatchEvent(new Event("load")); // "nav"'s only frame measures
+    expect(scroll.writes).toContain(200); // the restore was still waiting for it
+  });
+
+  it("keeps the scroll when the open mockup is selected again", async () => {
+    await boot();
+    document.querySelector('[data-zoom="1"]').click();
+    const scroll = stubScroll();
+    scroll.scrollTo(200);
+    scroll.writes.length = 0;
+    await open("cart"); // the row of the open mockup: its re-render empties the pane
+    expect(scroll.writes).toContain(200);
   });
 });

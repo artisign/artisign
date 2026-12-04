@@ -1220,6 +1220,9 @@ button.chrome-section-header:focus-visible {
 }
 
 .mockup-column-error {
+  /* As wide as the frame, never wider: a long message wraps instead of widening the column. */
+  width: 0;
+  min-width: 100%;
   margin: 0 0 var(--space-md);
   font-size: var(--ui-sm);
   color: var(--chrome-error);

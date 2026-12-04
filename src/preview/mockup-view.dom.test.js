@@ -207,7 +207,7 @@ describe("renderMockupView on the canvas (CHR-1357)", () => {
     const mockup = { name: "m", title: "M", variants: [{ id: "a", title: "A" }] };
     renderMockupView(container, mockup, { fetchRenderFor: async () => ({ ok: false, message: "boom" }), onColumnMeasured });
     await flush();
-    expect(onColumnMeasured).toHaveBeenCalledWith("a");
+    expect(onColumnMeasured).toHaveBeenCalledWith("a", true);
   });
 
   it("gives the column no fixed width: a frame is as wide as its own render", () => {

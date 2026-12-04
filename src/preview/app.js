@@ -2563,7 +2563,10 @@ async function selectMockup(name, variantId) {
   pendingActivityHighlight = null;
   clearTimeout(activityHighlightGraceTimer);
   currentScreen = null;
-  if (name !== currentMockup) {
+  if (name === currentMockup) {
+    // The open mockup is selected again (tree row, follow): its re-render empties the pane, which would throw the scroll away — keep it for the frames to come back.
+    if (pendingMockupScroll === null) pendingMockupScroll = { left: mockupViewEl.scrollLeft, top: mockupViewEl.scrollTop };
+  } else {
     rememberMockupView(); // the mockup we leave keeps its zoom and pan
     // The one we open gets its own back — only a mockup without a remembered view opens in Fit (CHR-1357).
     const saved = mockupViews.get(name);
@@ -2661,7 +2664,9 @@ function revealMockupPin(id) {
   const y = pinRect.top + pinRect.height / 2;
   const dx = x < bounds.left ? bounds.left - x : x > bounds.right ? bounds.right - x : 0;
   const dy = y < bounds.top ? bounds.top - y : y > bounds.bottom ? bounds.bottom - y : 0;
-  if (dx !== 0 || dy !== 0) moveCanvasFrame(mockupSubject, dx, dy);
+  if (dx === 0 && dy === 0) return;
+  pendingMockupScroll = null; // the view moves by this pan now; no stale restore over it
+  moveCanvasFrame(mockupSubject, dx, dy);
 }
 
 /** The count chips of every column header, from the mockup's current threads (CHR-1263). */
@@ -3297,6 +3302,7 @@ const mockupSubject = {
 function frameOverflows(subject, axis) {
   const holderEl = subject.holderEl();
   if (!holderEl) return false;
+  canvasInsets ??= measureCanvasInsets(); // a window resize at a fixed zoom clears the snapshot without re-fitting
   const { surfaceEl } = subject;
   const scale = parseFloat(holderEl.style.getPropertyValue("--zoom")) || 1;
   return axis === "x" ? (parseFloat(holderEl.style.width) || 0) * scale > surfaceEl.clientWidth - canvasInsets.left - canvasInsets.right : (parseFloat(holderEl.style.height) || 0) * scale > surfaceEl.clientHeight - canvasInsets.top - canvasInsets.bottom - subject.topInset();
@@ -3737,8 +3743,9 @@ async function loadCurrentMockup() {
       const result = await fetchMockupRender(mockupName, variantId, projectRoot);
       return requestId === mockupRequestId ? result : { ok: false, message: "stale mockup selection" };
     },
-    onColumnMeasured: (variantId) => {
-      mockupFramesMeasured.add(variantId);
+    onColumnMeasured: (variantId, settled) => {
+      if (requestId !== mockupRequestId) return; // a frame of a render that was replaced since: it measures nothing of the current one
+      if (settled) mockupFramesMeasured.add(variantId);
       updateMockupCanvas();
     },
     onSelect: selectMockupVariantOnCanvas,

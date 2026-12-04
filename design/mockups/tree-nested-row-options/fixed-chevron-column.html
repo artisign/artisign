@@ -1,0 +1,41 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,400,0,0">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;font-size:13px;color:#1d1c1a;background:#f3f3f1;background-image:radial-gradient(#d3d1cc 1.1px,transparent 1.2px);background-size:22px 22px}
+.wrap{padding:28px 32px 40px}
+h1{font-size:20px;font-weight:600;margin:0 0 6px}
+.lede{margin:0 0 6px;color:#6b6863;font-size:14px;line-height:1.45;max-width:760px}
+.key{font-size:11.5px;color:#c2185b;margin:0 0 64px}
+.ic{font-family:'Material Symbols Outlined';font-weight:400;line-height:1;flex:none}
+.card{position:relative;width:256px;background:rgba(255,255,255,.94);border-radius:18px;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 8px 30px rgba(40,30,20,.10);padding:10px 8px 10px}
+.hd{font-size:11.5px;font-weight:600;color:#9a968f;padding:4px 10px 6px}
+ul{list-style:none;margin:0;padding:0}
+.tr{display:flex;align-items:flex-start;padding:6px 10px 6px 4px;border-radius:10px;color:#1d1c1a}
+.tr .chev{width:16px;height:16px;font-size:14px;color:#9a968f;display:inline-flex;align-items:center;justify-content:center;margin-top:1px}
+.tr .kind{font-size:16px;color:#6b6863;margin:1px 0 0 6px}
+.tr .nm{margin-left:6px;font-weight:500;line-height:17px;flex:1}
+.tr .ct{font-size:11.5px;color:#9a968f;line-height:17px}
+.l1{padding-left:16px}
+.fx{display:flex;align-items:flex-start;padding:6px 10px 6px 0;border-radius:10px;color:#6b6863;font-size:12px}
+.fx .col{width:26px;height:16px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-size:14px;color:#9a968f}
+.fx .i{font-size:14px;color:#9a968f;margin-top:1px}
+.fx .nm{margin-left:8px;line-height:16px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fx.sel{background:#dcf0ed;color:#0f8a7e;font-weight:600}
+.fx.sel .i{color:#0f8a7e}
+.fgrp{margin:0;padding-left:9px}
+.sec{margin-top:10px;border-top:1px solid #e3e0db;padding-top:6px}
+.co{position:absolute;left:262px;display:flex;align-items:center;gap:6px;margin-top:4px;white-space:nowrap;pointer-events:none}
+.co i{display:block;width:22px;height:0;border-top:1.5px dashed #c2185b}
+.co b{width:22px;height:22px;border-radius:50%;background:#c2185b;color:#fff;font:600 12px/22px system-ui;text-align:center;flex:none}
+.co span{font-size:12.5px;color:#c2185b;font-weight:600}
+.ml{position:absolute;top:-26px;bottom:-8px;border-left:1.5px dashed #c2185b;opacity:.8;pointer-events:none}
+.ml.ghost{opacity:.4}
+.ml span{position:absolute;top:-2px;left:4px;font-size:11px;font-weight:600;color:#c2185b;white-space:nowrap;background:#f3f3f1;padding:0 3px}
+.notes{list-style:none;margin:36px 0 0;padding:14px 16px;border:1.5px solid #c2185b;border-radius:12px;background:#fff;max-width:640px}
+.notes li{display:flex;gap:10px;align-items:flex-start;line-height:1.45;font-size:13px;margin:0 0 8px}
+.notes li:last-child{margin:0}
+.notes b.n{flex:none;width:22px;height:22px;border-radius:50%;background:#c2185b;color:#fff;font:600 12px/22px system-ui;text-align:center}
+</style>
+<div class="wrap"><h1>Option 2 · Fixed chevron column (PR #314)</h1><p class="lede">Every nested row reserves a 26 px column for the chevron, empty when the row has no children. Same level indent as option 1, so the only difference is the column. The faint dashed line marks where the level-1 icons sat before, the strong one where they sit now.</p><p class="key">Pink marks are annotations, not part of the UI.</p>
+<div class="card"><span class="ml ghost" style="left:34px;top:-44px"><span>before: icon x 26</span></span><span class="ml" style="left:50px"><span>now: icon x 42</span></span><div class="hd">Screens</div><ul role="tree" aria-label="Screens"><li role="treeitem" aria-expanded="true"><div class="tr"><span class="ic chev" aria-hidden="true">expand_more</span><span class="ic kind" aria-hidden="true">desktop_windows</span><span class="nm">settings</span><span class="ct">7</span></div><ul class="l1" role="group"><li id="n-profile" class="fx" role="treeitem"><span class="col"></span><span class="ic i" aria-hidden="true">web_asset</span><span class="nm">settings-profile</span><span class="co" aria-hidden="true"><i></i><b>2</b><span>leaves move 16 px right</span></span></li><li id="n-delete" role="treeitem" aria-expanded="true"><div class="fx"><span class="ic col" aria-hidden="true">expand_more</span><span class="ic i" aria-hidden="true">web_asset</span><span class="nm">settings-delete-sheet</span><span class="co" aria-hidden="true"><i></i><b>1</b><span>every nested row gets a 26 px chevron column</span></span></div><ul class="fgrp" role="group"><li id="n-delete-confirm" class="fx" role="treeitem"><span class="col"></span><span class="ic i" aria-hidden="true">web_asset</span><span class="nm">delete-confirm</span></li><li id="n-delete-reason" role="treeitem" aria-expanded="true"><div class="fx"><span class="ic col" aria-hidden="true">expand_more</span><span class="ic i" aria-hidden="true">web_asset</span><span class="nm">delete-reason</span></div><ul class="fgrp" role="group"><li id="n-reason-other" class="fx" role="treeitem"><span class="col"></span><span class="ic i" aria-hidden="true">subdirectory_arrow_right</span><span class="nm">reason-other-text</span></li></ul></li><li id="n-delete-done" class="fx sel" role="treeitem"><span class="col"></span><span class="ic i" aria-hidden="true">check_circle</span><span class="nm">delete-done</span></li></ul></li><li id="n-language" role="treeitem" aria-expanded="false"><div class="fx"><span class="ic col" aria-hidden="true">chevron_right</span><span class="ic i" aria-hidden="true">menu</span><span class="nm">settings-language-menu</span></div></li><li id="n-dark" class="fx" role="treeitem"><span class="col"></span><span class="ic i" aria-hidden="true">dark_mode</span><span class="nm">settings-dark</span></li></ul></li></ul><div class="sec"><div class="hd">Mockups tab, variant list</div><ul role="listbox" aria-label="Mockup variants"><li id="m-a" class="fx" role="option"><span class="col"></span><span class="ic i" aria-hidden="true">view_column</span><span class="nm">A · Orders table</span><span class="co" aria-hidden="true"><i></i><b>2</b><span>Mockups rows move 16 px right</span></span></li><li id="m-b" class="fx" role="option"><span class="col"></span><span class="ic i" aria-hidden="true">view_column</span><span class="nm">B · Order cards</span></li></ul></div></div>
+<ol class="notes"><li><b class="n">1</b><span><strong>Every nested row gets a 26 px chevron column</strong>, filled only when the row has children.</span></li><li><b class="n">2</b><span><strong>Leaves and Mockups rows move 16 px right</strong> (level-1 icon x 26 → 42 px; levels 2–3: 51 / 60 px instead of 35 / 44), so names get 16 px less room on every level and the Mockups list no longer starts where it does today.</span></li></ol></div>

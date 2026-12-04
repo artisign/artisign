@@ -19,8 +19,6 @@ h1{font-size:20px;font-weight:600;margin:0 0 6px}
 .ic{font-family:'Material Symbols Outlined';font-size:16px;line-height:1;font-weight:400;flex:none}
 .car{font-family:'Material Symbols Outlined';font-size:14px;line-height:1;color:#9a968f}
 .sp{flex:1 1 0;min-width:8px}
-.chip{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 7px;border-radius:999px;background:#efede9;color:#6b6863;font-size:11.5px;font-weight:500;flex:none}
-.chip.ov{background:#dcf0ed;color:#0f8a7e}
 .div{width:1px;height:18px;background:#e3e0db;flex:none}
 .btn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px 0 8px;border-radius:999px;color:#1d1c1a;flex:none}
 .btn.icon{padding:0;width:28px;justify-content:center}
@@ -28,14 +26,24 @@ h1{font-size:20px;font-weight:600;margin:0 0 6px}
 .seg span{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:24px;padding:0 10px;border-radius:999px;color:#6b6863;font-size:12px}
 .seg span.on{background:#fff;color:#1d1c1a;box-shadow:0 1px 2px rgba(0,0,0,.12)}
 .seg.icons span{padding:0 7px}
-.flag{display:inline-flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;font-weight:500;color:#6b6863}
-.pop{position:absolute;width:262px;border-radius:16px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 8px 30px rgba(40,30,20,.14);padding:10px 8px 8px;font-size:12.5px;z-index:3}
-.pop .meta{display:flex;gap:6px;padding:0 4px 8px;border-bottom:1px solid #e3e0db;margin-bottom:8px;align-items:center}
-.pop .lab{color:#9a968f;font-size:11.5px;font-weight:500;padding:2px 6px 6px}
-.pop .row{display:flex;align-items:center;gap:8px;height:30px;padding:0 8px;border-radius:10px;color:#1d1c1a}
-.pop .row.sel{background:#dcf0ed;color:#0f8a7e}
-.pop .row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.pros{margin:14px 0 0;padding-left:18px;color:#1d1c1a;font-size:12.5px;line-height:1.6;max-width:640px}
+.anc{position:relative;display:inline-flex;align-items:center;flex:none}
+.anc.shrink{flex:0 1 auto;min-width:0}
+.mk{position:absolute;left:50%;bottom:calc(100% + 10px);transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.mk b{width:22px;height:22px;border-radius:50%;background:#c2185b;color:#fff;font:600 12px/22px system-ui;text-align:center}
+.mk i{width:1.5px;height:12px;background:#c2185b}
+.mk.low{top:calc(100% + 10px);bottom:auto;flex-direction:column-reverse}
+.notes{list-style:none;margin:18px 0 0;padding:14px 16px;border:1.5px solid #c2185b;border-radius:12px;background:#fff;max-width:560px}
+.notes li{display:flex;gap:10px;align-items:flex-start;line-height:1.45;font-size:13px;margin:0 0 8px}
+.notes li:last-child{margin:0}
+.notes b.n{flex:none;width:22px;height:22px;border-radius:50%;background:#c2185b;color:#fff;font:600 12px/22px system-ui;text-align:center}
+.annot-key{font-size:11.5px;color:#c2185b;margin:-14px 0 22px}
 </style>
-<div class="wrap"><h1>Narrow stage, Single | Compare as icons in the pill</h1><p class="lede">Below Medium the toggle stays in the pill as two 24px icon buttons (Single, Compare; names in tooltip and accessible name). The current crumb's popover holds the path, kind and depth.</p><div style="position:relative;height:250px"><div class="lane"><div class="free" style="width:376px"><span class="w">free width 376px (1024px window)</span><div class="pill"><span class="crumbs"><span class="crumb" title="home / home-empty" aria-label="Path: home / home-empty"><span class="ic" aria-hidden="true">more_horiz</span><span class="car" aria-hidden="true">expand_more</span></span><span class="sep" aria-hidden="true">/</span><span class="crumb cur open" title="home-empty-sheet-import-orders"><span class="ic" aria-hidden="true">web_asset</span><span class="n"><bdi>home-empty-sheet-import-orders</bdi></span><span class="car" aria-hidden="true">expand_more</span></span></span><span class="sp"></span><span class="btn icon" title="Back to home" aria-label="Back to home"><span class="ic" aria-hidden="true">arrow_back</span></span><span class="div"></span><span class="seg icons" role="radiogroup" aria-label="View mode"><span class="on" title="Single"><span class="ic" aria-hidden="true">rectangle</span><span class="vh">Single</span></span><span title="Compare"><span class="ic" aria-hidden="true">view_column_2</span><span class="vh">Compare</span></span></span></div></div></div><div class="pop" style="left:40px;top:62px"><div class="meta"><span class="chip ov">Overlay</span><span class="chip">Depth 2</span></div><div class="lab">Variants of home-empty</div><div class="row sel"><span class="ic" aria-hidden="true">web_asset</span><span class="t">home-empty-sheet-import-orders</span><span class="ic" aria-hidden="true">check</span></div><div class="row"><span class="ic" aria-hidden="true">web_asset</span><span class="t">home-empty-sheet-help</span></div></div></div><ul class="pros"><li>Switching view is one click, and the pill always shows whether Compare is on.</li><li>The current name has 68px less room.</li><li>Icon-only: the meaning of the two icons is learned from the wider stages, where the same toggle has text.</li></ul></div>
+<div class="wrap"><h1>C · Single | Compare stays in the pill (icons)</h1><p class="lede">Narrow stage, Compare is on. The toggle shrinks to two icon buttons and stays where it is in the wider stages.</p><p class="annot-key">Pink marks are annotations, not part of the UI.</p>
+<div style="padding-top:40px"><div class="lane"><div class="free" style="width:376px"><span class="w">free width 376px (1024px window)</span><div class="pill"><span class="crumbs"><span class="crumb" title="home / home-empty" aria-label="Path: home / home-empty"><span class="ic" aria-hidden="true">more_horiz</span><span class="car" aria-hidden="true">expand_more</span></span><span class="sep" aria-hidden="true">/</span><span class="anc shrink"><span class="mk low" aria-hidden="true"><b>3</b><i></i></span><span class="crumb cur" title="home-empty-sheet-import-orders"><span class="ic" aria-hidden="true">web_asset</span><span class="n"><bdi>home-empty-sheet-import-orders</bdi></span><span class="car" aria-hidden="true">expand_more</span></span></span></span><span class="sp"></span><span class="btn icon" title="Back to home" aria-label="Back to home"><span class="ic" aria-hidden="true">arrow_back</span></span><span class="div"></span><span class="anc"><span class="mk" aria-hidden="true" style="left:30%"><b>1</b><i></i></span><span class="mk low" aria-hidden="true" style="left:74%"><b>2</b><i></i></span><span class="seg icons" role="radiogroup" aria-label="View mode"><span title="Single"><span class="ic" aria-hidden="true">rectangle</span><span class="vh">Single</span></span><span class="on" title="Compare"><span class="ic" aria-hidden="true">view_column_2</span><span class="vh">Compare</span></span></span></span></div></div></div></div>
+<div style="height:40px"></div>
+<ol class="notes">
+<li><b class="n">1</b><span><strong>Single | Compare stays in the pill.</strong> Switching view is 1 click, in the same place as in Wide and Medium.</span></li>
+<li><b class="n">2</b><span><strong>Compare state always visible.</strong> The pressed Compare icon shows at a glance that Compare is on.</span></li>
+<li><b class="n">3</b><span><strong>Name gets 68 px less room</strong> than in D, so long names are cut sooner (full name in the tooltip and the crumb popover).</span></li>
+</ol></div>

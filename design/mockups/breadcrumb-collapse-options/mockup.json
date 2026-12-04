@@ -13,19 +13,19 @@
     {
       "id": "compare-icons-in-pill",
       "title": "C · Narrow: Single | Compare as icons in the pill",
-      "description": "CHR-1368 question 2, option C: the view toggle stays in the pill as two icon buttons."
+      "description": "CHR-1368 question 2, option C, annotated: Compare on; the view toggle stays in the pill as two icon buttons."
     },
     {
       "id": "compare-in-popover",
       "title": "D · Narrow: Single | Compare in the popover",
-      "description": "CHR-1368 question 2, option D: the view toggle leaves the pill and becomes the first row of the current crumb's popover."
+      "description": "CHR-1368 question 2, option D, annotated: Compare on; the view toggle moves into the current crumb's popover as a View row. Shown with the popover closed and open."
     }
   ],
+  "title": "Breadcrumb pill: collapse options (CHR-1368)",
+  "description": "Question 1, how the pill picks its stage: decided by Christian 2026-12-04, A stages-by-fit (B stages-fixed-px kept for history). Question 2, where Single | Compare goes in the Narrow stage, open: C compare-icons-in-pill vs. D compare-in-popover, both annotated with Compare on (D with the popover closed and open). Recommendation: C.",
   "tags": [
     "chr-1368",
     "chr-1365",
     "screen-view"
-  ],
-  "title": "Breadcrumb pill: collapse options (CHR-1368)",
-  "description": "Two open questions for Christian. Question 1, how the pill picks its stage: A stages-by-fit vs. B stages-fixed-px, shown on the same two cases (long ancestor names at 830px free, short names at 700px free). Question 2, where Single | Compare goes in the Narrow stage: C compare-icons-in-pill vs. D compare-in-popover. Recommendation: A and C."
+  ]
 }

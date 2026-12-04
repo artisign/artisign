@@ -22,7 +22,7 @@
     }
   ],
   "title": "Breadcrumb pill: collapse options (CHR-1368)",
-  "description": "Question 1, how the pill picks its stage: decided by Christian 2026-12-04, A stages-by-fit (B stages-fixed-px kept for history). Question 2, where Single | Compare goes in the Narrow stage, open: C compare-icons-in-pill vs. D compare-in-popover, both with Compare on (D with the popover closed and open). The differences are explained in Artisign comments on the variants. Recommendation: C.",
+  "description": "Decided by Christian 2026-12-04, kept as history. Question 1, how the pill picks its stage: A stages-by-fit (B stages-fixed-px rejected). Question 2, where Single | Compare goes in the Narrow stage: C compare-icons-in-pill (D compare-in-popover rejected). The differences are explained in Artisign comments on the variants. Spec: tag note chr-1365.",
   "tags": [
     "chr-1368",
     "chr-1365",

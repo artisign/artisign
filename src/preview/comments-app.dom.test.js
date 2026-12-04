@@ -126,7 +126,7 @@ describe("canvas comments", () => {
     await boot("one");
     loadFrame();
     expect(pins().map((p) => [p.textContent, p.dataset.kind, p.dataset.state, p.getAttribute("aria-label")])).toEqual([
-      ["1", "human", "open", "Comment 1 on card-goal"],
+      ["1", "agent", "open", "Comment 1 on card-goal, last reply by ux-agent"],
       ["2", "agent", "detached", "Comment 2 on gone, detached"],
     ]);
     expect(pins().every((p) => p.tagName === "BUTTON")).toBe(true);
@@ -207,12 +207,12 @@ describe("canvas comments", () => {
     expect($(".comment-popover-alert").hidden).toBe(false); // the detached thread offers Pick element
   });
 
-  it("colours by author (CHR-1334): the popover takes the opener's colour, each message its own author's; state follows resolved / detached", async () => {
+  it("colours by author (CHR-1334, CHR-1359): the popover takes the last author's colour, each message its own author's; state follows resolved / detached", async () => {
     seedThreads();
     await boot("one");
     loadFrame();
     pins()[0].click();
-    expect([popover().dataset.kind, popover().dataset.state]).toEqual(["human", "open"]);
+    expect([popover().dataset.kind, popover().dataset.state]).toEqual(["agent", "open"]); // the agent replied last
     expect([...document.querySelectorAll(".comment-message")].map((m) => [m.dataset.kind, m.dataset.state ?? null])).toEqual([["human", null], ["agent", null]]);
     pins()[1].click();
     expect([popover().dataset.kind, popover().dataset.state]).toEqual(["agent", "detached"]);

@@ -19,14 +19,17 @@ describe("the variant breadcrumb pill", () => {
     expect(rule(".crumb-group.on")).toMatch(/flex:\s*0 1 auto/);
     expect(rule(".crumb-group.on")).toMatch(/min-width:\s*0/);
     expect(rule(".crumb-name")).toMatch(/max-width:\s*120px/);
-    expect(rule(".crumb-group.on .crumb-name")).toMatch(/min-width:\s*64px/);
+    // 64px is the truncation limit, never a minimum box: a short name keeps its natural width.
+    expect(rule(".crumb-group.on .crumb-name")).not.toMatch(/min-width:\s*[1-9]/);
+    expect(rule(".crumb-name")).toMatch(/min-width:\s*0/);
     expect(rule(".crumb-group.on .crumb-name")).toMatch(/max-width:\s*180px/);
   });
 
   it("the width a stage needs is read with the current name at 64px", () => {
     expect(rule("#variant-bar.is-measuring")).toMatch(/width:\s*max-content/);
     expect(rule("#variant-bar.is-measuring")).toMatch(/max-width:\s*none/);
-    expect(rule("#variant-bar.is-measuring .crumb-group.on .crumb-name")).toMatch(/min-width:\s*64px;\s*max-width:\s*64px/);
+    expect(rule("#variant-bar.is-measuring .crumb-group.on .crumb-name")).toMatch(/max-width:\s*64px/);
+    expect(rule("#variant-bar.is-measuring .crumb-group.on .crumb-name")).not.toMatch(/min-width/);
   });
 
   it("Back, the chips and Single | Compare never shrink", () => {

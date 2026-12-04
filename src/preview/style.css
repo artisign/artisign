@@ -8130,8 +8130,7 @@ body.is-panel-resizing {
 }
 
 #variant-bar.is-measuring .crumb-group.on .crumb-name {
-  min-width: 64px;
-  max-width: 64px;
+  max-width: 64px; /* min(natural width, 64px): a short name keeps its natural width */
 }
 
 /* Comparing: the bar sits over the compare view's top, which makes room. */
@@ -8197,10 +8196,9 @@ body.is-panel-resizing {
   text-align: left;
 }
 
-/* The current name truncates first, from the left, down to 64px (CHR-1365; the stage choice in variants.js guarantees it fits). */
+/* The current name truncates first, from the left, down to 64px (CHR-1365). */
 .crumb-group.on .crumb-name {
-  min-width: 64px;
-  max-width: 180px;
+  max-width: 180px; /* no min-width: a short name keeps its natural width; the stage choice (measured with the name at 64px) is what keeps the name from going below 64px */
 }
 
 /* Medium stage: an ancestor is its icon alone. */

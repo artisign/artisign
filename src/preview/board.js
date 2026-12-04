@@ -554,7 +554,8 @@ const MIN_CLUSTER_TILE_SCALE = 0.2;
 /** Tiles per depth level of an expanded cluster before the rest fold into a "+N more" tile. */
 export const MAX_TILES_PER_DEPTH = 8;
 const FRAME_PAD = 24;
-const FRAME_HEADER = 40;
+/** The card's header zone above its main screen, board px: the label lives in it (design `board-cluster`). A plain tile's card (style.css `.board-tile::before`) reaches the same 40px above the tile, so a cluster's frame and a plain tile's card start on one line. */
+export const FRAME_HEADER = 40;
 const FRAME_MIN_WIDTH = 220;
 const THUMB_ROW = 36;
 const TILE_GAP = 28;
@@ -698,10 +699,10 @@ function layoutTile(screen, x, y, sizes, scale) {
 
 function collapsedBlock(cluster, sizes) {
   const main = screenSize(sizes, cluster.root);
-  const above = tileAboveExtent();
   const width = Math.max(FRAME_MIN_WIDTH, main.width + FRAME_PAD * 2);
   const others = cluster.variants;
-  const height = FRAME_HEADER + above + main.height + (others.length > 0 ? 12 + THUMB_ROW : 0) + FRAME_PAD;
+  // Measured from the main tile's top, like a plain tile's height: the header zone sits above that line (the row's top edge is the tile top for every item, CHR-1366).
+  const height = main.height + (others.length > 0 ? 12 + THUMB_ROW : 0) + FRAME_PAD;
   return {
     width,
     height,
@@ -712,15 +713,15 @@ function collapsedBlock(cluster, sizes) {
         size: cluster.size,
         depth: cluster.depth,
         x,
-        y,
+        y: y - FRAME_HEADER,
         width,
-        height,
+        height: FRAME_HEADER + height,
         headerHeight: FRAME_HEADER,
         members: cluster.members.map((m) => m.screen),
         thumbs: others.slice(0, MAX_THUMBS).map((m) => ({ screen: m.screen, kind: m.kind, deeper: m.depth >= 2 })),
         moreThumbs: Math.max(0, others.length - MAX_THUMBS),
       });
-      out.tiles.push(layoutTile(cluster.root, x + (width - main.width) / 2, y + FRAME_HEADER + above, sizes, 1));
+      out.tiles.push(layoutTile(cluster.root, x + (width - main.width) / 2, y, sizes, 1));
     },
   };
 }
@@ -759,8 +760,8 @@ function expandedBlock(cluster, sizes) {
   });
   const innerWidth = Math.max(...laid.map((r) => r.width));
   const width = Math.max(FRAME_MIN_WIDTH, innerWidth + FRAME_PAD * 2);
-  // The first row sits below the header and the main screen's label; each row has its members' captions below it.
-  const height = FRAME_HEADER + tileAboveExtent() + laid.reduce((sum, r) => sum + r.height + CAPTION_ROOM, 0);
+  // Measured from the first row's top (the row's top edge, as for a plain tile); the header zone with the main screen's label sits above it. Each row has its members' captions below it.
+  const height = laid.reduce((sum, r) => sum + r.height + CAPTION_ROOM, 0);
   return {
     width,
     height,
@@ -771,15 +772,15 @@ function expandedBlock(cluster, sizes) {
         size: cluster.size,
         depth: cluster.depth,
         x,
-        y,
+        y: y - FRAME_HEADER,
         width,
-        height,
+        height: FRAME_HEADER + height,
         headerHeight: FRAME_HEADER,
         members: cluster.members.map((m) => m.screen),
         thumbs: [],
         moreThumbs: 0,
       });
-      let cy = y + FRAME_HEADER + tileAboveExtent();
+      let cy = y;
       for (const { row, height: rowHeight } of laid) {
         let cx = x + FRAME_PAD;
         for (const member of row.tiles) {
@@ -970,4 +971,24 @@ export function formatBoardStatus(count, { filtered, presented }) {
   if (count === 0) return "Nothing on the board";
   if (presented) return `${count} shown by the agent`;
   return filtered ? `${count} on the board` : `All ${count} on the board`;
+}
+
+/** Below this zoom a focused tile is zoomed in: it would be too small to read (CHR-1364). */
+export const FOCUS_MIN_ZOOM = 50;
+
+/**
+ * CHR-1364 — what focusing a tile does to the board. A tile that is fully inside the free area only gets highlighted (`move: false`, zoom untouched). Otherwise the board pans to centre it, and zooms only when the tile would be below `FOCUS_MIN_ZOOM` % or does not fit the free area (then to the largest zoom at which it fits, with `room` board px around it).
+ * @param {{ zoom: number, tile: { x: number, y: number, width: number, height: number }, free: { left: number, top: number, width: number, height: number }, pad: { left: number, top: number }, scroll: { left: number, top: number }, room?: number }} args `tile` is the tile's box in board px at 100 %; `free` and `pad` are surface px; `scroll` the surface's scroll offset
+ * @returns {{ move: boolean, zoom: number }}
+ */
+export function planTileFocus({ zoom, tile, free, pad, scroll, room = 0 }) {
+  const scale = zoom / 100;
+  const left = pad.left + tile.x * scale - scroll.left;
+  const top = pad.top + tile.y * scale - scroll.top;
+  const visible = left >= free.left && top >= free.top && left + tile.width * scale <= free.left + free.width && top + tile.height * scale <= free.top + free.height;
+  if (visible) return { move: false, zoom };
+  const fit = Math.min(free.width / (tile.width + room), free.height / (tile.height + room)) * 100;
+  let next = Math.max(zoom, FOCUS_MIN_ZOOM);
+  if (Number.isFinite(fit) && fit > 0 && next > fit) next = fit;
+  return { move: true, zoom: clampZoom(next) };
 }

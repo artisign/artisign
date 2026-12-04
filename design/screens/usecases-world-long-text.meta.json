@@ -2,7 +2,9 @@
   "notes": "CHR-1331 (for CHR-1325). The World pool with long constellation names, long trait values and long list rows (insurance, library, café). Spec: tag note `chr-1325`. Entities and relationship tables are left out; their rows follow `uc-pool-row` (see `usecases-data-objects-long-text`).\n\n- **Constellation cards (starting worlds).** Names wrap, the hub icon stays on the first line, the mono id ellipsizes. Trait chips wrap as whole chips; a long value wraps inside its chip with the dimension label on its first line. Cards in one grid row share the tallest height.\n- **Left pane.** Every row is one line: the name ellipsizes, the tag on the right (\"Two adults\", \"Generated\", the warning count, the entity type) stays visible, every row has the same indentation (fixed icon slot). Hover shows the full name and tag (`title`).\n- **Dimension band.** A value chip ellipsizes only when it alone is wider than the cell; the count stays.",
   "tags": [
     "chr-1331",
-    "chr-1325"
+    "chr-1325",
+    "chr-1367",
+    "chr-1362"
   ],
   "variant_of": "usecases-world",
   "variant_kind": "state"

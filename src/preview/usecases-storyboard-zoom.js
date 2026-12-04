@@ -29,6 +29,9 @@ const BOTTOM_BAND = 74;
 // Panels inside the block that scroll or select on their own (the World panel, the menus): the canvas leaves pointer and wheel there, like the comment layer on Screens and the Board.
 const IGNORE_SELECTOR = ".sb-world, .sb-menu, #sb-variant-menu, [role=dialog], [data-scroll=true], #usecases-comment-layer *"; // data-scroll: card text that scrolls inside its card (CHR-1322)
 
+// The cards a zoom can anchor on: the main flow, the branch lanes under their fork step, the outcome.
+const CARD_SELECTOR = ".sb-step, .sb-lane-step, .sb-outcome";
+
 const clampScale = (scale) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale));
 
 /**
@@ -174,14 +177,44 @@ export function createFlowZoom({ surfaceEl, blockEl, scrollEl, listEl, manual: i
     move(dx, dy);
   };
 
-  /** Zooms to `next` around a client point that stays where it is. */
+  /** The card nearest to a client point, with where its centre is: the content the zoom anchors on (null when the flow has no card). */
+  function anchorCard(clientX, clientY) {
+    let best = null;
+    let bestDistance = Infinity;
+    for (const el of blockEl.querySelectorAll(CARD_SELECTOR)) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) continue; // not drawn (hidden, or an unmeasured canvas)
+      const x = rect.left + rect.width / 2;
+      const y = rect.top + rect.height / 2;
+      const distance = Math.hypot(x - clientX, y - clientY);
+      if (distance < bestDistance) {
+        best = { el, x, y };
+        bestDistance = distance;
+      }
+    }
+    return best;
+  }
+
+  /**
+   * Zooms to `next` around a client point that stays where it is. Below 100 % the text is counter-scaled (--sb-zoom), so the layout inside the
+   * block does not scale linearly: the block's corner is no reference for where the content goes (CHR-1361). The zoom anchors on the card
+   * nearest to the point instead, and moves the block until that card sits where a plain scale around the point would put it.
+   */
   function zoomTo(next, clientX, clientY) {
     const before = blockEl.getBoundingClientRect();
+    const card = anchorCard(clientX, clientY);
     const old = scale;
     manual = clampScale(next);
     layout();
     notify();
     if (scale === old || !(old > 0)) return;
+    const rect = card?.el.isConnected ? card.el.getBoundingClientRect() : null;
+    if (card && rect && rect.width > 0) {
+      const x = anchoredPosition({ pointer: clientX, position: card.x, oldScale: old, newScale: scale });
+      const y = anchoredPosition({ pointer: clientY, position: card.y, oldScale: old, newScale: scale });
+      move(x - (rect.left + rect.width / 2), y - (rect.top + rect.height / 2));
+      return;
+    }
     const left = anchoredPosition({ pointer: clientX, position: before.left, oldScale: old, newScale: scale });
     const top = anchoredPosition({ pointer: clientY, position: before.top, oldScale: old, newScale: scale });
     move(left - before.left, top - before.top);

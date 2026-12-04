@@ -1,0 +1,9 @@
+{
+  "notes": "CHR-1367 (for CHR-1362). The Data objects pool in a 1200px window (content column 568px), the width where two narrow cards show. Spec: tag note `chr-1362`.\n\n- **Grid.** `repeat(auto-fill, minmax(max(var(--card-min), (100% - var(--grid-gap)) / 2), 1fr))` with `--card-min: size.uc-object-card-min` (240px): never narrower than 240px, never more than 2 columns. 1440: 2 × 398px (unchanged), 1200: 2 × 276px, 1100 and 1024: 1 column (468 / 392px).\n- **Field table** stacks below 360px card width (`uc-pool-row` `stacked`, no head row): field name (wraps, also inside long snake_case names) with the type right-aligned, the example on line 2 with an ellipsis and the full value on hover. At 360px and wider the three-column table stays.",
+  "tags": [
+    "chr-1367",
+    "chr-1362"
+  ],
+  "variant_of": "usecases-data-objects-long-text",
+  "variant_kind": "state"
+}

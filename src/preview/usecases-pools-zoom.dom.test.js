@@ -54,6 +54,43 @@ describe("pools zoom", () => {
     expect(zoom.state().scale).toBe(0.05);
   });
 
+  it("a zoom keeps the point under the cursor, and the centre of the free area for the pill, in place (CHR-1361)", () => {
+    const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
+    const el = block();
+    zoom.attach("personas", el);
+    // jsdom has no layout: the block's rect follows its own transform,
+    const pose = () => {
+      const [, tx = "0", ty = "0"] = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(el.style.transform) ?? [];
+      return { x: 352 + Number(tx), y: 122 + Number(ty), z: Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? 1) };
+    };
+    el.getBoundingClientRect = () => {
+      const { x, y, z } = pose();
+      return { left: x, top: y, right: x + 808 * z, bottom: y + 2000 * z, width: 808 * z, height: 2000 * z, x, y, toJSON: () => ({}) };
+    };
+    const near = (actual, wanted) => {
+      expect(Math.abs(actual[0] - wanted[0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(actual[1] - wanted[1])).toBeLessThanOrEqual(1);
+    };
+    // a pinch: the point under the cursor stays
+    const cursor = [500, 300];
+    for (let step = 0; step < 3; step++) {
+      const { x, y, z } = pose();
+      const content = [(cursor[0] - x) / z, (cursor[1] - y) / z];
+      zoom.zoomAt(1.25, cursor[0], cursor[1]);
+      const after = pose();
+      near([after.x + content[0] * after.z, after.y + content[1] * after.z], cursor);
+    }
+    // the pill: the centre of the free area (the block's width, down to 74 px above the window's bottom) stays
+    const centre = [352 + 808 / 2, (122 + 900 - 74) / 2];
+    for (const target of [0.5, 0.8, 1.4]) {
+      const { x, y, z } = pose();
+      const content = [(centre[0] - x) / z, (centre[1] - y) / z];
+      zoom.set(target);
+      const after = pose();
+      near([after.x + content[0] * after.z, after.y + content[1] * after.z], centre);
+    }
+  });
+
   it("Fit frames the whole block in the free area and centres it on the axis with room left", () => {
     const zoom = createPoolsZoom({ surfaceEl: surface, onChange });
     const el = block(808, 1408); // free height: 900 - 74 - 122 = 704, so half the height

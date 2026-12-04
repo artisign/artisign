@@ -2136,12 +2136,14 @@ let mockupRequestId = 0;
 /** Pause precedence rule 1 (ADR-005) — a manual sidebar screen pick is human navigation, so it pauses follow before selecting, unlike navigateToActivity's own (unwrapped) calls to selectScreen. */
 function selectScreenHuman(screen) {
   pauseFollow();
+  if (currentView === "board") board.focusScreen(screen); // CHR-1364 — on the Board a pick in the side pane brings the tile into view and selects it
   return selectScreen(screen);
 }
 
 /** Same as selectScreenHuman, for a manual sidebar mockup pick. */
 function selectMockupHuman(name) {
   pauseFollow();
+  if (currentView === "board") board.setSelected(null); // the Board shows screens only: a mockup pick clears the selected tile
   return selectMockup(name);
 }
 

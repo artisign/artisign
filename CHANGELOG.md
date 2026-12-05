@@ -6,13 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### Added
+## [2.4.1] - 2026-12-05
 
-- **Comments take the colour of whoever wrote last:** with "Colour comments by author" on, a thread's pin, popover and Comments row follow its newest message, and an agent keeps its own avatar colour. The colour changes live when a reply arrives.
+Fixes for the redesigned preview, and comments that take the colour of their last author.
 
-### Fixes
+### Features
 
-- **Screenshots after a browser hang:** `get_screenshot` no longer keeps failing with "browser connection closed" until you restart artisign when the headless browser lost its connection but kept running. artisign now starts a fresh browser.
+- **Comments take the colour of whoever wrote last:** with "Colour comments by author" on, a thread's pin, popover and Comments row follow its newest message. An agent keeps its own avatar colour.
+- **Find a screen on the Board:** picking a screen in the Board's side pane selects its tile and brings it into view.
+
+### Bugfixes
+
+- Screenshots recover on their own after the headless browser loses its connection, without restarting artisign.
+- Mockup variants sit on the same free canvas as screens, so you can pan and zoom them and they are no longer cut off.
+- A whole use case now scales with the canvas zoom, and zooming keeps the point under the pointer in place. The mouse wheel zooms even over cards with long text.
+- The step details drawer opens while the Use Cases list is unfolded.
+- A comment popover opens at its pin.
+- On the Board, single screens and groups in one row line up at the top.
+- In the screen tree, nested rows are indented correctly and the chevron no longer covers the icon.
+- Use Cases cards and tables stay readable in narrow windows, and the screen breadcrumb fits narrow windows.
 
 ## [2.4.0] - 2026-12-01
 

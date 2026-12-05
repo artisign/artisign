@@ -17,7 +17,7 @@ Fixes for the redesigned preview, and comments that take the colour of their las
 
 ### Bugfixes
 
-- `get_screenshot` no longer keeps failing with "browser connection closed" until you restart artisign. It now starts a fresh browser.
+- Screenshots recover on their own after the headless browser loses its connection, without restarting artisign.
 - Mockup variants sit on the same free canvas as screens, so you can pan and zoom them and they are no longer cut off.
 - A whole use case now scales with the canvas zoom, and zooming keeps the point under the pointer in place. The mouse wheel zooms even over cards with long text.
 - The step details drawer opens while the Use Cases list is unfolded.

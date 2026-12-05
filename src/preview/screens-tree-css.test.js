@@ -27,15 +27,31 @@ describe("screen tree: gutter chevron for nested rows with children", () => {
     expect(branch).toMatch(/width:\s*calc\(100% \+ 10px\)/);
   });
 
-  it("the child group indent is 12px from level 3 on, with 9px per level", () => {
+  it("every nested level is indented 9px: guide at 9d + 1px, one pad of 13px, no per-level override (CHR-1374)", () => {
     const base = rule(NESTED);
-    expect(base).toMatch(/--tree-pad:\s*12px/);
-    expect(base).toMatch(/--depth, 1\) \* 9px/);
+    expect(base).toMatch(/--tree-pad:\s*13px/);
+    expect(base).toMatch(/--tree-guide:\s*calc\(var\(--depth, 1\) \* 9px \+ 1px\)/);
+    expect(css).not.toMatch(/\.screen-item-row\[data-depth="[12]"\]:not\(\[data-depth="0"\]\)\s*\{/);
+  });
+
+  it("a row with children keeps its fill right of the guide line: the reach into the gutter is smaller than the pad", () => {
+    const base = rule(NESTED);
+    const branch = rule(`.screen-item-row.has-children[data-depth]:not([data-depth="0"]) > .screen-item`);
+    const pad = Number(/--tree-pad:\s*(\d+)px/.exec(base)[1]);
+    const reach = Number(/margin-left:\s*-(\d+)px/.exec(branch)[1]);
+    expect(reach).toBeLessThan(pad);
   });
 
   it("the toggle is a 24px hit area in the gutter", () => {
     const toggle = rule(`${NESTED} > .screen-item-toggle`);
     expect(toggle).toMatch(/width:\s*24px/);
     expect(toggle).toMatch(/height:\s*24px/);
+  });
+
+  it("the Mockups list keeps its own x: variant leaves guide 11px / pad 4px, mockup rows keep the 4px chevron", () => {
+    const v = rule('.screen-item-row.mockup-variant-row[data-depth="1"]');
+    expect(v).toMatch(/--tree-guide:\s*11px/);
+    expect(v).toMatch(/--tree-pad:\s*var\(--space-xs\)/);
+    expect(rule('.screen-item-row[data-depth="0"]:not(.mockup-item-row) > .screen-item-toggle')).toMatch(/left:\s*2\.5px/);
   });
 });

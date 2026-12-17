@@ -16,6 +16,7 @@ const wt = (branch, extra = {}) => ({ branch, path: `/srv/ws/app/${branch.replac
 const repo = { repo: "app", url: "u", default_branch: "main", last_fetched_at: null, worktrees: [wt("main", { behind: 3 }), wt("feature/x", { dirty: true, changes: 4, ahead: 2 }), wt("design/y", { projects: [] })], branches: [] };
 
 let view;
+let current = repo; // what the fake daemon answers; a test changes the worktree under the picker
 let switched;
 let picker;
 
@@ -24,9 +25,10 @@ beforeEach(() => {
   vi.stubGlobal("fetch", async (url, init) => {
     expect(String(url)).toBe("/api/tools/list_repos");
     JSON.parse(init.body);
-    return json({ workspace_root: "/srv/ws", repos: [repo], warnings: [] });
+    return json({ workspace_root: "/srv/ws", repos: [current], warnings: [] });
   });
   switched = [];
+  current = structuredClone(repo);
   view = { showBranch: vi.fn(), openNewBranchFor: vi.fn(), openCommit: vi.fn(), openPush: vi.fn() };
   picker = createBranchPicker({ rootEl: $("#ws-branch-picker"), triggerEl: $("#ws-branch-trigger"), labelEl: $("#ws-branch-label"), dirtyEl: $("#ws-branch-dirty"), menuEl: $("#ws-branch-menu"), switchProject: async (dir) => void switched.push(dir), view });
 });
@@ -93,5 +95,37 @@ describe("branch picker", () => {
     document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     expect($("#ws-branch-menu").hidden).toBe(true);
     expect(document.activeElement).toBe($("#ws-branch-trigger"));
+  });
+});
+
+describe("the uncommitted-changes dot stays current", () => {
+  it("is cleared by resync after a commit made from the menu or the Open view", async () => {
+    await picker.sync("/srv/ws/app/feature%2Fx/design");
+    expect($("#ws-branch-dirty").hidden).toBe(false);
+    const w = current.worktrees.find((x) => x.branch === "feature/x");
+    w.dirty = false;
+    w.changes = 0;
+    await picker.resync();
+    expect($("#ws-branch-dirty").hidden).toBe(true);
+  });
+
+  it("is set by a file-change event, debounced into one lookup", async () => {
+    vi.useFakeTimers();
+    try {
+      await picker.sync("/srv/ws/app/main/design");
+      expect($("#ws-branch-dirty").hidden).toBe(true);
+      current.worktrees.find((x) => x.branch === "main").dirty = true;
+      let calls = 0;
+      const base = globalThis.fetch;
+      vi.stubGlobal("fetch", async (...args) => (calls++, base(...args)));
+      picker.scheduleResync();
+      picker.scheduleResync();
+      picker.scheduleResync();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(calls).toBe(1);
+      expect($("#ws-branch-dirty").hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -128,3 +128,32 @@ describe("reasons lead to states (tag note chr-1410)", () => {
     expect(pushProblem({ code: "git_error", reason: "git_failed", message: "rejected\nx" }).message).toBe("rejected");
   });
 });
+
+describe("Windows paths (the daemon sends path.resolve'd paths with backslashes)", () => {
+  const repos = [{ repo: "app", worktrees: [{ branch: "feature/x", path: "C:\\ws\\app\\feature%2Fx" }, { branch: "main", path: "C:\\ws\\app\\main" }] }];
+
+  it("finds the owner of a project root, case-insensitively on a drive path, and answers dir with /", () => {
+    expect(ownerOfProject("C:\\ws\\app\\feature%2Fx\\design", repos)).toEqual({ repo: "app", branch: "feature/x", dir: "design" });
+    expect(ownerOfProject("c:\\WS\\app\\main\\web\\ui", repos)).toEqual({ repo: "app", branch: "main", dir: "web/ui" });
+    expect(ownerOfProject("C:\\ws\\app\\main", repos)).toEqual({ repo: "app", branch: "main", dir: "." });
+    expect(ownerOfProject("C:\\ws\\app\\main-2\\design", repos)).toBeNull();
+    expect(ownerOfProject("C:\\other\\design", repos)).toBeNull();
+  });
+
+  it("groups folders by parent folder and keeps worktree projects out of Folders", () => {
+    const state = {
+      open: [{ root: "C:\\ws\\app\\feature%2Fx\\design", name: "design" }, { root: "C:\\Users\\me\\Sites\\portfolio\\web", name: "web" }],
+      recent: ["C:\\Users\\me\\Sites\\portfolio\\api", "D:\\notes\\design"],
+    };
+    expect(groupFolders(state, "C:\\ws", "C:\\Users\\me")).toEqual([
+      { name: "portfolio", path: "C:\\Users\\me\\Sites\\portfolio", meta: "~\\Sites\\portfolio · 2 projects", projects: [{ name: "web", root: "C:\\Users\\me\\Sites\\portfolio\\web" }, { name: "api", root: "C:\\Users\\me\\Sites\\portfolio\\api" }] },
+      { name: "notes", path: "D:\\notes", meta: "D:\\notes · 1 project", projects: [{ name: "design", root: "D:\\notes\\design" }] },
+    ]);
+  });
+
+  it("shortens a home folder with backslashes", () => {
+    expect(shortenHome("C:\\Users\\me\\Sites", "C:\\Users\\me")).toBe("~\\Sites");
+    expect(shortenHome("C:\\Users\\me", "C:\\Users\\me")).toBe("~");
+    expect(shortenHome("C:\\Users\\meg\\x", "C:\\Users\\me")).toBe("C:\\Users\\meg\\x");
+  });
+});

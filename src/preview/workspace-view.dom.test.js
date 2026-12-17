@@ -106,6 +106,7 @@ let projects;
 let opened;
 let initialised;
 let addFolderClicks;
+let worktreeChanges;
 
 function mount(extra = {}) {
   document.body.innerHTML = bodyHtml;
@@ -116,6 +117,7 @@ function mount(extra = {}) {
   opened = [];
   initialised = [];
   addFolderClicks = 0;
+  worktreeChanges = 0;
   view = createWorkspaceView({
     rootEl: $("#workspace-view"),
     getProjects: () => projects,
@@ -131,6 +133,7 @@ function mount(extra = {}) {
     onAddFolder: () => addFolderClicks++,
     onNewProject: () => {},
     onOpened: () => view.hide(),
+    onWorktreeChanged: () => worktreeChanges++,
     ...extra,
   });
 }
@@ -446,6 +449,22 @@ describe("use case commit-branch", () => {
     await flush();
     expect($("#ws-btn-commit").disabled).toBe(true);
     expect($("#ws-btn-push").textContent).toBe("Push 3 commits…");
+  });
+
+  it("tells the top bar that the worktree changed after a commit and after a push", async () => {
+    await select();
+    $("#ws-btn-commit").click();
+    const message = $("#ws-commit-dialog textarea");
+    message.value = "x";
+    message.dispatchEvent(new Event("input", { bubbles: true }));
+    byText("#ws-commit-dialog button", "Commit").click();
+    await flush();
+    expect(worktreeChanges).toBeGreaterThan(0);
+    const before = worktreeChanges;
+    byText("#ws-commit-dialog button", "Push…").click();
+    byText("#ws-push-dialog button", "Push 3 commits").click();
+    await flush();
+    expect(worktreeChanges).toBeGreaterThan(before);
   });
 
   it("shows nothing_to_commit and an unfinished merge as notices", async () => {

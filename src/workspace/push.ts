@@ -1,3 +1,4 @@
+import { redactUserinfo } from "./redact.js";
 import { ToolError } from "../tools/types.js";
 import {
   defaultBranch,
@@ -27,9 +28,9 @@ export async function pushBranch(env: Env, input: { repo: string; branch: string
     at: new Date().toISOString(),
     source: ctx?.source ?? "agent",
     ...(ctx?.clientName ? { client: ctx.clientName } : {}),
-    repo: input.repo,
+    repo: redactUserinfo(input.repo),
     url: null,
-    branch: input.branch,
+    branch: redactUserinfo(input.branch),
     old: null,
     new: null,
     commits: 0,
@@ -59,9 +60,9 @@ async function attempt(env: Env, input: { repo: string; branch: string }, track:
     track.url = await redactedUrl(env, repo.bare);
     track.new = await hasRef(env, repo.bare, ref);
     track.old = await hasRef(env, repo.bare, remoteRef);
-    if (track.new === null) throw new ToolError("not_found", `branch "${branch}" does not exist locally`, "branch_not_found");
+    if (track.new === null) throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" does not exist locally`, "branch_not_found");
     const protectedBranch = (): ToolError =>
-      new ToolError("validation_failed", `"${branch}" is a protected branch — create a new branch and push that`, "protected_branch");
+      new ToolError("validation_failed", `"${redactUserinfo(branch)}" is a protected branch — create a new branch and push that`, "protected_branch");
     if (branch === "main" || branch === "master") throw protectedBranch();
 
     await fetchRemote(env, repo.bare);
@@ -71,7 +72,7 @@ async function attempt(env: Env, input: { repo: string; branch: string }, track:
     if (base === branch) throw protectedBranch();
 
     if (track.old !== null && (await gitExitCode(env, ["merge-base", "--is-ancestor", remoteRef, ref], { cwd: repo.bare })) !== 0) {
-      throw new ToolError("conflict", `origin/${branch} has commits this branch does not have — nothing is forced`, "non_fast_forward");
+      throw new ToolError("conflict", `origin/${redactUserinfo(branch)} has commits this branch does not have — nothing is forced`, "non_fast_forward");
     }
 
     const commits = (await git(env, ["rev-list", ref, "--not", "--remotes=origin"], { cwd: repo.bare })).split("\n").filter(Boolean);
@@ -79,7 +80,7 @@ async function attempt(env: Env, input: { repo: string; branch: string }, track:
     if (commits.length === 0 && track.old === track.new) return { repo: repo.name, branch, result: "up_to_date", old: track.old, new: track.new, commits: 0, warnings: [] };
 
     for (const commit of commits) {
-      const touched = await git(env, ["diff-tree", "--root", "-m", "-r", "--name-only", "--no-commit-id", commit, "--", ".github"], { cwd: repo.bare });
+      const touched = await git(env, ["diff-tree", "--cc", "--root", "-r", "--name-only", "--no-commit-id", commit, "--", ".github"], { cwd: repo.bare });
       if (touched !== "") {
         throw new ToolError("invalid_state", `commit ${commit.slice(0, 7)} changes ${touched.split("\n")[0]} — commits touching .github/ are not pushed`, "github_changes");
       }

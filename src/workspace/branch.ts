@@ -1,3 +1,4 @@
+import { redactUserinfo } from "./redact.js";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { ToolError } from "../tools/types.js";
@@ -32,7 +33,7 @@ async function resolveBase(env: Env, repo: Repo, base: string | undefined): Prom
       ? await hasRef(env, repo.bare, "refs/remotes/origin/HEAD")
       : ((await hasRef(env, repo.bare, `refs/heads/${base}`)) ?? (await hasRef(env, repo.bare, `refs/remotes/origin/${base}`)));
   if (sha === null) {
-    throw new ToolError("not_found", base === undefined ? "the remote's default branch is unknown — nothing to start from" : `base "${base}" is neither a local nor a remote branch`, "base_not_found");
+    throw new ToolError("not_found", base === undefined ? "the remote's default branch is unknown — nothing to start from" : `base "${redactUserinfo(base ?? "")}" is neither a local nor a remote branch`, "base_not_found");
   }
   return sha;
 }
@@ -50,7 +51,7 @@ export async function ensureWorktree(env: Env, repo: Repo, branch: string, creat
   const folder = encodeBranch(branch);
 
   if (create) {
-    if (local !== null || remote !== null) throw new ToolError("conflict", `branch "${branch}" already exists`, "branch_exists");
+    if (local !== null || remote !== null) throw new ToolError("conflict", `branch "${redactUserinfo(branch)}" already exists`, "branch_exists");
     const start = await resolveBase(env, repo, base);
     const path = await assertFolderFree(repo, folder);
     await git(env, ["worktree", "add", "--no-track", "-b", branch, path, start], { cwd: repo.bare });
@@ -66,7 +67,7 @@ export async function ensureWorktree(env: Env, repo: Repo, branch: string, creat
     await git(env, ["worktree", "add", "--track", "-b", branch, path, `origin/${branch}`], { cwd: repo.bare });
     return { path, created_branch: false, created_worktree: true };
   }
-  throw new ToolError("not_found", `branch "${branch}" exists neither locally nor on origin`, "branch_not_found");
+  throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" exists neither locally nor on origin`, "branch_not_found");
 }
 
 export async function openBranch(

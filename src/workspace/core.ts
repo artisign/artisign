@@ -129,7 +129,7 @@ export async function resolveRepo(env: Env, name: string): Promise<Repo> {
   const stat = await lstat(dir).catch(() => undefined);
   const bare = join(dir, ".bare");
   if (!stat?.isDirectory() || !(await exists(join(bare, "HEAD")))) {
-    throw new ToolError("not_found", `no repository "${name}" in the workspace — call list_repos`, "repo_not_found");
+    throw new ToolError("not_found", `no repository "${redactUserinfo(name)}" in the workspace — call list_repos`, "repo_not_found");
   }
   return { name, dir, bare };
 }
@@ -170,7 +170,7 @@ export async function redactedUrl(env: Env, bare: string): Promise<string | null
 /** A branch name git accepts: `refs/heads/<name>` is a valid ref, not starting with `-`, not `HEAD`. */
 export async function validateBranch(env: Env, branch: string): Promise<void> {
   const bad = (): never => {
-    throw new ToolError("validation_failed", `"${branch}" is not a valid branch name`, "invalid_branch");
+    throw new ToolError("validation_failed", `"${redactUserinfo(branch)}" is not a valid branch name`, "invalid_branch");
   };
   if (branch === "" || branch.startsWith("-") || branch === "HEAD") bad();
   if ((await gitExitCode(env, ["check-ref-format", `refs/heads/${branch}`])) !== 0) bad();

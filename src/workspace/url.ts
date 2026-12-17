@@ -1,3 +1,4 @@
+import { redactUserinfo } from "./redact.js";
 import { ToolError } from "../tools/types.js";
 
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -48,6 +49,6 @@ export function deriveRepoName(url: string): string {
 
 export function validateRepoName(name: string): void {
   if (!REPO_NAME.test(name)) {
-    refuse("invalid_name", `"${name}" is not a valid repository name — letters, digits, '.', '_' and '-', starting with a letter or digit`);
+    refuse("invalid_name", `"${redactUserinfo(name)}" is not a valid repository name — letters, digits, '.', '_' and '-', starting with a letter or digit`);
   }
 }

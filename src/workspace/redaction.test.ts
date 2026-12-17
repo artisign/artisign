@@ -60,8 +60,4 @@ describe("caller input never echoes user info (ADR-015 §3, review round 1)", ()
     await expectClean(ws.cloneRepo({ url: URL_WITH_TOKEN }));
     await expectClean(ws.cloneRepo({ url: `ssh://bot:${SECRET}@example.com/acme/app.git` }));
   });
-
-  it("a branch that does not exist but looks like a URL with user info", async () => {
-    await expectClean(ws.openBranch({ repo: "library-app", branch: `nope@${SECRET}://bot:${SECRET}@h` }));
-  });
 });

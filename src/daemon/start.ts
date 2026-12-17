@@ -110,7 +110,13 @@ export async function startDaemon(opts: StartDaemonOptions = {}): Promise<Daemon
       await warnIfLegacyPortConfigured(handle);
     }
 
-    await writeLock({ pid: process.pid, port: boundPort, ...(shutdownToken ? { shutdownToken } : {}) });
+    await writeLock({
+      pid: process.pid,
+      port: boundPort,
+      ...(shutdownToken ? { shutdownToken } : {}),
+      workspaceRoot: workspace.root.path,
+      ...(workspace.root.error ? { workspaceRootError: workspace.root.error } : {}),
+    });
     // Not awaited: the first registry request must not delay startup.
     void updateChecker.start();
 

@@ -1,5 +1,4 @@
 import { findRunningDaemon } from "../daemon/lock.js";
-import { resolveWorkspaceRoot } from "../workspace/index.js";
 
 type ProjectsResponse = {
   active: string | null;
@@ -15,8 +14,8 @@ export async function runStatus(): Promise<void> {
   }
 
   console.log(`artisign running (pid ${lock.pid}, port ${lock.port})`);
-  const workspace = await resolveWorkspaceRoot();
-  console.log(`workspace ${workspace.path}${workspace.valid ? "" : ` (invalid: ${workspace.error})`}`);
+  // What the daemon resolved when it started; a changed setting or environment shows only after a restart.
+  if (lock.workspaceRoot) console.log(`workspace ${lock.workspaceRoot}${lock.workspaceRootError ? ` (invalid: ${lock.workspaceRootError})` : ""}`);
 
   try {
     const res = await fetch(`http://127.0.0.1:${lock.port}/api/projects`);

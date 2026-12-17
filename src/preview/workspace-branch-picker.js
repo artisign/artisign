@@ -30,21 +30,35 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
     if (focus) triggerEl.focus();
   }
 
-  /** Looks the open project up in the workspace; hides the picker when it is not in a worktree (or the workspace is unavailable). */
+  let syncSeq = 0; // overlapping lookups for one project: the latest answer wins
+
+  /**
+   * Looks the open project up in the workspace; hides the picker when it is not in a worktree (or the workspace is unavailable).
+   * A lookup for the project that is already shown only refreshes the label and the dot: an open menu stays open and a pending open continues (an agent writing into the project must not close the menu under the user). Only another project closes the menu and cancels a pending open.
+   */
   async function sync(root) {
+    const rootChanged = root !== projectRoot;
     projectRoot = root;
-    const mine = ++seq;
-    close();
-    if (!root) {
+    if (rootChanged) {
+      seq++;
       owner = null;
+      close();
+    }
+    const gen = seq;
+    const mine = ++syncSeq;
+    if (!root) {
       rootEl.hidden = true;
       return;
     }
     const res = await callTool("list_repos", {});
-    if (mine !== seq) return;
+    if (gen !== seq || mine !== syncSeq) return;
+    if (!res.ok && !rootChanged && owner) return; // a lookup that failed for the project already shown keeps what is shown
     owner = res.ok ? ownerOfProject(root, res.data.repos ?? []) : null;
     rootEl.hidden = owner === null;
-    if (!owner) return;
+    if (!owner) {
+      close();
+      return;
+    }
     labelEl.textContent = owner.branch;
     triggerEl.setAttribute("aria-label", `Branch ${owner.branch} of ${owner.repo}`);
     const wt = res.data.repos.find((r) => r.repo === owner.repo)?.worktrees.find((w) => w.branch === owner.branch);
@@ -59,9 +73,9 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
 
   async function open() {
     if (!owner) return;
-    const mine = seq;
+    const gen = seq;
     const res = await callTool("list_repos", { repo: owner.repo });
-    if (mine !== seq || !res.ok || !res.data.repos?.[0]) return;
+    if (gen !== seq || !owner || !res.ok || !res.data.repos?.[0]) return;
     const repo = res.data.repos[0];
     const wts = sortBranches(repo.worktrees, repo.default_branch);
     const current = wts.find((w) => w.branch === owner.branch);

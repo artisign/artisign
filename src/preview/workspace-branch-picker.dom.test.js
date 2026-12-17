@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+//
+// CHR-1412 — the branch picker in the top bar (design `app-shell-worktree`, `app-shell-branch-menu`).
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import html from "./index.html?raw";
+import { createBranchPicker } from "./workspace-branch-picker.js";
+
+const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
+const $ = (sel) => document.querySelector(sel);
+const flush = async () => {
+  for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const json = (body) => ({ ok: true, status: 200, statusText: "ok", json: async () => body });
+
+const wt = (branch, extra = {}) => ({ branch, path: `/srv/ws/app/${branch.replace("/", "%2F")}`, dirty: false, changes: 0, ahead: 0, behind: 0, projects: [{ dir: "design", project: `/srv/ws/app/${branch.replace("/", "%2F")}/design`, open: false }], ...extra });
+const repo = { repo: "app", url: "u", default_branch: "main", last_fetched_at: null, worktrees: [wt("main", { behind: 3 }), wt("feature/x", { dirty: true, changes: 4, ahead: 2 }), wt("design/y", { projects: [] })], branches: [] };
+
+let view;
+let switched;
+let picker;
+
+beforeEach(() => {
+  document.body.innerHTML = bodyHtml;
+  vi.stubGlobal("fetch", async (url, init) => {
+    expect(String(url)).toBe("/api/tools/list_repos");
+    JSON.parse(init.body);
+    return json({ workspace_root: "/srv/ws", repos: [repo], warnings: [] });
+  });
+  switched = [];
+  view = { showBranch: vi.fn(), openNewBranchFor: vi.fn(), openCommit: vi.fn(), openPush: vi.fn() };
+  picker = createBranchPicker({ rootEl: $("#ws-branch-picker"), triggerEl: $("#ws-branch-trigger"), labelEl: $("#ws-branch-label"), dirtyEl: $("#ws-branch-dirty"), menuEl: $("#ws-branch-menu"), switchProject: async (dir) => void switched.push(dir), view });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("branch picker", () => {
+  it("is hidden for a project outside the workspace", async () => {
+    await picker.sync("/home/me/notes/design");
+    expect($("#ws-branch-picker").hidden).toBe(true);
+  });
+
+  it("shows the branch of a project in a worktree, with a dot when the worktree has changes", async () => {
+    await picker.sync("/srv/ws/app/feature%2Fx/design");
+    expect($("#ws-branch-picker").hidden).toBe(false);
+    expect($("#ws-branch-label").textContent).toBe("feature/x");
+    expect($("#ws-branch-dirty").hidden).toBe(false);
+    await picker.sync("/srv/ws/app/main/design");
+    expect($("#ws-branch-dirty").hidden).toBe(true);
+  });
+
+  it("lists the open branches, switches to another branch's project and keeps no-project branches for the workspace", async () => {
+    await picker.sync("/srv/ws/app/feature%2Fx/design");
+    $("#ws-branch-trigger").click();
+    await flush();
+    const rows = [...document.querySelectorAll("#ws-branch-menu [role=menuitemradio]")];
+    expect(rows.map((r) => r.querySelector("span:not(.icon)").textContent)).toEqual(["main", "design/y", "feature/x"]);
+    expect(rows.find((r) => r.getAttribute("aria-checked") === "true").textContent).toContain("feature/x");
+    expect(rows[0].textContent).toContain("default · 3 to pull");
+    expect(rows[1].textContent).toContain("no project");
+    rows[0].click();
+    expect(switched).toEqual(["/srv/ws/app/main/design"]);
+    $("#ws-branch-trigger").click();
+    await flush();
+    [...document.querySelectorAll("#ws-branch-menu [role=menuitemradio]")][1].click();
+    expect(view.showBranch).toHaveBeenCalledWith("app", "design/y");
+  });
+
+  it("offers New branch, Commit (with changes), Push (with commits) and Show in workspace", async () => {
+    await picker.sync("/srv/ws/app/feature%2Fx/design");
+    $("#ws-branch-trigger").click();
+    await flush();
+    const item = (text) => [...document.querySelectorAll("#ws-branch-menu .ws-menu-item")].find((el) => el.textContent.includes(text));
+    expect(item("Commit changes…").textContent).toContain("4 changes");
+    expect(item("Push 2 commits…").disabled).toBe(false);
+    item("Commit changes…").click();
+    expect(view.openCommit).toHaveBeenCalledWith("app", "feature/x");
+    $("#ws-branch-trigger").click();
+    await flush();
+    item("New branch…").click();
+    expect(view.openNewBranchFor).toHaveBeenCalledWith("app");
+    $("#ws-branch-trigger").click();
+    await flush();
+    item("Show in workspace").click();
+    expect(view.showBranch).toHaveBeenCalledWith("app", "feature/x");
+  });
+
+  it("disables Commit and Push on a clean, pushed branch, and Escape closes the menu to the trigger", async () => {
+    await picker.sync("/srv/ws/app/main/design");
+    $("#ws-branch-trigger").click();
+    await flush();
+    const items = [...document.querySelectorAll("#ws-branch-menu .ws-menu-item")];
+    expect(items.find((el) => el.textContent.includes("Commit changes…")).disabled).toBe(true);
+    expect(items.find((el) => el.textContent.includes("Push")).disabled).toBe(true);
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect($("#ws-branch-menu").hidden).toBe(true);
+    expect(document.activeElement).toBe($("#ws-branch-trigger"));
+  });
+});

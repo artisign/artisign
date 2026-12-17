@@ -9186,36 +9186,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "open-project-dialog.dialog-scrim",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.open-dialog-close",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.open-dialog-newfolder",
-    "event": "tap",
-    "to": "open-project-dialog-new-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.open-dialog-cancel",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.open-dialog-confirm",
-    "event": "tap",
-    "to": "workspace-view-folder",
-    "to_kind": "screen"
-  },
-  {
     "from": "workspace-view.project-picker",
     "event": "tap",
     "to": "chrome-c-shell-menu",
@@ -9795,6 +9765,36 @@
     "from": "workspace-commit-dialog-committed.commit-push",
     "event": "tap",
     "to": "workspace-push-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-newfolder",
+    "event": "tap",
+    "to": "open-project-dialog-new-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-cancel",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-confirm",
+    "event": "tap",
+    "to": "workspace-view-folder",
     "to_kind": "screen"
   }
 ]

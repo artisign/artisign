@@ -1,0 +1,10 @@
+{
+  "notes": "`validation_failed` / `protected_branch` (branch is `main`, `master` or origin's default). Better still: the preview disables Push for those branches up front (title \"The default branch is changed through pull requests\"), so this state mainly shows when origin's default changed after the last list. **New branch…** → `workspace-branch-dialog` with Start from = this branch: `open_branch` resolves `base` locally first, so the unpushed commit moves along.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-push-dialog",
+  "variant_kind": "state"
+}

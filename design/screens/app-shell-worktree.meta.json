@@ -1,0 +1,9 @@
+{
+  "notes": "Screens view of a project that lives inside a workspace worktree (overlay over `app-shell`, only the top-left pill changes). The project picker shows the project's folder name (`dir`, or the worktree folder for `dir:\".\"`) and the repository in tertiary text; a second `float-btn#field` **branch picker** shows the branch (mono), an orange dot when the worktree is `dirty`, and opens `app-shell-branch-menu`. \n\nHow the preview knows: the open project's root lies under `workspace_root/<repo>/<worktree>`; match it against `list_repos {}` worktree paths. Projects outside the workspace show no branch picker (`app-shell` unchanged). Long branch names truncate in the middle with the full name in `title`.",
+  "tags": [
+    "chr-1410",
+    "workspace"
+  ],
+  "variant_of": "app-shell",
+  "variant_kind": "state"
+}

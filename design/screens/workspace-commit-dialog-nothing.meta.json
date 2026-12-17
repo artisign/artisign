@@ -1,0 +1,10 @@
+{
+  "notes": "`commit_branch` returned `{sha:null, skipped_reason:\"nothing_to_commit\"}` (not an error). Neutral `inline-notice` (role=status). Happens when only `approvals.jsonl` changed (always excluded) or the folder was committed elsewhere since the last list. Close refreshes the workspace.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-commit-dialog",
+  "variant_kind": "step"
+}

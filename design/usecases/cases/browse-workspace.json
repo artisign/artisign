@@ -46,32 +46,56 @@
     {
       "id": "open-workspace",
       "actor": "founder-fin",
-      "action": "Opens the workspace in the browser preview"
+      "action": "Opens the workspace in the browser preview",
+      "target": {
+        "screen": "chrome-c-shell-menu",
+        "node": "project-workspace"
+      }
     },
     {
       "id": "list-repos",
       "actor": "system",
-      "action": "Lists every repository with its default branch, the number of open branches and the time of the last fetch"
+      "action": "Lists every repository with its default branch, the number of open branches and the time of the last fetch",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-list"
+      }
     },
     {
       "id": "expand-repo",
       "actor": "founder-fin",
-      "action": "Expands acme/library-app"
+      "action": "Expands acme/library-app",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-library-app"
+      }
     },
     {
       "id": "list-branches",
       "actor": "system",
-      "action": "Lists its branches: open ones (each in its own worktree) first, then remote-only ones; marks the default branch and shows ahead/behind and uncommitted changes for each open branch"
+      "action": "Lists its branches: open ones (each in its own worktree) first, then remote-only ones; marks the default branch and shows ahead/behind and uncommitted changes for each open branch",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-list"
+      }
     },
     {
       "id": "refresh",
       "actor": "founder-fin",
-      "action": "Refreshes the repository from its remote"
+      "action": "Refreshes the repository from its remote",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-refresh"
+      }
     },
     {
       "id": "fetch",
       "actor": "system",
       "action": "Fetches from the remote with the host's git credentials and updates the branch list",
+      "target": {
+        "screen": "workspace-view-fetching",
+        "node": "fetch-status"
+      },
       "data": [
         {
           "object": "branch",
@@ -88,7 +112,11 @@
     {
       "id": "review",
       "actor": "founder-fin",
-      "action": "Sees that feature/loan-reminders is 2 commits behind its remote and that a branch pushed from the laptop now shows as remote-only"
+      "action": "Sees that feature/loan-reminders is 2 commits behind its remote and that a branch pushed from the laptop now shows as remote-only",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-list"
+      }
     }
   ],
   "branches": [
@@ -106,7 +134,11 @@
         {
           "id": "empty-state",
           "actor": "system",
-          "action": "Shows an empty workspace with Clone repository as the way to start"
+          "action": "Shows an empty workspace with Clone repository as the way to start",
+          "target": {
+            "screen": "workspace-view-empty",
+            "node": "empty-card"
+          }
         }
       ],
       "outcome": "The first repository gets cloned (use case clone-repository)."
@@ -126,7 +158,11 @@
         {
           "id": "fetch-error",
           "actor": "system",
-          "action": "Keeps the last known branch list and marks the repository with git's error and the time of the last successful fetch"
+          "action": "Keeps the last known branch list and marks the repository with git's error and the time of the last successful fetch",
+          "target": {
+            "screen": "workspace-view-fetch-failed",
+            "node": "fetch-failed-notice"
+          }
         }
       ],
       "rejoin": "review"

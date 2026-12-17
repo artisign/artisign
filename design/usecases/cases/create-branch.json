@@ -52,23 +52,39 @@
     {
       "id": "start-branch",
       "actor": "founder-fin",
-      "action": "Chooses New branch in acme/library-app"
+      "action": "Chooses New branch in acme/library-app",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-new-branch"
+      }
     },
     {
       "id": "enter-name",
       "actor": "founder-fin",
       "action": "Enters the branch name and keeps main as the base",
+      "target": {
+        "screen": "workspace-branch-dialog",
+        "node": "branch-name"
+      },
       "note": "Any local or remote branch can be the base; the default branch is preselected."
     },
     {
       "id": "check-name",
       "actor": "system",
-      "action": "Checks that git allows the name and that no local or remote branch has it"
+      "action": "Checks that git allows the name and that no local or remote branch has it",
+      "target": {
+        "screen": "workspace-branch-dialog",
+        "node": "branch-confirm"
+      }
     },
     {
       "id": "create",
       "actor": "system",
       "action": "Creates the branch from the latest fetched main and opens it in its own worktree",
+      "target": {
+        "screen": "workspace-view-no-project",
+        "node": "branch-list"
+      },
       "data": [
         {
           "object": "branch",
@@ -83,7 +99,11 @@
     {
       "id": "show-new",
       "actor": "system",
-      "action": "Shows the new branch as open and not pushed yet"
+      "action": "Shows the new branch as open and not pushed yet",
+      "target": {
+        "screen": "workspace-view-no-project",
+        "node": "detail-head"
+      }
     }
   ],
   "branches": [
@@ -102,7 +122,11 @@
         {
           "id": "name-refused",
           "actor": "system",
-          "action": "Says which part of the name git does not allow and keeps it for editing"
+          "action": "Says which part of the name git does not allow and keeps it for editing",
+          "target": {
+            "screen": "workspace-branch-dialog-invalid",
+            "node": "branch-name"
+          }
         }
       ],
       "rejoin": "enter-name"
@@ -122,7 +146,11 @@
         {
           "id": "name-in-use",
           "actor": "system",
-          "action": "Says the branch exists locally or on the remote and offers to open it instead"
+          "action": "Says the branch exists locally or on the remote and offers to open it instead",
+          "target": {
+            "screen": "workspace-branch-dialog-exists",
+            "node": "branch-open-existing"
+          }
         }
       ],
       "rejoin": "enter-name"

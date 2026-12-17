@@ -6,7 +6,8 @@
     "CHR-909",
     "chr-1004",
     "chr-1068",
-    "CHR-1258"
+    "CHR-1258",
+    "chr-1410"
   ],
   "variant_of": "app-shell",
   "variant_kind": "overlay"

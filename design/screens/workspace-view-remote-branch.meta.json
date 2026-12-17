@@ -1,0 +1,9 @@
+{
+  "notes": "A branch that is not open yet is selected (`branches[]` entry without `worktree`; here remote-only, `local:false, remote:true`). Selecting never opens it: opening creates a folder that artisign cannot remove again, so it is an explicit action. **Open branch** (autofocus) → `open_branch {repo, branch}` → the branch moves to \"Open in the workspace\" and the detail shows its projects (`workspace-view`) or the create form (`workspace-view-no-project`). A local branch without worktree (`local:true`) uses the same panel with state text \"Not open\" and no cloud icon. Errors: `branch_not_found` (deleted on origin since the last fetch) → inline-notice error in this panel + reload; `folder_exists` → inline-notice error naming the path (\"A folder that is not this branch is in the way\"); `fetch_failed` warning → still opens, fetch bar shows the warning as in `workspace-view-fetch-failed`.",
+  "tags": [
+    "chr-1410",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

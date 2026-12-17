@@ -1,0 +1,10 @@
+{
+  "notes": "`validation_failed` / `invalid_branch` (fails `git check-ref-format --branch`, starts with `-`, or is `HEAD`). `form-field#mono-error` on Branch name; message names the rule in plain words. Set `aria-invalid` only after the server answered, clear it on the next edit.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

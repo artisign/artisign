@@ -50,17 +50,29 @@
     {
       "id": "list-projects",
       "actor": "system",
-      "action": "Lists the Artisign projects found in the branch's worktree"
+      "action": "Lists the Artisign projects found in the branch's worktree",
+      "target": {
+        "screen": "workspace-view",
+        "node": "detail-projects"
+      }
     },
     {
       "id": "choose-project",
       "actor": "founder-fin",
-      "action": "Opens the project in design/"
+      "action": "Opens the project in design/",
+      "target": {
+        "screen": "workspace-view",
+        "node": "project-design"
+      }
     },
     {
       "id": "project-opens",
       "actor": "system",
-      "action": "Opens the project from this worktree in the tab and shows its repository and branch"
+      "action": "Opens the project from this worktree in the tab and shows its repository and branch",
+      "target": {
+        "screen": "app-shell-worktree",
+        "node": "topbar-left"
+      }
     }
   ],
   "branches": [
@@ -79,12 +91,20 @@
         {
           "id": "create-in-branch",
           "actor": "founder-fin",
-          "action": "Chooses Create project and names the folder design inside the worktree"
+          "action": "Chooses Create project and names the folder design inside the worktree",
+          "target": {
+            "screen": "workspace-view-no-project",
+            "node": "create-dir-field"
+          }
         },
         {
           "id": "scaffold-in-branch",
           "actor": "system",
           "action": "Scaffolds the project in that folder of the worktree",
+          "target": {
+            "screen": "workspace-view-no-project",
+            "node": "btn-create-project"
+          },
           "data": [
             {
               "object": "project",

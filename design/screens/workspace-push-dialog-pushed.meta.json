@@ -1,0 +1,10 @@
+{
+  "notes": "`push_branch` returned `result:\"pushed\"`: title from `commits` and `branch`, `old → new` short shas in mono (`old` null for a first push: show \"new branch on origin\" instead). The `uncommitted_changes` warning adds the second `inline-notice#warning`; without it only the success notice shows. Done (autofocus) closes and refreshes the workspace (\"Up to date\").",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-push-dialog",
+  "variant_kind": "step"
+}

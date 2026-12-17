@@ -1,0 +1,10 @@
+{
+  "notes": "Commit every change of one branch folder. Opened from the branch detail (enabled when the worktree is `dirty`) and the branch menu. Shows repository, branch and \"Uncommitted changes in the folder\": the backend has only the `dirty` flag before a commit, no file list or count (open question to Christian). **Commit message** (multiline, autofocus, required) → **Commit** → `POST /api/tools/commit_branch {repo, branch, message}`.\n\n**Result → state:** `{sha, files}` → `workspace-commit-dialog-committed`; `{sha:null, skipped_reason:\"nothing_to_commit\"}` → `workspace-commit-dialog-nothing`. **Errors:** empty message → `validation_failed`; keep Commit disabled while the field is empty instead. `invalid_state` / `operation_in_progress` → `inline-notice#error` in the dialog: \"A merge or rebase is unfinished in this folder. Finish or abort it with git, then commit.\" `not_found` / `worktree_not_found` → \"This branch is no longer open in the workspace.\" + reload. `git_error` (e.g. a host hook failed) → error notice with git's first line.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "overlay"
+}

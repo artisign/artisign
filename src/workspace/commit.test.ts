@@ -55,6 +55,25 @@ describe("use case commit-branch (ADR-015 §8)", () => {
     expect(git(wt, "status", "--porcelain").split("\n").sort()).toEqual(["?? approvals.jsonl", "?? design/approvals.jsonl"]);
   });
 
+  it("never commits an approvals.jsonl that was staged by hand (fix, review round 1)", async () => {
+    await writeFile(join(wt, "design", "approvals.jsonl"), "{}\n");
+    await writeFile(join(wt, "design", "real.txt"), "1");
+    git(wt, "add", "design/approvals.jsonl");
+    const res = await ws.commitBranch({ repo: "library-app", branch: "feature/loan-reminders", message: "m" });
+    expect(res.files).toEqual(["design/real.txt"]);
+    expect(git(wt, "show", "--name-only", "--format=", "HEAD")).toBe("design/real.txt");
+    expect(git(wt, "status", "--porcelain")).toBe("?? design/approvals.jsonl");
+  });
+
+  it("keeps a tracked approvals.jsonl out of the commit when it was changed and staged by hand", async () => {
+    await writeFile(join(wt, "design", "approvals.jsonl"), "one\n");
+    git(wt, "add", "design/approvals.jsonl");
+    git(wt, "commit", "-m", "track approvals");
+    await writeFile(join(wt, "design", "approvals.jsonl"), "two\n");
+    git(wt, "add", "design/approvals.jsonl");
+    expect(await ws.commitBranch({ repo: "library-app", branch: "feature/loan-reminders", message: "m" })).toMatchObject({ sha: null, skipped_reason: "nothing_to_commit" });
+  });
+
   it("commits nothing when only approvals.jsonl changed", async () => {
     await writeFile(join(wt, "design", "approvals.jsonl"), "{}\n");
     expect(await ws.commitBranch({ repo: "library-app", branch: "feature/loan-reminders", message: "m" })).toMatchObject({ sha: null, skipped_reason: "nothing_to_commit" });

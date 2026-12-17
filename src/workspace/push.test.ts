@@ -154,7 +154,16 @@ describe("use case push-branch (ADR-015 §9)", () => {
       expect((await log()).at(-1)).toMatchObject({ result: "refused", reason: "github_changes" });
     });
 
-    it("refuses a merge commit that brings in a .github/ change", async () => {
+    it("pushes a merge of origin/main after main changed .github/ (review round 1: --cc, not -m)", async () => {
+      const path = await branchWithCommit("feature/a", "a.txt");
+      await pushToRemote(remote, "main", { ".github/workflows/ci.yml": "on: push\n" }, "ci on main");
+      await ws.listRepos({ repo: "library-app", fetch: true });
+      git(path, "merge", "--no-ff", "-m", "merge main", "origin/main");
+      expect(git(path, "rev-list", "--merges", "--count", "HEAD")).toBe("1");
+      expect((await ws.pushBranch({ repo: "library-app", branch: "feature/a" })).result).toBe("pushed");
+    });
+
+    it("refuses a merge commit whose own result differs from all parents under .github/", async () => {
       const path = await branchWithCommit("feature/a", "a.txt");
       git(path, "checkout", "-q", "-b", "side");
       await writeFile(join(path, "side.txt"), "1");

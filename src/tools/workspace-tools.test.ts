@@ -184,6 +184,19 @@ describe("workspace tools over MCP and /api/tools", () => {
     await client.close();
   });
 
+  it("prints the root the daemon resolved at start, not one re-resolved by the CLI", async () => {
+    process.env.ARTISIGN_WORKSPACE = join(fx.root, "changed-after-start");
+    const lines: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => void lines.push(String(line)));
+    try {
+      await runStatus();
+    } finally {
+      spy.mockRestore();
+    }
+    expect(lines.join("\n")).toContain(`workspace ${fx.root}`);
+    expect(lines.join("\n")).not.toContain("changed-after-start");
+  });
+
   it("prints the workspace root in `artisign status`", async () => {
     const lines: string[] = [];
     const spy = vi.spyOn(console, "log").mockImplementation((line: unknown) => void lines.push(String(line)));

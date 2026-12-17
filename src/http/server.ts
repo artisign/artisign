@@ -20,6 +20,7 @@ import { handleSseConnection } from "./sse.js";
 import { isAllowedHost, isAllowedOrigin, hasJsonContentType } from "./origin-guard.js";
 import { sendJson } from "./json.js";
 import type { ProjectRegistry, ProjectHandle } from "../daemon/project-registry.js";
+import type { Workspace } from "../workspace/index.js";
 import { ToolError, type ViewState, type BoardStatePatch, type ToolHandlerContext } from "../tools/index.js";
 import { readVersion } from "../version.js";
 import { createUpdateChecker, type UpdateChecker } from "../daemon/update-status.js";
@@ -167,8 +168,9 @@ function buildViewState(handle: ProjectHandle, source: "agent" | "human"): ViewS
 }
 
 /** Builds the `ToolHandlerContext` for one request — `source` is set by the caller: `"agent"` for `/mcp`, `"human"` for `POST /api/tools/<name>`. `viewState` is undefined when no project resolved (bootstrap mode) — nothing to compose it over. */
-function buildToolContext(handle: ProjectHandle | undefined, registry: ProjectRegistry, source: "agent" | "human"): ToolHandlerContext {
+function buildToolContext(handle: ProjectHandle | undefined, registry: ProjectRegistry, source: "agent" | "human", workspace?: Workspace): ToolHandlerContext {
   return {
+    ...(workspace ? { workspace } : {}),
     openProject: (dir: string) => registry.open(dir),
     listProjects: () => registry.listKnown(),
     viewState: handle ? buildViewState(handle, source) : undefined,
@@ -191,7 +193,7 @@ function normalizeProjectParam(url: URL): string | undefined {
  * else is a known project's name. There is deliberately no fallback to the
  * active project — that slot belongs to the preview UI.
  */
-function createMcpProjectResolver(registry: ProjectRegistry): ProjectResolver {
+function createMcpProjectResolver(registry: ProjectRegistry, workspace?: Workspace): ProjectResolver {
   return async (project) => {
     const requested = project?.trim();
     if (!requested) throw new ToolError("validation_failed", "project is required — call list_projects");
@@ -221,7 +223,7 @@ function createMcpProjectResolver(registry: ProjectRegistry): ProjectResolver {
         throw new ToolError("not_found", err instanceof Error ? err.message : String(err));
       }
     }
-    return { store: handle.store, ctx: buildToolContext(handle, registry, "agent"), activity: handle.sseHub };
+    return { store: handle.store, ctx: buildToolContext(handle, registry, "agent", workspace), activity: handle.sseHub };
   };
 }
 
@@ -233,7 +235,7 @@ function createMcpProjectResolver(registry: ProjectRegistry): ProjectResolver {
  *
  * Zero projects open is fine: `list_projects` and `init_project` need none.
  */
-async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, registry: ProjectRegistry, url: URL): Promise<void> {
+async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, registry: ProjectRegistry, url: URL, workspace?: Workspace): Promise<void> {
   if (url.searchParams.has("project")) {
     sendMcpError(
       res,
@@ -242,7 +244,7 @@ async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, registr
     return;
   }
 
-  const mcpHandler = createMcpHttpHandler(undefined, buildToolContext(undefined, registry, "agent"), undefined, createMcpProjectResolver(registry));
+  const mcpHandler = createMcpHttpHandler(undefined, buildToolContext(undefined, registry, "agent", workspace), undefined, createMcpProjectResolver(registry, workspace));
   await mcpHandler(req, res);
 }
 
@@ -294,6 +296,7 @@ export function createServer(
   registry: ProjectRegistry,
   updateChecker: UpdateChecker = createUpdateChecker(),
   shutdown?: ShutdownControl,
+  workspace?: Workspace,
 ): HttpServer {
   const server = createHttpServer((req, res) => {
     // First check, before /health and routing: blocks DNS rebinding (see isAllowedHost).
@@ -381,7 +384,7 @@ export function createServer(
       }
 
       if (isMcp) {
-        handleMcpRoute(req, res, registry, url).catch((err: unknown) => failSafe(res, err));
+        handleMcpRoute(req, res, registry, url, workspace).catch((err: unknown) => failSafe(res, err));
         return;
       }
 
@@ -395,7 +398,7 @@ export function createServer(
       // (only when nothing was explicitly requested — an explicit miss
       // already returned above) rather than 503ing before dispatch.
       if (isToolsApi) {
-        handleToolsApi(req, res, handle?.store, buildToolContext(handle, registry, "human"))
+        handleToolsApi(req, res, handle?.store, buildToolContext(handle, registry, "human", workspace))
           .then(respondUnhandled)
           .catch((err: unknown) => failSafe(res, err));
         return;

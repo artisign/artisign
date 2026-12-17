@@ -21,6 +21,7 @@ import { setMeta } from "./meta.js";
 import { getGuide } from "./guide.js";
 import { writeMockup, getMockup, promoteMockup } from "./mockups.js";
 import { setBoardState } from "./board-state.js";
+import { listRepos, cloneRepo, openBranch, commitBranch, pushBranch } from "./workspace.js";
 import { listUseCases, getUseCase, setUseCases, generatePersonas, suggestVariants } from "./usecases.js";
 import { SORT_KEYS, USE_CASE_STATUSES } from "../usecases/index.js";
 import {
@@ -448,6 +449,43 @@ export const TOOLS: ToolDefinition[] = [
     // ctx.viewState.pruneScreen(name) to drop a deleted screen from the
     // Board's pinned set (CHR-624), a no-op when ctx/viewState is absent.
     (store, input, ctx) => deleteEntity(store, input as never, ctx),
+  ),
+
+  // Workspace (ADR-015) -----------------------------------------------------
+  tool(
+    "list_repos",
+    "Lists the workspace's repositories with their open worktrees; repo adds every local and remote branch and each worktree's Artisign projects (pass a project's path as the project input of other tools), fetch: true fetches first.",
+    { repo: z.string().optional(), fetch: z.boolean().optional() },
+    (_store, input, ctx) => listRepos(input, ctx),
+    { requiresProject: false },
+  ),
+  tool(
+    "clone_repo",
+    "Clones an https or ssh repository into the workspace and opens its default branch in a worktree. Credentials come from the host's git setup; name overrides the folder name.",
+    { url: z.string(), name: z.string().optional() },
+    (_store, input, ctx) => cloneRepo(input, ctx),
+    { requiresProject: false },
+  ),
+  tool(
+    "open_branch",
+    "Opens a branch in its own worktree and returns its path and projects; create: true starts a new branch from base (default: the remote's default branch). Work only inside the returned path.",
+    { repo: z.string(), branch: z.string(), create: z.boolean().optional(), base: z.string().optional() },
+    (_store, input, ctx) => openBranch(input, ctx),
+    { requiresProject: false },
+  ),
+  tool(
+    "commit_branch",
+    "Commits every change in a branch's worktree with the given message; nothing to commit is not an error.",
+    { repo: z.string(), branch: z.string(), message: z.string() },
+    (_store, input, ctx) => commitBranch(input, ctx),
+    { requiresProject: false },
+  ),
+  tool(
+    "push_branch",
+    "Pushes one branch fast-forward to origin, refusing the default branch, main, master and commits touching .github/. Every attempt is logged.",
+    { repo: z.string(), branch: z.string() },
+    (_store, input, ctx) => pushBranch(input, ctx),
+    { requiresProject: false },
   ),
 
   // Comments ---------------------------------------------------------------

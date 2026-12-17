@@ -1,0 +1,79 @@
+import type { Warning } from "../tools/types.js";
+
+/** What the workspace tools need from the calling context. */
+export type WorkspaceCallContext = {
+  source?: "agent" | "human";
+  clientName?: string;
+  listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
+};
+
+/** Test-only seam of `createWorkspace`; never reachable through product config or environment. */
+export type WorkspaceTestSeam = {
+  /** Lets a local absolute path through URL validation and the `file` transport, so tests can use bare repositories as remotes. */
+  allowLocalRemotes?: boolean;
+  /** Replaces the `git` executable (a stand-in script). */
+  gitBinary?: string;
+  /** Replaces the 600 s limit of clone's initial fetch. */
+  cloneTimeoutMs?: number;
+  /** Replaces the 120 s limit of every other call. */
+  timeoutMs?: number;
+  /** Replaces the 5 s between SIGTERM and SIGKILL. */
+  killGraceMs?: number;
+};
+
+export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" };
+
+export type WorkspaceProject = { dir: string; project: string; open: boolean };
+
+export type WorktreeSummary = { branch: string; path: string; dirty: boolean; ahead: number; behind: number | null; projects?: WorkspaceProject[] };
+
+export type BranchEntry = { branch: string; local: boolean; remote: boolean; ahead: number | null; behind: number | null; worktree: string | null };
+
+export type RepoEntry = {
+  repo: string;
+  url: string | null;
+  default_branch: string | null;
+  worktrees: WorktreeSummary[];
+  branches?: BranchEntry[];
+};
+
+export type ListReposResult = { workspace_root: string; repos: RepoEntry[]; warnings: WorkspaceWarning[] };
+
+export type CloneRepoResult = {
+  repo: string;
+  url: string;
+  default_branch: string;
+  worktree: { branch: string; path: string; projects: WorkspaceProject[] };
+};
+
+export type OpenBranchResult = {
+  repo: string;
+  branch: string;
+  path: string;
+  created_branch: boolean;
+  created_worktree: boolean;
+  projects: WorkspaceProject[];
+  warnings: WorkspaceWarning[];
+};
+
+export type CommitBranchResult = { repo: string; branch: string; sha: string | null; files: string[]; skipped_reason?: "nothing_to_commit" };
+
+export type PushBranchResult = {
+  repo: string;
+  branch: string;
+  result: "pushed" | "up_to_date";
+  old: string | null;
+  new: string;
+  commits: number;
+  warnings: WorkspaceWarning[];
+};
+
+export type Workspace = {
+  /** Resolved once when the service is created; a changed setting needs a restart. */
+  readonly root: import("./root.js").WorkspaceRoot;
+  listRepos(input: { repo?: string; fetch?: boolean }, ctx?: WorkspaceCallContext): Promise<ListReposResult>;
+  cloneRepo(input: { url: string; name?: string }, ctx?: WorkspaceCallContext): Promise<CloneRepoResult>;
+  openBranch(input: { repo: string; branch: string; create?: boolean; base?: string }, ctx?: WorkspaceCallContext): Promise<OpenBranchResult>;
+  commitBranch(input: { repo: string; branch: string; message: string }, ctx?: WorkspaceCallContext): Promise<CommitBranchResult>;
+  pushBranch(input: { repo: string; branch: string }, ctx?: WorkspaceCallContext): Promise<PushBranchResult>;
+};

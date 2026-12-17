@@ -62,7 +62,7 @@ export async function handleToolsApi(
     sendJson(res, 200, result);
   } catch (err) {
     if (err instanceof ToolError) {
-      sendJson(res, STATUS_BY_CODE[err.code], { code: err.code, message: err.message });
+      sendJson(res, STATUS_BY_CODE[err.code], { code: err.code, message: err.message, ...(err.reason ? { reason: err.reason } : {}) });
     } else if (err instanceof z.ZodError) {
       sendJson(res, 400, { code: "validation_failed", message: err.message });
     } else {

@@ -7,8 +7,14 @@
 export const INSTRUCTIONS = `artisign — augmentation grammar for screen HTML (html_aug).
 
 PROJECT: start with list_projects. Every tool but list_projects/init_project/
-get_guide takes a required "project": a project name or an absolute path.
-init_project returns it.
+get_guide and the workspace tools takes a required "project": a project name or
+an absolute path. init_project returns it.
+
+WORKSPACE: design work on a repository's branch: list_repos -> open_branch (own
+worktree; returns its path and projects) -> design tools with that project path
+-> commit_branch -> push_branch. clone_repo adds a repository. Work only inside
+the returned path. push_branch never pushes the default branch, main or master,
+never forces, and refuses .github/ changes; errors carry a "reason".
 
 FILES: change the design (screens, design-system, mockups, tokens, flows,
 comments, use cases) only through these tools — never with shell, scripts or file-edit

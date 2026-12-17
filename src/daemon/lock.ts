@@ -8,6 +8,10 @@ export type DaemonLock = {
   port: number;
   /** Random per-start secret for `POST /api/daemon/shutdown` (Windows `stop`); readable only through this user-only file. */
   shutdownToken?: string;
+  /** The workspace root this daemon resolved at its start (ADR-015) — `artisign status` prints it instead of re-resolving. */
+  workspaceRoot?: string;
+  /** Why that root is unusable; present only when it is invalid. */
+  workspaceRootError?: string;
 };
 
 // Daemon-level state, outside any project — see the note in global-config.ts

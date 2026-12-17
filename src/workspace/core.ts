@@ -1,0 +1,200 @@
+import { access, lstat, mkdir, realpath } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { ToolError } from "../tools/types.js";
+import { GitFailure, runGit } from "./git-run.js";
+import { redactUserinfo } from "./redact.js";
+import type { WorkspaceRoot } from "./root.js";
+import type { WorkspaceCallContext, WorkspaceProject, WorkspaceTestSeam } from "./types.js";
+import { validateRepoName } from "./url.js";
+
+/** What one workspace service holds: the root resolved at creation and the test seam (empty in production). */
+export type Env = { root: WorkspaceRoot; seam: WorkspaceTestSeam };
+
+const TIMEOUT_MS = 120_000;
+const CLONE_TIMEOUT_MS = 600_000;
+const KILL_GRACE_MS = 5_000;
+
+export const exists = (path: string): Promise<boolean> => access(path).then(() => true, () => false);
+
+export async function realOrSelf(path: string): Promise<string> {
+  return realpath(path).catch(() => path);
+}
+
+function firstLine(text: string): string {
+  return text.trim().split("\n")[0] ?? "";
+}
+
+/** A git failure as the tool error callers see: first stderr line only, user info redacted. */
+export function toToolError(err: unknown): unknown {
+  if (!(err instanceof GitFailure)) return err;
+  if (err.timedOut) return new ToolError("git_error", "git did not finish in time and was stopped", "timeout");
+  return new ToolError("git_error", redactUserinfo(firstLine(err.stderr) || err.message), "git_failed");
+}
+
+type CallOptions = { cwd?: string; timeoutMs?: number; clone?: boolean };
+
+function run(env: Env, args: string[], options: CallOptions): Promise<{ stdout: string; stderr: string }> {
+  const seam = env.seam;
+  return runGit(args, {
+    cwd: options.cwd,
+    binary: seam.gitBinary ?? "git",
+    timeoutMs: options.timeoutMs ?? (options.clone ? (seam.cloneTimeoutMs ?? CLONE_TIMEOUT_MS) : (seam.timeoutMs ?? TIMEOUT_MS)),
+    killGraceMs: seam.killGraceMs ?? KILL_GRACE_MS,
+  });
+}
+
+/** Trimmed stdout; a failure becomes a `git_error` ToolError. */
+export async function git(env: Env, args: string[], options: CallOptions = {}): Promise<string> {
+  try {
+    return (await run(env, args, options)).stdout.trim();
+  } catch (err) {
+    throw toToolError(err);
+  }
+}
+
+/** Untrimmed stdout (for `-z` output). */
+export async function gitRaw(env: Env, args: string[], options: CallOptions = {}): Promise<string> {
+  try {
+    return (await run(env, args, options)).stdout;
+  } catch (err) {
+    throw toToolError(err);
+  }
+}
+
+/** Trimmed stdout, or `null` when git says no — for questions whose answer may be "no" (`rev-parse --verify`). A timeout is still an error. */
+export async function gitProbe(env: Env, args: string[], options: CallOptions = {}): Promise<string | null> {
+  try {
+    return (await run(env, args, options)).stdout.trim();
+  } catch (err) {
+    if (err instanceof GitFailure && err.timedOut) throw toToolError(err);
+    return null;
+  }
+}
+
+/** The exit code of a call whose non-zero code is an answer (`merge-base --is-ancestor`, `check-ref-format`). */
+export async function gitExitCode(env: Env, args: string[], options: CallOptions = {}): Promise<number> {
+  try {
+    await run(env, args, options);
+    return 0;
+  } catch (err) {
+    if (err instanceof GitFailure && !err.timedOut && err.code !== null && err.code !== 128) return err.code;
+    throw toToolError(err);
+  }
+}
+
+/** Per-call `-c` flags of every call that talks to the remote (ADR-015 §3). */
+export function transportFlags(env: Env): string[] {
+  return [
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "protocol.https.allow=always",
+    "-c",
+    "protocol.ssh.allow=always",
+    "-c",
+    "submodule.recurse=false",
+    ...(env.seam.allowLocalRemotes ? ["-c", "protocol.file.allow=always"] : []),
+  ];
+}
+
+const queues = new Map<string, Promise<unknown>>();
+
+/** Runs `fn` after every earlier call under the same `key` (a repository folder) has settled; other keys run in parallel. */
+export function serialise<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const previous = queues.get(key) ?? Promise.resolve();
+  const next = previous.catch(() => undefined).then(fn);
+  queues.set(key, next);
+  const clear = (): void => {
+    if (queues.get(key) === next) queues.delete(key);
+  };
+  next.then(clear, clear);
+  return next;
+}
+
+/** The root, with symlinks resolved when it exists; fails with `workspace_root_invalid` for an unusable setting. */
+export async function usableRoot(env: Env): Promise<string> {
+  if (!env.root.valid) {
+    throw new ToolError("invalid_state", `workspace root ${env.root.path} is not usable: ${env.root.error ?? "invalid"}`, "workspace_root_invalid");
+  }
+  return realOrSelf(env.root.path);
+}
+
+export type Repo = { name: string; dir: string; bare: string };
+
+/** A repository: a direct child of the root holding `.bare/HEAD`. */
+export async function resolveRepo(env: Env, name: string): Promise<Repo> {
+  validateRepoName(name);
+  const root = await usableRoot(env);
+  const dir = join(root, name);
+  const stat = await lstat(dir).catch(() => undefined);
+  const bare = join(dir, ".bare");
+  if (!stat?.isDirectory() || !(await exists(join(bare, "HEAD")))) {
+    throw new ToolError("not_found", `no repository "${redactUserinfo(name)}" in the workspace — call list_repos`, "repo_not_found");
+  }
+  return { name, dir, bare };
+}
+
+export type Worktree = { path: string; branch: string | null };
+
+/** The branch-to-folder mapping, read from git and never from folder names; the bare entry is left out. */
+export async function listWorktrees(env: Env, bare: string): Promise<Worktree[]> {
+  const out = await git(env, ["worktree", "list", "--porcelain"], { cwd: bare });
+  const result: Worktree[] = [];
+  for (const block of out.split("\n\n")) {
+    const lines = block.split("\n");
+    const path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+    if (path === undefined || lines.includes("bare")) continue;
+    const ref = lines.find((l) => l.startsWith("branch "))?.slice("branch ".length);
+    result.push({ path: resolve(path), branch: ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null });
+  }
+  return result;
+}
+
+/** The remote's default branch from `refs/remotes/origin/HEAD`, or `null`. */
+export async function defaultBranch(env: Env, bare: string): Promise<string | null> {
+  const ref = await gitProbe(env, ["symbolic-ref", "refs/remotes/origin/HEAD"], { cwd: bare });
+  return ref?.startsWith("refs/remotes/origin/") ? ref.slice("refs/remotes/origin/".length) : null;
+}
+
+/** `git fetch --prune --no-tags origin`, then `remote set-head origin --auto` (a failing set-head only leaves the old default in place). */
+export async function fetchRemote(env: Env, bare: string, clone = false): Promise<void> {
+  await git(env, [...transportFlags(env), "fetch", "--prune", "--no-tags", "--no-recurse-submodules", "origin"], { cwd: bare, clone });
+  await gitProbe(env, [...transportFlags(env), "remote", "set-head", "origin", "--auto"], { cwd: bare });
+}
+
+export async function redactedUrl(env: Env, bare: string): Promise<string | null> {
+  const url = await gitProbe(env, ["config", "--get", "remote.origin.url"], { cwd: bare });
+  return url ? redactUserinfo(url) : null;
+}
+
+/** A branch name git accepts: `refs/heads/<name>` is a valid ref, not starting with `-`, not `HEAD`. */
+export async function validateBranch(env: Env, branch: string): Promise<void> {
+  const bad = (): never => {
+    throw new ToolError("validation_failed", `"${redactUserinfo(branch)}" is not a valid branch name`, "invalid_branch");
+  };
+  if (branch === "" || branch.startsWith("-") || branch === "HEAD") bad();
+  if ((await gitExitCode(env, ["check-ref-format", `refs/heads/${branch}`])) !== 0) bad();
+}
+
+export const hasRef = async (env: Env, bare: string, ref: string): Promise<string | null> =>
+  gitProbe(env, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd: bare });
+
+export async function ensureDir(path: string): Promise<void> {
+  await mkdir(path, { recursive: true });
+}
+
+/** Artisign projects of a worktree: the folders of every non-ignored `artisign.json`. */
+export async function discoverProjects(env: Env, worktree: string, ctx?: WorkspaceCallContext): Promise<WorkspaceProject[]> {
+  const out = await gitRaw(env, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ":(glob)**/artisign.json"], { cwd: worktree });
+  const dirs = [...new Set(out.split("\0").filter(Boolean).map((file) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".")))].sort();
+  const open = new Set<string>();
+  for (const project of (await ctx?.listProjects?.().catch(() => [])) ?? []) {
+    if (project.open) open.add(await realOrSelf(project.root));
+  }
+  const projects: WorkspaceProject[] = [];
+  for (const dir of dirs) {
+    const path = dir === "." ? worktree : join(worktree, dir);
+    projects.push({ dir, project: path, open: open.has(await realOrSelf(path)) });
+  }
+  return projects;
+}

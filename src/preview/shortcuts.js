@@ -59,7 +59,7 @@ export const SHORTCUTS = [
   { id: "panel-agent", group: "Fold cards", label: "Agent bar", key: "]", char: true, display: "]" },
 
   { id: "project-menu", group: "Project", label: "Project menu", key: "p", display: "P" },
-  { id: "menu-open", group: "Project", label: "Open project, in the menu", key: "o", display: "O", overlay: "project-menu" },
+  { id: "menu-open", group: "Project", label: "Open, in the menu", key: "o", display: "O", overlay: "project-menu" },
   { id: "menu-new", group: "Project", label: "New project, in the menu", key: "n", display: "N", overlay: "project-menu" },
 
   { id: "filter", group: "General", label: "Find a screen", key: "/", char: true, display: "/" },

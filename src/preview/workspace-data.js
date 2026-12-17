@@ -1,0 +1,201 @@
+// The pure rules of the Open view (CHR-1412, design `workspace-view`, tag note chr-1410): what the lists show and which state each backend reason leads to. No DOM, no fetch.
+
+const MINUTE = 60_000;
+const HOUR = 3_600_000;
+const DAY = 86_400_000;
+
+/**
+ * @param {string | null} iso `last_fetched_at`
+ * @param {number} [now]
+ */
+export function relativeTime(iso, now = Date.now()) {
+  if (iso === null || iso === undefined) return "never fetched";
+  const diff = Math.max(0, now - Date.parse(iso));
+  if (diff < MINUTE) return "just now";
+  if (diff < HOUR) return `${Math.floor(diff / MINUTE)} min ago`;
+  if (diff < DAY) return `${Math.floor(diff / HOUR)} h ago`;
+  if (diff < 2 * DAY) return "yesterday";
+  return `${Math.floor(diff / DAY)} days ago`;
+}
+
+/** @param {number} n @param {string} one @param {string} many */
+const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+/** The meta line of a repository row: `main · 3 open · fetched 2 min ago`. */
+export function repoMeta(repo, now = Date.now()) {
+  const parts = [];
+  if (repo.default_branch) parts.push(repo.default_branch);
+  parts.push(`${repo.worktrees.length} open`);
+  const when = relativeTime(repo.last_fetched_at ?? null, now);
+  parts.push(when === "never fetched" ? when : `fetched ${when}`);
+  return parts.join(" · ");
+}
+
+/**
+ * Status text of a branch: the change count (orange) and the sync state.
+ * @param {{ ahead: number | null, behind: number | null }} entry
+ * @param {number} changes
+ */
+export function branchStatus(entry, changes) {
+  let sync = null;
+  if (entry.ahead !== null && entry.behind !== null) {
+    if (entry.ahead > 0) sync = `${entry.ahead} to push`;
+    else if (entry.behind > 0) sync = `${entry.behind} to pull`;
+    else sync = "Up to date";
+  }
+  return { changes: changes > 0 ? count(changes, "change", "changes") : null, sync };
+}
+
+/** The default branch first, then by name. */
+export function sortBranches(list, defaultBranch) {
+  return [...list].sort((a, b) => (a.branch === defaultBranch ? -1 : b.branch === defaultBranch ? 1 : a.branch.localeCompare(b.branch)));
+}
+
+export function shortenHome(path, home) {
+  if (!home) return path;
+  if (path === home) return "~";
+  return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+}
+
+const parentOf = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
+const baseOf = (path) => path.slice(path.lastIndexOf("/") + 1);
+const inside = (path, dir) => path === dir || path.startsWith(`${dir.replace(/\/$/, "")}/`);
+
+/**
+ * Folders: the projects the preview knows (open, then recent) whose root lies outside the workspace root, grouped by their parent folder, newest first.
+ * @param {{ open: { root: string, name: string }[], recent: string[] }} state
+ * @param {string | null} workspaceRoot
+ * @param {string} [home]
+ */
+export function groupFolders(state, workspaceRoot, home = "") {
+  const seen = new Set();
+  const projects = [];
+  for (const p of state.open ?? []) projects.push({ root: p.root, name: p.name || baseOf(p.root) });
+  for (const root of state.recent ?? []) projects.push({ root, name: baseOf(root) });
+  const groups = new Map();
+  for (const p of projects) {
+    if (seen.has(p.root) || (workspaceRoot && inside(p.root, workspaceRoot))) continue;
+    seen.add(p.root);
+    const path = parentOf(p.root);
+    if (!groups.has(path)) groups.set(path, { name: baseOf(path) || path, path, projects: [] });
+    groups.get(path).projects.push({ name: p.name, root: p.root });
+  }
+  return [...groups.values()].map((g) => ({ ...g, meta: `${shortenHome(g.path, home)} · ${count(g.projects.length, "project", "projects")}` }));
+}
+
+/**
+ * Which repository and branch a project belongs to: its root lies in a worktree of `list_repos`.
+ * @returns {{ repo: string, branch: string, dir: string } | null}
+ */
+export function ownerOfProject(root, repos) {
+  for (const repo of repos) {
+    for (const wt of repo.worktrees) {
+      if (!inside(root, wt.path)) continue;
+      const dir = root === wt.path ? "." : root.slice(wt.path.length + 1);
+      return { repo: repo.repo, branch: wt.branch, dir };
+    }
+  }
+  return null;
+}
+
+/** The folder name proposed for a clone: the last URL segment without `.git`. */
+export function cloneFolderName(url) {
+  const trimmed = url.trim().replace(/\/+$/, "");
+  const last = trimmed.split(/[/:]/).pop() ?? "";
+  return last.replace(/\.git$/, "");
+}
+
+/** The folder a branch gets inside its repository: `/` is `%2F`. */
+export function branchFolder(branch) {
+  return branch.replace(/%/g, "%25").replace(/\//g, "%2F");
+}
+
+const firstLine = (message) => String(message ?? "").split("\n")[0];
+
+/** @typedef {{ code?: string, reason?: string, message?: string }} ToolFailure */
+
+/** @param {ToolFailure} err */
+export function cloneProblem(err) {
+  switch (err.reason) {
+    case "url_scheme":
+      return { state: "invalid-url", field: "url", message: "Invalid URL. Use an https:// or ssh address, like git@github.com:acme/cafe-finder.git" };
+    case "url_local":
+      return { state: "invalid-url", field: "url", message: "A local path cannot be cloned here. Use an https:// or ssh address, like git@github.com:acme/cafe-finder.git" };
+    case "url_credentials":
+      return { state: "invalid-url", field: "url", message: "Leave the user name and password out of the URL. Git uses the credentials set up on this computer." };
+    case "invalid_name":
+      return { state: "invalid-name", field: "name", message: "Use letters, digits, dot, dash or underscore, starting with a letter or digit." };
+    case "repo_exists":
+      return { state: "exists", field: "name", message: "A repository with this folder name is already in the workspace. Pick another folder name, or select it in the list." };
+    case "workspace_root_invalid":
+      return { state: "root-invalid", message: err.message ?? "The workspace folder is not usable." };
+    case "empty_repository":
+      return { state: "failed", detail: firstLine(err.message), message: "This repository has no commits yet, so there is no branch to open." };
+    default:
+      return { state: "failed", detail: firstLine(err.message), message: "Could not clone the repository." };
+  }
+}
+
+/** @param {ToolFailure} err @param {{ branch?: string, base?: string, repo?: string }} [ctx] */
+export function branchProblem(err, ctx = {}) {
+  switch (err.reason) {
+    case "invalid_branch":
+      return { state: "invalid", field: "branch", message: "This is not a valid branch name. Avoid spaces, \"..\", \"~\", \"^\", \":\" and a trailing \"/\"." };
+    case "branch_exists":
+      return { state: "exists", field: "branch", message: `A branch named ${ctx.branch ?? "this"} already exists.` };
+    case "base_not_found":
+      return { state: "base", field: "base", message: `${ctx.base ?? "The base branch"} is no longer on origin. Pick another branch to start from.` };
+    case "folder_exists":
+      return { state: "folder", field: "branch", message: `A folder named ${branchFolder(ctx.branch ?? "")} is already in ${ctx.repo ?? "this repository"}.` };
+    case "repo_not_found":
+      return { state: "gone", reload: true, message: "This repository is no longer in the workspace." };
+    default:
+      return { state: "failed", message: firstLine(err.message) || "Could not create the branch." };
+  }
+}
+
+/** @param {ToolFailure} err */
+export function openBranchProblem(err) {
+  switch (err.reason) {
+    case "branch_not_found":
+      return { reload: true, message: "This branch is no longer on origin. The list was reloaded." };
+    case "folder_exists":
+      return { reload: false, message: "A folder that is not this branch is in the way. Move or delete it, then open the branch again." };
+    case "repo_not_found":
+      return { reload: true, message: "This repository is no longer in the workspace." };
+    default:
+      return { reload: false, message: firstLine(err.message) || "Could not open the branch." };
+  }
+}
+
+/** @param {ToolFailure} err */
+export function commitProblem(err) {
+  switch (err.reason) {
+    case "operation_in_progress":
+      return { reload: false, message: "A merge or rebase is unfinished in this folder. Finish or abort it with git, then commit." };
+    case "worktree_not_found":
+      return { reload: true, message: "This branch is no longer open in the workspace." };
+    default:
+      return { reload: false, message: firstLine(err.message) || "Could not commit." };
+  }
+}
+
+/** @param {ToolFailure} err */
+export function pushProblem(err) {
+  switch (err.reason) {
+    case "protected_branch":
+      return { state: "protected", reload: false, message: "The default branch, main and master are never pushed from here. Create a new branch from these commits and push that." };
+    case "github_changes":
+      return { state: "github", reload: false, message: "A commit changes files under .github/. artisign never pushes workflow changes. Remove them from the branch, then push again." };
+    case "non_fast_forward":
+      return { state: "non-ff", reload: false, message: "origin has commits this branch does not have, so a push would overwrite them. Update the branch with git (pull or rebase), then push again." };
+    case "default_branch_unknown":
+      return { state: "error", reload: false, message: "artisign can't tell which branch is the default on origin, so nothing was pushed. Fetch again and retry." };
+    case "push_log_unwritable":
+      return { state: "error", reload: false, message: "artisign couldn't write its push log, so nothing was pushed." };
+    case "branch_not_found":
+      return { state: "error", reload: true, message: "This branch no longer exists here." };
+    default:
+      return { state: "error", reload: false, message: firstLine(err.message) || "Could not push." };
+  }
+}

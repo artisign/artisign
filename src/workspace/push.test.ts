@@ -85,7 +85,7 @@ describe("use case push-branch (ADR-015 §9)", () => {
     const path = await branchWithCommit("feature/a");
     await writeFile(join(path, "dirty.txt"), "wip");
     const res = await ws.pushBranch({ repo: "library-app", branch: "feature/a" });
-    expect(res.warnings).toEqual([expect.objectContaining({ kind: "uncommitted_changes" })]);
+    expect(res.warnings).toEqual([expect.objectContaining({ kind: "uncommitted_changes", message: expect.stringContaining("1 ") })]);
     expect(git(remote.bare, "ls-tree", "-r", "--name-only", "feature/a")).not.toContain("dirty.txt");
   });
 

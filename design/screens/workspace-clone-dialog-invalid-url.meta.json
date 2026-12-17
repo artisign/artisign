@@ -1,0 +1,10 @@
+{
+  "notes": "`clone_repo` refused the URL (`validation_failed`). The URL field gets `form-field#mono-error` (`aria-invalid=\"true\"`, `aria-describedby` → message; set only after the server answered, cleared on the next edit). The message always starts with \"Invalid URL.\" and then names the fix per reason:\n- `url_scheme`: \"Use an https:// or ssh address, like git@github.com:acme/cafe-finder.git\" (shown: `http://`).\n- `url_local`: \"Invalid URL. A folder on this computer can't be cloned; use the repository's https:// or ssh address.\"\n- `url_credentials`: \"Invalid URL. Leave the user name and password out; access comes from the git setup on the computer artisign runs on.\"\nClone stays enabled; pressing it again resends.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-clone-dialog",
+  "variant_kind": "state"
+}

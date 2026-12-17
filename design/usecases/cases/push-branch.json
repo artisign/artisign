@@ -56,17 +56,29 @@
     {
       "id": "start-push",
       "actor": "founder-fin",
-      "action": "Chooses Push on an open branch"
+      "action": "Chooses Push on an open branch",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-push"
+      }
     },
     {
       "id": "check-push",
       "actor": "system",
-      "action": "Checks the push rules: not the default branch, no change under .github/ in the commits to push, and a fast-forward of the remote branch"
+      "action": "Checks the push rules: not the default branch, no change under .github/ in the commits to push, and a fast-forward of the remote branch",
+      "target": {
+        "screen": "workspace-push-dialog",
+        "node": "push-target"
+      }
     },
     {
       "id": "push",
       "actor": "system",
       "action": "Pushes without force with the host's git credentials and sets the upstream on the first push",
+      "target": {
+        "screen": "workspace-push-dialog",
+        "node": "push-confirm"
+      },
       "data": [
         {
           "object": "branch",
@@ -95,7 +107,11 @@
     {
       "id": "pushed",
       "actor": "system",
-      "action": "Shows the branch as up to date with its remote"
+      "action": "Shows the branch as up to date with its remote",
+      "target": {
+        "screen": "workspace-push-dialog-pushed",
+        "node": "push-done"
+      }
     }
   ],
   "branches": [
@@ -114,7 +130,11 @@
         {
           "id": "refuse-default",
           "actor": "system",
-          "action": "Refuses: the default branch (main, master) is never pushed from the workspace; suggests creating a branch"
+          "action": "Refuses: the default branch (main, master) is never pushed from the workspace; suggests creating a branch",
+          "target": {
+            "screen": "workspace-push-dialog-protected",
+            "node": "push-refused"
+          }
         },
         {
           "id": "log-default",
@@ -148,7 +168,11 @@
         {
           "id": "refuse-github",
           "actor": "system",
-          "action": "Refuses and names the files under .github/ in the commits to push"
+          "action": "Refuses and names the files under .github/ in the commits to push",
+          "target": {
+            "screen": "workspace-push-dialog-github",
+            "node": "push-refused"
+          }
         },
         {
           "id": "log-github",
@@ -182,7 +206,11 @@
         {
           "id": "refuse-nff",
           "actor": "system",
-          "action": "Refuses: the remote branch has commits this branch does not have, and nothing is forced"
+          "action": "Refuses: the remote branch has commits this branch does not have, and nothing is forced",
+          "target": {
+            "screen": "workspace-push-dialog-non-ff",
+            "node": "push-refused"
+          }
         },
         {
           "id": "log-nff",

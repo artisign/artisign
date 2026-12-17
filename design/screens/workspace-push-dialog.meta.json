@@ -1,0 +1,10 @@
+{
+  "notes": "Push one branch to origin. Opened from the branch detail (enabled when `ahead > 0`), the branch menu and `workspace-commit-dialog-committed`. Shows repository (+ redacted url), `branch → origin/branch`, \"N new commits\" from `ahead`. When the worktree's change count is > 0, an `inline-notice#warning` names the count (\"The folder also has 12 uncommitted changes\") and says they are not pushed, with **Commit changes first…** → `workspace-commit-dialog`. **Push N commits** → `POST /api/tools/push_branch {repo, branch}` (the preview call is logged with source `human`).\n\n**Result → state:** `result:\"pushed\"` → `workspace-push-dialog-pushed` (with the `uncommitted_changes` warning and count when present); `result:\"up_to_date\"` → success notice \"origin already has every commit of this branch\".\n**Reason → state:** `validation_failed` / `protected_branch` → `workspace-push-dialog-protected`; `invalid_state` / `github_changes` → `workspace-push-dialog-github`; `conflict` / `non_fast_forward` → `workspace-push-dialog-non-ff`; `invalid_state` / `default_branch_unknown` → error notice \"artisign can't tell which branch is the default on origin, so nothing was pushed. Fetch again and retry.\"; `git_error` / `git_failed` or `timeout` → error notice with git's first line; `io_error` / `push_log_unwritable` → error notice \"artisign couldn't write its push log, so nothing was pushed.\"; `not_found` / `branch_not_found` → \"This branch no longer exists here.\" + reload. Every refusal keeps the target summary and offers Close.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "overlay"
+}

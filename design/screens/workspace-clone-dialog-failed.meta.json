@@ -1,0 +1,10 @@
+{
+  "notes": "Clone failed after it started; the backend removed the partial folder. `inline-notice#error` (role=alert) above the fields; git's first stderr line from `message` in mono (already redacted). Title and body per reason:\n- `git_error` / `git_failed` (no access, unknown host, not found): shown — \"Couldn't clone acme/cafe-finder\" + \"Check the URL and that the git setup on the computer artisign runs on can read this repository.\"\n- `git_error` / `timeout`: \"Cloning took longer than 10 minutes and was stopped.\" + \"Try again on a faster connection.\"\n- `invalid_state` / `empty_repository`: \"acme/cafe-finder has no branches yet\" + \"Push a first commit to it, then clone again.\"\nEvery variant ends with \"Nothing was left in the workspace.\" **Try again** resends the same input.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-clone-dialog",
+  "variant_kind": "state"
+}

@@ -1,0 +1,10 @@
+{
+  "notes": "`conflict` / `repo_exists`: `<root>/<name>` already exists. Error on the Folder name field (the field the user can change), plus **Show library-app** → closes the dialog and selects that repo in the workspace (only when a repo with that name is in the last `list_repos`; a non-repository folder in the way shows the message without the button).",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-clone-dialog",
+  "variant_kind": "state"
+}

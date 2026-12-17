@@ -1,0 +1,9 @@
+{
+  "notes": "An open branch whose worktree has no artisign project (`projects: []`). The projects section turns into a create form: **Folder in the branch** (default `design`, relative to the worktree, `.` allowed for the top level), hint shows the resulting absolute path. **Create project** → `POST /api/projects/init {dir: <worktree path>/<folder>}` (existing init route) → Screens view of the new project (`shell-empty-project`). Init errors reuse the existing init-project messages (folder exists and is a project, permission). Commit/Push are disabled here because the branch is clean and up to date (`dirty:false`, `ahead:0`); their `title` says why. Also reached right after **Create branch** in `workspace-branch-dialog` (a fresh branch from main has no project unless main has one).",
+  "tags": [
+    "chr-1410",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

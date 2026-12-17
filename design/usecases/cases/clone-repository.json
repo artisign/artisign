@@ -43,22 +43,38 @@
     {
       "id": "start-clone",
       "actor": "founder-fin",
-      "action": "Chooses Clone repository in the workspace"
+      "action": "Chooses Clone repository in the workspace",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-clone"
+      }
     },
     {
       "id": "enter-url",
       "actor": "founder-fin",
-      "action": "Pastes the git URL of the repository"
+      "action": "Pastes the git URL of the repository",
+      "target": {
+        "screen": "workspace-clone-dialog",
+        "node": "clone-url"
+      }
     },
     {
       "id": "check-url",
       "actor": "system",
-      "action": "Checks that it is a git URL, derives the folder name (cafe-finder) and checks that the folder is free"
+      "action": "Checks that it is a git URL, derives the folder name (cafe-finder) and checks that the folder is free",
+      "target": {
+        "screen": "workspace-clone-dialog",
+        "node": "clone-name"
+      }
     },
     {
       "id": "clone",
       "actor": "system",
       "action": "Clones the repository with the host's git credentials and shows the progress",
+      "target": {
+        "screen": "workspace-clone-dialog-progress",
+        "node": "clone-progress"
+      },
       "data": [
         {
           "object": "repository",
@@ -72,7 +88,11 @@
     {
       "id": "listed",
       "actor": "system",
-      "action": "Lists the repository with its default branch and its remote branches"
+      "action": "Lists the repository with its default branch and its remote branches",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-list"
+      }
     }
   ],
   "branches": [
@@ -91,7 +111,11 @@
         {
           "id": "url-invalid",
           "actor": "system",
-          "action": "Says the text is not a git URL, shows the accepted forms (https and ssh) and keeps it for editing"
+          "action": "Says the text is not a git URL, shows the accepted forms (https and ssh) and keeps it for editing",
+          "target": {
+            "screen": "workspace-clone-dialog-invalid-url",
+            "node": "clone-url"
+          }
         }
       ],
       "rejoin": "enter-url"
@@ -111,7 +135,11 @@
         {
           "id": "folder-taken",
           "actor": "system",
-          "action": "Refuses: a folder cafe-finder already exists in the workspace; names the repository in it. Nothing is overwritten."
+          "action": "Refuses: a folder cafe-finder already exists in the workspace; names the repository in it. Nothing is overwritten.",
+          "target": {
+            "screen": "workspace-clone-dialog-exists",
+            "node": "clone-name"
+          }
         }
       ],
       "rejoin": "enter-url"
@@ -131,7 +159,11 @@
         {
           "id": "clone-refused",
           "actor": "system",
-          "action": "Stops, removes the partial folder and shows git's message; says that access comes from the host's git setup"
+          "action": "Stops, removes the partial folder and shows git's message; says that access comes from the host's git setup",
+          "target": {
+            "screen": "workspace-clone-dialog-failed",
+            "node": "clone-failed"
+          }
         }
       ],
       "rejoin": "enter-url"

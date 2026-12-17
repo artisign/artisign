@@ -1,0 +1,9 @@
+{
+  "notes": "Branch menu: `float-popover` (`popover=\"auto\"`, trigger with `commandfor`/`command=\"toggle-popover\"`, items in `focusgroup=\"menu nomemory\"`), key B. Content from `list_repos {repo}` (no fetch):\n- **Open in library-app**: branches with a worktree, current one `checked`. Choosing another one opens its project in this tab: exactly one project → `POST /api/projects/open` and the Screens view; none or several → the workspace with that branch selected (shown: design/login → `workspace-view-no-project`). Hint: \"default · N to pull\", \"N to push\", \"no project\".\n- **Only on origin**: branches without worktree; choosing one → workspace with that branch selected (`workspace-view-remote-branch`), where Open branch is explicit.\n- **New branch…** → `workspace-branch-dialog`, **Commit changes…** → `workspace-commit-dialog` (disabled when not dirty), **Push N commits…** → `workspace-push-dialog` (disabled when `ahead` is 0 or the branch is the default).\n- **Show in workspace** → `workspace-view` with this repo and branch selected.\nThe dialogs open over the Screens view in the product; in the design they use `workspace-view` as backdrop.",
+  "tags": [
+    "chr-1410",
+    "workspace"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "overlay"
+}

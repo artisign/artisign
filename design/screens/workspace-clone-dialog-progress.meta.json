@@ -1,0 +1,10 @@
+{
+  "notes": "`clone_repo` in flight. Fields `mono-disabled`, indeterminate `progress-bar` (the API reports no percentage; build it as a native `<progress>` without `value`, labelled by the text). No Close or Cancel: the API has no cancel and the clone continues on the daemon either way (`closedby=\"none\"`, Esc does nothing). Button reads \"Cloning…\" disabled. Ends in the workspace (success, flow from the progress bar) or `workspace-clone-dialog-failed`.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-clone-dialog",
+  "variant_kind": "step"
+}

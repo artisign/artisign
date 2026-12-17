@@ -1,0 +1,10 @@
+{
+  "notes": "`invalid_state` / `github_changes`: a commit to be pushed touches `.github/`. The backend message names the first offending commit; show its short sha in mono (here `9b1e47c`). No retry button: retrying gives the same answer until the history changes.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-push-dialog",
+  "variant_kind": "state"
+}

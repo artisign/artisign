@@ -1,0 +1,10 @@
+{
+  "notes": "Nothing to open yet: `list_repos {}` returned `repos: []` (also when the workspace root does not exist yet: ADR-015 lists a missing root as zero repositories) and the preview knows no folder outside the workspace root. A centred float card like `no-project-empty-state`: title \"Nothing to open yet\", one-line explanation, **Add folder…** → `open-project-dialog` and **Clone repository…** (primary, autofocus) → `workspace-clone-dialog`, the AI-tool prompt in a `code-field` (copy button), and `workspace_root` from the response as \"Repositories are cloned into …\". As soon as one repository or folder exists, the three-column `workspace-view` shows instead.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "empty-state"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

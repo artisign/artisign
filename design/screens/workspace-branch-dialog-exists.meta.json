@@ -1,0 +1,10 @@
+{
+  "notes": "`conflict` / `branch_exists`: the name exists locally or as `origin/<branch>`. Error on Branch name plus the offer **Open fix/search-paging** → `open_branch {repo, branch}` without `create` (returns the existing worktree when it is already open, `created_worktree:false`), then close and select it. Message says \"already exists on origin\" when the branch is remote-only in the last list, \"already exists\" otherwise.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

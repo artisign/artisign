@@ -45,17 +45,29 @@
     {
       "id": "pick-repo",
       "actor": "founder-fin",
-      "action": "Expands acme/library-app in the workspace"
+      "action": "Expands acme/library-app in the workspace",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-library-app"
+      }
     },
     {
       "id": "pick-branch",
       "actor": "founder-fin",
-      "action": "Chooses Open on feature/loan-reminders"
+      "action": "Chooses Open on feature/loan-reminders",
+      "target": {
+        "screen": "workspace-view-remote-branch",
+        "node": "btn-open-branch"
+      }
     },
     {
       "id": "add-worktree",
       "actor": "system",
       "action": "Creates a worktree for the branch; a remote-only branch gets a local branch that tracks the remote one",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-loan-reminders"
+      },
       "data": [
         {
           "object": "branch",
@@ -73,6 +85,10 @@
       "id": "show-open",
       "actor": "system",
       "action": "Shows the branch as open and lists the Artisign projects in its worktree",
+      "target": {
+        "screen": "workspace-view",
+        "node": "detail-projects"
+      },
       "note": "Switching branches means picking another open branch. No checkout happens inside an existing worktree, so an agent in another branch keeps its files."
     }
   ],
@@ -92,7 +108,11 @@
         {
           "id": "go-to-worktree",
           "actor": "system",
-          "action": "Uses the existing worktree instead of creating a second one"
+          "action": "Uses the existing worktree instead of creating a second one",
+          "target": {
+            "screen": "workspace-view",
+            "node": "detail-head"
+          }
         }
       ],
       "rejoin": "show-open"
@@ -112,7 +132,11 @@
         {
           "id": "refuse-open",
           "actor": "system",
-          "action": "Refuses and names the path where the branch is checked out, because git allows a branch in one worktree only"
+          "action": "Refuses and names the path where the branch is checked out, because git allows a branch in one worktree only",
+          "target": {
+            "screen": "workspace-view-remote-branch",
+            "node": "remote-open"
+          }
         }
       ],
       "outcome": "Nothing changes. The branch has to be freed there, or a new branch is created instead."

@@ -1,0 +1,9 @@
+{
+  "notes": "`list_repos {repo, fetch:true}` (or `open_branch`) returned the warning `{kind:\"fetch_failed\", message}`. The last known state stays: the response still carries `branches` and `projects`, so the list renders as usual. Repo row `ws-repo-row#selected-warning` (\"Last fetch failed\"); an `inline-notice#warning` above the list shows git's message verbatim in mono (already redacted by the backend), the time of the last successful fetch from `last_fetched_at` (\"as of the last successful fetch at 09:30\") and **Try again** (same call). The warning stays until a fetch succeeds or the user selects another repo. A push needs a working fetch (`push_branch` treats it as fatal `git_error`), so Push stays enabled but will fail with the push dialog's git error state.",
+  "tags": [
+    "chr-1410",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

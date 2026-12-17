@@ -1,0 +1,10 @@
+{
+  "notes": "Success of `commit_branch`: `inline-notice#success` (role=status) \"Committed {files} files to {branch}\", short `sha` (7 chars) + the message. The ahead count line comes from re-reading `list_repos {repo}` after the commit. **Push N commits…** (autofocus) → `workspace-push-dialog`; **Done** closes. The workspace behind refreshes (dirty dot gone, \"N to push\").",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-commit-dialog",
+  "variant_kind": "step"
+}

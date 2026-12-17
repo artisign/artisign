@@ -1,0 +1,9 @@
+{
+  "notes": "First `list_repos {}` (or `list_repos {repo}` after picking another repo) in flight; no network involved, so this is usually brief. Show it only after ~300 ms to avoid a flash. Two `ws-repo-row#skeleton` rows in the Repositories group (`aria-busy`), the Folders group already filled (it comes from the preview's own project list, not from `list_repos`), an empty branches header and a `role=status` line \"Reading the workspace folder…\". Add folder… and Clone… stay usable.",
+  "tags": [
+    "chr-1410",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

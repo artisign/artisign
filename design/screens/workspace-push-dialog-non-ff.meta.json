@@ -1,0 +1,10 @@
+{
+  "notes": "`conflict` / `non_fast_forward`: `origin/<branch>` is not an ancestor of the local branch. artisign has no pull, merge or rebase (ADR-015), so the dialog explains the git step instead of offering one. Close refreshes the list, which now shows \"N to pull\" on the branch.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-push-dialog",
+  "variant_kind": "state"
+}

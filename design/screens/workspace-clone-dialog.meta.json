@@ -1,0 +1,10 @@
+{
+  "notes": "Clone repository, pattern `float-dialog` (native `<dialog>`, `closedby=\"any\"`, scrim/Close/Cancel back to the workspace). Fields: **Repository URL** (autofocus) and **Folder name** (prefilled live from the last URL path segment without `.git`; sent as `name` only when the user changed it). **Clone** → `POST /api/tools/clone_repo {url, name?}` → `workspace-clone-dialog-progress` while it runs.\n\nResult `{repo, url, default_branch, worktree:{branch, path, projects}}`: close the dialog, reload `list_repos {}`, select the new repo and its default branch. If `worktree.projects` has exactly one project, offer it in the detail as usual (no auto-open).\n\n**Reason → state:**\n- `validation_failed` / `url_scheme`, `url_local`, `url_credentials` → `workspace-clone-dialog-invalid-url` (one message per reason, see that screen).\n- `validation_failed` / `invalid_name` → same error style on Folder name: \"Use letters, digits, dot, dash or underscore, starting with a letter or digit.\"\n- `conflict` / `repo_exists` → `workspace-clone-dialog-exists`.\n- `git_error` / `git_failed`, `git_error` / `timeout`, `invalid_state` / `empty_repository` → `workspace-clone-dialog-failed`.\n- `invalid_state` / `workspace_root_invalid` → close and show `workspace-view-root-invalid`.",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "overlay"
+}

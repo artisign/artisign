@@ -1,0 +1,10 @@
+{
+  "notes": "New branch in the selected repository (also opened from the branch menu in `app-shell-branch-menu` and from `workspace-push-dialog-protected`). Fields: **Branch name** (autofocus; hint shows the resulting folder with `/` encoded as `%2F`) and **Start from**: a native `<select>` of the repo's branches from `list_repos {repo}`, default = `default_branch` labelled \"main (default branch)\". **Create branch** → `POST /api/tools/open_branch {repo, branch, create:true, base}` (send `base` only when the user picked a non-default one). Success: close, reload `list_repos {repo}`, select the new branch → it has no project unless the base had one (`workspace-view-no-project`). A `fetch_failed` warning in the response is shown in the fetch bar as in `workspace-view-fetch-failed`.\n\n**Reason → state:** `invalid_branch` → `workspace-branch-dialog-invalid`; `branch_exists` → `workspace-branch-dialog-exists`; `base_not_found` → error on Start from: \"main is no longer on origin. Pick another branch to start from.\"; `folder_exists` → error on Branch name: \"A folder named design%2Fsearch-filters is already in library-app.\"",
+  "tags": [
+    "chr-1410",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "overlay"
+}

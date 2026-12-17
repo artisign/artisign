@@ -51,22 +51,38 @@
     {
       "id": "start-commit",
       "actor": "founder-fin",
-      "action": "Chooses Commit on feature/loan-reminders"
+      "action": "Chooses Commit on feature/loan-reminders",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-commit"
+      }
     },
     {
       "id": "list-changes",
       "actor": "system",
-      "action": "Lists the changed files of this branch's worktree only"
+      "action": "Lists the changed files of this branch's worktree only",
+      "target": {
+        "screen": "workspace-commit-dialog",
+        "node": "commit-target"
+      }
     },
     {
       "id": "enter-message",
       "actor": "founder-fin",
-      "action": "Enters the commit message"
+      "action": "Enters the commit message",
+      "target": {
+        "screen": "workspace-commit-dialog",
+        "node": "commit-message"
+      }
     },
     {
       "id": "commit",
       "actor": "system",
       "action": "Commits the listed changes on the branch with the host's git identity",
+      "target": {
+        "screen": "workspace-commit-dialog",
+        "node": "commit-confirm"
+      },
       "data": [
         {
           "object": "branch",
@@ -84,7 +100,11 @@
     {
       "id": "committed",
       "actor": "system",
-      "action": "Shows the new commit and the branch as 2 commits ahead"
+      "action": "Shows the new commit and the branch as 2 commits ahead",
+      "target": {
+        "screen": "workspace-commit-dialog-committed",
+        "node": "commit-done"
+      }
     }
   ],
   "branches": [
@@ -103,7 +123,11 @@
         {
           "id": "nothing",
           "actor": "system",
-          "action": "Says there is nothing to commit; no empty commit is made"
+          "action": "Says there is nothing to commit; no empty commit is made",
+          "target": {
+            "screen": "workspace-commit-dialog-nothing",
+            "node": "commit-nothing"
+          }
         }
       ],
       "outcome": "The branch stays as it was."

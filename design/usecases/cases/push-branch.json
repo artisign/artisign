@@ -1,0 +1,269 @@
+{
+  "id": "push-branch",
+  "title": "Push a branch to its remote",
+  "group": "workspace",
+  "tags": [
+    "chr-1409"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin wants the commits of an open branch on the remote, so the other computers and reviewers see them.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "The branch's commits are on the remote, without rewriting anything there.",
+  "outcome": "The remote branch matches the local one, and the push is logged.",
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "Branch list",
+      "example": {
+        "name": "feature/loan-reminders",
+        "ahead": 2
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "push-attempt",
+      "target": "Push log of the workspace",
+      "example": {
+        "repository": "acme/library-app",
+        "branch": "feature/loan-reminders",
+        "actor": "Fin (browser preview)",
+        "result": "pushed",
+        "reason": null,
+        "at": "2026-12-17T10:05:00Z"
+      }
+    },
+    {
+      "object": "branch",
+      "target": "Remote",
+      "example": {
+        "name": "feature/loan-reminders",
+        "ahead": 0,
+        "upstream": "origin/feature/loan-reminders"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-push",
+      "actor": "founder-fin",
+      "action": "Chooses Push on an open branch"
+    },
+    {
+      "id": "check-push",
+      "actor": "system",
+      "action": "Checks the push rules: not the default branch, no change under .github/ in the commits to push, and a fast-forward of the remote branch"
+    },
+    {
+      "id": "push",
+      "actor": "system",
+      "action": "Pushes without force with the host's git credentials and sets the upstream on the first push",
+      "data": [
+        {
+          "object": "branch",
+          "before": {
+            "ahead": 2
+          },
+          "after": {
+            "ahead": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "log-push",
+      "actor": "system",
+      "action": "Logs the attempt with repository, branch, actor, time and result",
+      "data": [
+        {
+          "object": "push-attempt",
+          "after": {
+            "result": "pushed"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pushed",
+      "actor": "system",
+      "action": "Shows the branch as up to date with its remote"
+    }
+  ],
+  "branches": [
+    {
+      "id": "default-branch",
+      "title": "Push to the default branch",
+      "from": "check-push",
+      "when": [
+        {
+          "subject": "system",
+          "property": "push_branch_is_default",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "refuse-default",
+          "actor": "system",
+          "action": "Refuses: the default branch (main, master) is never pushed from the workspace; suggests creating a branch"
+        },
+        {
+          "id": "log-default",
+          "actor": "system",
+          "action": "Logs the refused attempt with reason default-branch",
+          "data": [
+            {
+              "object": "push-attempt",
+              "after": {
+                "result": "refused",
+                "reason": "default-branch"
+              }
+            }
+          ]
+        }
+      ],
+      "outcome": "Nothing is pushed."
+    },
+    {
+      "id": "github-change",
+      "title": "Commits change files under .github/",
+      "from": "check-push",
+      "when": [
+        {
+          "subject": "system",
+          "property": "push_touches_github_folder",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "refuse-github",
+          "actor": "system",
+          "action": "Refuses and names the files under .github/ in the commits to push"
+        },
+        {
+          "id": "log-github",
+          "actor": "system",
+          "action": "Logs the refused attempt with reason github-folder",
+          "data": [
+            {
+              "object": "push-attempt",
+              "after": {
+                "result": "refused",
+                "reason": "github-folder"
+              }
+            }
+          ]
+        }
+      ],
+      "outcome": "Nothing is pushed."
+    },
+    {
+      "id": "non-fast-forward",
+      "title": "Remote branch has commits the branch does not have",
+      "from": "check-push",
+      "when": [
+        {
+          "subject": "system",
+          "property": "push_is_fast_forward",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "refuse-nff",
+          "actor": "system",
+          "action": "Refuses: the remote branch has commits this branch does not have, and nothing is forced"
+        },
+        {
+          "id": "log-nff",
+          "actor": "system",
+          "action": "Logs the refused attempt with reason non-fast-forward",
+          "data": [
+            {
+              "object": "push-attempt",
+              "after": {
+                "result": "refused",
+                "reason": "non-fast-forward"
+              }
+            }
+          ]
+        }
+      ],
+      "outcome": "Nothing is pushed; the branch first has to take in the remote commits."
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent pushes through MCP",
+      "description": "A refusal comes back as an error with the same reason the preview shows, and is logged with the agent as actor.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex committed its work and wants it on the remote for review.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "outputs": [
+        {
+          "object": "push-attempt",
+          "target": "Push log of the workspace",
+          "example": {
+            "repository": "acme/library-app",
+            "branch": "feature/loan-reminders",
+            "actor": "Dex (MCP)",
+            "result": "pushed",
+            "reason": null,
+            "at": "2026-12-17T10:05:00Z"
+          }
+        },
+        {
+          "object": "branch",
+          "target": "Remote",
+          "example": {
+            "name": "feature/loan-reminders",
+            "ahead": 0,
+            "upstream": "origin/feature/loan-reminders"
+          }
+        }
+      ],
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "start-push",
+          "step": {
+            "id": "start-push",
+            "actor": "design-agent-dex",
+            "action": "Asks through MCP to push an open branch",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "pushed",
+          "step": {
+            "id": "pushed",
+            "actor": "system",
+            "action": "Returns the result and the new ahead count"
+          }
+        }
+      ]
+    }
+  ]
+}

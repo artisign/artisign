@@ -1,0 +1,175 @@
+{
+  "id": "create-branch",
+  "title": "Create a branch from a base",
+  "group": "workspace",
+  "tags": [
+    "chr-1409"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin starts a new piece of work in acme/library-app.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "A new branch exists on the chosen base and is open in its own worktree.",
+  "outcome": "feature/overdue-notices is open, 0 commits ahead of main, with no upstream until its first push.",
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "New branch form",
+      "example": {
+        "name": "feature/overdue-notices"
+      }
+    },
+    {
+      "object": "branch",
+      "source": "Base picker, default branch preselected",
+      "example": {
+        "name": "main",
+        "is_default": true
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "branch",
+      "target": "Workspace on the host",
+      "example": {
+        "name": "feature/overdue-notices",
+        "state": "open",
+        "ahead": 0,
+        "upstream": null
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-branch",
+      "actor": "founder-fin",
+      "action": "Chooses New branch in acme/library-app"
+    },
+    {
+      "id": "enter-name",
+      "actor": "founder-fin",
+      "action": "Enters the branch name and keeps main as the base",
+      "note": "Any local or remote branch can be the base; the default branch is preselected."
+    },
+    {
+      "id": "check-name",
+      "actor": "system",
+      "action": "Checks that git allows the name and that no local or remote branch has it"
+    },
+    {
+      "id": "create",
+      "actor": "system",
+      "action": "Creates the branch from the latest fetched main and opens it in its own worktree",
+      "data": [
+        {
+          "object": "branch",
+          "after": {
+            "name": "feature/overdue-notices",
+            "state": "open",
+            "ahead": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "show-new",
+      "actor": "system",
+      "action": "Shows the new branch as open and not pushed yet"
+    }
+  ],
+  "branches": [
+    {
+      "id": "name-invalid",
+      "title": "Name not allowed by git",
+      "from": "check-name",
+      "when": [
+        {
+          "subject": "system",
+          "property": "branch_name_valid",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "name-refused",
+          "actor": "system",
+          "action": "Says which part of the name git does not allow and keeps it for editing"
+        }
+      ],
+      "rejoin": "enter-name"
+    },
+    {
+      "id": "name-exists",
+      "title": "Branch name already exists",
+      "from": "check-name",
+      "when": [
+        {
+          "subject": "system",
+          "property": "branch_name_exists",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "name-in-use",
+          "actor": "system",
+          "action": "Says the branch exists locally or on the remote and offers to open it instead"
+        }
+      ],
+      "rejoin": "enter-name"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent creates a branch through MCP",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex starts a task that needs its own branch.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "steps": [
+        {
+          "op": "remove",
+          "step_id": "start-branch"
+        },
+        {
+          "op": "replace",
+          "step_id": "enter-name",
+          "step": {
+            "id": "enter-name",
+            "actor": "design-agent-dex",
+            "action": "Asks through MCP to create a branch with a name and a base in acme/library-app",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "show-new",
+          "step": {
+            "id": "show-new",
+            "actor": "system",
+            "action": "Returns the new branch with its worktree path"
+          }
+        }
+      ]
+    }
+  ]
+}

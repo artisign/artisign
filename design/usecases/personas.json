@@ -190,6 +190,39 @@
         "color": "#B5533C"
       },
       "traits": {}
+    },
+    {
+      "id": "founder-fin",
+      "name": "Fin",
+      "kind": "human",
+      "role": "Solo founder",
+      "description": "Builds several products alone with AI agents. Runs one central Artisign on a server and works on it from a laptop, a desktop and through agents on both.",
+      "avatar": {
+        "emoji": "🧳",
+        "color": "#5B8C85"
+      },
+      "traits": {
+        "actor-type": "human",
+        "role": "solo-founder",
+        "experience": "regular"
+      },
+      "goals": [
+        "Never check out a branch by hand on each computer",
+        "See at a glance which branch holds which work and what is not pushed yet",
+        "Let several agents work in parallel without one disturbing another"
+      ]
+    },
+    {
+      "id": "git-remote",
+      "name": "Git remote",
+      "kind": "service",
+      "role": "Git hosting",
+      "description": "The remote the repositories are cloned from, fetched from and pushed to (for example GitHub). Access comes from the git setup of the host Artisign runs on.",
+      "avatar": {
+        "emoji": "🗄️",
+        "color": "#6B6F76"
+      },
+      "traits": {}
     }
   ]
 }

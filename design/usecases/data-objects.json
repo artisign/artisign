@@ -615,6 +615,189 @@
           "example": "Constellation blended-household does not exist. Create it in World."
         }
       ]
+    },
+    {
+      "id": "repository",
+      "name": "Repository",
+      "description": "A git repository cloned into the central workspace. Each open branch of it has its own worktree.",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "example": "acme/library-app"
+        },
+        {
+          "name": "url",
+          "type": "string",
+          "example": "git@github.com:acme/library-app.git"
+        },
+        {
+          "name": "path",
+          "type": "string",
+          "example": "/srv/artisign/repos/library-app"
+        },
+        {
+          "name": "default_branch",
+          "type": "string",
+          "example": "main"
+        },
+        {
+          "name": "last_fetched_at",
+          "type": "datetime",
+          "example": "2026-12-17T09:30:00Z"
+        },
+        {
+          "name": "fetch_error",
+          "type": "string",
+          "description": "git's message of the last failed fetch, empty after a successful one",
+          "example": "Could not read from remote repository."
+        }
+      ]
+    },
+    {
+      "id": "branch",
+      "name": "Branch",
+      "description": "A branch of a repository as the workspace sees it: open in its own worktree, local only, or only on the remote.",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "example": "feature/loan-reminders"
+        },
+        {
+          "name": "repository",
+          "type": "ref",
+          "ref": "repository",
+          "example": "acme/library-app"
+        },
+        {
+          "name": "is_default",
+          "type": "boolean",
+          "example": false
+        },
+        {
+          "name": "state",
+          "type": "enum",
+          "values": [
+            "open",
+            "local",
+            "remote-only"
+          ],
+          "example": "open"
+        },
+        {
+          "name": "worktree_path",
+          "type": "string",
+          "example": "/srv/artisign/worktrees/library-app/feature-loan-reminders"
+        },
+        {
+          "name": "checked_out_outside_workspace",
+          "type": "boolean",
+          "description": "The branch is checked out in a worktree the workspace did not create, so git refuses a second one",
+          "example": false
+        },
+        {
+          "name": "upstream",
+          "type": "string",
+          "example": "origin/feature/loan-reminders"
+        },
+        {
+          "name": "ahead",
+          "type": "number",
+          "example": 2
+        },
+        {
+          "name": "behind",
+          "type": "number",
+          "example": 0
+        },
+        {
+          "name": "uncommitted_changes",
+          "type": "number",
+          "example": 12
+        },
+        {
+          "name": "artisign_project_count",
+          "type": "number",
+          "description": "Folders with artisign.json in the branch's worktree",
+          "example": 1
+        }
+      ]
+    },
+    {
+      "id": "commit",
+      "name": "Commit",
+      "description": "One commit made by Artisign in the worktree of an open branch.",
+      "fields": [
+        {
+          "name": "sha",
+          "type": "string",
+          "example": "4f2c9a1"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "example": "feature/loan-reminders"
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "example": "docs: screens for loan reminders"
+        },
+        {
+          "name": "files_changed",
+          "type": "number",
+          "example": 12
+        }
+      ]
+    },
+    {
+      "id": "push-attempt",
+      "name": "Push attempt",
+      "description": "One logged push, pushed or refused, with who asked for it and why it was refused.",
+      "fields": [
+        {
+          "name": "repository",
+          "type": "string",
+          "example": "acme/library-app"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "example": "feature/loan-reminders"
+        },
+        {
+          "name": "actor",
+          "type": "string",
+          "example": "Fin (browser preview)"
+        },
+        {
+          "name": "result",
+          "type": "enum",
+          "values": [
+            "pushed",
+            "refused",
+            "failed"
+          ],
+          "example": "pushed"
+        },
+        {
+          "name": "reason",
+          "type": "enum",
+          "values": [
+            "default-branch",
+            "non-fast-forward",
+            "github-folder",
+            "remote-error"
+          ],
+          "example": null
+        },
+        {
+          "name": "at",
+          "type": "datetime",
+          "example": "2026-12-17T10:05:00Z"
+        }
+      ]
     }
   ]
 }

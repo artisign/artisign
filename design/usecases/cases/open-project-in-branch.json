@@ -1,0 +1,162 @@
+{
+  "id": "open-project-in-branch",
+  "title": "Open or create an Artisign project inside a branch",
+  "group": "workspace",
+  "tags": [
+    "chr-1409"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "feature/loan-reminders is open and Fin wants to work on its design.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "The Artisign project of this branch is open, read from and written to this branch's worktree only.",
+  "outcome": "The tab shows the design project of feature/loan-reminders and which repository and branch it belongs to; every write lands in that worktree.",
+  "state": [
+    {
+      "subject": "branch-loan-reminders",
+      "property": "state",
+      "value": "open"
+    }
+  ],
+  "inputs": [
+    {
+      "object": "project",
+      "source": "Project list of the open branch",
+      "example": {
+        "root": "/srv/artisign/worktrees/library-app/feature-loan-reminders/design"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "project",
+      "target": "Tab state",
+      "example": {
+        "name": "library-app",
+        "root": "/srv/artisign/worktrees/library-app/feature-loan-reminders/design",
+        "open": true
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "list-projects",
+      "actor": "system",
+      "action": "Lists the Artisign projects found in the branch's worktree"
+    },
+    {
+      "id": "choose-project",
+      "actor": "founder-fin",
+      "action": "Opens the project in design/"
+    },
+    {
+      "id": "project-opens",
+      "actor": "system",
+      "action": "Opens the project from this worktree in the tab and shows its repository and branch"
+    }
+  ],
+  "branches": [
+    {
+      "id": "no-project",
+      "title": "No Artisign project in the branch yet",
+      "from": "list-projects",
+      "when": [
+        {
+          "subject": "branch-loan-reminders",
+          "property": "artisign_project_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "create-in-branch",
+          "actor": "founder-fin",
+          "action": "Chooses Create project and names the folder design inside the worktree"
+        },
+        {
+          "id": "scaffold-in-branch",
+          "actor": "system",
+          "action": "Scaffolds the project in that folder of the worktree",
+          "data": [
+            {
+              "object": "project",
+              "after": {
+                "root": "/srv/artisign/worktrees/library-app/feature-loan-reminders/design",
+                "screen_count": 0
+              }
+            }
+          ]
+        }
+      ],
+      "rejoin": "project-opens"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent opens or creates the project through MCP",
+      "description": "The agent passes the project's path inside the worktree to every design tool call, so it never touches another branch.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex opened feature/loan-reminders and starts a design task.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "list-projects",
+          "step": {
+            "id": "list-projects",
+            "actor": "system",
+            "action": "Returns the Artisign projects in the branch's worktree with their paths"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "choose-project",
+          "step": {
+            "id": "choose-project",
+            "actor": "design-agent-dex",
+            "action": "Uses the path of design/ in the worktree as the project of its design tool calls",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "project-opens",
+          "step": {
+            "id": "project-opens",
+            "actor": "system",
+            "action": "Opens the project from this worktree for the agent's calls"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "create-in-branch",
+          "step": {
+            "id": "create-in-branch",
+            "actor": "design-agent-dex",
+            "action": "Asks through MCP to create a project in design/ of the worktree",
+            "via": "MCP"
+          }
+        }
+      ]
+    }
+  ]
+}

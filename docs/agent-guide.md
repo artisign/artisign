@@ -22,7 +22,7 @@ discipline in copying values.
 ## Session start
 
 0. `list_projects` returns every known project as `{name, root, open}`. Every
-   other tool (bar `init_project` and `get_guide`) takes a required `project`:
+   other tool (bar `init_project`, `get_guide` and the workspace tools) takes a required `project`:
    a name from that list, or an absolute path. If two projects share a name,
    pass the root. To start a new project, ask the user where it should live
    before `init_project` — it returns `project`, the name to use in later calls.
@@ -34,6 +34,17 @@ discipline in copying values.
    component's slot names (those of its default variant).
 
 Do not read full screens upfront. Load detail lazily with tiered reads.
+
+### Working on a repository's branch (workspace)
+
+When the design lives in a repository, work in a worktree of its own branch, never in a shared checkout:
+
+1. `list_repos` shows the repositories; `list_repos {repo}` adds every branch and each worktree's Artisign projects (`fetch: true` refreshes the remote state first). No repository yet: `clone_repo {url}` (https or ssh; the host's git setup supplies the credentials).
+2. `open_branch {repo, branch}` opens an existing branch in its own worktree; `open_branch {repo, branch, create: true, base?}` starts a new one (default base: the remote's default branch). It returns the worktree `path` and its `projects`.
+3. Pass a project's `project` path (inside the worktree) as the `project` input of every design tool. With no project there yet, `init_project` with a `dir` inside the worktree creates one. Never write outside the returned path.
+4. `commit_branch {repo, branch, message}` commits everything in that worktree (`nothing_to_commit` is not an error). `push_branch {repo, branch}` pushes it.
+
+`push_branch` refuses the default branch, `main`, `master`, non-fast-forward pushes and commits that touch `.github/`; it never forces. A refusal carries a `reason` (`protected_branch`, `non_fast_forward`, `github_changes`): create a new branch or ask the human instead of working around it. Ask the user for the branch name before creating one.
 
 ### Who is calling
 

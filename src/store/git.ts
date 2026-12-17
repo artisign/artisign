@@ -22,7 +22,7 @@ const execFileAsync = promisify(execFile);
 // `core.autocrlf=false` (also per invocation) keeps Git for Windows, which
 // defaults to `core.autocrlf=true`, from rewriting line endings: what Artisign
 // wrote is what lands in the commit, and a commit shows only the changed lines.
-const GIT_FLAGS = [
+export const GIT_FLAGS = [
   "-c",
   "gc.autoDetach=false",
   "-c",
@@ -212,7 +212,7 @@ const OPERATION_MARKERS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "seq
  * marker to the real git dir, so a worktree or a repo whose `.git` is a file
  * is covered; one call resolves all markers.
  */
-async function operationInProgress(projectDir: string): Promise<typeof OPERATION_REASON | undefined> {
+export async function operationInProgress(projectDir: string): Promise<typeof OPERATION_REASON | undefined> {
   const args = OPERATION_MARKERS.flatMap((marker) => ["--git-path", marker]);
   const paths = (await git(projectDir, ["rev-parse", ...args])).split("\n");
   for (const path of paths) {

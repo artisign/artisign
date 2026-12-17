@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createWorkspace, type Workspace } from "./index.js";
-import { createRemote, fakeGit, git, LOCAL_REMOTES, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, type Remote, type WorkspaceFixture } from "./test-helpers.js";
+import type { Workspace } from "./index.js";
+import { createRemote, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, type Remote, type WorkspaceFixture } from "./test-helpers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -115,9 +115,10 @@ describe("use case push-branch (ADR-015 §9)", () => {
 
     it("refuses with invalid_state / default_branch_unknown when it cannot be determined", async () => {
       await branchWithCommit("feature/a");
+      // a remote whose HEAD points nowhere: `set-head --auto` cannot find a default, and git's own fetch does not create origin/HEAD
+      git(remote.bare, "symbolic-ref", "HEAD", "refs/heads/nowhere");
       git(bare, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
-      const gitBinary = await fakeGit(fx, "no-set-head", "*\" set-head \"*", "exit 1");
-      const blind = await createWorkspace({ testSeam: { ...LOCAL_REMOTES, gitBinary } });
+      const blind = ws;
       expect(await refusal(blind.pushBranch({ repo: "library-app", branch: "feature/a" }))).toMatchObject({ code: "invalid_state", reason: "default_branch_unknown" });
       expect((await log()).at(-1)).toMatchObject({ result: "refused", reason: "default_branch_unknown" });
     });

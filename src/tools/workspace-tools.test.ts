@@ -68,7 +68,7 @@ describe("workspace tools over MCP and /api/tools", () => {
 
   beforeEach(async () => {
     fx = await setupWorkspaceFixture();
-    remote = await createRemote(fx, "library-app", { "design/artisign.json": "{}\n" });
+    remote = await createRemote(fx, "library-app", { "design/artisign.json": '{"name":"design","version":"0.1.0","settings":{"autoCommit":false}}\n' });
     daemon = await startDaemon({ port: 0, workspace: await createWorkspace({ testSeam: LOCAL_REMOTES }) });
   });
   afterEach(async () => {
@@ -88,7 +88,7 @@ describe("workspace tools over MCP and /api/tools", () => {
   async function mcp(name: string, args: Record<string, unknown>, clientName = "test-agent"): Promise<{ isError: boolean; body: Record<string, unknown> }> {
     const res = await fetch(`http://127.0.0.1:${daemon.port}/mcp`, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "user-agent": clientName },
+      headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "x-artisign-agent": clientName },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
     });
     const text = await res.text();

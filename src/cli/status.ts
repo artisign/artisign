@@ -1,4 +1,5 @@
 import { findRunningDaemon } from "../daemon/lock.js";
+import { resolveWorkspaceRoot } from "../workspace/index.js";
 
 type ProjectsResponse = {
   active: string | null;
@@ -14,6 +15,8 @@ export async function runStatus(): Promise<void> {
   }
 
   console.log(`artisign running (pid ${lock.pid}, port ${lock.port})`);
+  const workspace = await resolveWorkspaceRoot();
+  console.log(`workspace ${workspace.path}${workspace.valid ? "" : ` (invalid: ${workspace.error})`}`);
 
   try {
     const res = await fetch(`http://127.0.0.1:${lock.port}/api/projects`);

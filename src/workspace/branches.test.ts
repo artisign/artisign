@@ -109,7 +109,7 @@ describe("use cases open-branch, create-branch, open-project-in-branch (ADR-015 
       const res = await ws.openBranch({ repo: "library-app", branch: "feature/overdue-notices", create: true });
       expect(res).toMatchObject({ branch: "feature/overdue-notices", created_branch: true, created_worktree: true });
       expect(git(res.path, "rev-parse", "HEAD")).toBe(tip);
-      expect(git(res.path, "config", "--get-regexp", "^branch\\.feature/overdue-notices\\.")).toBe("");
+      expect(git(bare, "config", "--list")).not.toContain("branch.feature/overdue-notices");
       expect(git(bare, "rev-list", "--count", "feature/overdue-notices", "--not", "--remotes=origin")).toBe("0");
     });
 
@@ -137,7 +137,12 @@ describe("use cases open-branch, create-branch, open-project-in-branch (ADR-015 
     it("refuses an existing local or remote branch name as conflict / branch_exists", async () => {
       await pushToRemote(remote, "on-remote", { "r.txt": "1" }, "r");
       expect(await refusal(ws.openBranch({ repo: "library-app", branch: "on-remote", create: true }))).toMatchObject({ code: "conflict", reason: "branch_exists" });
-      expect(await refusal(ws.openBranch({ repo: "library-app", branch: "main", create: true }))).toMatchObject({ code: "conflict", reason: "branch_exists" });
+      // a branch that is already open is returned as it is (ADR-015 §6 step 2 comes before step 3): `create` is idempotent
+      expect(await ws.openBranch({ repo: "library-app", branch: "main", create: true })).toMatchObject({ created_branch: false, created_worktree: false });
+      // a local branch without a worktree is a conflict
+      const { path } = await ws.openBranch({ repo: "library-app", branch: "local-only", create: true });
+      await rm(path, { recursive: true, force: true });
+      expect(await refusal(ws.openBranch({ repo: "library-app", branch: "local-only", create: true }))).toMatchObject({ code: "conflict", reason: "branch_exists" });
     });
 
     it("accepts `base` only together with `create: true`", async () => {
@@ -162,10 +167,9 @@ describe("use cases open-branch, create-branch, open-project-in-branch (ADR-015 
       await writeFile(join(res.worktree.path, "ignored", "artisign.json"), "{}\n");
       await mkdir(join(res.worktree.path, "scratch"));
       await writeFile(join(res.worktree.path, "scratch", "artisign.json"), "{}\n"); // untracked but not ignored
-      const dirs = res.worktree.projects.map((p) => p.dir).sort();
-      expect(dirs).toEqual([".", "apps/web/design", "design", "scratch"]);
-      const top = res.worktree.projects.find((p) => p.dir === ".")!;
-      expect(top.project).toBe(res.worktree.path);
+      const { projects } = await ws.openBranch({ repo: "with-projects", branch: "main" });
+      expect(projects.map((p) => p.dir).sort()).toEqual([".", "apps/web/design", "design", "scratch"]);
+      expect(projects.find((p) => p.dir === ".")!.project).toBe(res.worktree.path);
     });
 
     it("marks projects the daemon has open", async () => {

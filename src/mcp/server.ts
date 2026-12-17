@@ -145,7 +145,7 @@ export function createMcpServer(
           ok = false;
           const body =
             err instanceof ToolError
-              ? { code: err.code, message: err.message }
+              ? { code: err.code, message: err.message, ...(err.reason ? { reason: err.reason } : {}) }
               : { code: "io_error", message: err instanceof Error ? err.message : String(err) };
           return { content: [{ type: "text" as const, text: JSON.stringify(body) }], isError: true };
         } finally {

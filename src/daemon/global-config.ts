@@ -16,6 +16,8 @@ export type ArtisignGlobalConfig = {
   setupDeclined?: boolean;
   /** Every project root the daemon ever opened or created — uncapped, unlike `recentProjects`. */
   knownProjects?: string[];
+  /** Absolute folder holding the workspace of cloned repositories (ADR-015); `ARTISIGN_WORKSPACE` wins, default `~/artisign-workspace`. */
+  workspaceRoot?: string;
 };
 
 /** `$ARTISIGN_HOME`, or `~/.artisign` — where daemon-level state (config, lock) lives. */

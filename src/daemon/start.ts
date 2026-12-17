@@ -1,5 +1,6 @@
 import type { Server } from "node:http";
 import { createServer } from "../http/server.js";
+import { createWorkspace, type Workspace } from "../workspace/index.js";
 import { findRunningDaemon, writeLock, removeLock } from "./lock.js";
 import { readGlobalConfig } from "./global-config.js";
 import { ProjectRegistry, type ProjectHandle } from "./project-registry.js";
@@ -30,6 +31,8 @@ export type StartDaemonOptions = {
    * the foreground daemon so `stop` can shut it down gracefully where SIGTERM is a hard kill (Windows).
    */
   onShutdownRequest?: () => void;
+  /** Replaces the workspace service resolved from config and environment (tests only, e.g. with the local-remote seam). */
+  workspace?: Workspace;
 };
 
 export type DaemonHandle = {
@@ -69,6 +72,8 @@ export async function startDaemon(opts: StartDaemonOptions = {}): Promise<Daemon
   const registry = new ProjectRegistry();
   let server: Server | undefined;
   const updateChecker = opts.updateChecker ?? createUpdateChecker();
+  // Resolved once: a changed workspace setting needs a restart.
+  const workspace = opts.workspace ?? (await createWorkspace());
   const onShutdownRequest = opts.onShutdownRequest;
   const shutdownToken = onShutdownRequest ? randomBytes(32).toString("hex") : undefined;
   const shutdownControl =
@@ -81,7 +86,7 @@ export async function startDaemon(opts: StartDaemonOptions = {}): Promise<Daemon
     // work in bootstrap mode. Projects still open
     // sequentially, in `opts.projects` order, so `activeProject` (the first
     // one) stays deterministic.
-    ({ server } = createServer(registry, updateChecker, shutdownControl));
+    ({ server } = createServer(registry, updateChecker, shutdownControl, workspace));
     const boundServer = server;
 
     const boundPort = await new Promise<number>((res, reject) => {

@@ -1,0 +1,23 @@
+import { cloneRepo } from "./clone.js";
+import { openBranch } from "./branch.js";
+import { commitBranch } from "./commit.js";
+import { listRepos } from "./list.js";
+import { pushBranch } from "./push.js";
+import { resolveWorkspaceRoot } from "./root.js";
+import type { Workspace, WorkspaceTestSeam } from "./types.js";
+
+/**
+ * The workspace service (ADR-015): the root is resolved once, here. `testSeam` exists for tests only and is
+ * never filled from config or environment.
+ */
+export async function createWorkspace(options: { testSeam?: WorkspaceTestSeam } = {}): Promise<Workspace> {
+  const env = { root: await resolveWorkspaceRoot(), seam: options.testSeam ?? {} };
+  return {
+    root: env.root,
+    listRepos: (input, ctx) => listRepos(env, input, ctx),
+    cloneRepo: (input, ctx) => cloneRepo(env, input, ctx),
+    openBranch: (input, ctx) => openBranch(env, input, ctx),
+    commitBranch: (input) => commitBranch(env, input),
+    pushBranch: (input, ctx) => pushBranch(env, input, ctx),
+  };
+}

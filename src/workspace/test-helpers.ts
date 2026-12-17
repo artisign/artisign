@@ -89,12 +89,13 @@ export async function commitFiles(remote: Remote, files: Record<string, string>,
 
 /** Puts a new commit on `branch` of the remote (created from `from` when it does not exist yet), as another computer would. */
 export async function pushToRemote(remote: Remote, branch: string, files: Record<string, string>, message: string, from = "main"): Promise<string> {
-  const exists = git(remote.seed, "branch", "--list", branch) !== "";
-  if (exists) git(remote.seed, "checkout", branch);
-  else git(remote.seed, "checkout", "-b", branch, from);
+  git(remote.seed, "fetch", "origin");
+  const onRemote = git(remote.seed, "branch", "-r", "--list", `origin/${branch}`) !== "";
+  if (onRemote) git(remote.seed, "checkout", "-q", "-B", branch, `origin/${branch}`);
+  else git(remote.seed, "checkout", "-q", "-b", branch, from);
   const sha = await commitFiles(remote, files, message);
   git(remote.seed, "push", "origin", `${branch}:${branch}`);
-  git(remote.seed, "checkout", "main");
+  git(remote.seed, "checkout", "-q", "main");
   return sha;
 }
 

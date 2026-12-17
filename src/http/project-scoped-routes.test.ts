@@ -126,7 +126,7 @@ describe("project-scoped /mcp and UI routes", () => {
     expect(body.message).toContain(badPath);
   });
 
-  it("tools/list: project-bound tools require `project`; list_projects, init_project and get_guide do not", async () => {
+  it("tools/list: project-bound tools require `project`; list_projects, init_project, get_guide and the workspace tools do not", async () => {
     daemon = await startDaemon({ port: 0, projects: [dirA] });
 
     const res = await fetch(`http://127.0.0.1:${daemon.port}/mcp`, {
@@ -139,7 +139,7 @@ describe("project-scoped /mcp and UI routes", () => {
       result: { tools: Array<{ name: string; inputSchema: { properties?: Record<string, unknown>; required?: string[] } }> };
     };
 
-    const unbound = new Set(["list_projects", "init_project", "get_guide"]);
+    const unbound = new Set(["list_projects", "init_project", "get_guide", "list_repos", "clone_repo", "open_branch", "commit_branch", "push_branch"]);
     expect(result.tools.length).toBeGreaterThan(unbound.size);
     for (const tool of result.tools) {
       if (unbound.has(tool.name)) {

@@ -14,6 +14,8 @@ export async function runStatus(): Promise<void> {
   }
 
   console.log(`artisign running (pid ${lock.pid}, port ${lock.port})`);
+  // What the daemon resolved when it started; a changed setting or environment shows only after a restart.
+  if (lock.workspaceRoot) console.log(`workspace ${lock.workspaceRoot}${lock.workspaceRootError ? ` (invalid: ${lock.workspaceRootError})` : ""}`);
 
   try {
     const res = await fetch(`http://127.0.0.1:${lock.port}/api/projects`);

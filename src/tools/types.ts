@@ -1,4 +1,5 @@
 import type { CommitResult } from "../store/index.js";
+import type { Workspace } from "../workspace/types.js";
 
 export type View = "summary" | "tree" | "full";
 export type ResponseMode = "summary" | "diff" | "full";
@@ -86,7 +87,10 @@ export type WarningKind =
   | "outside_constellation"
   | "state_value_mismatch"
   // generate_personas stopped at its work budget: the result is a prefix of the full expansion.
-  | "partial_result";
+  | "partial_result"
+  // Workspace tools (ADR-015): a fetch that failed (the last known state is returned) and a worktree with changes that a push does not carry.
+  | "fetch_failed"
+  | "uncommitted_changes";
 
 export type Warning = {
   kind: WarningKind;
@@ -150,15 +154,20 @@ export type ToolHandlerContext = {
   source?: "agent" | "human";
   /** The connected MCP client's name — the default agent identity on comments (CHR-1254). */
   clientName?: string;
+  /** The daemon's workspace service (ADR-015); resolved once at daemon start. Absent for the stdio server, where the tools resolve the root per call. */
+  workspace?: Workspace;
 };
 
 /** Thrown by a single-resource tool (get_*) when the target doesn't exist or input is invalid. */
 export class ToolError extends Error {
   readonly code: ToolErrorCode;
+  /** Optional snake_case detail under a `code` (ADR-015 §11), serialised as `reason` by MCP and `/api/tools`. */
+  readonly reason?: string;
 
-  constructor(code: ToolErrorCode, message: string) {
+  constructor(code: ToolErrorCode, message: string, reason?: string) {
     super(message);
     this.code = code;
+    if (reason !== undefined) this.reason = reason;
   }
 }
 

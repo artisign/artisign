@@ -8,7 +8,7 @@ Your agent writes use case specs and designs screens through MCP, you review bot
 
 One Node process on `127.0.0.1`. No database, no accounts, no hosting.
 
-**Status:** Stable (`2.4.1`) — CLI, store, parser/model, the MCP surface (31 tools, including the use-case tools), browser preview with live reload/flows/comments, screen variants with side-by-side compare, the design system (tokens, variants, drift warnings, `promote_to_system`), and packaging are all implemented. artisign designs its own browser preview — see [Designed with itself](#designed-with-itself).
+**Status:** Stable (`2.4.1`) — CLI, store, parser/model, the MCP surface (36 tools, including the use-case and workspace tools), browser preview with live reload/flows/comments, screen variants with side-by-side compare, the design system (tokens, variants, drift warnings, `promote_to_system`), and packaging are all implemented. artisign designs its own browser preview — see [Designed with itself](#designed-with-itself).
 
 ## Why
 
@@ -127,9 +127,9 @@ A client that connects to `http://127.0.0.1:<port>/mcp` directly, without the br
 
 **Just trying it.** `npx artisign` runs it once without installing.
 
-## The 31 tools
+## The 36 tools
 
-Every tool except `list_projects`, `init_project` and `get_guide` takes a required `project` input: a known project's name (as `list_projects` returns it) or an absolute path to a project folder. There is no implicit "current project" for agents.
+Every tool except `list_projects`, `init_project`, `get_guide` and the five workspace tools takes a required `project` input: a known project's name (as `list_projects` returns it) or an absolute path to a project folder. There is no implicit "current project" for agents.
 
 | Bucket | Tool | Does |
 |---|---|---|
@@ -155,6 +155,11 @@ Every tool except `list_projects`, `init_project` and `get_guide` takes a requir
 | Lifecycle | `promote_to_system` | Lift an inline value or a repeated element into a token, component, or pattern. |
 | Lifecycle | `promote_mockup` | Copy a chosen mockup variant into a new, design-system-bound screen (the mockup stays). |
 | Lifecycle | `delete_entity` | Delete a screen, component, pattern, or mockup; refuses a component still referenced by a screen, and a screen that still has variants (`has_variants`) unless `cascade: true` deletes the whole subtree. |
+| Workspace | `list_repos` | The workspace's repositories with their open worktrees; with `repo` also every local and remote branch and each worktree's Artisign projects, `fetch: true` fetches first. |
+| Workspace | `clone_repo` | Clones an https or ssh repository into the workspace and opens its default branch in a worktree. |
+| Workspace | `open_branch` | Opens a branch in its own worktree; `create: true` starts a new branch from `base` (default: the remote's default branch). |
+| Workspace | `commit_branch` | Commits every change in a branch's worktree with the given message. |
+| Workspace | `push_branch` | Pushes one branch fast-forward to `origin`; refuses the default branch, `main`, `master` and commits touching `.github/`. |
 | Comments | `reply_comment`, `create_comment` | Answer, resolve, reopen or re-anchor a thread; start a thread on a screen, mockup or use-case card node. |
 | Visual review | `get_screenshot` | Screenshots a rendered screen (or one node), or one mockup variant, as a PNG — the write → screenshot → adjust loop. |
 | Visual review | `inspect_node` | Computed box and styles of one node as text — cheaper than vision for geometry questions. |
@@ -173,6 +178,16 @@ Optionally a use case plays in a **world model**, so the spec says who and what 
 | Writes | `set_use_cases` | Bulk upsert of dimensions, personas, entities, relationship types, constellations, data objects and use cases; one commit per call, reference problems are warnings. |
 | Writes | `generate_personas` | Deterministic generic personas from the dimensions (`pairwise` or `all`), skipping combinations already covered; `target: "constellations"` writes constellation skeletons instead; `dry_run` previews. |
 | Lifecycle | `delete_entity` | Also takes the seven use-case kinds `persona`, `dimension`, `data_object`, `use_case`, `entity`, `constellation` and `relationship_type`. A still-referenced `persona`, `dimension`, `data_object`, `entity`, `constellation` or `relationship_type` is refused with `conflict` listing the referrers; it is deleted only with `force: true`, which then warns `dangling_reference`. A `use_case` is referenced by nothing and is never refused. |
+
+### Workspace
+
+The workspace lets an agent work on a repository's branches without touching anything else on the machine. Each repository is cloned once (a bare clone in `<repo>/.bare`) and every branch gets its own worktree next to it, in a folder named after the branch (`design/login` becomes `design%2Flogin`). The workflow is `list_repos` → `open_branch` (the response lists the branch's Artisign projects; pass a project's path as the `project` input of the design tools) → `commit_branch` → `push_branch`.
+
+- **Where.** The workspace root is `workspaceRoot` in `~/.artisign/config.json`, overridden by `ARTISIGN_WORKSPACE`, default `~/artisign-workspace`. It is read once when the daemon starts (`artisign status` prints it), it is not writable through the tools, and it must not be, contain or lie inside `ARTISIGN_HOME`.
+- **Credentials.** git runs with your own git setup; artisign stores no credentials and asks for none. `clone_repo` takes `https://` URLs without user info, `ssh://` URLs and `user@host:path`; local paths, `file://`, `http://`, `git://` and `<transport>::` URLs are refused. User info in a URL is never echoed in an error or a log.
+- **Pushing.** `push_branch` pushes one branch, fast-forward only. It never pushes the remote's default branch, `main` or `master`, never forces, never pushes tags and refuses commits that touch `.github/`. Every attempt, refused ones included, appends a line to `~/.artisign/push-log.jsonl` (outside the workspace); when that file cannot be written, nothing is pushed.
+- **Errors.** A refusal comes back as `{code, message, reason}`, for example `validation_failed` / `protected_branch`.
+- Not part of it: removing worktrees, merge, rebase, reset, pull, deleting branches, tags and submodules.
 
 ### The write → screenshot → adjust loop
 

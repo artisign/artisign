@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { ToolError } from "../tools/index.js";
 import { redactUserinfo } from "./redact.js";
 import { decodeBranch, encodeBranch } from "./encode.js";
@@ -81,6 +83,15 @@ describe("clone URL validation (ADR-015 §5)", () => {
     "git@github.com:acme/library-app.git",
   ])("accepts %s", (url) => {
     expect(() => validateCloneUrl(url)).not.toThrow();
+  });
+
+  it("under the test seam only, accepts an absolute local path of the host OS (drive letters and UNC included) and nothing relative", () => {
+    expect(() => validateCloneUrl(join(tmpdir(), "remote.git"), true)).not.toThrow();
+    expect(() => validateCloneUrl(join(tmpdir(), "remote.git"), false)).toThrow();
+    for (const url of ["./x.git", "../x.git", "~/x.git", "x.git"]) {
+      expect(refusal(() => validateCloneUrl(url, true))).toEqual({ code: "validation_failed", reason: "url_local" });
+    }
+    expect(refusal(() => validateCloneUrl("file:///tmp/x.git", true)).reason).toBe("url_scheme");
   });
 
   it("derives the repository name from the last path segment without .git", () => {

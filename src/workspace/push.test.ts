@@ -233,6 +233,15 @@ describe("use case push-branch (ADR-015 §9)", () => {
     });
   });
 
+  it("pushes nothing when ARTISIGN_HOME is a regular file (push_log_unwritable on every OS)", async () => {
+    await branchWithCommit("feature/a");
+    const file = join(fx.scripts, "not-a-folder");
+    await writeFile(file, "x");
+    process.env.ARTISIGN_HOME = file;
+    expect(await refusal(ws.pushBranch({ repo: "library-app", branch: "feature/a" }))).toMatchObject({ code: "io_error", reason: "push_log_unwritable" });
+    expect(git(remote.bare, "branch", "--list", "feature/a")).toBe("");
+  });
+
   it("appends one line per attempt, never rewrites earlier ones, and stores no user info", async () => {
     await branchWithCommit("feature/a");
     git(bare, "remote", "set-url", "--push", "origin", remote.url);

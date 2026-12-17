@@ -24,7 +24,13 @@ export const pushLogPath = (): string => join(artisignHome(), "push-log.jsonl");
 export async function openPushLog(): Promise<FileHandle> {
   try {
     await mkdir(artisignHome(), { recursive: true });
-    return await open(pushLogPath(), "a");
+    const handle = await open(pushLogPath(), "a");
+    // Windows lets a directory be opened for append; the write would fail only after the push.
+    if (!(await handle.stat()).isFile()) {
+      await handle.close();
+      throw new Error("not a file");
+    }
+    return handle;
   } catch {
     throw new ToolError("io_error", "the push log cannot be written, so nothing was pushed", "push_log_unwritable");
   }

@@ -1,8 +1,8 @@
 # artisign
 
-An artificial artisan for UI design: agents build screens, a design system keeps them consistent. <!-- [TAGLINE von Christian] -->
+artisign is a free, open-source design tool for coding agents.
 
-Local-first design tool for AI agents: use case specs and UX design. Agents design through MCP, the human reviews and edits use-case data in the browser, state lives in plain files.
+Your agent writes use case specs and designs screens through MCP, you review both in the browser and leave comments, and everything stays as plain files in your project. It runs locally, needs no account and collects no telemetry.
 
 [![artisign/artisign MCP server](https://glama.ai/mcp/servers/artisign/artisign/badges/score.svg)](https://glama.ai/mcp/servers/artisign/artisign)
 

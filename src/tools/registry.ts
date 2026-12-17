@@ -454,7 +454,7 @@ export const TOOLS: ToolDefinition[] = [
   // Workspace (ADR-015) -----------------------------------------------------
   tool(
     "list_repos",
-    "Lists the workspace's repositories with their open worktrees; repo adds every local and remote branch and each worktree's Artisign projects (pass a project's path as the project input of other tools), fetch: true fetches first.",
+    "Lists the workspace's repositories with last_fetched_at and their open worktrees (changes = uncommitted entries); repo adds every local and remote branch and each worktree's Artisign projects (pass a project's path as the project input of other tools), fetch: true fetches first.",
     { repo: z.string().optional(), fetch: z.boolean().optional() },
     (_store, input, ctx) => listRepos(input, ctx),
     { requiresProject: false },

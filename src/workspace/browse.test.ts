@@ -39,7 +39,7 @@ describe("use case browse-workspace (ADR-015 §10)", () => {
       url: remote.url,
       default_branch: "main",
       worktrees: [{ branch: "main", path: join(fx.root, "library-app", "main"), dirty: false, changes: 0, ahead: 0, behind: 0 }],
-      last_fetched_at: null,
+      last_fetched_at: expect.any(String),
     });
     expect(res.repos[1]).not.toHaveProperty("branches");
   });

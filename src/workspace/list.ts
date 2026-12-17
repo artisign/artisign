@@ -1,4 +1,5 @@
-import { readdir } from "node:fs/promises";
+import { readdir, stat } from "node:fs/promises";
+import { join } from "node:path";
 import { ToolError } from "../tools/types.js";
 import {
   defaultBranch,
@@ -28,6 +29,12 @@ async function counts(env: Env, bare: string, branch: string): Promise<{ ahead: 
   return { ahead, behind };
 }
 
+/** When the repository was last fetched: the mtime of `.bare/FETCH_HEAD`, null if it never was. */
+async function lastFetchedAt(bare: string): Promise<string | null> {
+  const info = await stat(join(bare, "FETCH_HEAD")).catch(() => null);
+  return info ? info.mtime.toISOString() : null;
+}
+
 async function entryFor(env: Env, repo: Repo, detailed: boolean, ctx?: WorkspaceCallContext): Promise<RepoEntry> {
   const worktrees: WorktreeSummary[] = [];
   const paths = new Map<string, string>();
@@ -35,18 +42,19 @@ async function entryFor(env: Env, repo: Repo, detailed: boolean, ctx?: Workspace
     if (wt.branch === null || !(await exists(wt.path))) continue;
     paths.set(wt.branch, wt.path);
     const { ahead, behind } = await counts(env, repo.bare, wt.branch);
-    const dirty = (await git(env, ["status", "--porcelain"], { cwd: wt.path })) !== "";
+    const changes = (await git(env, ["status", "--porcelain"], { cwd: wt.path })).split("\n").filter(Boolean).length;
     worktrees.push({
       branch: wt.branch,
       path: wt.path,
-      dirty,
+      dirty: changes > 0,
+      changes,
       ahead,
       behind,
       ...(detailed ? { projects: await discoverProjects(env, wt.path, ctx) } : {}),
     });
   }
   worktrees.sort((a, b) => a.branch.localeCompare(b.branch));
-  const entry: RepoEntry = { repo: repo.name, url: await redactedUrl(env, repo.bare), default_branch: await defaultBranch(env, repo.bare), worktrees };
+  const entry: RepoEntry = { repo: repo.name, url: await redactedUrl(env, repo.bare), default_branch: await defaultBranch(env, repo.bare), worktrees, last_fetched_at: await lastFetchedAt(repo.bare) };
   if (!detailed) return entry;
 
   const names = (await git(env, ["for-each-ref", "--format=%(refname)", ...REPO_REFS], { cwd: repo.bare })).split("\n").filter(Boolean);

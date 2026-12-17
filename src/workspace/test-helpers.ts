@@ -123,3 +123,6 @@ export async function refusal(promise: Promise<unknown>): Promise<{ code: string
   }
   throw new Error("expected a ToolError, but the call succeeded");
 }
+
+/** Stand-in git scripts (`#!/bin/sh`), symlinks and `<>|"` in ref names are not available on a Windows runner. */
+export const WINDOWS = process.platform === "win32";

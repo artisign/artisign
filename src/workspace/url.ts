@@ -1,4 +1,5 @@
 import { redactUserinfo } from "./redact.js";
+import { isAbsolute } from "node:path";
 import { ToolError } from "../tools/types.js";
 
 const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -30,7 +31,7 @@ export function validateCloneUrl(url: string, allowLocalPaths = false): void {
     return;
   }
 
-  if (allowLocalPaths && url.startsWith("/")) return;
+  if (allowLocalPaths && isAbsolute(url)) return;
   if (/^(\/|\.{1,2}[\\/]|~|[A-Za-z]:[\\/]|\\\\)/.test(url)) refuse("url_local", "local paths are not allowed — use an https or ssh URL");
 
   const scp = /^([^@\s/]+)@([^@\s/:]+):(.+)$/.exec(url);

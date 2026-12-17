@@ -1,5 +1,5 @@
 import { access, lstat, mkdir, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { ToolError } from "../tools/types.js";
 import { GitFailure, runGit } from "./git-run.js";
 import { redactUserinfo } from "./redact.js";
@@ -145,7 +145,7 @@ export async function listWorktrees(env: Env, bare: string): Promise<Worktree[]>
     const path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
     if (path === undefined || lines.includes("bare")) continue;
     const ref = lines.find((l) => l.startsWith("branch "))?.slice("branch ".length);
-    result.push({ path, branch: ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null });
+    result.push({ path: resolve(path), branch: ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null });
   }
   return result;
 }

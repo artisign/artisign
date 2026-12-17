@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { access, lstat, mkdir, readdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createWorkspace, type Workspace } from "./index.js";
-import { createRemote, fakeGit, git, LOCAL_REMOTES, newWorkspace, refusal, setupWorkspaceFixture, type WorkspaceFixture } from "./test-helpers.js";
+import { createRemote, fakeGit, WINDOWS, git, LOCAL_REMOTES, newWorkspace, refusal, setupWorkspaceFixture, type WorkspaceFixture } from "./test-helpers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -82,7 +82,7 @@ describe("use case clone-repository (ADR-015 §5)", () => {
     expect(await readdir(join(fx.root, "library-app"))).toEqual(["keep.txt"]);
   });
 
-  it("refuses a dangling symlink at the target (lstat, not stat)", async () => {
+  it.skipIf(WINDOWS)("refuses a dangling symlink at the target (lstat, not stat)", async () => {
     const remote = await createRemote(fx, "library-app");
     await mkdir(fx.root, { recursive: true });
     const { symlink } = await import("node:fs/promises");
@@ -115,7 +115,7 @@ describe("use case clone-repository (ADR-015 §5)", () => {
     expect(await readdir(join(res.worktree.path, "vendor", "sub"))).toEqual([]);
   });
 
-  it("kills a stuck fetch after the time limit and removes the partial clone (git_error / timeout)", async () => {
+  it.skipIf(WINDOWS)("kills a stuck fetch after the time limit and removes the partial clone (git_error / timeout)", async () => {
     const remote = await createRemote(fx, "library-app");
     const pidFile = join(fx.scripts, "pid");
     const gitBinary = await fakeGit(fx, "slow-git", "*\" fetch \"*", `echo $$ > ${pidFile}; exec sleep 60`);
@@ -129,7 +129,7 @@ describe("use case clone-repository (ADR-015 §5)", () => {
     expect(() => process.kill(pid, 0)).toThrow();
   });
 
-  it("redacts user info in a surfaced git error", async () => {
+  it.skipIf(WINDOWS)("redacts user info in a surfaced git error", async () => {
     const remote = await createRemote(fx, "library-app");
     const gitBinary = await fakeGit(
       fx,

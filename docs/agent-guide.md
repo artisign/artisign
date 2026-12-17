@@ -39,7 +39,7 @@ Do not read full screens upfront. Load detail lazily with tiered reads.
 
 When the design lives in a repository, work in a worktree of its own branch, never in a shared checkout:
 
-1. `list_repos` shows the repositories; `list_repos {repo}` adds every branch and each worktree's Artisign projects (`fetch: true` refreshes the remote state first). No repository yet: `clone_repo {url}` (https or ssh; the host's git setup supplies the credentials).
+1. `list_repos` shows the repositories (with `last_fetched_at`, and per worktree `changes`, `ahead`, `behind`); `list_repos {repo}` adds every branch and each worktree's Artisign projects (`fetch: true` refreshes the remote state first). No repository yet: `clone_repo {url}` (https or ssh; the host's git setup supplies the credentials).
 2. `open_branch {repo, branch}` opens an existing branch in its own worktree; `open_branch {repo, branch, create: true, base?}` starts a new one (default base: the remote's default branch). It returns the worktree `path` and its `projects`.
 3. Pass a project's `project` path (inside the worktree) as the `project` input of every design tool. With no project there yet, `init_project` with a `dir` inside the worktree creates one. Never write outside the returned path.
 4. `commit_branch {repo, branch, message}` commits everything in that worktree (`nothing_to_commit` is not an error). `push_branch {repo, branch}` pushes it.

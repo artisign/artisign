@@ -25,7 +25,7 @@ export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_c
 
 export type WorkspaceProject = { dir: string; project: string; open: boolean };
 
-export type WorktreeSummary = { branch: string; path: string; dirty: boolean; ahead: number; behind: number | null; projects?: WorkspaceProject[] };
+export type WorktreeSummary = { branch: string; path: string; dirty: boolean; changes: number; ahead: number; behind: number | null; projects?: WorkspaceProject[] };
 
 export type BranchEntry = { branch: string; local: boolean; remote: boolean; ahead: number | null; behind: number | null; worktree: string | null };
 
@@ -33,6 +33,7 @@ export type RepoEntry = {
   repo: string;
   url: string | null;
   default_branch: string | null;
+  last_fetched_at: string | null;
   worktrees: WorktreeSummary[];
   branches?: BranchEntry[];
 };

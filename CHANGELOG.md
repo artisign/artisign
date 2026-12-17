@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Features
 
 - **Workspace of repositories and branches over MCP:** five new tools (`list_repos`, `clone_repo`, `open_branch`, `commit_branch`, `push_branch`) let an agent clone a repository, work on a branch in its own worktree, commit and push. Pushes are fast-forward only, never to the default branch, `main` or `master`, never touch `.github/`, and every attempt lands in `push-log.jsonl` next to the config. The root is `workspaceRoot` in `config.json` or `ARTISIGN_WORKSPACE` (default `~/artisign-workspace`), shown by `artisign status`. Tool errors can now carry a `reason`.
+- **Workspace listing shows freshness and size of changes:** `list_repos` reports `last_fetched_at` per repository and `changes` (the number of uncommitted entries) per worktree.
+- **Open view in the preview:** the project menu's single **Open…** entry (key O, also on the no-project screen) replaces Open project… and opens one view for everything: repositories with their branches (open ones with ahead/behind and change counts, remote-only ones with an explicit **Open branch**), and plain folders with artisign projects. From it you clone a repository, start a branch, commit, push, open or create the project in a branch, and add a folder (**Add folder…** accepts a folder that already holds an artisign project). A project that lives in a workspace worktree shows its branch in the top bar with a menu to switch branches, start one, commit, push or show it in the workspace.
 
 ## [2.4.1] - 2026-12-05
 

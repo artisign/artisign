@@ -307,9 +307,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // the item input, reply_comment and create_comment name the use-case anchor refs: 43,683 to 44,113 (+430 chars, ~+108 tokens).
   // CHR-1348: set_flow also takes a component definition node: 44,113 to 44,339 (+226 chars, ~+56 tokens).
   // CHR-1411 (ADR-015): the five workspace tools (list_repos, clone_repo, open_branch, commit_branch, push_branch): 44,339 to 46,256 (+1,917 chars, ~+479 tokens).
+  // CHR-1412: list_repos names last_fetched_at and changes: 46,256 to 46,308 (+52 chars, ~+13 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (46,256 chars, ~11,564 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(46_256);
+  it("pins the measured tools/list size as information, not a limit (46,308 chars, ~11,577 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(46_308);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own

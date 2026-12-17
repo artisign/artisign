@@ -155,7 +155,7 @@ Every tool except `list_projects`, `init_project`, `get_guide` and the five work
 | Lifecycle | `promote_to_system` | Lift an inline value or a repeated element into a token, component, or pattern. |
 | Lifecycle | `promote_mockup` | Copy a chosen mockup variant into a new, design-system-bound screen (the mockup stays). |
 | Lifecycle | `delete_entity` | Delete a screen, component, pattern, or mockup; refuses a component still referenced by a screen, and a screen that still has variants (`has_variants`) unless `cascade: true` deletes the whole subtree. |
-| Workspace | `list_repos` | The workspace's repositories with their open worktrees; with `repo` also every local and remote branch and each worktree's Artisign projects, `fetch: true` fetches first. |
+| Workspace | `list_repos` | The workspace's repositories (`last_fetched_at`: when they were last fetched, null if never) with their open worktrees (`dirty`, `changes`: the number of uncommitted entries, `ahead`, `behind`); with `repo` also every local and remote branch and each worktree's Artisign projects, `fetch: true` fetches first. |
 | Workspace | `clone_repo` | Clones an https or ssh repository into the workspace and opens its default branch in a worktree. |
 | Workspace | `open_branch` | Opens a branch in its own worktree; `create: true` starts a new branch from `base` (default: the remote's default branch). |
 | Workspace | `commit_branch` | Commits every change in a branch's worktree with the given message. |
@@ -181,7 +181,7 @@ Optionally a use case plays in a **world model**, so the spec says who and what 
 
 ### Workspace
 
-The workspace lets an agent work on a repository's branches without touching anything else on the machine. Each repository is cloned once (a bare clone in `<repo>/.bare`) and every branch gets its own worktree next to it, in a folder named after the branch (`design/login` becomes `design%2Flogin`). The workflow is `list_repos` → `open_branch` (the response lists the branch's Artisign projects; pass a project's path as the `project` input of the design tools) → `commit_branch` → `push_branch`.
+The workspace lets an agent work on a repository's branches without touching anything else on the machine. Each repository is cloned once (a bare clone in `<repo>/.bare`) and every branch gets its own worktree next to it, in a folder named after the branch (`design/login` becomes `design%2Flogin`). The workflow is `list_repos` → `open_branch` (the response lists the branch's Artisign projects; pass a project's path as the `project` input of the design tools) → `commit_branch` → `push_branch`. The preview shows the same thing under **Open…** in the project menu: repositories, branches and plain folders in one view, with dialogs for clone, new branch, commit and push.
 
 - **Where.** The workspace root is `workspaceRoot` in `~/.artisign/config.json`, overridden by `ARTISIGN_WORKSPACE`, default `~/artisign-workspace`. It is read once when the daemon starts (`artisign status` prints it), it is not writable through the tools, and it must not be, contain or lie inside `ARTISIGN_HOME`.
 - **Credentials.** git runs with your own git setup; artisign stores no credentials and asks for none. `clone_repo` takes `https://` URLs without user info, `ssh://` URLs and `user@host:path`; local paths, `file://`, `http://`, `git://` and `<transport>::` URLs are refused. User info in a URL is never echoed in an error or a log.

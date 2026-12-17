@@ -26,7 +26,10 @@ import {
   fetchAbout,
   fetchSettings,
   fetchWhatsNew,
+  fetchFsDirs,
 } from "./api.js";
+import { createWorkspaceView } from "./workspace-view.js";
+import { createBranchPicker } from "./workspace-branch-picker.js";
 import { createWhatsNewDialog, whatsNewAction, WHATS_NEW_SEEN_KEY } from "./whats-new.js";
 import { THEME_PREFS, THEME_PREF_KEY, DEFAULT_THEME_PREF, applyTheme, nextThemePref, prefersDarkQuery, watchSystemTheme } from "./theme.js";
 import { initTooltips } from "./tooltip.js";
@@ -1060,7 +1063,11 @@ const projectUI = createProjectUI(
       await syncProjects(); // the recent path may no longer exist — drop it from the list
       return result.message;
     },
-    onOpenDialog: () => projectDialogs.showOpenDialog(),
+    // CHR-1412: "Open…" is the Open view (repositories, branches, folders); its Add folder… is the folder browser.
+    onOpenDialog: () => {
+      workspaceView.show();
+      loadHomeFolder();
+    },
     onInitDialog: () => projectDialogs.showInitDialog(),
   },
 );
@@ -1081,12 +1088,62 @@ const projectDialogs = createProjectDialogs(
   },
 );
 
+// CHR-1412: the Open view. Opening or creating a project from it is the same switch as from the folder browser.
+let homeFolder = "";
+const workspaceView = createWorkspaceView({
+  rootEl: document.getElementById("workspace-view"),
+  getProjects: () => projectsState,
+  home: () => homeFolder,
+  openProject: async (dir) => {
+    const result = await openProject(dir);
+    if (result.ok) await applyProjectsResult(result.projects);
+    return result;
+  },
+  initProject: async (dir, name) => {
+    const result = await initProject(dir, name);
+    if (result.ok) await applyProjectsResult(result.projects);
+    return result;
+  },
+  onAddFolder: () => projectDialogs.showOpenDialog(),
+  onNewProject: () => projectDialogs.showInitDialog(),
+  onOpened: () => workspaceView.hide(),
+  onWorktreeChanged: () => void branchPicker.resync(),
+});
+const branchPicker = createBranchPicker({
+  rootEl: document.getElementById("ws-branch-picker"),
+  triggerEl: document.getElementById("ws-branch-trigger"),
+  labelEl: document.getElementById("ws-branch-label"),
+  dirtyEl: document.getElementById("ws-branch-dirty"),
+  menuEl: document.getElementById("ws-branch-menu"),
+  switchProject: async (dir) => {
+    const result = await openProject(dir);
+    if (result.ok) await applyProjectsResult(result.projects);
+    return result;
+  },
+  view: workspaceView,
+});
+
+/** The home folder, shortened to ~ in the folders list; read once, when the view first opens. */
+function loadHomeFolder() {
+  if (homeFolder) return;
+  fetchFsDirs()
+    .then((res) => {
+      if (res.ok) {
+        homeFolder = res.home;
+        workspaceView.renderFolders();
+      }
+    })
+    .catch(() => {});
+}
+
 let projectsState = { active: null, open: [], recent: [] }; // last /api/projects response; its `active` is the daemon's default, not this tab's
 
 /** Renders the picker/empty-state for this tab: the highlighted project is the tab's own, never the daemon-global default. */
 function renderProjects(state, active = activeProjectRoot) {
   projectsState = state;
   projectUI.render({ ...state, active });
+  workspaceView.renderFolders();
+  void branchPicker.sync(active);
   syncGuidePrompt();
 }
 
@@ -1382,6 +1439,7 @@ async function loadScreensSelectingFirst() {
 }
 
 async function handleChangeEvent(event) {
+  branchPicker.scheduleResync(); // the open project's files changed: the branch picker's uncommitted-changes dot may be stale (CHR-1412)
   if (event.kind === "screen") {
     const previousScreens = screens;
     await loadScreensSelectingFirst();

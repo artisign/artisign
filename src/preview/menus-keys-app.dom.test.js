@@ -153,11 +153,12 @@ describe("project menu", () => {
     expect(document.activeElement).toBe(outside);
   });
 
-  it("mouse behaviour is unchanged: clicking Open project... opens the dialog", () => {
+  it("clicking Open… closes the menu and shows the Open view (CHR-1412)", () => {
     $("#project-picker-trigger").click();
     $("#menu-action-open").click();
     expect($("#project-menu").hidden).toBe(true);
-    expect($("#open-project-dialog").open).toBe(true);
+    expect($("#workspace-view").hidden).toBe(false);
+    expect($("#menu-action-open").textContent).toContain("Open…");
   });
 });
 
@@ -228,17 +229,21 @@ describe("project dialogs", () => {
       const dialog = document.getElementById(id);
       expect(dialog.tagName).toBe("DIALOG"); // showModal() makes it modal and traps Tab; no role / aria-modal by hand
       expect(dialog.getAttribute("closedby")).toBe("any");
-      expect(document.getElementById(dialog.getAttribute("aria-labelledby")).textContent).toMatch(/project/i);
+      expect(document.getElementById(dialog.getAttribute("aria-labelledby")).textContent).toMatch(/add folder|new project/i);
     }
     const trigger = $("#project-picker-trigger");
     trigger.focus();
     trigger.click();
-    $("#menu-action-open").click(); // the menu closes and hands focus to the trigger, the dialog remembers it
+    $("#menu-action-open").click(); // the menu closes; the Open view's Add folder… opens the folder browser and the dialog remembers it
+    await flush();
+    const addFolder = $("#ws-add-folder");
+    addFolder.focus();
+    addFolder.click();
     await flush();
     expect(document.activeElement).toBe($("#open-project-dialog .quick-chip"));
     expect(pressEscape($("#open-project-dialog"))).toBe(true);
     expect($("#open-project-dialog").open).toBe(false);
-    expect(document.activeElement).toBe(trigger);
+    expect(document.activeElement).toBe(addFolder);
     trigger.click();
     $("#menu-action-init").click();
     await flush();

@@ -94,8 +94,10 @@ async function attempt(env: Env, input: { repo: string; branch: string }, track:
 
     const warnings: WorkspaceWarning[] = [];
     const worktree = (await listWorktrees(env, repo.bare)).find((w) => w.branch === branch);
-    if (worktree && (await gitProbe(env, ["status", "--porcelain"], { cwd: worktree.path })) !== "") {
-      warnings.push({ kind: "uncommitted_changes", message: "the worktree has uncommitted changes; a push carries commits only" });
+    const status = worktree ? await gitProbe(env, ["status", "--porcelain"], { cwd: worktree.path }) : null;
+    if (status !== null && status !== "") {
+      const changes = status.split("\n").filter(Boolean).length;
+      warnings.push({ kind: "uncommitted_changes", message: `the worktree has ${changes} uncommitted ${changes === 1 ? "change" : "changes"}; a push carries commits only` });
     }
     return { repo: repo.name, branch, result: "pushed", old: track.old, new: track.new, commits: commits.length, warnings };
   });

@@ -377,7 +377,7 @@ describe("reference dialog", () => {
     // The groups are in the design's order, General spanning two columns.
     expect([...document.querySelectorAll("#shortcuts-dialog .shortcuts-group-title")].map((t) => t.textContent)).toEqual(["Canvas tools", "Panel tools", "Zoom", "Views", "Agent", "Fold cards", "Project", "General"]); // CHR-1288: canvas tools first, then panel tools
     expect(document.querySelector("#shortcuts-dialog .shortcuts-group--wide .shortcuts-group-title").textContent).toBe("General");
-    expect(rows).toContainEqual(["Open project, in the menu", "O"]);
+    expect(rows).toContainEqual(["Open, in the menu", "O"]);
     expect(rows).toContainEqual(["Flow arrows · Board", "E"]);
     expect(rows).toContainEqual(["Show resolved comments", "Shift+M"]);
     expect(rows).toContainEqual(["Close, leave a tool", "Esc"]);
@@ -409,6 +409,8 @@ describe("Escape consumed by an overlay does not also leave the mode", () => {
     key("c");
     key("p");
     key("o");
+    expect($("#workspace-view").hidden).toBe(false); // O opens the Open view; its Add folder… opens the folder browser
+    $("#ws-add-folder").click();
     expect(modalOpen("open-project-dialog")).toBe(true);
     pressEscape($("#open-project-dialog")); // the browser closes a modal dialog on Escape; the mode must stay
     expect(modalOpen("open-project-dialog")).toBe(false);

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdir, rename, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Workspace } from "./index.js";
 import { createRemote, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, type Remote, type WorkspaceFixture } from "./test-helpers.js";
@@ -38,7 +38,8 @@ describe("use case browse-workspace (ADR-015 §10)", () => {
       repo: "library-app",
       url: remote.url,
       default_branch: "main",
-      worktrees: [{ branch: "main", path: join(fx.root, "library-app", "main"), dirty: false, ahead: 0, behind: 0 }],
+      worktrees: [{ branch: "main", path: join(fx.root, "library-app", "main"), dirty: false, changes: 0, ahead: 0, behind: 0 }],
+      last_fetched_at: expect.any(String),
     });
     expect(res.repos[1]).not.toHaveProperty("branches");
   });
@@ -58,7 +59,30 @@ describe("use case browse-workspace (ADR-015 §10)", () => {
     const worktree = join(fx.root, "library-app", "main");
     await writeFile(join(worktree, "local.txt"), "dirty");
     const [repo] = (await ws.listRepos({})).repos;
-    expect(repo!.worktrees[0]).toMatchObject({ branch: "main", dirty: true, ahead: 0, behind: 2 });
+    expect(repo!.worktrees[0]).toMatchObject({ branch: "main", dirty: true, changes: 1, ahead: 0, behind: 2 });
+  });
+
+  it("counts every changed entry of a worktree in changes", async () => {
+    await ws.cloneRepo({ url: remote.url });
+    const worktree = join(fx.root, "library-app", "main");
+    await writeFile(join(worktree, "one.txt"), "1");
+    await writeFile(join(worktree, "two.txt"), "2");
+    await writeFile(join(worktree, "three.txt"), "3");
+    const [repo] = (await ws.listRepos({})).repos;
+    expect(repo!.worktrees[0]).toMatchObject({ dirty: true, changes: 3 });
+  });
+
+  it("reports last_fetched_at as the time of the last fetch", async () => {
+    await ws.cloneRepo({ url: remote.url });
+    const bare = join(fx.root, "library-app", ".bare");
+    await rm(join(bare, "FETCH_HEAD"), { force: true });
+    expect((await ws.listRepos({})).repos[0]!.last_fetched_at).toBeNull();
+    const before = Date.now() - 2000;
+    await ws.listRepos({ repo: "library-app", fetch: true });
+    const [repo] = (await ws.listRepos({})).repos;
+    expect(typeof repo!.last_fetched_at).toBe("string");
+    expect(Date.parse(repo!.last_fetched_at!)).toBeGreaterThanOrEqual(before);
+    expect((await ws.listRepos({ repo: "library-app" })).repos[0]!.last_fetched_at).toBe(repo!.last_fetched_at);
   });
 
   it("lists local and remote-only branches of one repository, remote-only ones with null counts", async () => {

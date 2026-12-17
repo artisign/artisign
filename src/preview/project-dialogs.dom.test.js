@@ -109,7 +109,7 @@ describe("the dialogs", () => {
   });
 
   it("are native <dialog>s named by their h1 and described by the sub line, with closedby=any", () => {
-    for (const [el, title, sub] of [[openEl, "Open project", "Pick the folder that holds the project."], [initEl, "New project", "Choose where the new project folder is created."]]) {
+    for (const [el, title, sub] of [[openEl, "Add folder", "Pick a folder that already holds an artisign project."], [initEl, "New project", "Choose where the new project folder is created."]]) {
       expect(el.tagName).toBe("DIALOG");
       expect(el.getAttribute("closedby")).toBe("any");
       expect(document.getElementById(el.getAttribute("aria-labelledby")).textContent).toBe(title);
@@ -129,7 +129,7 @@ describe("the dialogs", () => {
   it("have the design's footers: Cancel and Open / Create & open, the confirm off until it can act", async () => {
     dialogs.showOpenDialog();
     await settle();
-    expect([...openEl.querySelectorAll("footer button")].map((b) => b.textContent)).toEqual(["Cancel", "Open"]);
+    expect([...openEl.querySelectorAll("footer button")].map((b) => b.textContent)).toEqual(["Cancel", "Add folder"]);
     expect(openEl.querySelector(".btn-confirm").disabled).toBe(true);
     dialogs.hide();
     dialogs.showInitDialog();

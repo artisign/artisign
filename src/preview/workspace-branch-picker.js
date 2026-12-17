@@ -16,8 +16,16 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
   let projectRoot = null;
   let seq = 0;
 
+  // Native `popover="auto"` where the browser has the API (top layer, light dismiss, Escape, focus back to the trigger), a plain toggled box with the same outside-click and Escape behaviour where it does not — like the settings menu. The items are loaded when the menu opens, so it opens from script with `showPopover({ source })`, which also anchors it to the trigger.
+  const native = typeof menuEl.showPopover === "function";
+  const isOpen = () => (native ? menuEl.matches(":popover-open") : !menuEl.hidden);
+  if (!native) menuEl.hidden = true;
+  menuEl.addEventListener("toggle", () => triggerEl.setAttribute("aria-expanded", String(isOpen())));
+
   function close({ focus = false } = {}) {
-    menuEl.hidden = true;
+    if (native) {
+      if (isOpen()) menuEl.hidePopover();
+    } else menuEl.hidden = true;
     triggerEl.setAttribute("aria-expanded", "false");
     if (focus) triggerEl.focus();
   }
@@ -76,14 +84,23 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
       h("div", { class: "ws-menu-sep", role: "separator" }),
       item("Show in workspace", { iconName: "account_tree", onClick: () => view.showBranch(repo.repo, owner.branch) }),
     );
-    menuEl.hidden = false;
+    if (native) {
+      if (!isOpen()) menuEl.showPopover({ source: triggerEl });
+    } else menuEl.hidden = false;
     triggerEl.setAttribute("aria-expanded", "true");
     /** @type {HTMLElement | null} */ (menuEl.querySelector('[aria-checked="true"], .ws-menu-item'))?.focus();
   }
 
+  // Light dismiss closes an open menu on the press that precedes the click; that click must not reopen it.
+  let wasOpen = false;
+  triggerEl.addEventListener("pointerdown", () => {
+    wasOpen = isOpen();
+  });
   triggerEl.addEventListener("click", () => {
-    if (menuEl.hidden) void open();
-    else close();
+    const reopen = !wasOpen;
+    wasOpen = false;
+    if (isOpen()) close();
+    else if (reopen) void open();
   });
   menuEl.addEventListener("keydown", (evt) => {
     if (evt.key === "Escape") {
@@ -99,8 +116,16 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
     items[(at + (evt.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
   });
   document.addEventListener("click", (evt) => {
-    if (!menuEl.hidden && !rootEl.contains(/** @type {Node} */ (evt.target))) close();
+    if (!native && !menuEl.hidden && !rootEl.contains(/** @type {Node} */ (evt.target))) close();
   });
 
-  return { sync, /** The open project's root changed or its worktree did. */ resync: () => sync(projectRoot) };
+  let timer = null;
+  /** A file of the open project changed (SSE): look the worktree up again, once for a burst of events. */
+  function scheduleResync(delay = 400) {
+    if (!owner) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => void sync(projectRoot), delay);
+  }
+
+  return { sync, scheduleResync, /** The open project's root changed or its worktree did. */ resync: () => sync(projectRoot) };
 }

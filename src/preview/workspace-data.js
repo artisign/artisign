@@ -51,15 +51,33 @@ export function sortBranches(list, defaultBranch) {
   return [...list].sort((a, b) => (a.branch === defaultBranch ? -1 : b.branch === defaultBranch ? 1 : a.branch.localeCompare(b.branch)));
 }
 
+/** Paths come from the daemon as path.resolve gave them: "/" on POSIX, "\\" on Windows. Compared with "/" and, on a drive path (a Windows file system), without regard to case. */
+const slashed = (path) => path.replace(/\\/g, "/").replace(/(.)\/+$/, "$1");
+const isDrivePath = (path) => /^[A-Za-z]:/.test(path);
+const lastSep = (path) => Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
+const fold = (path) => (isDrivePath(path) ? path.toLowerCase() : path);
+
 export function shortenHome(path, home) {
   if (!home) return path;
-  if (path === home) return "~";
-  return path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
+  const p = fold(slashed(path));
+  const h = fold(slashed(home));
+  if (p === h) return "~";
+  return p.startsWith(`${h}/`) ? `~${path.slice(home.replace(/[\\/]+$/, "").length)}` : path;
 }
 
-const parentOf = (path) => path.slice(0, path.lastIndexOf("/")) || "/";
-const baseOf = (path) => path.slice(path.lastIndexOf("/") + 1);
-const inside = (path, dir) => path === dir || path.startsWith(`${dir.replace(/\/$/, "")}/`);
+const parentOf = (path) => {
+  const at = lastSep(path);
+  if (at < 0) return path;
+  const parent = path.slice(0, at);
+  if (parent === "") return path.slice(0, 1);
+  return /^[A-Za-z]:$/.test(parent) ? path.slice(0, at + 1) : parent;
+};
+const baseOf = (path) => path.slice(lastSep(path) + 1);
+const inside = (path, dir) => {
+  const p = fold(slashed(path));
+  const d = fold(slashed(dir));
+  return p === d || p.startsWith(d.endsWith("/") ? d : `${d}/`);
+};
 
 /**
  * Folders: the projects the preview knows (open, then recent) whose root lies outside the workspace root, grouped by their parent folder, newest first.
@@ -91,7 +109,8 @@ export function ownerOfProject(root, repos) {
   for (const repo of repos) {
     for (const wt of repo.worktrees) {
       if (!inside(root, wt.path)) continue;
-      const dir = root === wt.path ? "." : root.slice(wt.path.length + 1);
+      const base = slashed(wt.path);
+      const dir = slashed(root).length === base.length ? "." : slashed(root).slice(base.length + 1);
       return { repo: repo.repo, branch: wt.branch, dir };
     }
   }

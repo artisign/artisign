@@ -3,6 +3,7 @@
 // CHR-1412 — the branch picker in the top bar (design `app-shell-worktree`, `app-shell-branch-menu`).
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import html from "./index.html?raw";
+import { makeNativePopover } from "./dialog-stub.test-helper.js";
 import { createBranchPicker } from "./workspace-branch-picker.js";
 
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
@@ -127,5 +128,33 @@ describe("the uncommitted-changes dot stays current", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("with the native Popover API", () => {
+  it("opens as an auto popover anchored to the trigger and closes on light dismiss without the trigger click reopening it", async () => {
+    const menu = $("#ws-branch-menu");
+    expect(menu.getAttribute("popover")).toBe("auto");
+    const pop = makeNativePopover(menu);
+    let source = null;
+    const show = menu.showPopover;
+    menu.showPopover = (opts) => {
+      source = opts?.source;
+      show();
+    };
+    const p = createBranchPicker({ rootEl: $("#ws-branch-picker"), triggerEl: $("#ws-branch-trigger"), labelEl: $("#ws-branch-label"), dirtyEl: $("#ws-branch-dirty"), menuEl: menu, switchProject: async () => {}, view });
+    await p.sync("/srv/ws/app/main/design");
+    $("#ws-branch-trigger").click();
+    await flush();
+    expect(pop.isOpen()).toBe(true);
+    expect(source).toBe($("#ws-branch-trigger"));
+    expect($("#ws-branch-trigger").getAttribute("aria-expanded")).toBe("true");
+    // a press on the trigger light-dismisses, then its click must not open the menu again
+    $("#ws-branch-trigger").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    pop.lightDismiss();
+    $("#ws-branch-trigger").click();
+    await flush();
+    expect(pop.isOpen()).toBe(false);
+    expect($("#ws-branch-trigger").getAttribute("aria-expanded")).toBe("false");
   });
 });

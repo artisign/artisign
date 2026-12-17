@@ -1107,6 +1107,7 @@ const workspaceView = createWorkspaceView({
   onAddFolder: () => projectDialogs.showOpenDialog(),
   onNewProject: () => projectDialogs.showInitDialog(),
   onOpened: () => workspaceView.hide(),
+  onWorktreeChanged: () => void branchPicker.resync(),
 });
 const branchPicker = createBranchPicker({
   rootEl: document.getElementById("ws-branch-picker"),
@@ -1438,6 +1439,7 @@ async function loadScreensSelectingFirst() {
 }
 
 async function handleChangeEvent(event) {
+  branchPicker.scheduleResync(); // the open project's files changed: the branch picker's uncommitted-changes dot may be stale (CHR-1412)
   if (event.kind === "screen") {
     const previousScreens = screens;
     await loadScreensSelectingFirst();

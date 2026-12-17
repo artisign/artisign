@@ -18,9 +18,10 @@ const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", 
  *   onAddFolder: () => void,
  *   onNewProject: (dir: string) => void,
  *   onOpened: () => void,
+ *   onWorktreeChanged?: () => void,
  * }} options
  */
-export function createWorkspaceView({ rootEl, getProjects, home = () => "", openProject, initProject, onAddFolder, onNewProject, onOpened }) {
+export function createWorkspaceView({ rootEl, getProjects, home = () => "", openProject, initProject, onAddFolder, onNewProject, onOpened, onWorktreeChanged = () => {} }) {
   const $ = (id) => /** @type {HTMLElement} */ (rootEl.querySelector(`#${id}`));
   const repoListEl = $("ws-repo-list");
   const branchesCol = $("ws-col-branches");
@@ -54,8 +55,14 @@ export function createWorkspaceView({ rootEl, getProjects, home = () => "", open
       if (shown) void refresh();
       else show();
     },
-    onCommitted: () => void reloadRepo(),
-    onPushed: () => void reloadRepo(),
+    onCommitted: () => {
+      void reloadRepo();
+      onWorktreeChanged();
+    },
+    onPushed: () => {
+      void reloadRepo();
+      onWorktreeChanged();
+    },
     onReload: () => void refresh(),
     onRootInvalid: (text) => {
       rootError = text;

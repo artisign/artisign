@@ -716,10 +716,6 @@
 }
 
 /* ---- The branch picker in the top bar (design `app-shell-worktree`, `app-shell-branch-menu`) ---- */
-#ws-branch-picker {
-  position: relative;
-}
-
 #ws-branch-picker[hidden] {
   display: none;
 }
@@ -733,19 +729,38 @@
 }
 
 #ws-branch-menu {
-  position: absolute;
-  top: calc(100% + var(--space-md));
-  left: 0;
-  z-index: 50;
+  margin: 0;
+  padding: var(--space-md);
+  border: 0;
+  border-radius: var(--radius-item);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
+  box-shadow: var(--chrome-shadow-float);
+}
+
+/* Native popover: in the top layer, anchored to the trigger (showPopover({ source })), flipping at the viewport edge. */
+#ws-branch-menu:popover-open,
+#ws-branch-menu:not([popover]):not([hidden]) {
   display: flex;
   flex-direction: column;
   min-width: 320px;
   max-height: 70vh;
-  padding: var(--space-md);
   overflow: auto;
-  border-radius: var(--radius-item);
-  background: var(--chrome-raised);
-  box-shadow: var(--chrome-shadow-float);
+}
+
+#ws-branch-menu[popover] {
+  position: fixed;
+  inset: auto;
+  margin-top: var(--space-md);
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+
+@supports not (position-area: block-end) {
+  #ws-branch-menu[popover] {
+    top: 64px;
+    left: var(--space-xl);
+  }
 }
 
 #ws-branch-menu[hidden] {

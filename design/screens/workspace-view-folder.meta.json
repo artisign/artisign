@@ -1,0 +1,9 @@
+{
+  "notes": "A plain folder is selected in the left column (group **Folders**). The branch column is not shown: the card's grid becomes `ws-col-repos 1fr`, so the detail column takes the space. Folders and repositories use the same `ws-repo-row` look and the same select behaviour.\n\n- **Folders list:** the preview's known projects outside the workspace root (today's recent projects), grouped by their parent folder, newest first; meta = home-relative path + project count. **Add folder…** opens `open-project-dialog` (folder browser) and adds the picked folder here.\n- **Detail:** \\\"Folder on this computer\\\", name, absolute path, the artisign projects found in it (`ws-project-row`, Open project → `POST /api/projects/open`). **New project…** opens `init-project-dialog` with this folder preselected.\n- No commit, push or branch controls: a plain folder is not managed by the workspace.",
+  "tags": [
+    "chr-1410",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

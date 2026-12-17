@@ -426,150 +426,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "no-project-empty-state.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "no-project-empty-state.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "no-project-empty-state.empty-btn-open",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "no-project-empty-state.empty-btn-init",
-    "event": "tap",
-    "to": "init-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "no-project-empty-state-dark.project-picker",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "no-project-empty-state-dark.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu-dark",
-    "to_kind": "screen"
-  },
-  {
-    "from": "no-project-empty-state-dark.empty-btn-open",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "no-project-empty-state-dark.empty-btn-init",
-    "event": "tap",
-    "to": "init-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.dialog-scrim",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.open-dialog-close",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.open-dialog-newfolder",
-    "event": "tap",
-    "to": "open-project-dialog-new-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog.open-dialog-cancel",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder.dialog-scrim",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder.open-dialog-close",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder.open-dialog-newfolder",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder.open-dialog-cancel",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-exists.dialog-scrim",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-exists.open-dialog-close",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-exists.open-dialog-newfolder",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-exists.open-dialog-cancel",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-created.dialog-scrim",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-created.open-dialog-close",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-created.open-dialog-newfolder",
-    "event": "tap",
-    "to": "open-project-dialog-new-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "open-project-dialog-new-folder-created.open-dialog-cancel",
-    "event": "tap",
-    "to": "no-project-empty-state",
-    "to_kind": "screen"
-  },
-  {
     "from": "init-project-dialog.dialog-scrim",
     "event": "tap",
     "to": "no-project-empty-state",
@@ -8790,396 +8646,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "workspace-view.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.btn-clone",
-    "event": "tap",
-    "to": "workspace-clone-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.repo-marketing-site",
-    "event": "tap",
-    "to": "workspace-view-loading",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.btn-new-branch",
-    "event": "tap",
-    "to": "workspace-branch-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.btn-refresh",
-    "event": "tap",
-    "to": "workspace-view-fetching",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.branch-main",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.branch-design-login",
-    "event": "tap",
-    "to": "workspace-view-no-project",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.branch-design-onboarding",
-    "event": "tap",
-    "to": "workspace-view-remote-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.branch-search-paging",
-    "event": "tap",
-    "to": "workspace-view-remote-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.btn-commit",
-    "event": "tap",
-    "to": "workspace-commit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.btn-push",
-    "event": "tap",
-    "to": "workspace-push-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view.project-design",
-    "event": "tap",
-    "to": "app-shell-worktree",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.btn-clone",
-    "event": "tap",
-    "to": "workspace-clone-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.repo-marketing-site",
-    "event": "tap",
-    "to": "workspace-view-loading",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.btn-new-branch",
-    "event": "tap",
-    "to": "workspace-branch-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.btn-refresh",
-    "event": "tap",
-    "to": "workspace-view-fetching",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.branch-main",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.branch-design-login",
-    "event": "tap",
-    "to": "workspace-view-no-project",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.branch-loan-reminders",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.branch-design-onboarding",
-    "event": "tap",
-    "to": "workspace-view-remote-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-remote-branch.btn-open-branch",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.btn-clone",
-    "event": "tap",
-    "to": "workspace-clone-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.repo-marketing-site",
-    "event": "tap",
-    "to": "workspace-view-loading",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.btn-new-branch",
-    "event": "tap",
-    "to": "workspace-branch-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.btn-refresh",
-    "event": "tap",
-    "to": "workspace-view-fetching",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.branch-main",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.branch-loan-reminders",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.branch-design-onboarding",
-    "event": "tap",
-    "to": "workspace-view-remote-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.branch-search-paging",
-    "event": "tap",
-    "to": "workspace-view-remote-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-no-project.btn-create-project",
-    "event": "tap",
-    "to": "shell-empty-project",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.btn-clone",
-    "event": "tap",
-    "to": "workspace-clone-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.repo-marketing-site",
-    "event": "tap",
-    "to": "workspace-view-loading",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.btn-new-branch",
-    "event": "tap",
-    "to": "workspace-branch-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.btn-refresh",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.btn-commit",
-    "event": "tap",
-    "to": "workspace-commit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.btn-push",
-    "event": "tap",
-    "to": "workspace-push-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetching.project-design",
-    "event": "tap",
-    "to": "app-shell-worktree",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.btn-clone",
-    "event": "tap",
-    "to": "workspace-clone-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.repo-marketing-site",
-    "event": "tap",
-    "to": "workspace-view-loading",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.btn-new-branch",
-    "event": "tap",
-    "to": "workspace-branch-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.btn-retry-fetch",
-    "event": "tap",
-    "to": "workspace-view-fetching",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.branch-main",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.branch-design-login",
-    "event": "tap",
-    "to": "workspace-view-no-project",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.branch-search-paging",
-    "event": "tap",
-    "to": "workspace-view-remote-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.btn-commit",
-    "event": "tap",
-    "to": "workspace-commit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.btn-push",
-    "event": "tap",
-    "to": "workspace-push-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-fetch-failed.project-design",
-    "event": "tap",
-    "to": "app-shell-worktree",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-loading.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-loading.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-loading.btn-clone",
-    "event": "tap",
-    "to": "workspace-clone-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-empty.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-empty.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-empty.empty-btn-clone",
-    "event": "tap",
-    "to": "workspace-clone-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-root-invalid.project-picker",
-    "event": "tap",
-    "to": "chrome-c-shell-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-root-invalid.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-root-invalid.root-btn-open",
-    "event": "tap",
-    "to": "open-project-dialog",
-    "to_kind": "screen"
-  },
-  {
     "from": "workspace-clone-dialog.dialog-scrim",
     "event": "tap",
     "to": "workspace-view",
@@ -9366,54 +8832,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "workspace-commit-dialog.dialog-scrim",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-commit-dialog.commit-close",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-commit-dialog.commit-cancel",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-commit-dialog.commit-confirm",
-    "event": "tap",
-    "to": "workspace-commit-dialog-committed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-commit-dialog-committed.dialog-scrim",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-commit-dialog-committed.commit-close",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-commit-dialog-committed.commit-done-close",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-commit-dialog-committed.commit-push",
-    "event": "tap",
-    "to": "workspace-push-dialog",
-    "to_kind": "screen"
-  },
-  {
     "from": "workspace-commit-dialog-nothing.dialog-scrim",
     "event": "tap",
     "to": "workspace-view",
@@ -9429,36 +8847,6 @@
     "from": "workspace-commit-dialog-nothing.commit-done-close",
     "event": "tap",
     "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog.dialog-scrim",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog.push-close",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog.push-commit-first",
-    "event": "tap",
-    "to": "workspace-commit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog.push-cancel",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog.push-confirm",
-    "event": "tap",
-    "to": "workspace-push-dialog-pushed",
     "to_kind": "screen"
   },
   {
@@ -9493,24 +8881,6 @@
   },
   {
     "from": "workspace-push-dialog-non-ff.push-cancel",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog-pushed.dialog-scrim",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog-pushed.push-close",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-push-dialog-pushed.push-done-close",
     "event": "tap",
     "to": "workspace-view",
     "to_kind": "screen"
@@ -9608,7 +8978,7 @@
   {
     "from": "chrome-c-shell-menu.project-open",
     "event": "tap",
-    "to": "open-project-dialog",
+    "to": "workspace-view",
     "to_kind": "screen"
   },
   {
@@ -9618,9 +8988,813 @@
     "to_kind": "screen"
   },
   {
-    "from": "chrome-c-shell-menu.project-workspace",
+    "from": "open-project-dialog-new-folder.dialog-scrim",
     "event": "tap",
     "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder.open-dialog-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder.open-dialog-newfolder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder.open-dialog-cancel",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-exists.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-exists.open-dialog-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-exists.open-dialog-newfolder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-exists.open-dialog-cancel",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-created.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-created.open-dialog-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-created.open-dialog-newfolder",
+    "event": "tap",
+    "to": "open-project-dialog-new-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-created.open-dialog-cancel",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog-new-folder-created.open-dialog-confirm",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state.empty-btn-open",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state.empty-btn-init",
+    "event": "tap",
+    "to": "init-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state-dark.project-picker",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state-dark.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu-dark",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state-dark.empty-btn-open",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "no-project-empty-state-dark.empty-btn-init",
+    "event": "tap",
+    "to": "init-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog.commit-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog.commit-cancel",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog.commit-confirm",
+    "event": "tap",
+    "to": "workspace-commit-dialog-committed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog.push-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog.push-commit-first",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog.push-cancel",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog.push-confirm",
+    "event": "tap",
+    "to": "workspace-push-dialog-pushed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog-pushed.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog-pushed.push-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-push-dialog-pushed.push-done-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-newfolder",
+    "event": "tap",
+    "to": "open-project-dialog-new-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-cancel",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "open-project-dialog.open-dialog-confirm",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-loading",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.btn-new-branch",
+    "event": "tap",
+    "to": "workspace-branch-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.btn-refresh",
+    "event": "tap",
+    "to": "workspace-view-fetching",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.branch-main",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.branch-design-login",
+    "event": "tap",
+    "to": "workspace-view-no-project",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.branch-design-onboarding",
+    "event": "tap",
+    "to": "workspace-view-remote-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.branch-search-paging",
+    "event": "tap",
+    "to": "workspace-view-remote-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.btn-commit",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.btn-push",
+    "event": "tap",
+    "to": "workspace-push-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view.project-design",
+    "event": "tap",
+    "to": "app-shell-worktree",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.repo-library-app",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-loading",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.btn-new-project",
+    "event": "tap",
+    "to": "init-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.project-site",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-folder.project-brand",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-loading",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.btn-new-branch",
+    "event": "tap",
+    "to": "workspace-branch-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.btn-refresh",
+    "event": "tap",
+    "to": "workspace-view-fetching",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.branch-main",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.branch-design-login",
+    "event": "tap",
+    "to": "workspace-view-no-project",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.branch-loan-reminders",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.branch-design-onboarding",
+    "event": "tap",
+    "to": "workspace-view-remote-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-remote-branch.btn-open-branch",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-loading",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.btn-new-branch",
+    "event": "tap",
+    "to": "workspace-branch-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.btn-refresh",
+    "event": "tap",
+    "to": "workspace-view-fetching",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.branch-main",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.branch-loan-reminders",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.branch-design-onboarding",
+    "event": "tap",
+    "to": "workspace-view-remote-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.branch-search-paging",
+    "event": "tap",
+    "to": "workspace-view-remote-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-no-project.btn-create-project",
+    "event": "tap",
+    "to": "shell-empty-project",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-loading",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.btn-new-branch",
+    "event": "tap",
+    "to": "workspace-branch-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.btn-refresh",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.btn-commit",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.btn-push",
+    "event": "tap",
+    "to": "workspace-push-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetching.project-design",
+    "event": "tap",
+    "to": "app-shell-worktree",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-loading",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.btn-new-branch",
+    "event": "tap",
+    "to": "workspace-branch-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.btn-retry-fetch",
+    "event": "tap",
+    "to": "workspace-view-fetching",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.branch-main",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.branch-design-login",
+    "event": "tap",
+    "to": "workspace-view-no-project",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.branch-search-paging",
+    "event": "tap",
+    "to": "workspace-view-remote-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.btn-commit",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.btn-push",
+    "event": "tap",
+    "to": "workspace-push-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-fetch-failed.project-design",
+    "event": "tap",
+    "to": "app-shell-worktree",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-loading.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-loading.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-loading.btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-loading.btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-loading.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-loading.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-empty.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-empty.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-empty.empty-btn-add-folder",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-empty.empty-btn-clone",
+    "event": "tap",
+    "to": "workspace-clone-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-root-invalid.project-picker",
+    "event": "tap",
+    "to": "chrome-c-shell-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-root-invalid.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-root-invalid.root-btn-open",
+    "event": "tap",
+    "to": "open-project-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog-committed.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog-committed.commit-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog-committed.commit-done-close",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-commit-dialog-committed.commit-push",
+    "event": "tap",
+    "to": "workspace-push-dialog",
     "to_kind": "screen"
   }
 ]

@@ -49,7 +49,7 @@
       "action": "Opens the workspace in the browser preview",
       "target": {
         "screen": "chrome-c-shell-menu",
-        "node": "project-workspace"
+        "node": "project-open"
       }
     },
     {

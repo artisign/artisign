@@ -56,18 +56,37 @@
     {
       "id": "start-open",
       "actor": "designer-dana",
-      "action": "Chooses Open project in the empty state",
+      "action": "Chooses Open… in the empty state",
       "target": {
         "screen": "no-project-empty-state",
         "node": "empty-btn-open"
       }
     },
     {
+      "id": "add-folder",
+      "actor": "designer-dana",
+      "action": "Chooses Add folder… in the Open view, because the project's folder is not in the Folders list yet",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-add-folder"
+      }
+    },
+    {
       "id": "pick-folder",
       "actor": "designer-dana",
-      "action": "Picks the folder that holds artisign.json",
+      "action": "Picks the folder that holds artisign.json and adds it",
       "target": {
-        "screen": "open-project-dialog"
+        "screen": "open-project-dialog",
+        "node": "open-dialog-confirm"
+      }
+    },
+    {
+      "id": "open-from-folder",
+      "actor": "designer-dana",
+      "action": "Opens the project from the folder's detail",
+      "target": {
+        "screen": "workspace-view-folder",
+        "node": "project-site"
       }
     },
     {

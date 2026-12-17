@@ -1,5 +1,5 @@
 {
-  "notes": "Any workspace call returned `invalid_state` / `workspace_root_invalid` (root not absolute, inside artisign's data folder, or not a usable directory). The error card shows the backend `message` in mono inside an `inline-notice#error` (title = the reason), how to change it (`workspaceRoot` in config.json or `ARTISIGN_WORKSPACE`, then restart; names as given by ADR-015 §1 — the builder checks them against the shipped config keys) and **Open project…** → `open-project-dialog` so the user is not stuck. Projects outside the workspace keep working.",
+  "notes": "Any workspace call returned `invalid_state` / `workspace_root_invalid` (root not absolute, inside artisign's data folder, or not a usable directory). The error card shows the backend `message` in mono inside an `inline-notice#error` (title = the reason), how to change it (`workspaceRoot` in config.json or `ARTISIGN_WORKSPACE`, then restart; names as given by ADR-015 §1 — the builder checks them against the shipped config keys) and **Add folder…** → `open-project-dialog` so the user is not stuck. Folders on this computer keep working; only repositories and branches are unavailable.",
   "tags": [
     "chr-1410",
     "workspace",

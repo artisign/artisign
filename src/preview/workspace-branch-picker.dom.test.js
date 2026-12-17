@@ -158,3 +158,83 @@ describe("with the native Popover API", () => {
     expect($("#ws-branch-trigger").getAttribute("aria-expanded")).toBe("false");
   });
 });
+
+describe("a resync of the same project (an agent writes into it) leaves the menu alone", () => {
+  const menuOpen = () => !$("#ws-branch-menu").hidden;
+
+  it("keeps an open menu open and refreshes the dot", async () => {
+    vi.useFakeTimers();
+    try {
+      await picker.sync("/srv/ws/app/main/design");
+      $("#ws-branch-trigger").click();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(menuOpen()).toBe(true);
+      current.worktrees.find((x) => x.branch === "main").dirty = true;
+      picker.scheduleResync();
+      await vi.advanceTimersByTimeAsync(600);
+      expect(menuOpen()).toBe(true);
+      expect($("#ws-branch-trigger").getAttribute("aria-expanded")).toBe("true");
+      expect($("#ws-branch-dirty").hidden).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("still opens when the resync fires while the menu waits for list_repos", async () => {
+    await picker.sync("/srv/ws/app/main/design");
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const base = globalThis.fetch;
+    let held = false;
+    vi.stubGlobal("fetch", async (url, init) => {
+      if (!held && JSON.parse(init.body).repo) {
+        held = true;
+        await gate; // the open's own lookup
+      }
+      return base(url, init);
+    });
+    $("#ws-branch-trigger").click();
+    await flush();
+    await picker.resync(); // the SSE-driven lookup finishes first
+    release();
+    await flush();
+    expect(menuOpen()).toBe(true);
+    expect(document.querySelectorAll("#ws-branch-menu .ws-menu-item").length).toBeGreaterThan(0);
+  });
+
+  it("a failed lookup of the same project keeps the picker", async () => {
+    await picker.sync("/srv/ws/app/main/design");
+    vi.stubGlobal("fetch", async () => ({ ok: false, status: 500, statusText: "x", json: async () => ({ code: "io_error", message: "busy" }) }));
+    await picker.resync();
+    expect($("#ws-branch-picker").hidden).toBe(false);
+    expect($("#ws-branch-label").textContent).toBe("main");
+  });
+
+  it("a different project closes an open menu and cancels a pending open", async () => {
+    await picker.sync("/srv/ws/app/main/design");
+    $("#ws-branch-trigger").click();
+    await flush();
+    expect(menuOpen()).toBe(true);
+    await picker.sync("/srv/ws/app/feature%2Fx/design");
+    expect(menuOpen()).toBe(false);
+    expect($("#ws-branch-label").textContent).toBe("feature/x");
+
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const base = globalThis.fetch;
+    let held = false;
+    vi.stubGlobal("fetch", async (url, init) => {
+      if (!held && JSON.parse(init.body).repo) {
+        held = true;
+        await gate;
+      }
+      return base(url, init);
+    });
+    $("#ws-branch-trigger").click();
+    await flush();
+    await picker.sync("/srv/ws/app/main/design");
+    release();
+    await flush();
+    expect(menuOpen()).toBe(false);
+  });
+});

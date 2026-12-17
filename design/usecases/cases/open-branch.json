@@ -1,0 +1,166 @@
+{
+  "id": "open-branch",
+  "title": "Open an existing branch",
+  "group": "workspace",
+  "tags": [
+    "chr-1409"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin wants to continue work on a branch started on another computer.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "The branch has its own worktree in the workspace and Fin works in it.",
+  "outcome": "feature/loan-reminders is open in its own worktree; other open branches and the agents in them are unchanged.",
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "Branch list of the repository",
+      "example": {
+        "name": "feature/loan-reminders",
+        "repository": "acme/library-app"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "branch",
+      "target": "Workspace on the host",
+      "example": {
+        "name": "feature/loan-reminders",
+        "state": "open",
+        "worktree_path": "/srv/artisign/worktrees/library-app/feature-loan-reminders",
+        "upstream": "origin/feature/loan-reminders"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "pick-repo",
+      "actor": "founder-fin",
+      "action": "Expands acme/library-app in the workspace"
+    },
+    {
+      "id": "pick-branch",
+      "actor": "founder-fin",
+      "action": "Chooses Open on feature/loan-reminders"
+    },
+    {
+      "id": "add-worktree",
+      "actor": "system",
+      "action": "Creates a worktree for the branch; a remote-only branch gets a local branch that tracks the remote one",
+      "data": [
+        {
+          "object": "branch",
+          "before": {
+            "state": "remote-only"
+          },
+          "after": {
+            "state": "open",
+            "worktree_path": "/srv/artisign/worktrees/library-app/feature-loan-reminders"
+          }
+        }
+      ]
+    },
+    {
+      "id": "show-open",
+      "actor": "system",
+      "action": "Shows the branch as open and lists the Artisign projects in its worktree",
+      "note": "Switching branches means picking another open branch. No checkout happens inside an existing worktree, so an agent in another branch keeps its files."
+    }
+  ],
+  "branches": [
+    {
+      "id": "already-open",
+      "title": "Branch is already open in the workspace",
+      "from": "pick-branch",
+      "when": [
+        {
+          "subject": "branch-loan-reminders",
+          "property": "state",
+          "value": "open"
+        }
+      ],
+      "steps": [
+        {
+          "id": "go-to-worktree",
+          "actor": "system",
+          "action": "Uses the existing worktree instead of creating a second one"
+        }
+      ],
+      "rejoin": "show-open"
+    },
+    {
+      "id": "checked-out-elsewhere",
+      "title": "Branch is checked out in another worktree",
+      "from": "pick-branch",
+      "when": [
+        {
+          "subject": "branch-loan-reminders",
+          "property": "checked_out_outside_workspace",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "refuse-open",
+          "actor": "system",
+          "action": "Refuses and names the path where the branch is checked out, because git allows a branch in one worktree only"
+        }
+      ],
+      "outcome": "Nothing changes. The branch has to be freed there, or a new branch is created instead."
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent opens a branch through MCP",
+      "description": "The agent gets the worktree path back and works only there.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex is told to continue the work on feature/loan-reminders.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "steps": [
+        {
+          "op": "remove",
+          "step_id": "pick-repo"
+        },
+        {
+          "op": "replace",
+          "step_id": "pick-branch",
+          "step": {
+            "id": "pick-branch",
+            "actor": "design-agent-dex",
+            "action": "Asks to open feature/loan-reminders of acme/library-app through MCP",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "show-open",
+          "step": {
+            "id": "show-open",
+            "actor": "system",
+            "action": "Returns the worktree path and the Artisign projects in it"
+          }
+        }
+      ]
+    }
+  ]
+}

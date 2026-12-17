@@ -1,0 +1,185 @@
+{
+  "id": "clone-repository",
+  "title": "Clone a repository by its git URL",
+  "group": "workspace",
+  "tags": [
+    "chr-1409"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin starts work on a product whose repository is not in the workspace yet.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "The repository is cloned into the workspace and listed with its branches.",
+  "outcome": "acme/cafe-finder appears in the workspace with its default branch marked and its remote branches listed.",
+  "inputs": [
+    {
+      "object": "repository",
+      "source": "URL Fin pastes",
+      "example": {
+        "url": "git@github.com:acme/cafe-finder.git"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "repository",
+      "target": "Workspace on the host",
+      "example": {
+        "name": "acme/cafe-finder",
+        "path": "/srv/artisign/repos/cafe-finder",
+        "default_branch": "main"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-clone",
+      "actor": "founder-fin",
+      "action": "Chooses Clone repository in the workspace"
+    },
+    {
+      "id": "enter-url",
+      "actor": "founder-fin",
+      "action": "Pastes the git URL of the repository"
+    },
+    {
+      "id": "check-url",
+      "actor": "system",
+      "action": "Checks that it is a git URL, derives the folder name (cafe-finder) and checks that the folder is free"
+    },
+    {
+      "id": "clone",
+      "actor": "system",
+      "action": "Clones the repository with the host's git credentials and shows the progress",
+      "data": [
+        {
+          "object": "repository",
+          "after": {
+            "name": "acme/cafe-finder",
+            "default_branch": "main"
+          }
+        }
+      ]
+    },
+    {
+      "id": "listed",
+      "actor": "system",
+      "action": "Lists the repository with its default branch and its remote branches"
+    }
+  ],
+  "branches": [
+    {
+      "id": "url-malformed",
+      "title": "Not a git URL",
+      "from": "check-url",
+      "when": [
+        {
+          "subject": "system",
+          "property": "clone_url_valid",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "url-invalid",
+          "actor": "system",
+          "action": "Says the text is not a git URL, shows the accepted forms (https and ssh) and keeps it for editing"
+        }
+      ],
+      "rejoin": "enter-url"
+    },
+    {
+      "id": "folder-exists",
+      "title": "Target folder already exists",
+      "from": "check-url",
+      "when": [
+        {
+          "subject": "system",
+          "property": "clone_folder_exists",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "folder-taken",
+          "actor": "system",
+          "action": "Refuses: a folder cafe-finder already exists in the workspace; names the repository in it. Nothing is overwritten."
+        }
+      ],
+      "rejoin": "enter-url"
+    },
+    {
+      "id": "no-access",
+      "title": "Repository not found or no access",
+      "from": "clone",
+      "when": [
+        {
+          "subject": "git-remote",
+          "property": "grants_read_access",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "clone-refused",
+          "actor": "system",
+          "action": "Stops, removes the partial folder and shows git's message; says that access comes from the host's git setup"
+        }
+      ],
+      "rejoin": "enter-url"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent clones through MCP",
+      "description": "Each refusal comes back as an error with the same reason the preview shows.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex was given the git URL of a repository to work in.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "steps": [
+        {
+          "op": "remove",
+          "step_id": "start-clone"
+        },
+        {
+          "op": "replace",
+          "step_id": "enter-url",
+          "step": {
+            "id": "enter-url",
+            "actor": "design-agent-dex",
+            "action": "Asks through MCP to clone the git URL it was given",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "listed",
+          "step": {
+            "id": "listed",
+            "actor": "system",
+            "action": "Returns the repository with its default branch and remote branches"
+          }
+        }
+      ]
+    }
+  ]
+}

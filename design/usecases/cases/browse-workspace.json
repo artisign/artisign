@@ -1,0 +1,206 @@
+{
+  "id": "browse-workspace",
+  "title": "See all repositories and their branches",
+  "group": "workspace",
+  "tags": [
+    "chr-1409"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin sits down at another computer and wants to know the state of the work in the central Artisign.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "Fin sees every repository with its branches and their current state, including pushes made from other computers.",
+  "outcome": "Each repository is listed with its default branch, open branches, remote-only branches, ahead/behind counts and uncommitted changes, as of the latest fetch.",
+  "inputs": [
+    {
+      "object": "repository",
+      "source": "Repositories in the workspace on the host",
+      "example": {
+        "name": "acme/library-app",
+        "path": "/srv/artisign/repos/library-app"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "branch",
+      "target": "Workspace view",
+      "example": {
+        "name": "feature/loan-reminders",
+        "state": "open",
+        "ahead": 0,
+        "behind": 2,
+        "uncommitted_changes": 3
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Opens the workspace in the browser preview"
+    },
+    {
+      "id": "list-repos",
+      "actor": "system",
+      "action": "Lists every repository with its default branch, the number of open branches and the time of the last fetch"
+    },
+    {
+      "id": "expand-repo",
+      "actor": "founder-fin",
+      "action": "Expands acme/library-app"
+    },
+    {
+      "id": "list-branches",
+      "actor": "system",
+      "action": "Lists its branches: open ones (each in its own worktree) first, then remote-only ones; marks the default branch and shows ahead/behind and uncommitted changes for each open branch"
+    },
+    {
+      "id": "refresh",
+      "actor": "founder-fin",
+      "action": "Refreshes the repository from its remote"
+    },
+    {
+      "id": "fetch",
+      "actor": "system",
+      "action": "Fetches from the remote with the host's git credentials and updates the branch list",
+      "data": [
+        {
+          "object": "branch",
+          "before": {
+            "behind": 0
+          },
+          "after": {
+            "behind": 2
+          }
+        }
+      ],
+      "note": "A fetch only updates remote refs. No worktree changes, so agents working in open branches are not disturbed."
+    },
+    {
+      "id": "review",
+      "actor": "founder-fin",
+      "action": "Sees that feature/loan-reminders is 2 commits behind its remote and that a branch pushed from the laptop now shows as remote-only"
+    }
+  ],
+  "branches": [
+    {
+      "id": "empty-workspace",
+      "title": "No repository in the workspace yet",
+      "when": [
+        {
+          "subject": "system",
+          "property": "repository_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "empty-state",
+          "actor": "system",
+          "action": "Shows an empty workspace with Clone repository as the way to start"
+        }
+      ],
+      "outcome": "The first repository gets cloned (use case clone-repository)."
+    },
+    {
+      "id": "fetch-fails",
+      "title": "Remote cannot be reached",
+      "from": "fetch",
+      "when": [
+        {
+          "subject": "git-remote",
+          "property": "reachable_with_host_credentials",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "fetch-error",
+          "actor": "system",
+          "action": "Keeps the last known branch list and marks the repository with git's error and the time of the last successful fetch"
+        }
+      ],
+      "rejoin": "review"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent lists repositories and branches through MCP",
+      "description": "An agent has no workspace view; it reads the same lists as data. A failed fetch comes back with git's message and the last successful fetch time.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex starts a task and needs to know which repository and branch to work in.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "goal": "Dex knows every repository with its branches and their current state, including pushes made from other computers.",
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "open-workspace",
+          "step": {
+            "id": "open-workspace",
+            "actor": "design-agent-dex",
+            "action": "Lists the repositories of the workspace through MCP",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "expand-repo",
+          "step": {
+            "id": "expand-repo",
+            "actor": "design-agent-dex",
+            "action": "Lists the branches of acme/library-app through MCP",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "refresh",
+          "step": {
+            "id": "refresh",
+            "actor": "design-agent-dex",
+            "action": "Asks for a fetch of acme/library-app through MCP",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "review",
+          "step": {
+            "id": "review",
+            "actor": "design-agent-dex",
+            "action": "Reads the branch states from the response and picks the branch its task names"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "empty-state",
+          "step": {
+            "id": "empty-state",
+            "actor": "system",
+            "action": "Returns an empty repository list"
+          }
+        }
+      ]
+    }
+  ]
+}

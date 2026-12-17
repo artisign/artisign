@@ -1,0 +1,169 @@
+{
+  "id": "commit-branch",
+  "title": "Commit the changes of a branch",
+  "group": "workspace",
+  "tags": [
+    "chr-1409"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin wants to make sure the work on feature/loan-reminders is committed.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "The changes of the branch are one commit with a clear message.",
+  "outcome": "The branch has no uncommitted changes and is one more commit ahead of its remote.",
+  "state": [
+    {
+      "subject": "branch-loan-reminders",
+      "property": "state",
+      "value": "open"
+    }
+  ],
+  "inputs": [
+    {
+      "object": "commit",
+      "source": "Commit form",
+      "example": {
+        "branch": "feature/loan-reminders",
+        "message": "docs: screens for loan reminders"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "commit",
+      "target": "The branch's worktree",
+      "example": {
+        "sha": "4f2c9a1",
+        "branch": "feature/loan-reminders",
+        "files_changed": 12
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-commit",
+      "actor": "founder-fin",
+      "action": "Chooses Commit on feature/loan-reminders"
+    },
+    {
+      "id": "list-changes",
+      "actor": "system",
+      "action": "Lists the changed files of this branch's worktree only"
+    },
+    {
+      "id": "enter-message",
+      "actor": "founder-fin",
+      "action": "Enters the commit message"
+    },
+    {
+      "id": "commit",
+      "actor": "system",
+      "action": "Commits the listed changes on the branch with the host's git identity",
+      "data": [
+        {
+          "object": "branch",
+          "before": {
+            "uncommitted_changes": 12,
+            "ahead": 1
+          },
+          "after": {
+            "uncommitted_changes": 0,
+            "ahead": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "committed",
+      "actor": "system",
+      "action": "Shows the new commit and the branch as 2 commits ahead"
+    }
+  ],
+  "branches": [
+    {
+      "id": "nothing-to-commit",
+      "title": "Nothing to commit",
+      "from": "start-commit",
+      "when": [
+        {
+          "subject": "branch-loan-reminders",
+          "property": "uncommitted_changes",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "nothing",
+          "actor": "system",
+          "action": "Says there is nothing to commit; no empty commit is made"
+        }
+      ],
+      "outcome": "The branch stays as it was."
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent commits through MCP",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex finishes a task on feature/loan-reminders and makes sure its work is committed.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "start-commit",
+          "step": {
+            "id": "start-commit",
+            "actor": "design-agent-dex",
+            "action": "Asks through MCP to commit feature/loan-reminders with a message",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "remove",
+          "step_id": "list-changes"
+        },
+        {
+          "op": "remove",
+          "step_id": "enter-message"
+        },
+        {
+          "op": "replace",
+          "step_id": "committed",
+          "step": {
+            "id": "committed",
+            "actor": "system",
+            "action": "Returns the commit sha, the changed files and the new ahead count"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "nothing",
+          "step": {
+            "id": "nothing",
+            "actor": "system",
+            "action": "Returns that there is nothing to commit; no empty commit is made"
+          }
+        }
+      ]
+    }
+  ]
+}

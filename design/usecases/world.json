@@ -62,6 +62,50 @@
         "project-size": "large"
       },
       "object": "project"
+    },
+    {
+      "id": "repo-library-app",
+      "name": "acme/library-app",
+      "type": "Repository",
+      "description": "A library app's repository with its Artisign project under design/. Already cloned into the workspace.",
+      "avatar": {
+        "emoji": "📚"
+      },
+      "traits": {},
+      "object": "repository"
+    },
+    {
+      "id": "repo-cafe-finder",
+      "name": "acme/cafe-finder",
+      "type": "Repository",
+      "description": "The café finder's repository. Not in the workspace yet.",
+      "avatar": {
+        "emoji": "☕"
+      },
+      "traits": {},
+      "object": "repository"
+    },
+    {
+      "id": "branch-main",
+      "name": "main",
+      "type": "Branch",
+      "description": "Default branch of acme/library-app. The workspace never pushes to it.",
+      "avatar": {
+        "emoji": "🌳"
+      },
+      "traits": {},
+      "object": "branch"
+    },
+    {
+      "id": "branch-loan-reminders",
+      "name": "feature/loan-reminders",
+      "type": "Branch",
+      "description": "A feature branch of acme/library-app, started and pushed from the laptop.",
+      "avatar": {
+        "emoji": "🌱"
+      },
+      "traits": {},
+      "object": "branch"
     }
   ],
   "relationship_types": [
@@ -99,6 +143,16 @@
       "id": "installs-from",
       "label": "installs Artisign from",
       "inverse_label": "serves Artisign to"
+    },
+    {
+      "id": "hosted-at",
+      "label": "is hosted at",
+      "inverse_label": "hosts"
+    },
+    {
+      "id": "branch-of",
+      "label": "is a branch of",
+      "inverse_label": "has branch"
     }
   ],
   "constellations": [
@@ -222,6 +276,49 @@
           "from": "coding-agent-coda",
           "type": "implements",
           "to": "project-home-insurance"
+        }
+      ]
+    },
+    {
+      "id": "founder-central-workspace",
+      "name": "Founder with a central workspace, several computers and agents",
+      "description": "Fin runs one central Artisign on a server and reaches it from a laptop and a desktop. Dex works in branches of the same repositories. The repositories live on a git remote.",
+      "traits": {},
+      "relationships": [
+        {
+          "from": "founder-fin",
+          "type": "owns",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "founder-fin",
+          "type": "owns",
+          "to": "repo-cafe-finder"
+        },
+        {
+          "from": "design-agent-dex",
+          "type": "designs",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "repo-library-app",
+          "type": "hosted-at",
+          "to": "git-remote"
+        },
+        {
+          "from": "repo-cafe-finder",
+          "type": "hosted-at",
+          "to": "git-remote"
+        },
+        {
+          "from": "branch-main",
+          "type": "branch-of",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "branch-loan-reminders",
+          "type": "branch-of",
+          "to": "repo-library-app"
         }
       ]
     }

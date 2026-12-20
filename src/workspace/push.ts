@@ -9,6 +9,7 @@ import {
   gitProbe,
   hasRef,
   listWorktrees,
+  redactedPushUrl,
   redactedUrl,
   resolveRepo,
   serialise,
@@ -59,7 +60,7 @@ async function attempt(env: Env, input: { repo: string; branch: string }, track:
   return serialise(repo.key, async () => {
     const ref = `refs/heads/${branch}`;
     const remoteRef = `refs/remotes/origin/${branch}`;
-    track.url = await redactedUrl(env, repo.bare);
+    track.url = repo.external ? await redactedPushUrl(env, repo) : await redactedUrl(env, repo.bare);
     track.new = await hasRef(env, repo.bare, ref);
     track.old = await hasRef(env, repo.bare, remoteRef);
     if (track.new === null) throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" does not exist locally`, "branch_not_found");
@@ -68,7 +69,7 @@ async function attempt(env: Env, input: { repo: string; branch: string }, track:
     if (branch === "main" || branch === "master") throw protectedBranch();
 
     await assertOriginSupported(env, repo);
-    await fetchRemote(env, repo.bare);
+    await fetchRemote(env, repo.bare, false, repo.external);
     track.old = await hasRef(env, repo.bare, remoteRef);
     const base = await defaultBranch(env, repo.bare);
     if (base === null) throw new ToolError("invalid_state", "the remote's default branch cannot be determined, so nothing is pushed", "default_branch_unknown");

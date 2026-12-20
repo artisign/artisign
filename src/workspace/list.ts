@@ -1,10 +1,12 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { ToolError } from "../tools/types.js";
+import { redactUserinfo } from "./redact.js";
 import {
   assertOriginSupported,
   defaultBranch,
   discoverProjects,
+  externalRepo,
   exists,
   fetchRemote,
   git,
@@ -83,7 +85,7 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
       if (input.fetch === true) {
         await assertOriginSupported(env, repo);
         try {
-          await fetchRemote(env, repo.bare);
+          await fetchRemote(env, repo.bare, false, repo.external);
         } catch (err) {
           const failure = toToolError(err);
           if (!(failure instanceof ToolError) || failure.code !== "git_error") throw failure;
@@ -101,9 +103,17 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
     const repo = await resolveRepo(env, name).catch(() => null);
     if (repo) repos.push(await serialise(repo.key, () => entryFor(env, repo, false, ctx)));
   }
-  for (const external of await detectExternals(env, ctx)) {
-    const repo = await resolveRepo(env, external.id, ctx).catch(() => null);
-    if (repo) repos.push(await serialise(repo.key, () => entryFor(env, repo, false, ctx)));
+  const unreadable = (repo: string, err: unknown): void => {
+    const failure = toToolError(err);
+    warnings.push({ kind: "external_unreadable", repo: redactUserinfo(repo), message: redactUserinfo(failure instanceof Error ? failure.message : String(failure)) });
+  };
+  for (const external of await detectExternals(env, ctx, unreadable)) {
+    try {
+      const repo = await externalRepo(env, external.id);
+      repos.push(await serialise(repo.key, () => entryFor(env, repo, false, ctx)));
+    } catch (err) {
+      unreadable(external.id, err);
+    }
   }
   return { workspace_root: env.root.path, repos, warnings };
 }

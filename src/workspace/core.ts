@@ -154,29 +154,50 @@ async function commonGitDir(env: Env, cwd: string): Promise<string> {
   return realOrSelf(out ? resolve(cwd, out) : cwd);
 }
 
+/** The `Repo` of a detected external repository. */
+export async function externalRepo(env: Env, id: string): Promise<Repo> {
+  const gitDir = await commonGitDir(env, id);
+  return { name: id, dir: id, bare: id, gitDir, key: gitDir, external: true };
+}
+
 async function resolveExternal(env: Env, name: string, ctx?: WorkspaceCallContext): Promise<Repo> {
   await usableRoot(env);
   const id = await realOrSelf(resolve(name));
   const found = (await detectExternals(env, ctx)).find((e) => e.id === id);
   if (!found) throw new ToolError("not_found", `no repository "${redactUserinfo(name)}" in the workspace — call list_repos`, "repo_not_found");
-  const gitDir = await commonGitDir(env, found.id);
-  return { name: found.id, dir: found.id, bare: found.id, gitDir, key: gitDir, external: true };
+  return externalRepo(env, found.id);
 }
 
-/** Before any network call on an external repository: `remote.origin.url` must pass the clone URL rules (ADR-016 §3). */
+/** Every URL of `git remote get-url [--push] --all origin` (insteadOf rewrites applied), in git's order; `null` when the call fails or returns none. */
+async function originUrls(env: Env, repo: Repo, push: boolean): Promise<string[] | null> {
+  const out = await gitProbe(env, ["remote", "get-url", ...(push ? ["--push"] : []), "--all", "origin"], { cwd: repo.bare });
+  const urls = (out ?? "").split("\n").filter(Boolean);
+  return urls.length > 0 ? urls : null;
+}
+
+/** The push URLs of origin, redacted and space-separated in git's order (the push log's `url`); `null` when there is none. */
+export async function redactedPushUrl(env: Env, repo: Repo): Promise<string | null> {
+  const urls = await originUrls(env, repo, true);
+  return urls ? urls.map(redactUserinfo).join(" ") : null;
+}
+
+/**
+ * Before every network call on an external repository: both `get-url --all origin` and `get-url --push --all origin`
+ * must succeed with at least one URL, and every URL of both must pass the clone URL rules (ADR-016 §3).
+ */
 export async function assertOriginSupported(env: Env, repo: Repo): Promise<void> {
   if (!repo.external) return;
-  const url = await gitProbe(env, ["config", "--get", "remote.origin.url"], { cwd: repo.bare });
-  let ok = !!url;
-  if (url) {
+  const lists = [await originUrls(env, repo, false), await originUrls(env, repo, true)];
+  const refuse = (detail: string): never => {
+    throw new ToolError("invalid_state", `the repository's origin ${detail} — nothing was fetched or pushed`, "origin_unsupported");
+  };
+  if (lists[0] === null || lists[1] === null) refuse("is missing");
+  for (const url of lists.flat() as string[]) {
     try {
       validateCloneUrl(url, env.seam.allowLocalRemotes === true);
     } catch {
-      ok = false;
+      refuse(`URL ${redactUserinfo(url)} is not an https or ssh URL without credentials`);
     }
-  }
-  if (!ok) {
-    throw new ToolError("invalid_state", "the repository's origin is missing or is not an https or ssh URL without credentials — nothing was fetched or pushed", "origin_unsupported");
   }
 }
 
@@ -203,8 +224,10 @@ export async function defaultBranch(env: Env, bare: string): Promise<string | nu
 }
 
 /** `git fetch --prune --no-tags origin`, then `remote set-head origin --auto` (a failing set-head only leaves the old default in place). */
-export async function fetchRemote(env: Env, bare: string, clone = false): Promise<void> {
-  await git(env, [...transportFlags(env), "fetch", "--prune", "--no-tags", "--no-recurse-submodules", "origin"], { cwd: bare, clone });
+export async function fetchRemote(env: Env, bare: string, clone = false, explicitRefspec = false): Promise<void> {
+  // An external bare clone has no fetch refspec of its own; without one nothing lands in refs/remotes/origin.
+  const refspec = explicitRefspec ? ["+refs/heads/*:refs/remotes/origin/*"] : [];
+  await git(env, [...transportFlags(env), "fetch", "--prune", "--no-tags", "--no-recurse-submodules", "origin", ...refspec], { cwd: bare, clone });
   await gitProbe(env, [...transportFlags(env), "remote", "set-head", "origin", "--auto"], { cwd: bare });
 }
 

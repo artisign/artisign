@@ -26,7 +26,7 @@ export type WorkspaceTestSeam = {
   killGraceMs?: number;
 };
 
-export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" };
+export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" | "external_unreadable"; repo?: string };
 
 export type WorkspaceProject = { dir: string; project: string; open: boolean };
 

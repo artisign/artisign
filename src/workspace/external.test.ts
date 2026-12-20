@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { access, mkdir, readFile, realpath, rename, writeFile } from "node:fs/promises";
+import { access, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Workspace, WorkspaceCallContext } from "./index.js";
 import { createRemote, fakeGit, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, type Remote, type WorkspaceFixture } from "./test-helpers.js";
@@ -237,7 +237,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       const dir = clone("push-ok");
       roots = [join(dir, "design")];
       git(dir, "checkout", "-q", "-b", "feature/a");
-      await writeFile(join(dir, "a.txt"), "1");
+      await writeFile(join(dir, "design", "a.txt"), "1");
       await ws.commitBranch({ repo: dir, branch: "feature/a", message: "a" }, ctx());
       const sha = git(dir, "rev-parse", "HEAD");
       expect(await ws.pushBranch({ repo: dir, branch: "feature/a" }, ctx())).toMatchObject({ repo: dir, result: "pushed", new: sha, commits: 1 });
@@ -252,7 +252,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(await refusal(ws.pushBranch({ repo: dir, branch: "main" }, ctx()))).toMatchObject({ reason: "protected_branch" });
 
       git(dir, "checkout", "-q", "-b", "feature/a");
-      await writeFile(join(dir, "a.txt"), "1");
+      await writeFile(join(dir, "design", "a.txt"), "1");
       await ws.commitBranch({ repo: dir, branch: "feature/a", message: "a" }, ctx());
       await pushToRemote(remote, "feature/a", { "other.txt": "x" }, "elsewhere", "main");
       expect(await refusal(ws.pushBranch({ repo: dir, branch: "feature/a" }, ctx()))).toMatchObject({ code: "conflict", reason: "non_fast_forward" });
@@ -260,7 +260,8 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       git(dir, "checkout", "-q", "-b", "feature/b", "main");
       await mkdir(join(dir, ".github"));
       await writeFile(join(dir, ".github", "ci.yml"), "x");
-      await ws.commitBranch({ repo: dir, branch: "feature/b", message: "ci" }, ctx());
+      git(dir, "add", "-A");
+      git(dir, "commit", "-q", "-m", "ci by hand");
       expect(await refusal(ws.pushBranch({ repo: dir, branch: "feature/b" }, ctx()))).toMatchObject({ reason: "github_changes" });
 
       expect((await pushLog()).map((l) => [l.repo, l.result, l.reason])).toEqual([
@@ -283,6 +284,164 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       const lines = await pushLog();
       expect(lines).toEqual([expect.objectContaining({ repo: dir, result: "refused", reason: "origin_unsupported" })]);
       expect(JSON.stringify(lines)).not.toContain("secret");
+    });
+  });
+
+  describe("review round 1", () => {
+    it("checks every url and push url of origin, after insteadOf rewrites, before fetch and push", async () => {
+      const marker = join(fx.scripts, "net2");
+      const gitBinary = await fakeGit(fx, "spy-net2", '*" fetch "*|*" push "*', `echo net > ${marker}; exit 1`);
+      const strict = await newWorkspace({ gitBinary });
+      const cases: [string, (dir: string) => void][] = [
+        ["pushurl-creds", (d) => git(d, "config", "remote.origin.pushurl", "https://u:tok@other.example/c.git")],
+        ["second-url", (d) => git(d, "config", "--add", "remote.origin.url", "https://u:tok@other.example/c.git")],
+        ["instead-of-file", (d) => { git(d, "remote", "set-url", "origin", "https://example.com/a.git"); git(d, "config", `url.file://${remote.bare}.insteadOf`, "https://example.com/a.git"); }],
+        ["push-instead-of-creds", (d) => { git(d, "remote", "set-url", "origin", "https://example.com/a.git"); git(d, "config", "url.https://u:tok@other.example/.pushInsteadOf", "https://example.com/"); }],
+      ];
+      for (const [name, setup] of cases) {
+        const dir = clone(name);
+        git(dir, "remote", "set-url", "origin", "https://example.com/a.git");
+        setup(dir);
+        roots = [join(dir, "design")];
+        git(dir, "checkout", "-q", "-b", "feature/a");
+        expect(await refusal(strict.listRepos({ repo: dir, fetch: true }, ctx())), name).toMatchObject({ reason: "origin_unsupported" });
+        expect(await refusal(strict.pushBranch({ repo: dir, branch: "feature/a" }, ctx())), name).toMatchObject({ reason: "origin_unsupported" });
+      }
+      await expect(access(marker)).rejects.toThrow();
+      const lines = JSON.stringify(await pushLog());
+      expect(lines).not.toContain("tok");
+    });
+
+    it("logs the redacted push url of an external repository", async () => {
+      const dir = clone("pushurl-log");
+      git(dir, "remote", "set-url", "--push", "origin", "https://u:tok@other.example/c.git");
+      roots = [join(dir, "design")];
+      git(dir, "checkout", "-q", "-b", "feature/a");
+      await refusal(ws.pushBranch({ repo: dir, branch: "feature/a" }, ctx()));
+      const raw = await readFile(join(fx.home, "push-log.jsonl"), "utf-8");
+      expect(JSON.parse(raw.trim().split("\n")[0]!).url).toBe("https://***@other.example/c.git");
+    });
+
+    it("fetches and pushes on a bare external repository with a linked worktree", async () => {
+      const bare = join(outside, "shared.git");
+      git(outside, "clone", "-q", "--bare", remote.url, bare);
+      const linked = join(outside, "bare-wt");
+      git(bare, "worktree", "add", "-q", "-b", "feature/a", linked, "main");
+      roots = [join(linked, "design")];
+      const { warnings, repos } = await ws.listRepos({ repo: bare, fetch: true }, ctx());
+      expect(warnings).toEqual([]);
+      expect(repos[0]!.default_branch).toBe("main");
+      await writeFile(join(linked, "design", "n.txt"), "1");
+      const { sha } = await ws.commitBranch({ repo: bare, branch: "feature/a", message: "m" }, ctx());
+      expect(await ws.pushBranch({ repo: bare, branch: "feature/a" }, ctx())).toMatchObject({ result: "pushed", new: sha });
+      expect(git(remote.bare, "rev-parse", "refs/heads/feature/a")).toBe(sha);
+    });
+
+    it("commits only the project folders of an external worktree and leaves the rest alone", async () => {
+      const dir = clone("scoped");
+      roots = [join(dir, "design")];
+      await writeFile(join(dir, "design", "in.txt"), "1");
+      await writeFile(join(dir, "design", "approvals.jsonl"), "{}\n");
+      await writeFile(join(dir, ".env"), "SECRET=1\n");
+      await writeFile(join(dir, "README.md"), "changed\n");
+      await writeFile(join(dir, "staged.txt"), "s\n");
+      git(dir, "add", "staged.txt");
+      const res = await ws.commitBranch({ repo: dir, branch: "main", message: "m" }, ctx());
+      expect(res.files).toEqual(["design/in.txt"]);
+      expect(git(dir, "show", "--name-only", "--format=", "HEAD")).toBe("design/in.txt");
+      const status = git(dir, "status", "--porcelain");
+      for (const line of ["?? .env", "?? design/approvals.jsonl", "A  staged.txt", "M README.md"]) expect(status).toContain(line);
+      expect(status).not.toContain("in.txt");
+    });
+
+    it("answers nothing_to_commit when only files outside the projects changed", async () => {
+      const dir = clone("outside-only");
+      roots = [join(dir, "design")];
+      await writeFile(join(dir, "README.md"), "changed\n");
+      expect(await ws.commitBranch({ repo: dir, branch: "main", message: "m" }, ctx())).toMatchObject({ sha: null, files: [], skipped_reason: "nothing_to_commit" });
+      expect(git(dir, "status", "--porcelain")).toBe("M README.md");
+    });
+
+    it("skips an unreadable external with an external_unreadable warning and still lists the rest", async () => {
+      await ws.cloneRepo({ url: remote.url });
+      const good = clone("good");
+      const broken = clone("broken");
+      const linked = join(outside, "broken-wt");
+      git(broken, "worktree", "add", "-q", "-b", "feature/x", linked);
+      await rm(join(linked, ".git"));
+      roots = [join(good, "design"), join(broken, "design")];
+      const { repos, warnings } = await ws.listRepos({}, ctx());
+      expect(repos.map((r) => r.repo)).toEqual(["library-app", good]);
+      expect(warnings).toEqual([expect.objectContaining({ kind: "external_unreadable", repo: broken })]);
+    });
+  });
+
+  describe("review round 1, ADR-016 amendment", () => {
+    it("fetches a bare external repository without remote.origin.fetch into refs/remotes/origin and prunes", async () => {
+      const bare = join(outside, "nofetch.git");
+      git(outside, "clone", "-q", "--bare", remote.url, bare);
+      const linked = join(outside, "nofetch-wt");
+      git(bare, "worktree", "add", "-q", "-b", "feature/a", linked, "main");
+      roots = [join(linked, "design")];
+      git(bare, "update-ref", "refs/remotes/origin/stale", git(bare, "rev-parse", "main"));
+      await pushToRemote(remote, "feature/remote", { "r.txt": "1" }, "r");
+      const { repos } = await ws.listRepos({ repo: bare, fetch: true }, ctx());
+      expect(repos[0]!.branches!.map((b) => b.branch)).toContain("feature/remote");
+      expect(git(bare, "for-each-ref", "refs/remotes/origin/stale")).toBe("");
+      expect(() => git(bare, "config", "--get", "remote.origin.fetch")).toThrow();
+    });
+
+    it("commits the whole worktree when a project lies at its top level, and nothing without a project", async () => {
+      const top = clone("top");
+      await writeFile(join(top, "artisign.json"), "{}\n");
+      roots = [top];
+      await writeFile(join(top, "anything.txt"), "1");
+      expect((await ws.commitBranch({ repo: top, branch: "main", message: "m" }, ctx())).files.sort()).toEqual(["anything.txt", "artisign.json"]);
+    });
+
+    it("runs locate once per candidate per list_repos call", async () => {
+      const a = clone("count-a");
+      const b = clone("count-b");
+      roots = [join(a, "design"), join(b, "design")];
+      const log = join(fx.scripts, "locates");
+      const gitBinary = await fakeGit(fx, "count", '*" --show-toplevel "*', `echo x >> ${log}`);
+      const counted = await newWorkspace({ gitBinary });
+      await counted.listRepos({}, ctx());
+      expect((await readFile(log, "utf-8")).trim().split("\n")).toHaveLength(2);
+    });
+
+    it("throws from locate on a timeout instead of answering null, and skips that repository with a warning", async () => {
+      const dir = clone("slow");
+      roots = [join(dir, "design")];
+      const gitBinary = await fakeGit(fx, "slow-wt", '*" worktree list "*', "sleep 5");
+      const slow = await newWorkspace({ gitBinary, timeoutMs: 300, killGraceMs: 100 });
+      await expect(slow.locate(join(dir, "design"))).rejects.toMatchObject({ reason: "timeout" });
+      const { repos, warnings } = await slow.listRepos({}, ctx());
+      expect(repos).toEqual([]);
+      expect(warnings).toEqual([expect.objectContaining({ kind: "external_unreadable", repo: join(dir, "design") })]);
+    });
+
+    it("skips an external whose entry building times out, and fails list_repos {repo} with its own error", async () => {
+      const dir = clone("slow-entry");
+      roots = [join(dir, "design")];
+      const gitBinary = await fakeGit(fx, "slow-status", '*" status "*', "sleep 5");
+      const slow = await newWorkspace({ gitBinary, timeoutMs: 300, killGraceMs: 100 });
+      const { repos, warnings } = await slow.listRepos({}, ctx());
+      expect(repos).toEqual([]);
+      expect(warnings).toEqual([expect.objectContaining({ kind: "external_unreadable", repo: dir })]);
+      expect(await refusal(slow.listRepos({ repo: dir }, ctx()))).toMatchObject({ code: "git_error", reason: "timeout" });
+    });
+
+    it("logs several push urls space-separated in git's order", async () => {
+      const dir = clone("multi-push");
+      git(dir, "remote", "set-url", "origin", "https://example.com/a.git");
+      git(dir, "remote", "set-url", "--add", "--push", "origin", "https://u:tok@one.example/x.git");
+      git(dir, "remote", "set-url", "--add", "--push", "origin", "https://two.example/y.git");
+      roots = [join(dir, "design")];
+      git(dir, "checkout", "-q", "-b", "feature/a");
+      await refusal(ws.pushBranch({ repo: dir, branch: "feature/a" }, ctx()));
+      const line = JSON.parse((await readFile(join(fx.home, "push-log.jsonl"), "utf-8")).trim());
+      expect(line.url).toBe("https://***@one.example/x.git https://two.example/y.git");
     });
   });
 });

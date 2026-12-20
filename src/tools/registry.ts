@@ -475,7 +475,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "commit_branch",
-    "Commits every change in a branch's worktree with the given message; nothing to commit is not an error.",
+    "Commits every change in a branch's worktree with the given message (in an external repository only the changes inside its Artisign project folders); nothing to commit is not an error.",
     { repo: z.string(), branch: z.string(), message: z.string() },
     (_store, input, ctx) => commitBranch(input, ctx),
     { requiresProject: false },

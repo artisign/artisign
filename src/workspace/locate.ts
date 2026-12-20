@@ -1,5 +1,6 @@
+import { ToolError } from "../tools/types.js";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { exists, gitProbe, realOrSelf, type Env } from "./core.js";
+import { exists, git, gitProbe, realOrSelf, type Env } from "./core.js";
 import type { LocatedRepo, WorkspaceCallContext } from "./types.js";
 
 /** Where a folder lies in git for artisign's purposes, or `null` (ADR-016 §1). Never throws for a folder git cannot read. */
@@ -13,9 +14,10 @@ export async function locate(env: Env, dir: string): Promise<LocatedRepo | null>
   // An unborn branch has a name but nothing to commit onto or push from.
   if (!(await gitProbe(env, ["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: dir }))) return null;
 
-  const listing = await gitProbe(env, ["worktree", "list", "--porcelain"], { cwd: dir });
-  const first = listing?.split("\n\n")[0]?.split("\n").find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
-  if (!first) return null;
+  // From here on a failure is an error, never a guessed result (ADR-016 §1).
+  const listing = await git(env, ["worktree", "list", "--porcelain"], { cwd: dir });
+  const first = listing.split("\n\n")[0]?.split("\n").find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+  if (!first) throw new ToolError("git_error", "git worktree list returned no repository", "git_failed");
   const identity = await realOrSelf(resolve(first));
   const worktree = await realOrSelf(top);
 
@@ -43,11 +45,17 @@ export type ExternalRepo = { id: string; name: string; roots: string[] };
  * The external repositories holding a folder of the Folders set (ADR-016 §2): open projects plus recent ones.
  * One entry per identity path, however many folders lie inside it; roots inside the workspace root are skipped.
  */
-export async function detectExternals(env: Env, ctx?: WorkspaceCallContext): Promise<ExternalRepo[]> {
+export async function detectExternals(env: Env, ctx?: WorkspaceCallContext, onError?: (candidate: string, err: unknown) => void): Promise<ExternalRepo[]> {
   const candidates = (await ctx?.listFolderRoots?.().catch(() => [])) ?? [];
   const byId = new Map<string, ExternalRepo>();
   for (const candidate of candidates) {
-    const found = await locate(env, candidate);
+    let found: LocatedRepo | null;
+    try {
+      found = await locate(env, candidate);
+    } catch (err) {
+      onError?.(candidate, err);
+      continue;
+    }
     if (found?.kind !== "external") continue;
     const entry = byId.get(found.repo) ?? { id: found.repo, name: externalName(found.repo), roots: [] };
     entry.roots.push(candidate);

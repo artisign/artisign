@@ -90,7 +90,8 @@ export type WarningKind =
   | "partial_result"
   // Workspace tools (ADR-015): a fetch that failed (the last known state is returned) and a worktree with changes that a push does not carry.
   | "fetch_failed"
-  | "uncommitted_changes";
+  | "uncommitted_changes"
+  | "external_unreadable";
 
 export type Warning = {
   kind: WarningKind;

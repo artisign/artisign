@@ -2,6 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { ToolError } from "../tools/types.js";
 import {
+  assertOriginSupported,
   defaultBranch,
   discoverProjects,
   exists,
@@ -17,6 +18,7 @@ import {
   type Env,
   type Repo,
 } from "./core.js";
+import { detectExternals, externalName } from "./locate.js";
 import type { BranchEntry, ListReposResult, RepoEntry, WorkspaceCallContext, WorkspaceWarning, WorktreeSummary } from "./types.js";
 
 const REPO_REFS = ["refs/heads", "refs/remotes/origin"];
@@ -30,8 +32,8 @@ async function counts(env: Env, bare: string, branch: string): Promise<{ ahead: 
 }
 
 /** When the repository was last fetched: the mtime of `.bare/FETCH_HEAD`, null if it never was. */
-async function lastFetchedAt(bare: string): Promise<string | null> {
-  const info = await stat(join(bare, "FETCH_HEAD")).catch(() => null);
+async function lastFetchedAt(gitDir: string): Promise<string | null> {
+  const info = await stat(join(gitDir, "FETCH_HEAD")).catch(() => null);
   return info ? info.mtime.toISOString() : null;
 }
 
@@ -54,7 +56,7 @@ async function entryFor(env: Env, repo: Repo, detailed: boolean, ctx?: Workspace
     });
   }
   worktrees.sort((a, b) => a.branch.localeCompare(b.branch));
-  const entry: RepoEntry = { repo: repo.name, url: await redactedUrl(env, repo.bare), default_branch: await defaultBranch(env, repo.bare), worktrees, last_fetched_at: await lastFetchedAt(repo.bare) };
+  const entry: RepoEntry = { repo: repo.name, kind: repo.external ? "external" : "workspace", ...(repo.external ? { name: externalName(repo.name) } : {}), url: await redactedUrl(env, repo.bare), default_branch: await defaultBranch(env, repo.bare), worktrees, last_fetched_at: await lastFetchedAt(repo.gitDir) };
   if (!detailed) return entry;
 
   const names = (await git(env, ["for-each-ref", "--format=%(refname)", ...REPO_REFS], { cwd: repo.bare })).split("\n").filter(Boolean);
@@ -76,9 +78,10 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
   const warnings: WorkspaceWarning[] = [];
 
   if (input.repo !== undefined) {
-    const repo = await resolveRepo(env, input.repo);
-    const entry = await serialise(repo.dir, async () => {
+    const repo = await resolveRepo(env, input.repo, ctx);
+    const entry = await serialise(repo.key, async () => {
       if (input.fetch === true) {
+        await assertOriginSupported(env, repo);
         try {
           await fetchRemote(env, repo.bare);
         } catch (err) {
@@ -96,7 +99,11 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
   const repos: RepoEntry[] = [];
   for (const name of names) {
     const repo = await resolveRepo(env, name).catch(() => null);
-    if (repo) repos.push(await serialise(repo.dir, () => entryFor(env, repo, false, ctx)));
+    if (repo) repos.push(await serialise(repo.key, () => entryFor(env, repo, false, ctx)));
+  }
+  for (const external of await detectExternals(env, ctx)) {
+    const repo = await resolveRepo(env, external.id, ctx).catch(() => null);
+    if (repo) repos.push(await serialise(repo.key, () => entryFor(env, repo, false, ctx)));
   }
   return { workspace_root: env.root.path, repos, warnings };
 }

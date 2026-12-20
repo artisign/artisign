@@ -1,0 +1,57 @@
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { exists, gitProbe, realOrSelf, type Env } from "./core.js";
+import type { LocatedRepo, WorkspaceCallContext } from "./types.js";
+
+/** Where a folder lies in git for artisign's purposes, or `null` (ADR-016 §1). Never throws for a folder git cannot read. */
+export async function locate(env: Env, dir: string): Promise<LocatedRepo | null> {
+  const top = await gitProbe(env, ["rev-parse", "--show-toplevel"], { cwd: dir });
+  if (!top) return null;
+  // An ignored project file means the folder is not part of the repository (ADR-015 §7).
+  if ((await gitProbe(env, ["check-ignore", "-q", "--", "artisign.json"], { cwd: dir })) !== null) return null;
+  const branch = await gitProbe(env, ["symbolic-ref", "-q", "--short", "HEAD"], { cwd: dir });
+  if (!branch) return null;
+  // An unborn branch has a name but nothing to commit onto or push from.
+  if (!(await gitProbe(env, ["rev-parse", "--verify", "--quiet", "HEAD"], { cwd: dir }))) return null;
+
+  const listing = await gitProbe(env, ["worktree", "list", "--porcelain"], { cwd: dir });
+  const first = listing?.split("\n\n")[0]?.split("\n").find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
+  if (!first) return null;
+  const identity = await realOrSelf(resolve(first));
+  const worktree = await realOrSelf(top);
+
+  if (env.root.valid) {
+    const root = await realOrSelf(env.root.path);
+    const rel = relative(root, identity);
+    const name = rel.split(sep)[0] ?? "";
+    if (rel !== "" && !rel.startsWith("..") && !isAbsolute(rel) && (await exists(join(root, name, ".bare", "HEAD")))) {
+      return { kind: "workspace", repo: name, branch, worktree };
+    }
+  }
+  return { kind: "external", repo: identity, branch, worktree };
+}
+
+/** An external repository's display name: the basename of its identity path (the parent's for `.bare` / `.git`), without a trailing `.git`. */
+export function externalName(id: string): string {
+  let name = basename(id);
+  if (name === ".bare" || name === ".git") name = basename(dirname(id));
+  return name.replace(/\.git$/, "") || name;
+}
+
+export type ExternalRepo = { id: string; name: string; roots: string[] };
+
+/**
+ * The external repositories holding a folder of the Folders set (ADR-016 §2): open projects plus recent ones.
+ * One entry per identity path, however many folders lie inside it; roots inside the workspace root are skipped.
+ */
+export async function detectExternals(env: Env, ctx?: WorkspaceCallContext): Promise<ExternalRepo[]> {
+  const candidates = (await ctx?.listFolderRoots?.().catch(() => [])) ?? [];
+  const byId = new Map<string, ExternalRepo>();
+  for (const candidate of candidates) {
+    const found = await locate(env, candidate);
+    if (found?.kind !== "external") continue;
+    const entry = byId.get(found.repo) ?? { id: found.repo, name: externalName(found.repo), roots: [] };
+    entry.roots.push(candidate);
+    byId.set(found.repo, entry);
+  }
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}

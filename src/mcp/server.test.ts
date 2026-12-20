@@ -251,8 +251,9 @@ describe("MCP server — instructions budget", () => {
   // instance (+208 chars): 1165 to 1217, measured at 1217.
   // CHR-1411 (ADR-015): the WORKSPACE block and the PROJECT line naming the workspace tools
   // (+412 chars): 1217 to 1320.5, measured at 1320.5.
-  it("pins the measured instructions size as information, not a limit (~1320.5 tokens, chars/4 heuristic)", () => {
-    expect(INSTRUCTIONS.length / 4).toBe(1320.5);
+  // CHR-1450 (ADR-016): the WORKSPACE block names external repositories (+108 chars): 1320.5 to 1347.5, measured at 1347.5.
+  it("pins the measured instructions size as information, not a limit (~1347.5 tokens, chars/4 heuristic)", () => {
+    expect(INSTRUCTIONS.length / 4).toBe(1347.5);
   });
 });
 
@@ -308,9 +309,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1348: set_flow also takes a component definition node: 44,113 to 44,339 (+226 chars, ~+56 tokens).
   // CHR-1411 (ADR-015): the five workspace tools (list_repos, clone_repo, open_branch, commit_branch, push_branch): 44,339 to 46,256 (+1,917 chars, ~+479 tokens).
   // CHR-1412: list_repos names last_fetched_at and changes: 46,256 to 46,308 (+52 chars, ~+13 tokens).
+  // CHR-1450 (ADR-016): list_repos names external repositories, open_branch says workspace repositories only: 46,308 to 46,512 (+204 chars, ~+51 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (46,308 chars, ~11,577 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(46_308);
+  it("pins the measured tools/list size as information, not a limit (46,512 chars, ~11,628 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(46_512);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own

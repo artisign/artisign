@@ -454,7 +454,7 @@ export const TOOLS: ToolDefinition[] = [
   // Workspace (ADR-015) -----------------------------------------------------
   tool(
     "list_repos",
-    "Lists the workspace's repositories with last_fetched_at and their open worktrees (changes = uncommitted entries); repo adds every local and remote branch and each worktree's Artisign projects (pass a project's path as the project input of other tools), fetch: true fetches first.",
+    "Lists the workspace's repositories (kind workspace) and external ones (kind external: git checkouts outside the workspace that hold an open or recent project; their repo is an absolute path) with last_fetched_at and their open worktrees (changes = uncommitted entries); repo adds every local and remote branch and each worktree's Artisign projects (pass a project's path as the project input of other tools), fetch: true fetches first.",
     { repo: z.string().optional(), fetch: z.boolean().optional() },
     (_store, input, ctx) => listRepos(input, ctx),
     { requiresProject: false },
@@ -468,7 +468,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "open_branch",
-    "Opens a branch in its own worktree and returns its path and projects; create: true starts a new branch from base (default: the remote's default branch). Work only inside the returned path.",
+    "Opens a branch of a workspace repository (not an external one) in its own worktree and returns its path and projects; create: true starts a new branch from base (default: the remote's default branch). Work only inside the returned path.",
     { repo: z.string(), branch: z.string(), create: z.boolean().optional(), base: z.string().optional() },
     (_store, input, ctx) => openBranch(input, ctx),
     { requiresProject: false },

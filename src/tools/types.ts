@@ -150,6 +150,8 @@ export type ViewState = {
 export type ToolHandlerContext = {
   openProject?: (dir: string) => Promise<unknown>;
   listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
+  /** The Folders set (open project roots plus recent ones that still exist); the workspace uses it to detect external repositories (ADR-016 §2). */
+  listFolderRoots?: () => Promise<string[]>;
   viewState?: ViewState;
   source?: "agent" | "human";
   /** The connected MCP client's name — the default agent identity on comments (CHR-1254). */

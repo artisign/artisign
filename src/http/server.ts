@@ -173,6 +173,7 @@ function buildToolContext(handle: ProjectHandle | undefined, registry: ProjectRe
     ...(workspace ? { workspace } : {}),
     openProject: (dir: string) => registry.open(dir),
     listProjects: () => registry.listKnown(),
+    listFolderRoots: () => registry.listFolderRoots(),
     viewState: handle ? buildViewState(handle, source) : undefined,
     source,
   };

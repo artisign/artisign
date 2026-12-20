@@ -358,6 +358,23 @@ describe("ProjectRegistry", () => {
     expect((await readGlobalConfig()).knownProjects).toEqual([realpathSync(dir)]);
   });
 
+  it("listFolderRoots() is open projects plus recent ones that still exist, not every known project (ADR-016 §2)", async () => {
+    const dirs12 = await Promise.all(Array.from({ length: 12 }, () => makeProject()));
+    for (const dir of dirs12) await registry.open(dir);
+    await registry.close(dirs12[0]!);
+    await registry.close(dirs12[10]!);
+    await registry.close(dirs12[11]!);
+    await rm(dirs12[10]!, { recursive: true, force: true });
+
+    const roots = await registry.listFolderRoots();
+    expect(roots).not.toContain(dirs12[0]!); // known (uncapped), beyond the recent cap, not open
+    expect(roots).toContain(dirs12[11]!); // closed but recent
+    expect(roots).not.toContain(dirs12[10]!); // recent but gone from disk
+    expect(roots).toHaveLength(10); // open 1..9 plus recent 11 (2..9 overlap)
+    expect(new Set(roots).size).toBe(roots.length);
+    expect((await registry.listFolders()).open).toHaveLength(9);
+  });
+
   it("listKnown() is empty on a fresh home", async () => {
     expect(await registry.listKnown()).toEqual([]);
   });

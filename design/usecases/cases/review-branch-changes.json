@@ -248,7 +248,7 @@
           "step": {
             "id": "select-branch",
             "actor": "design-agent-dex",
-            "action": "Calls get_branch_diff with repo acme/library-app and branch feature/loan-reminders"
+            "action": "Calls get_branch_diff with repo library-app and branch feature/loan-reminders"
           }
         },
         {

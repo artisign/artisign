@@ -1,0 +1,11 @@
+{
+  "notes": "After a commit in an external checkout: `{sha, files}`. Success notice with sha + message, the new ahead count, and — if the outside list was not empty — the files that stay uncommitted (names up to 3, then \"and N more\"). **Push N commits…** opens the push dialog for the checkout.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-commit-dialog-external",
+  "variant_kind": "step"
+}

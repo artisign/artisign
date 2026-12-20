@@ -1,0 +1,10 @@
+{
+  "notes": "Six agents. Shows the edge cases:\n- **Stack limit:** a row shows at most 3 avatars + `agent-avatar#more` \"+N\" (pattern `agent-presence-anchor`: newest rightmost, rising z-index, one `role=img` with a full `aria-label` on the group). library-app has 4 → 3 + \"+1\".\n- **Several in one branch:** feature/loan-reminders row shows 3 avatars; the detail tray lists each with client, state, last tool and time.\n- **Same name twice:** two sessions named Dex are told apart by `agent.client` (Claude Code / Codex) and colour; the label always adds the client when names repeat.\n- **Failed:** Mira's last call failed (`ok:false`) → `failed` avatar + `agent-row#failed`.\n- **Repo without branch:** Rook read `marketing-site` without a branch (e.g. `list_repos`) → avatar on the repo row only, status \"Reading · marketing-site\".\n- **Idle / unnamed:** \"Agent\" (no name sent) idle 4 min in a folder → plain avatar, `agent-row#idle`.\n\nColours: `--chrome-agent-1…5` in order of first appearance, wrapping after 5. Order in the list: active (write, then read, then failed) by `last_at`, idle last. An entry leaves after 30 min without a call. Max 32 entries (backend cap).",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

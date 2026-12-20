@@ -59,7 +59,7 @@
       "action": "Lists an Agents section in the sidebar below Folders: every agent with its name and MCP client, where it works (repository › branch, a repository alone, or a folder), active or idle, and its last tool; active ones first",
       "target": {
         "screen": "workspace-view",
-        "node": "col-repos"
+        "node": "agents"
       },
       "data": [
         {
@@ -86,7 +86,11 @@
     {
       "id": "select-agent",
       "actor": "founder-fin",
-      "action": "Selects Dex"
+      "action": "Selects Dex",
+      "target": {
+        "screen": "workspace-view",
+        "node": "agent-dex"
+      }
     },
     {
       "id": "go-to-place",
@@ -114,7 +118,11 @@
         {
           "id": "empty-agents",
           "actor": "system",
-          "action": "Shows the Agents section with a short hint that agents appear here once they use the artisign tools"
+          "action": "Shows the Agents section with a short hint that agents appear here once they use the artisign tools",
+          "target": {
+            "screen": "workspace-view-no-agents",
+            "node": "agents-empty"
+          }
         }
       ],
       "outcome": "Nothing to select."
@@ -134,7 +142,11 @@
         {
           "id": "select-unnamed",
           "actor": "founder-fin",
-          "action": "Selects Agent"
+          "action": "Selects Agent",
+          "target": {
+            "screen": "workspace-view",
+            "node": "agent-unnamed"
+          }
         },
         {
           "id": "go-to-folder",

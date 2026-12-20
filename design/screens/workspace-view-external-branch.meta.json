@@ -1,0 +1,10 @@
+{
+  "notes": "A branch of an external repository that is not checked out (here origin-only `design/gallery`). There is no **Open branch** (`open_branch` → `external_repo`) and no commit/push: the detail shows ahead/behind against the default branch and a tray explaining to `git switch <branch>` in the checkout, then fetch. A local branch shows ahead/behind against its upstream instead. Agents never appear on these rows (an agent always works in the checked-out branch).",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

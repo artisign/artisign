@@ -148,7 +148,11 @@
         {
           "id": "no-indicators",
           "actor": "system",
-          "action": "Shows no agent indicator on any row"
+          "action": "Shows no agent indicator on any row",
+          "target": {
+            "screen": "workspace-view-no-agents",
+            "node": "repo-list"
+          }
         }
       ],
       "outcome": "Fin works anywhere."
@@ -189,6 +193,10 @@
           "id": "stacked",
           "actor": "system",
           "action": "Shows Dex and Coda together on the feature/loan-reminders row, each with its name; beyond three agents the rest are counted",
+          "target": {
+            "screen": "workspace-view-many-agents",
+            "node": "branch-loan-reminders"
+          },
           "note": "Two sessions with the same agent name are two entries, told apart by their MCP client."
         }
       ],

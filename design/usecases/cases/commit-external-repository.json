@@ -17,8 +17,8 @@
     "actor": "founder-fin",
     "via": "browser preview"
   },
-  "goal": "Fin commits knowingly: he sees every file the commit will take before it is made.",
-  "outcome": "The checked-out branch has one new commit with exactly the files Fin saw in the list, and no uncommitted changes left.",
+  "goal": "Fin commits the design work of the checkout knowingly: he sees which files go into the commit and which stay out.",
+  "outcome": "The checked-out branch has one new commit with exactly the changed files inside the Artisign project folders; Fin's own edits outside them stay uncommitted and untouched.",
   "inputs": [
     {
       "object": "commit",
@@ -53,7 +53,7 @@
     {
       "id": "list-changes",
       "actor": "system",
-      "action": "Lists every changed file of the whole checkout, untracked ones included, and marks the files that lie outside the Artisign project; says that all listed files go into the commit",
+      "action": "Lists the changed files inside the checkout's Artisign project folders, untracked ones included, as the files that will be committed, and the changed files outside them, such as src/menu.js and README.md, as not included",
       "target": {
         "screen": "workspace-commit-dialog",
         "node": "commit-target"
@@ -68,14 +68,23 @@
             "untracked": true,
             "outside_artisign_project": false
           }
+        },
+        {
+          "object": "changed-file",
+          "after": {
+            "path": "src/menu.js",
+            "section": "uncommitted",
+            "status": "modified",
+            "outside_artisign_project": true
+          }
         }
       ],
-      "note": "Commit takes the whole worktree (git add -A); Artisign cannot commit only some files. In a checkout Fin also edits by hand, that includes his own edits."
+      "note": "In an external checkout Commit stages and commits only the Artisign project folders (approvals.jsonl excluded); changes outside them are never staged or committed and stay as they are. In a workspace worktree Commit still takes the whole worktree (commit-branch)."
     },
     {
       "id": "check-list",
       "actor": "founder-fin",
-      "action": "Checks the list: only files under design/ changed"
+      "action": "Checks the list: the 6 design files go in, his own edits in src/menu.js and README.md stay out"
     },
     {
       "id": "enter-message",
@@ -89,7 +98,7 @@
     {
       "id": "commit",
       "actor": "system",
-      "action": "Commits the listed changes with the host's git identity; the checkout's own git hooks run",
+      "action": "Commits the files inside the project folders with the host's git identity; the checkout's own git hooks run",
       "target": {
         "screen": "workspace-commit-dialog",
         "node": "commit-confirm"
@@ -98,11 +107,11 @@
         {
           "object": "branch",
           "before": {
-            "uncommitted_changes": 6,
+            "uncommitted_changes": 8,
             "ahead": 1
           },
           "after": {
-            "uncommitted_changes": 0,
+            "uncommitted_changes": 2,
             "ahead": 2
           }
         }
@@ -111,7 +120,7 @@
     {
       "id": "committed",
       "actor": "system",
-      "action": "Shows the new commit and the branch as 2 commits ahead",
+      "action": "Shows the new commit with its 6 files, the branch as 2 commits ahead, and the 2 changes outside the project folders as still uncommitted",
       "target": {
         "screen": "workspace-commit-dialog-committed",
         "node": "commit-done"
@@ -120,33 +129,34 @@
   ],
   "branches": [
     {
-      "id": "own-edits-in-checkout",
-      "title": "The checkout holds Fin's own unrelated edits",
-      "from": "list-changes",
+      "id": "only-outside-changes",
+      "title": "Only files outside the project folders changed",
+      "from": "start-commit",
       "when": [
         {
           "subject": "system",
-          "property": "changes_outside_artisign_project",
-          "value": true
+          "property": "changes_inside_artisign_projects",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "changes_outside_artisign_projects",
+          "op": "gt",
+          "value": 0
         }
       ],
       "steps": [
         {
-          "id": "see-own-edits",
-          "actor": "founder-fin",
-          "action": "Sees src/menu.js and README.md, which he edited by hand for something else, marked as outside the Artisign project in the list"
-        },
-        {
-          "id": "cancel",
-          "actor": "founder-fin",
-          "action": "Cancels the commit",
+          "id": "nothing-inside",
+          "actor": "system",
+          "action": "Says there is nothing to commit in the Artisign project folders, lists the changes outside them as not included, and makes no commit",
           "target": {
-            "screen": "workspace-commit-dialog",
-            "node": "commit-target"
+            "screen": "workspace-commit-dialog-nothing",
+            "node": "commit-nothing"
           }
         }
       ],
-      "outcome": "Nothing is committed. Fin commits or stashes his own edits with git first, then commits the design work from Artisign. If he wants them in the same commit, he goes on instead and they are committed with it."
+      "outcome": "Nothing is committed; Fin commits his own edits with git if he wants them."
     },
     {
       "id": "nothing-to-commit",
@@ -197,7 +207,7 @@
     {
       "id": "agent",
       "title": "Agent commits an external checkout through MCP",
-      "description": "The agent has no dialog that shows the file list, so it reads it itself before committing.",
+      "description": "commit_branch takes only the Artisign project folders of an external checkout, so files the agent did not write outside them are left alone.",
       "when": {
         "actor-type": [
           "agent"
@@ -207,7 +217,8 @@
         "founder-fin": "design-agent-dex"
       },
       "trigger": "Dex wants its design work in cafe-website/design committed.",
-      "goal": "Dex commits only what it knows: it reads the file list before committing.",
+      "goal": "Dex commits its design work and knows which changed files stay out.",
+      "outcome": "The branch has one new commit with the changed files inside the project folders; changes outside them stay uncommitted.",
       "steps": [
         {
           "op": "replace",
@@ -224,7 +235,7 @@
           "step": {
             "id": "list-changes",
             "actor": "design-agent-dex",
-            "action": "Calls get_branch_diff for repo /home/fin/code/cafe-website and the checked-out branch and gets every uncommitted file, untracked ones included"
+            "action": "Calls get_branch_diff for repo /home/fin/code/cafe-website and the checked-out branch and gets every uncommitted file, untracked ones and files outside the project folders included"
           }
         },
         {
@@ -233,7 +244,7 @@
           "step": {
             "id": "check-list",
             "actor": "design-agent-dex",
-            "action": "Checks that every listed file lies in its own design work under design/"
+            "action": "Sees which files lie inside the project folders and will be committed; src/menu.js and README.md lie outside and stay out"
           }
         },
         {
@@ -246,16 +257,16 @@
           "step": {
             "id": "commit",
             "actor": "system",
-            "action": "commit_branch with repo /home/fin/code/cafe-website, the branch and the message commits the whole worktree",
+            "action": "commit_branch with repo /home/fin/code/cafe-website, the branch and the message commits only the project folders",
             "data": [
               {
                 "object": "branch",
                 "before": {
-                  "uncommitted_changes": 6,
+                  "uncommitted_changes": 8,
                   "ahead": 1
                 },
                 "after": {
-                  "uncommitted_changes": 0,
+                  "uncommitted_changes": 2,
                   "ahead": 2
                 }
               }
@@ -273,31 +284,32 @@
         },
         {
           "op": "replace_branch",
-          "branch_id": "own-edits-in-checkout",
+          "branch_id": "only-outside-changes",
           "branch": {
-            "id": "own-edits-in-checkout",
-            "title": "The checkout holds files the agent did not change",
-            "from": "list-changes",
+            "id": "only-outside-changes",
+            "title": "Only files outside the project folders changed",
+            "from": "start-commit",
             "when": [
               {
                 "subject": "system",
-                "property": "changes_outside_artisign_project",
-                "value": true
+                "property": "changes_inside_artisign_projects",
+                "value": 0
+              },
+              {
+                "subject": "system",
+                "property": "changes_outside_artisign_projects",
+                "op": "gt",
+                "value": 0
               }
             ],
             "steps": [
               {
-                "id": "see-own-edits",
-                "actor": "design-agent-dex",
-                "action": "Finds src/menu.js and README.md in the list, which it did not write"
-              },
-              {
-                "id": "cancel",
-                "actor": "design-agent-dex",
-                "action": "Does not commit and tells the human which foreign files are in the checkout"
+                "id": "nothing-inside",
+                "actor": "system",
+                "action": "commit_branch fails with nothing_to_commit; the changes outside the project folders stay as they are"
               }
             ],
-            "outcome": "Nothing is committed; the human decides."
+            "outcome": "Nothing is committed."
           }
         }
       ]

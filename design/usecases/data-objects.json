@@ -871,7 +871,7 @@
         {
           "name": "outside_artisign_project",
           "type": "boolean",
-          "description": "The file lies outside every Artisign project folder of the worktree (derived from the branch's project list); such files are committed too",
+          "description": "The file lies outside every Artisign project folder of the worktree (derived from the branch's project list). In an external checkout Commit leaves such files out (shown as not included); in a workspace worktree Commit takes the whole worktree",
           "example": false
         }
       ]

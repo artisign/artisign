@@ -3,7 +3,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import { exists, git, gitProbe, realOrSelf, type Env } from "./core.js";
 import type { LocatedRepo, WorkspaceCallContext } from "./types.js";
 
-/** Where a folder lies in git for artisign's purposes, or `null` (ADR-016 §1). Never throws for a folder git cannot read. */
+/** Where a folder lies in git for artisign's purposes, or `null` (ADR-016 §1). Only a non-zero exit of steps 1 to 3 is `null`; a timeout, or a failure of the worktree listing (steps 4 and 5), throws. */
 export async function locate(env: Env, dir: string): Promise<LocatedRepo | null> {
   const top = await gitProbe(env, ["rev-parse", "--show-toplevel"], { cwd: dir });
   if (!top) return null;

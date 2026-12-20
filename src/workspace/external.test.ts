@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { access, mkdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Workspace, WorkspaceCallContext } from "./index.js";
-import { createRemote, fakeGit, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, type Remote, type WorkspaceFixture } from "./test-helpers.js";
+import { createRemote, fakeGit, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -138,7 +138,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
   });
 
   describe("open_branch", () => {
-    it("refuses an external repository with external_repo and runs no git at all", async () => {
+    it.skipIf(WINDOWS)("refuses an external repository with external_repo and runs no git at all", async () => {
       const dir = clone("no-open");
       roots = [join(dir, "design")];
       const marker = join(fx.scripts, "called");
@@ -176,7 +176,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(repos).toHaveLength(1);
     });
 
-    it("refuses origin_unsupported and runs no fetch for a missing origin, a file URL, a local path or credentials", async () => {
+    it.skipIf(WINDOWS)("refuses origin_unsupported and runs no fetch for a missing origin, a file URL, a local path or credentials", async () => {
       const marker = join(fx.scripts, "fetched");
       const gitBinary = await fakeGit(fx, "spy-fetch", '*" fetch "*', `echo fetched > ${marker}; exit 1`);
       const strict = await newWorkspace({ gitBinary });
@@ -271,7 +271,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       ]);
     });
 
-    it("refuses origin_unsupported before any fetch and still logs the attempt", async () => {
+    it.skipIf(WINDOWS)("refuses origin_unsupported before any fetch and still logs the attempt", async () => {
       const dir = clone("push-origin");
       git(dir, "remote", "set-url", "origin", "https://user:secret@example.com/org/repo.git");
       roots = [join(dir, "design")];
@@ -288,7 +288,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
   });
 
   describe("review round 1", () => {
-    it("checks every url and push url of origin, after insteadOf rewrites, before fetch and push", async () => {
+    it.skipIf(WINDOWS)("checks every url and push url of origin, after insteadOf rewrites, before fetch and push", async () => {
       const marker = join(fx.scripts, "net2");
       const gitBinary = await fakeGit(fx, "spy-net2", '*" fetch "*|*" push "*', `echo net > ${marker}; exit 1`);
       const strict = await newWorkspace({ gitBinary });
@@ -399,7 +399,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect((await ws.commitBranch({ repo: top, branch: "main", message: "m" }, ctx())).files.sort()).toEqual(["anything.txt", "artisign.json"]);
     });
 
-    it("runs locate once per candidate per list_repos call", async () => {
+    it.skipIf(WINDOWS)("runs locate once per candidate per list_repos call", async () => {
       const a = clone("count-a");
       const b = clone("count-b");
       roots = [join(a, "design"), join(b, "design")];
@@ -410,7 +410,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect((await readFile(log, "utf-8")).trim().split("\n")).toHaveLength(2);
     });
 
-    it("throws from locate on a timeout instead of answering null, and skips that repository with a warning", async () => {
+    it.skipIf(WINDOWS)("throws from locate on a timeout instead of answering null, and skips that repository with a warning", async () => {
       const dir = clone("slow");
       roots = [join(dir, "design")];
       const gitBinary = await fakeGit(fx, "slow-wt", '*" worktree list "*', "sleep 5");
@@ -421,7 +421,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(warnings).toEqual([expect.objectContaining({ kind: "external_unreadable", repo: join(dir, "design") })]);
     });
 
-    it("skips an external whose entry building times out, and fails list_repos {repo} with its own error", async () => {
+    it.skipIf(WINDOWS)("skips an external whose entry building times out, and fails list_repos {repo} with its own error", async () => {
       const dir = clone("slow-entry");
       roots = [join(dir, "design")];
       const gitBinary = await fakeGit(fx, "slow-status", '*" status "*', "sleep 5");

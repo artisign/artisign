@@ -1,0 +1,298 @@
+{
+  "id": "see-agent-presence",
+  "title": "See where agents are working",
+  "group": "workspace",
+  "tags": [
+    "chr-1448"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin has several agents running and wants to know which repository, branch or folder each one is working in right now, so he does not work against one of them.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "Fin sees on the repository, folder and branch rows where an agent is working, and whether it is active or idle.",
+  "outcome": "Fin knows that Dex writes in feature/loan-reminders, Coda reads in design/login and an agent without a name works in portfolio, and picks a branch no agent is in.",
+  "inputs": [
+    {
+      "object": "agent-presence",
+      "source": "The daemon's record of artisign MCP calls",
+      "example": {
+        "name": "Dex",
+        "client": "claude-code",
+        "repository": "acme/library-app",
+        "branch": "feature/loan-reminders",
+        "kind": "write",
+        "active": true
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "agent-presence",
+      "target": "Agent indicators in the Open view",
+      "example": {
+        "name": "Coda",
+        "repository": "acme/library-app",
+        "branch": "design/login",
+        "kind": "read",
+        "active": true
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Opens the workspace in the browser preview",
+      "target": {
+        "screen": "chrome-c-shell-menu",
+        "node": "project-open"
+      }
+    },
+    {
+      "id": "show-repo-indicators",
+      "actor": "system",
+      "action": "Marks every repository and folder an agent works in: acme/library-app with Dex and Coda, the portfolio folder with the agent without a name, shown as Agent",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-list"
+      },
+      "note": "Only artisign MCP calls count: an agent that only uses a shell or git stays invisible. An agent working in cafe-website/design marks the external cafe-website and its checked-out branch the same way."
+    },
+    {
+      "id": "select-repo",
+      "actor": "founder-fin",
+      "action": "Selects acme/library-app",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-library-app"
+      }
+    },
+    {
+      "id": "show-branch-indicators",
+      "actor": "system",
+      "action": "Shows on each branch row which agent works there and what it did last: Dex writing in feature/loan-reminders, Coda reading in design/login",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-list"
+      }
+    },
+    {
+      "id": "live-update",
+      "actor": "system",
+      "action": "Updates the indicators while the agents call tools, at most once a second, without a reload",
+      "data": [
+        {
+          "object": "agent-presence",
+          "before": {
+            "name": "Dex",
+            "last_tool": "get_screenshot",
+            "kind": "read"
+          },
+          "after": {
+            "name": "Dex",
+            "last_tool": "write_html",
+            "kind": "write"
+          }
+        }
+      ]
+    },
+    {
+      "id": "go-idle",
+      "actor": "system",
+      "action": "Shows Coda as idle once its last call is more than 60 seconds ago, still on design/login; 30 minutes after its last call it disappears",
+      "data": [
+        {
+          "object": "agent-presence",
+          "before": {
+            "name": "Coda",
+            "active": true
+          },
+          "after": {
+            "name": "Coda",
+            "active": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "pick-free-branch",
+      "actor": "founder-fin",
+      "action": "Picks main, where no agent works, for his own change",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-main"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "no-agent",
+      "title": "No agent has called artisign in the last 30 minutes",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "agents_seen_last_30_min",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "no-indicators",
+          "actor": "system",
+          "action": "Shows no agent indicator on any row"
+        }
+      ],
+      "outcome": "Fin works anywhere."
+    },
+    {
+      "id": "repo-without-branch",
+      "title": "An agent is in the repository but not in a branch yet",
+      "from": "select-repo",
+      "when": [
+        {
+          "subject": "design-agent-dex",
+          "property": "presence_branch",
+          "value": null
+        }
+      ],
+      "steps": [
+        {
+          "id": "repo-only",
+          "actor": "system",
+          "action": "Shows Dex on the acme/library-app row only, on no branch row, because it has just listed the repository's branches"
+        }
+      ],
+      "rejoin": "live-update"
+    },
+    {
+      "id": "several-on-one-branch",
+      "title": "Two agents work in the same branch",
+      "from": "select-repo",
+      "when": [
+        {
+          "subject": "coding-agent-coda",
+          "property": "presence_branch",
+          "value": "feature/loan-reminders"
+        }
+      ],
+      "steps": [
+        {
+          "id": "stacked",
+          "actor": "system",
+          "action": "Shows Dex and Coda together on the feature/loan-reminders row, each with its name; beyond three agents the rest are counted",
+          "note": "Two sessions with the same agent name are two entries, told apart by their MCP client."
+        }
+      ],
+      "rejoin": "live-update"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent checks where other agents work before it starts",
+      "description": "The agent reads the same presence list as data to avoid a branch another agent works in. Its own call puts itself in the list.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": "Dex is asked to design a new screen in acme/library-app and wants a branch no other agent is in.",
+      "goal": "Dex knows where the other agents work before it picks a branch.",
+      "outcome": "Dex works in a branch no other agent is active in.",
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "open-workspace",
+          "step": {
+            "id": "open-workspace",
+            "actor": "design-agent-dex",
+            "action": "Calls list_repos"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "show-repo-indicators",
+          "step": {
+            "id": "show-repo-indicators",
+            "actor": "system",
+            "action": "Returns the repositories and an agents list with each agent's repository, branch, project, last tool, time and whether it is active"
+          }
+        },
+        {
+          "op": "remove",
+          "step_id": "select-repo"
+        },
+        {
+          "op": "replace",
+          "step_id": "show-branch-indicators",
+          "step": {
+            "id": "show-branch-indicators",
+            "actor": "design-agent-dex",
+            "action": "Sees Coda active in design/login and no other agent in feature/loan-reminders"
+          }
+        },
+        {
+          "op": "remove",
+          "step_id": "live-update"
+        },
+        {
+          "op": "remove",
+          "step_id": "go-idle"
+        },
+        {
+          "op": "replace",
+          "step_id": "pick-free-branch",
+          "step": {
+            "id": "pick-free-branch",
+            "actor": "design-agent-dex",
+            "action": "Opens feature/loan-reminders with open_branch and works there"
+          }
+        },
+        {
+          "op": "replace_branch",
+          "branch_id": "no-agent",
+          "branch": {
+            "id": "no-agent",
+            "title": "No other agent has called artisign in the last 30 minutes",
+            "from": "open-workspace",
+            "when": [
+              {
+                "subject": "system",
+                "property": "other_agents_seen_last_30_min",
+                "value": 0
+              }
+            ],
+            "steps": [
+              {
+                "id": "no-indicators",
+                "actor": "system",
+                "action": "Returns an agents list that holds only Dex itself"
+              }
+            ],
+            "outcome": "Dex picks any branch."
+          }
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "repo-without-branch"
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "several-on-one-branch"
+        }
+      ]
+    }
+  ]
+}

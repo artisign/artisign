@@ -1,0 +1,292 @@
+{
+  "id": "see-external-repository",
+  "title": "See a folder's git checkout under Repositories",
+  "group": "workspace",
+  "tags": [
+    "chr-1448"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin opened the Artisign project in cafe-website/design some days ago. Now he opens the workspace to see the state of that work.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "A folder that lies in a git checkout shows up as a repository with its branches, without any registration step.",
+  "outcome": "cafe-website is listed under Repositories as a checkout outside the workspace, with its branches, changes and ahead/behind; it no longer appears under Folders. portfolio, which is not in git, stays under Folders.",
+  "inputs": [
+    {
+      "object": "project",
+      "source": "Open and recent Artisign projects outside the workspace root (the Folders list)",
+      "example": {
+        "name": "design",
+        "root": "/home/fin/code/cafe-website/design",
+        "open": false
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "repository",
+      "target": "Repositories list of the Open view",
+      "example": {
+        "name": "cafe-website",
+        "kind": "external",
+        "path": "/home/fin/code/cafe-website",
+        "url": "git@github.com:acme/cafe-website.git",
+        "default_branch": "main"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Opens the workspace in the browser preview",
+      "target": {
+        "screen": "chrome-c-shell-menu",
+        "node": "project-open"
+      }
+    },
+    {
+      "id": "detect",
+      "actor": "system",
+      "action": "Checks every folder of the Folders list: cafe-website/design lies in the git checkout /home/fin/code/cafe-website on branch design/menu-page; portfolio is not in git",
+      "note": "Only open and recent projects are checked, never arbitrary paths. Two projects in one checkout give one repository. A project in a linked worktree belongs to its main checkout. A git-ignored artisign.json counts as not in git."
+    },
+    {
+      "id": "list-external",
+      "actor": "system",
+      "action": "Lists cafe-website under Repositories after the workspace repositories, marked as a checkout outside the workspace with its path, and drops it from Folders; portfolio stays under Folders",
+      "target": {
+        "screen": "workspace-view",
+        "node": "group-repos"
+      },
+      "note": "Two checkouts with the same folder name are both listed under that name and told apart by their path."
+    },
+    {
+      "id": "select-repo",
+      "actor": "founder-fin",
+      "action": "Selects cafe-website",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-list"
+      }
+    },
+    {
+      "id": "list-branches",
+      "actor": "system",
+      "action": "Lists its branches: the checked-out design/menu-page (and any linked worktree of the checkout) with uncommitted changes and ahead/behind, then local and origin branches; New branch is not offered for this repository",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-list"
+      }
+    },
+    {
+      "id": "refresh",
+      "actor": "founder-fin",
+      "action": "Refreshes cafe-website from its remote",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-refresh"
+      }
+    },
+    {
+      "id": "fetch",
+      "actor": "system",
+      "action": "Fetches from origin with the host's git credentials; only the origin branches change, never Fin's working files or local branches",
+      "target": {
+        "screen": "workspace-view-fetching",
+        "node": "fetch-status"
+      },
+      "data": [
+        {
+          "object": "repository",
+          "before": {
+            "last_fetched_at": "2026-12-18T08:00:00Z"
+          },
+          "after": {
+            "last_fetched_at": "2026-12-20T10:00:00Z"
+          }
+        }
+      ],
+      "note": "A checkout without origin, or with an origin that is a local path, a file:// URL or carries credentials, is refused (origin_unsupported) and nothing is fetched. A failing fetch keeps the last known list, as in browse-workspace."
+    },
+    {
+      "id": "review",
+      "actor": "founder-fin",
+      "action": "Sees design/menu-page with its changes and that it is 1 commit ahead of origin",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-list"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "detached-head",
+      "title": "Checkout is on no branch",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "checkout_head_detached",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "stay-folder",
+          "actor": "system",
+          "action": "Keeps cafe-website/design under Folders, because a checkout without a checked-out branch has nothing to commit or push to"
+        }
+      ],
+      "outcome": "The folder moves to Repositories once Fin checks out a branch with git."
+    },
+    {
+      "id": "branch-not-checked-out",
+      "title": "Fin picks a branch that is not checked out",
+      "from": "list-branches",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "selected_branch_checked_out",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "pick-other",
+          "actor": "founder-fin",
+          "action": "Selects main, which is not checked out in the checkout",
+          "target": {
+            "screen": "workspace-view",
+            "node": "branch-list"
+          }
+        },
+        {
+          "id": "no-open",
+          "actor": "system",
+          "action": "Shows the branch's ahead/behind but offers no Open branch: Artisign does not create branches or worktrees outside the workspace; says to check the branch out with git"
+        }
+      ],
+      "outcome": "Nothing changes in the checkout."
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent lists an external checkout and is refused a new worktree there",
+      "description": "The agent addresses the checkout by its absolute path. open_branch is refused with external_repo before any git call; the agent works in the folder that is already checked out.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": "Dex is asked to design in cafe-website and looks for the branch to work in.",
+      "outcome": "Dex knows cafe-website by its path and works in the checked-out branch; it creates no branch or worktree there.",
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "open-workspace",
+          "step": {
+            "id": "open-workspace",
+            "actor": "design-agent-dex",
+            "action": "Calls list_repos"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "list-external",
+          "step": {
+            "id": "list-external",
+            "actor": "system",
+            "action": "Returns cafe-website after the workspace repositories with kind external, name cafe-website and repo /home/fin/code/cafe-website"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "select-repo",
+          "step": {
+            "id": "select-repo",
+            "actor": "design-agent-dex",
+            "action": "Calls list_repos with repo /home/fin/code/cafe-website"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "list-branches",
+          "step": {
+            "id": "list-branches",
+            "actor": "system",
+            "action": "Returns its branches and the worktree of the checked-out branch with its path, changes, ahead/behind and Artisign projects"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "refresh",
+          "step": {
+            "id": "refresh",
+            "actor": "design-agent-dex",
+            "action": "Calls list_repos with repo /home/fin/code/cafe-website and fetch true"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "fetch",
+          "step": {
+            "id": "fetch",
+            "actor": "system",
+            "action": "Fetches from origin; only the origin branches change. An unacceptable origin is refused with origin_unsupported, a failing fetch comes back as a fetch_failed warning"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "review",
+          "step": {
+            "id": "review",
+            "actor": "design-agent-dex",
+            "action": "Works in /home/fin/code/cafe-website/design on the checked-out branch with the design tools"
+          }
+        },
+        {
+          "op": "replace_branch",
+          "branch_id": "branch-not-checked-out",
+          "branch": {
+            "id": "branch-not-checked-out",
+            "title": "Agent tries to open another branch of the checkout",
+            "from": "list-branches",
+            "when": [
+              {
+                "subject": "design-agent-dex",
+                "property": "wants_branch_checked_out",
+                "value": false
+              }
+            ],
+            "steps": [
+              {
+                "id": "pick-other",
+                "actor": "design-agent-dex",
+                "action": "Calls open_branch with repo /home/fin/code/cafe-website and branch design/about-page"
+              },
+              {
+                "id": "no-open",
+                "actor": "system",
+                "action": "Refuses with validation_failed, reason external_repo: Artisign does not create branches or worktrees in an external repository; check the branch out with git"
+              }
+            ],
+            "outcome": "Nothing changes in the checkout; the agent asks the human to check the branch out."
+          }
+        }
+      ]
+    }
+  ]
+}

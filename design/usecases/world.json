@@ -106,6 +106,72 @@
       },
       "traits": {},
       "object": "branch"
+    },
+    {
+      "id": "repo-cafe-website",
+      "name": "cafe-website",
+      "type": "Repository",
+      "description": "A git checkout outside the workspace, at /home/fin/code/cafe-website on the host. Fin also edits its code by hand there. Its Artisign project lies in design/ and was opened before, so the folder was listed under Folders. Artisign never creates branches or worktrees in it.",
+      "avatar": {
+        "emoji": "🧁"
+      },
+      "traits": {},
+      "object": "repository"
+    },
+    {
+      "id": "branch-menu-page",
+      "name": "design/menu-page",
+      "type": "Branch",
+      "description": "The branch checked out in the cafe-website checkout. Its upstream is origin/design/menu-page.",
+      "avatar": {
+        "emoji": "🌿"
+      },
+      "traits": {},
+      "object": "branch"
+    },
+    {
+      "id": "branch-cafe-main",
+      "name": "main",
+      "type": "Branch",
+      "description": "Default branch of cafe-website. Never pushed from Artisign.",
+      "avatar": {
+        "emoji": "🌳"
+      },
+      "traits": {},
+      "object": "branch"
+    },
+    {
+      "id": "branch-design-login",
+      "name": "design/login",
+      "type": "Branch",
+      "description": "A branch of acme/library-app, open in its own worktree in the workspace.",
+      "avatar": {
+        "emoji": "🌱"
+      },
+      "traits": {},
+      "object": "branch"
+    },
+    {
+      "id": "project-cafe-website-design",
+      "name": "cafe-website/design",
+      "type": "Artisign project",
+      "description": "The Artisign project in the design/ folder of the cafe-website checkout, among the recent projects.",
+      "avatar": {
+        "emoji": "🎨"
+      },
+      "traits": {},
+      "object": "project"
+    },
+    {
+      "id": "folder-portfolio",
+      "name": "portfolio",
+      "type": "Folder",
+      "description": "An Artisign project folder that is not in git. It stays under Folders.",
+      "avatar": {
+        "emoji": "🗂️"
+      },
+      "traits": {},
+      "object": "project"
     }
   ],
   "relationship_types": [
@@ -153,6 +219,11 @@
       "id": "branch-of",
       "label": "is a branch of",
       "inverse_label": "has branch"
+    },
+    {
+      "id": "inside",
+      "label": "lies inside",
+      "inverse_label": "contains"
     }
   ],
   "constellations": [
@@ -319,6 +390,89 @@
           "from": "branch-loan-reminders",
           "type": "branch-of",
           "to": "repo-library-app"
+        }
+      ]
+    },
+    {
+      "id": "founder-agents-and-checkouts",
+      "name": "Founder with agents in workspace branches, a checkout outside the workspace and a plain folder",
+      "description": "Fin's central Artisign holds acme/library-app in the workspace, and knows the cafe-website checkout outside the workspace and the portfolio folder (not in git) from recent projects. Dex, Coda and an agent without a name use the artisign tools in them.",
+      "traits": {},
+      "relationships": [
+        {
+          "from": "founder-fin",
+          "type": "owns",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "founder-fin",
+          "type": "owns",
+          "to": "repo-cafe-website"
+        },
+        {
+          "from": "founder-fin",
+          "type": "owns",
+          "to": "folder-portfolio"
+        },
+        {
+          "from": "design-agent-dex",
+          "type": "designs",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "design-agent-dex",
+          "type": "designs",
+          "to": "repo-cafe-website"
+        },
+        {
+          "from": "coding-agent-coda",
+          "type": "implements",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "unnamed-agent",
+          "type": "designs",
+          "to": "folder-portfolio"
+        },
+        {
+          "from": "repo-library-app",
+          "type": "hosted-at",
+          "to": "git-remote"
+        },
+        {
+          "from": "repo-cafe-website",
+          "type": "hosted-at",
+          "to": "git-remote"
+        },
+        {
+          "from": "branch-main",
+          "type": "branch-of",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "branch-loan-reminders",
+          "type": "branch-of",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "branch-design-login",
+          "type": "branch-of",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "branch-menu-page",
+          "type": "branch-of",
+          "to": "repo-cafe-website"
+        },
+        {
+          "from": "branch-cafe-main",
+          "type": "branch-of",
+          "to": "repo-cafe-website"
+        },
+        {
+          "from": "project-cafe-website-design",
+          "type": "inside",
+          "to": "repo-cafe-website"
         }
       ]
     }

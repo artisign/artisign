@@ -223,6 +223,23 @@
         "color": "#6B6F76"
       },
       "traits": {}
+    },
+    {
+      "id": "unnamed-agent",
+      "name": "Agent",
+      "kind": "agent",
+      "role": "Agent without a name",
+      "description": "Any MCP caller that sends no agent identity (no artisign bridge, plain HTTP to /mcp). All of them share one presence entry, shown as \"Agent\".",
+      "avatar": {
+        "emoji": "❔",
+        "color": "#7A7F87"
+      },
+      "traits": {
+        "actor-type": "agent"
+      },
+      "goals": [
+        "Use the artisign tools without configuring a name"
+      ]
     }
   ]
 }

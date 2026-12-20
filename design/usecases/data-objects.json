@@ -619,12 +619,22 @@
     {
       "id": "repository",
       "name": "Repository",
-      "description": "A git repository cloned into the central workspace. Each open branch of it has its own worktree.",
+      "description": "A git repository Artisign lists: cloned into the central workspace (kind workspace, each open branch in its own worktree), or a checkout outside the workspace that holds an open or recent Artisign project (kind external, identified by its absolute path; viewed, fetched, committed and pushed, never given new branches or worktrees).",
       "fields": [
         {
           "name": "name",
           "type": "string",
+          "description": "Display name; for an external repository the folder name, which may repeat",
           "example": "acme/library-app"
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "values": [
+            "workspace",
+            "external"
+          ],
+          "example": "workspace"
         },
         {
           "name": "url",
@@ -634,6 +644,7 @@
         {
           "name": "path",
           "type": "string",
+          "description": "For an external repository also its identity in every tool call",
           "example": "/srv/artisign/repos/library-app"
         },
         {
@@ -796,6 +807,174 @@
           "name": "at",
           "type": "datetime",
           "example": "2026-12-17T10:05:00Z"
+        }
+      ]
+    },
+    {
+      "id": "changed-file",
+      "name": "Changed file",
+      "description": "One file a branch changes, in one of two sections: not committed yet (staged, unstaged or untracked, .gitignore respected) or committed but not on origin (against the merge-base with origin).",
+      "fields": [
+        {
+          "name": "path",
+          "type": "string",
+          "example": "design/screens/loan-reminder.html"
+        },
+        {
+          "name": "old_path",
+          "type": "string",
+          "description": "Only for a rename",
+          "example": "design/screens/reminder.html"
+        },
+        {
+          "name": "section",
+          "type": "enum",
+          "values": [
+            "uncommitted",
+            "ahead"
+          ],
+          "example": "uncommitted"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "values": [
+            "added",
+            "modified",
+            "deleted",
+            "renamed"
+          ],
+          "example": "modified"
+        },
+        {
+          "name": "untracked",
+          "type": "boolean",
+          "description": "A new file git does not track yet; it is still committed by Commit",
+          "example": false
+        },
+        {
+          "name": "binary",
+          "type": "boolean",
+          "example": false
+        },
+        {
+          "name": "additions",
+          "type": "number",
+          "description": "Empty for binary and untracked files in the list",
+          "example": 14
+        },
+        {
+          "name": "deletions",
+          "type": "number",
+          "example": 3
+        },
+        {
+          "name": "outside_artisign_project",
+          "type": "boolean",
+          "description": "The file lies outside every Artisign project folder of the worktree (derived from the branch's project list). In an external checkout Commit leaves such files out (shown as not included); in a workspace worktree Commit takes the whole worktree",
+          "example": false
+        }
+      ]
+    },
+    {
+      "id": "file-diff",
+      "name": "File diff",
+      "description": "The unified diff of one changed file, read on demand. Capped at 64 KiB, binary files have none.",
+      "fields": [
+        {
+          "name": "path",
+          "type": "string",
+          "example": "design/screens/loan-reminder.html"
+        },
+        {
+          "name": "section",
+          "type": "enum",
+          "values": [
+            "uncommitted",
+            "ahead"
+          ],
+          "example": "uncommitted"
+        },
+        {
+          "name": "patch",
+          "type": "string",
+          "example": "@@ -12,7 +12,9 @@ …"
+        },
+        {
+          "name": "patch_truncated",
+          "type": "boolean",
+          "example": false
+        },
+        {
+          "name": "binary",
+          "type": "boolean",
+          "example": false
+        }
+      ]
+    },
+    {
+      "id": "agent-presence",
+      "name": "Agent presence",
+      "description": "Where an agent last worked, recorded by the daemon from its artisign MCP calls only. Held in memory, gone after 30 minutes without a call or on a daemon restart. Information, never a permission.",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "description": "Self-declared agent name, else the MCP client's name; \"Agent\" for callers without identity",
+          "example": "Dex"
+        },
+        {
+          "name": "client",
+          "type": "string",
+          "example": "claude-code"
+        },
+        {
+          "name": "active",
+          "type": "boolean",
+          "description": "Last call within 60 seconds; otherwise idle",
+          "example": true
+        },
+        {
+          "name": "last_at",
+          "type": "datetime",
+          "example": "2026-12-20T10:15:02Z"
+        },
+        {
+          "name": "last_tool",
+          "type": "string",
+          "example": "write_html"
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "values": [
+            "read",
+            "write"
+          ],
+          "example": "write"
+        },
+        {
+          "name": "ok",
+          "type": "boolean",
+          "example": true
+        },
+        {
+          "name": "repository",
+          "type": "string",
+          "description": "Workspace name or external path; empty in a folder outside git",
+          "example": "acme/library-app"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "description": "Empty when the agent is in the repository without a branch yet",
+          "example": "feature/loan-reminders"
+        },
+        {
+          "name": "project",
+          "type": "string",
+          "description": "Root of the latest project the agent used",
+          "example": "/srv/artisign-workspace/library-app/feature-loan-reminders/design"
         }
       ]
     }

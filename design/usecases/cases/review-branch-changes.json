@@ -1,0 +1,293 @@
+{
+  "id": "review-branch-changes",
+  "title": "See a branch's changed files and one file's diff",
+  "group": "workspace",
+  "tags": [
+    "chr-1448"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin wants to see what is changed in feature/loan-reminders and not on origin yet, before he commits or pushes.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "Fin sees which files the branch changes and exactly what changed in one of them, without leaving the preview.",
+  "outcome": "Fin knows what is not committed yet, what is committed but not on origin, and has read the diff of the file he picked. Nothing in the worktree changed.",
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "Branch list",
+      "example": {
+        "name": "feature/loan-reminders",
+        "uncommitted_changes": 12,
+        "ahead": 2
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "changed-file",
+      "target": "Changed files of the branch",
+      "example": {
+        "path": "design/screens/loan-reminder.html",
+        "section": "uncommitted",
+        "status": "modified",
+        "additions": 14,
+        "deletions": 3
+      }
+    },
+    {
+      "object": "file-diff",
+      "target": "Diff of the picked file",
+      "example": {
+        "path": "design/screens/loan-reminder.html",
+        "section": "uncommitted",
+        "patch_truncated": false,
+        "binary": false
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "select-branch",
+      "actor": "founder-fin",
+      "action": "Selects feature/loan-reminders in acme/library-app",
+      "target": {
+        "screen": "workspace-view",
+        "node": "branch-loan-reminders"
+      }
+    },
+    {
+      "id": "list-files",
+      "actor": "system",
+      "action": "Lists the changed files in two sections, Not committed and Committed, not on origin, each with its status (added, modified, deleted, renamed with the old path) and added/removed line counts; untracked files appear as new",
+      "target": {
+        "screen": "workspace-view",
+        "node": "fact-changes"
+      },
+      "data": [
+        {
+          "object": "changed-file",
+          "after": {
+            "path": "design/screens/loan-reminder.html",
+            "section": "uncommitted",
+            "status": "modified",
+            "additions": 14,
+            "deletions": 3
+          }
+        }
+      ],
+      "note": "Not on origin is measured from the merge-base with origin's branch (or the default branch if the branch was never pushed), so only this branch's own commits show. More than 1000 files per section: the list is cut and says so. The same works for an external checkout such as cafe-website."
+    },
+    {
+      "id": "open-file",
+      "actor": "founder-fin",
+      "action": "Opens design/screens/loan-reminder.html from Not committed"
+    },
+    {
+      "id": "show-diff",
+      "actor": "system",
+      "action": "Shows the file's unified diff with 3 lines of context",
+      "data": [
+        {
+          "object": "file-diff",
+          "after": {
+            "path": "design/screens/loan-reminder.html",
+            "patch_truncated": false,
+            "binary": false
+          }
+        }
+      ]
+    },
+    {
+      "id": "back-to-list",
+      "actor": "founder-fin",
+      "action": "Goes back to the list and picks the next file, or goes on to Commit or Push",
+      "target": {
+        "screen": "workspace-view",
+        "node": "detail-actions"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "no-changes",
+      "title": "The branch has no changes",
+      "from": "select-branch",
+      "when": [
+        {
+          "subject": "branch-loan-reminders",
+          "property": "uncommitted_changes",
+          "value": 0
+        },
+        {
+          "subject": "branch-loan-reminders",
+          "property": "ahead",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "no-files",
+          "actor": "system",
+          "action": "Says the branch matches origin and has nothing uncommitted; no file list"
+        }
+      ],
+      "outcome": "Nothing to review."
+    },
+    {
+      "id": "large-diff",
+      "title": "The file's diff is larger than 64 KiB",
+      "from": "open-file",
+      "when": [
+        {
+          "subject": "system",
+          "property": "diff_size_kib",
+          "op": "gt",
+          "value": 64
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-truncated",
+          "actor": "system",
+          "action": "Shows the first 64 KiB of the diff, cut at a line end, and says the rest is not shown",
+          "data": [
+            {
+              "object": "file-diff",
+              "after": {
+                "patch_truncated": true
+              }
+            }
+          ]
+        }
+      ],
+      "rejoin": "back-to-list"
+    },
+    {
+      "id": "binary-file",
+      "title": "The file is binary",
+      "from": "list-files",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "picked_file_binary",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "open-binary",
+          "actor": "founder-fin",
+          "action": "Opens design/assets/cover.png"
+        },
+        {
+          "id": "show-binary",
+          "actor": "system",
+          "action": "Says the binary file changed and shows no diff",
+          "data": [
+            {
+              "object": "file-diff",
+              "after": {
+                "binary": true,
+                "patch": null
+              }
+            }
+          ]
+        }
+      ],
+      "rejoin": "back-to-list"
+    },
+    {
+      "id": "file-no-longer-changed",
+      "title": "The file was committed in the meantime",
+      "from": "open-file",
+      "when": [
+        {
+          "subject": "system",
+          "property": "picked_file_still_changed",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "refresh-list",
+          "actor": "system",
+          "action": "Says the file is no longer changed (an agent committed it) and refreshes the list"
+        }
+      ],
+      "rejoin": "back-to-list"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent reads a branch's changes through MCP",
+      "description": "Token-cheap: the list first, one file's patch only on demand.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": "Dex wants to check what it changed in feature/loan-reminders before committing.",
+      "goal": "Dex knows which files the branch changes and reads one file's diff, at a small token cost.",
+      "outcome": "Dex has the file list and one patch; nothing in the worktree changed.",
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "select-branch",
+          "step": {
+            "id": "select-branch",
+            "actor": "design-agent-dex",
+            "action": "Calls get_branch_diff with repo library-app and branch feature/loan-reminders"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "list-files",
+          "step": {
+            "id": "list-files",
+            "actor": "system",
+            "action": "Returns the uncommitted and ahead sections with status and line counts, no patches"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "open-file",
+          "step": {
+            "id": "open-file",
+            "actor": "design-agent-dex",
+            "action": "Calls get_branch_diff again with path design/screens/loan-reminder.html"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "show-diff",
+          "step": {
+            "id": "show-diff",
+            "actor": "system",
+            "action": "Returns the file's entry with its patch; a path that is not in the lists is refused with file_not_changed"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "back-to-list",
+          "step": {
+            "id": "back-to-list",
+            "actor": "design-agent-dex",
+            "action": "Goes on with commit_branch, or fixes the file first"
+          }
+        }
+      ]
+    }
+  ]
+}

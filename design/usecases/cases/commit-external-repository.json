@@ -1,0 +1,318 @@
+{
+  "id": "commit-external-repository",
+  "title": "Commit the changes of a checkout outside the workspace",
+  "group": "workspace",
+  "tags": [
+    "chr-1448"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin wants to make sure the design work in cafe-website/design is committed on the branch checked out in the checkout.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "Fin commits the design work of the checkout knowingly: he sees which files go into the commit and which stay out.",
+  "outcome": "The checked-out branch has one new commit with exactly the changed files inside the Artisign project folders; Fin's own edits outside them stay uncommitted and untouched.",
+  "inputs": [
+    {
+      "object": "commit",
+      "source": "Commit form",
+      "example": {
+        "branch": "design/menu-page",
+        "message": "docs: screens for the menu page"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "commit",
+      "target": "The checked-out branch of cafe-website",
+      "example": {
+        "sha": "7c1e0b4",
+        "branch": "design/menu-page",
+        "files_changed": 6
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-commit",
+      "actor": "founder-fin",
+      "action": "Chooses Commit on the checked-out branch of cafe-website",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-commit"
+      }
+    },
+    {
+      "id": "list-changes",
+      "actor": "system",
+      "action": "Lists the changed files inside the checkout's Artisign project folders, untracked ones included, as the files that will be committed, and the changed files outside them, such as src/menu.js and README.md, as not included",
+      "target": {
+        "screen": "workspace-commit-dialog",
+        "node": "commit-target"
+      },
+      "data": [
+        {
+          "object": "changed-file",
+          "after": {
+            "path": "design/screens/menu.html",
+            "section": "uncommitted",
+            "status": "added",
+            "untracked": true,
+            "outside_artisign_project": false
+          }
+        },
+        {
+          "object": "changed-file",
+          "after": {
+            "path": "src/menu.js",
+            "section": "uncommitted",
+            "status": "modified",
+            "outside_artisign_project": true
+          }
+        }
+      ],
+      "note": "In an external checkout Commit stages and commits only the Artisign project folders (approvals.jsonl excluded); changes outside them are never staged or committed and stay as they are. In a workspace worktree Commit still takes the whole worktree (commit-branch)."
+    },
+    {
+      "id": "check-list",
+      "actor": "founder-fin",
+      "action": "Checks the list: the 6 design files go in, his own edits in src/menu.js and README.md stay out"
+    },
+    {
+      "id": "enter-message",
+      "actor": "founder-fin",
+      "action": "Enters the commit message",
+      "target": {
+        "screen": "workspace-commit-dialog",
+        "node": "commit-message"
+      }
+    },
+    {
+      "id": "commit",
+      "actor": "system",
+      "action": "Commits the files inside the project folders with the host's git identity; the checkout's own git hooks run",
+      "target": {
+        "screen": "workspace-commit-dialog",
+        "node": "commit-confirm"
+      },
+      "data": [
+        {
+          "object": "branch",
+          "before": {
+            "uncommitted_changes": 8,
+            "ahead": 1
+          },
+          "after": {
+            "uncommitted_changes": 2,
+            "ahead": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "committed",
+      "actor": "system",
+      "action": "Shows the new commit with its 6 files, the branch as 2 commits ahead, and the 2 changes outside the project folders as still uncommitted",
+      "target": {
+        "screen": "workspace-commit-dialog-committed",
+        "node": "commit-done"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "only-outside-changes",
+      "title": "Only files outside the project folders changed",
+      "from": "start-commit",
+      "when": [
+        {
+          "subject": "system",
+          "property": "changes_inside_artisign_projects",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "changes_outside_artisign_projects",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "nothing-inside",
+          "actor": "system",
+          "action": "Says there is nothing to commit in the Artisign project folders, lists the changes outside them as not included, and makes no commit",
+          "target": {
+            "screen": "workspace-commit-dialog-nothing",
+            "node": "commit-nothing"
+          }
+        }
+      ],
+      "outcome": "Nothing is committed; Fin commits his own edits with git if he wants them."
+    },
+    {
+      "id": "nothing-to-commit",
+      "title": "Nothing to commit",
+      "from": "start-commit",
+      "when": [
+        {
+          "subject": "branch-menu-page",
+          "property": "uncommitted_changes",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "nothing",
+          "actor": "system",
+          "action": "Says there is nothing to commit; no empty commit is made",
+          "target": {
+            "screen": "workspace-commit-dialog-nothing",
+            "node": "commit-nothing"
+          }
+        }
+      ],
+      "outcome": "The branch stays as it was."
+    },
+    {
+      "id": "operation-in-progress",
+      "title": "A merge or rebase is in progress in the checkout",
+      "from": "start-commit",
+      "when": [
+        {
+          "subject": "system",
+          "property": "git_operation_in_progress",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "refuse-operation",
+          "actor": "system",
+          "action": "Refuses the commit and says that a merge or rebase has to be finished with git first"
+        }
+      ],
+      "outcome": "Nothing is committed."
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent commits an external checkout through MCP",
+      "description": "commit_branch takes only the Artisign project folders of an external checkout, so files the agent did not write outside them are left alone.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": "Dex wants its design work in cafe-website/design committed.",
+      "goal": "Dex commits its design work and knows which changed files stay out.",
+      "outcome": "The branch has one new commit with the changed files inside the project folders; changes outside them stay uncommitted.",
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "start-commit",
+          "step": {
+            "id": "start-commit",
+            "actor": "design-agent-dex",
+            "action": "Calls list_repos and takes cafe-website's path as repo"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "list-changes",
+          "step": {
+            "id": "list-changes",
+            "actor": "design-agent-dex",
+            "action": "Calls get_branch_diff for repo /home/fin/code/cafe-website and the checked-out branch and gets every uncommitted file, untracked ones and files outside the project folders included"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "check-list",
+          "step": {
+            "id": "check-list",
+            "actor": "design-agent-dex",
+            "action": "Sees which files lie inside the project folders and will be committed; src/menu.js and README.md lie outside and stay out"
+          }
+        },
+        {
+          "op": "remove",
+          "step_id": "enter-message"
+        },
+        {
+          "op": "replace",
+          "step_id": "commit",
+          "step": {
+            "id": "commit",
+            "actor": "system",
+            "action": "commit_branch with repo /home/fin/code/cafe-website, the branch and the message commits only the project folders",
+            "data": [
+              {
+                "object": "branch",
+                "before": {
+                  "uncommitted_changes": 8,
+                  "ahead": 1
+                },
+                "after": {
+                  "uncommitted_changes": 2,
+                  "ahead": 2
+                }
+              }
+            ]
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "committed",
+          "step": {
+            "id": "committed",
+            "actor": "system",
+            "action": "Returns the new commit sha and file count"
+          }
+        },
+        {
+          "op": "replace_branch",
+          "branch_id": "only-outside-changes",
+          "branch": {
+            "id": "only-outside-changes",
+            "title": "Only files outside the project folders changed",
+            "from": "start-commit",
+            "when": [
+              {
+                "subject": "system",
+                "property": "changes_inside_artisign_projects",
+                "value": 0
+              },
+              {
+                "subject": "system",
+                "property": "changes_outside_artisign_projects",
+                "op": "gt",
+                "value": 0
+              }
+            ],
+            "steps": [
+              {
+                "id": "nothing-inside",
+                "actor": "system",
+                "action": "commit_branch fails with nothing_to_commit; the changes outside the project folders stay as they are"
+              }
+            ],
+            "outcome": "Nothing is committed."
+          }
+        }
+      ]
+    }
+  ]
+}

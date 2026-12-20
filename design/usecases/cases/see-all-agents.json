@@ -1,0 +1,196 @@
+{
+  "id": "see-all-agents",
+  "title": "See all agents in the sidebar and go to where one works",
+  "group": "workspace",
+  "tags": [
+    "chr-1448"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin wants an overview of every agent using artisign, and to jump to the place one of them works.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "One list of all agents, each with where it works, from which Fin reaches that place in one click.",
+  "outcome": "The workspace shows the repository and branch Dex works in, with its changes and actions.",
+  "inputs": [
+    {
+      "object": "agent-presence",
+      "source": "The daemon's record of artisign MCP calls",
+      "example": {
+        "name": "Dex",
+        "client": "claude-code",
+        "repository": "acme/library-app",
+        "branch": "feature/loan-reminders",
+        "active": true
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "branch",
+      "target": "Selected branch in the workspace",
+      "example": {
+        "name": "feature/loan-reminders",
+        "repository": "acme/library-app",
+        "state": "open"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Opens the workspace in the browser preview",
+      "target": {
+        "screen": "chrome-c-shell-menu",
+        "node": "project-open"
+      }
+    },
+    {
+      "id": "list-agents",
+      "actor": "system",
+      "action": "Lists an Agents section in the sidebar below Folders: every agent with its name and MCP client, where it works (repository › branch, a repository alone, or a folder), active or idle, and its last tool; active ones first",
+      "target": {
+        "screen": "workspace-view",
+        "node": "col-repos"
+      },
+      "data": [
+        {
+          "object": "agent-presence",
+          "after": {
+            "name": "Coda",
+            "repository": "acme/library-app",
+            "branch": "design/login",
+            "active": true
+          }
+        },
+        {
+          "object": "agent-presence",
+          "after": {
+            "name": "Agent",
+            "repository": null,
+            "project": "/home/fin/portfolio",
+            "active": false
+          }
+        }
+      ],
+      "note": "Agents seen in the last 30 minutes only. Two sessions with the same name are two rows, told apart by their MCP client. The list updates live, like the row indicators (see-agent-presence)."
+    },
+    {
+      "id": "select-agent",
+      "actor": "founder-fin",
+      "action": "Selects Dex"
+    },
+    {
+      "id": "go-to-place",
+      "actor": "system",
+      "action": "Selects acme/library-app and feature/loan-reminders, where Dex works, and shows the branch's detail",
+      "target": {
+        "screen": "workspace-view",
+        "node": "col-detail"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "no-agents",
+      "title": "No agent has called artisign in the last 30 minutes",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "agents_seen_last_30_min",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "empty-agents",
+          "actor": "system",
+          "action": "Shows the Agents section with a short hint that agents appear here once they use the artisign tools"
+        }
+      ],
+      "outcome": "Nothing to select."
+    },
+    {
+      "id": "agent-in-folder",
+      "title": "Fin selects the agent that works in a folder",
+      "from": "list-agents",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "selected_agent",
+          "value": "unnamed-agent"
+        }
+      ],
+      "steps": [
+        {
+          "id": "select-unnamed",
+          "actor": "founder-fin",
+          "action": "Selects Agent"
+        },
+        {
+          "id": "go-to-folder",
+          "actor": "system",
+          "action": "Selects the portfolio folder under Folders",
+          "target": {
+            "screen": "workspace-view",
+            "node": "folder-portfolio"
+          }
+        }
+      ],
+      "outcome": "Fin sees the folder the agent works in."
+    },
+    {
+      "id": "repo-without-branch",
+      "title": "The agent is in a repository without a branch",
+      "from": "select-agent",
+      "when": [
+        {
+          "subject": "design-agent-dex",
+          "property": "presence_branch",
+          "value": null
+        }
+      ],
+      "steps": [
+        {
+          "id": "go-to-repo",
+          "actor": "system",
+          "action": "Selects acme/library-app and no branch",
+          "target": {
+            "screen": "workspace-view",
+            "node": "repo-library-app"
+          }
+        }
+      ],
+      "outcome": "Fin sees the repository's branches."
+    },
+    {
+      "id": "place-not-listed",
+      "title": "The agent's place is not in the lists",
+      "from": "select-agent",
+      "when": [
+        {
+          "subject": "system",
+          "property": "presence_location_listed",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-path",
+          "actor": "system",
+          "action": "Keeps the selection and shows the agent's last project path as text, because that folder is not among the repositories and folders shown"
+        }
+      ],
+      "outcome": "Nothing to jump to."
+    }
+  ]
+}

@@ -108,6 +108,10 @@
       "id": "go-idle",
       "actor": "system",
       "action": "Shows Coda as idle once its last call is more than 60 seconds ago, still on design/login; 30 minutes after its last call it disappears",
+      "target": {
+        "screen": "workspace-view",
+        "node": "agent-unnamed"
+      },
       "data": [
         {
           "object": "agent-presence",
@@ -120,7 +124,8 @@
             "active": false
           }
         }
-      ]
+      ],
+      "note": "Drawn on the idle agent without a name (plain avatar, \"Idle\"); an idle Coda looks the same on its row."
     },
     {
       "id": "pick-free-branch",
@@ -172,7 +177,12 @@
         {
           "id": "repo-only",
           "actor": "system",
-          "action": "Shows Dex on the acme/library-app row only, on no branch row, because it has just listed the repository's branches"
+          "action": "Shows Dex on the acme/library-app row only, on no branch row, because it has just listed the repository's branches",
+          "target": {
+            "screen": "workspace-view-many-agents",
+            "node": "repo-marketing-site"
+          },
+          "note": "Drawn with Rook, who reads in marketing-site without a branch: the stack sits on the repository row only."
         }
       ],
       "rejoin": "live-update"

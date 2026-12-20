@@ -237,7 +237,11 @@
         {
           "id": "warn-uncommitted",
           "actor": "system",
-          "action": "Pushes the commits and warns that uncommitted changes stay in the checkout and were not pushed"
+          "action": "Pushes the commits and warns that uncommitted changes stay in the checkout and were not pushed",
+          "target": {
+            "screen": "workspace-push-dialog-pushed",
+            "node": "push-dirty"
+          }
         }
       ],
       "rejoin": "log-push"

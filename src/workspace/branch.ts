@@ -1,6 +1,7 @@
 import { redactUserinfo } from "./redact.js";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
+import { isAbsolute } from "node:path";
 import { ToolError } from "../tools/types.js";
 import {
   discoverProjects,
@@ -75,12 +76,16 @@ export async function openBranch(
   input: { repo: string; branch: string; create?: boolean; base?: string },
   ctx?: WorkspaceCallContext,
 ): Promise<OpenBranchResult> {
+  // An absolute repo is an external repository id; it can never name a workspace repository (ADR-016 §3). Refused before any git call.
+  if (isAbsolute(input.repo)) {
+    throw new ToolError("validation_failed", "artisign does not create branches or worktrees in an external repository — check the branch out with git", "external_repo");
+  }
   const repo = await resolveRepo(env, input.repo);
   await validateBranch(env, input.branch);
   if (input.base !== undefined && input.create !== true) {
     throw new ToolError("validation_failed", "base is only allowed together with create: true");
   }
-  return serialise(repo.dir, async () => {
+  return serialise(repo.key, async () => {
     const warnings: WorkspaceWarning[] = [];
     try {
       await fetchRemote(env, repo.bare);

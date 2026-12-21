@@ -2,6 +2,7 @@ import { cloneRepo } from "./clone.js";
 import { openBranch } from "./branch.js";
 import { commitBranch } from "./commit.js";
 import { listRepos } from "./list.js";
+import { locate } from "./locate.js";
 import { pushBranch } from "./push.js";
 import { resolveWorkspaceRoot } from "./root.js";
 import type { Workspace, WorkspaceTestSeam } from "./types.js";
@@ -17,7 +18,8 @@ export async function createWorkspace(options: { testSeam?: WorkspaceTestSeam } 
     listRepos: (input, ctx) => listRepos(env, input, ctx),
     cloneRepo: (input, ctx) => cloneRepo(env, input, ctx),
     openBranch: (input, ctx) => openBranch(env, input, ctx),
-    commitBranch: (input) => commitBranch(env, input),
+    commitBranch: (input, ctx) => commitBranch(env, input, ctx),
     pushBranch: (input, ctx) => pushBranch(env, input, ctx),
+    locate: (dir) => locate(env, dir),
   };
 }

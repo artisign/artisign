@@ -25,7 +25,8 @@ export async function cloneRepo(env: Env, input: { url: string; name?: string },
     } catch {
       throw repoExists(name);
     }
-    const repo: Repo = { name, dir, bare: join(dir, ".bare") };
+    const bare = join(dir, ".bare");
+    const repo: Repo = { name, dir, bare, gitDir: bare, key: dir, external: false };
     try {
       await git(env, ["init", "--bare", repo.bare], { cwd: dir });
       await git(env, ["remote", "add", "origin", "--", input.url], { cwd: repo.bare });

@@ -4,7 +4,6 @@ import { join, resolve } from "node:path";
 import { initProjectTool } from "../tools/lifecycle.js";
 import { ToolError } from "../tools/index.js";
 import type { ProjectRegistry } from "../daemon/project-registry.js";
-import { readGlobalConfig } from "../daemon/global-config.js";
 import { CONFIG_FILENAME } from "../init/artisign-config.js";
 import { sendJson, readJsonBody, PayloadTooLargeError } from "./json.js";
 import { STATUS_BY_CODE } from "./tools-api.js";
@@ -23,16 +22,9 @@ async function pathExists(path: string): Promise<boolean> {
 
 /** `GET /api/projects`'s body — also reused as the response of every mutating route below, so the UI never has to re-fetch after a call. */
 async function buildProjectsResponse(registry: ProjectRegistry): Promise<ProjectsResponse> {
-  // `handle.name` is cached and kept live by a watcher subscription (see
-  // ProjectRegistry.openNew) — no per-request artisign.json read, and this
-  // stays correct even for a project whose artisign.json is currently
-  // broken on disk.
-  const open = registry.list().map((handle) => ({ root: handle.root, name: handle.name }));
-
-  const config = await readGlobalConfig();
-  const recentCandidates = config.recentProjects ?? [];
-  const recentChecks = await Promise.all(recentCandidates.map((dir) => pathExists(dir)));
-  const recent = recentCandidates.filter((_dir, i) => recentChecks[i]);
+  // `handle.name` is cached and kept live by a watcher subscription (see ProjectRegistry.openNew) — no
+  // per-request artisign.json read. The folders set is shared with the workspace's repository detection.
+  const { open, recent } = await registry.listFolders();
 
   return { active: registry.activeProject ?? null, open, recent };
 }

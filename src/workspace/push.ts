@@ -1,6 +1,7 @@
 import { redactUserinfo } from "./redact.js";
 import { ToolError } from "../tools/types.js";
 import {
+  assertOriginSupported,
   defaultBranch,
   fetchRemote,
   git,
@@ -8,6 +9,7 @@ import {
   gitProbe,
   hasRef,
   listWorktrees,
+  redactedPushUrl,
   redactedUrl,
   resolveRepo,
   serialise,
@@ -18,12 +20,12 @@ import {
 import { openPushLog, writePushLog, type PushLogLine } from "./push-log.js";
 import type { PushBranchResult, WorkspaceCallContext, WorkspaceWarning } from "./types.js";
 
-type Track = { url: string | null; old: string | null; new: string | null; commits: number };
+type Track = { repo: string | null; url: string | null; old: string | null; new: string | null; commits: number };
 
 /** Every attempt appends exactly one line to the push log (ADR-015 §9); the log is opened first and a failure to open it stops the push. */
 export async function pushBranch(env: Env, input: { repo: string; branch: string }, ctx?: WorkspaceCallContext): Promise<PushBranchResult> {
   const handle = await openPushLog();
-  const track: Track = { url: null, old: null, new: null, commits: 0 };
+  const track: Track = { repo: null, url: null, old: null, new: null, commits: 0 };
   const line: Omit<PushLogLine, "result"> = {
     at: new Date().toISOString(),
     source: ctx?.source ?? "agent",
@@ -37,7 +39,7 @@ export async function pushBranch(env: Env, input: { repo: string; branch: string
   };
   let outcome: Pick<PushLogLine, "result" | "reason"> = { result: "failed" };
   try {
-    const result = await attempt(env, input, track);
+    const result = await attempt(env, input, track, ctx);
     outcome = { result: result.result };
     return result;
   } catch (err) {
@@ -46,18 +48,19 @@ export async function pushBranch(env: Env, input: { repo: string; branch: string
     outcome = { result: failed ? "failed" : "refused", ...(toolError?.reason ? { reason: toolError.reason } : {}) };
     throw err;
   } finally {
-    await writePushLog(handle, { ...line, url: track.url, old: track.old, new: track.new, commits: track.commits, ...outcome });
+    await writePushLog(handle, { ...line, repo: track.repo ?? line.repo, url: track.url, old: track.old, new: track.new, commits: track.commits, ...outcome });
   }
 }
 
-async function attempt(env: Env, input: { repo: string; branch: string }, track: Track): Promise<PushBranchResult> {
-  const repo = await resolveRepo(env, input.repo);
+async function attempt(env: Env, input: { repo: string; branch: string }, track: Track, ctx?: WorkspaceCallContext): Promise<PushBranchResult> {
+  const repo = await resolveRepo(env, input.repo, ctx);
+  track.repo = redactUserinfo(repo.name);
   const branch = input.branch;
   await validateBranch(env, branch);
-  return serialise(repo.dir, async () => {
+  return serialise(repo.key, async () => {
     const ref = `refs/heads/${branch}`;
     const remoteRef = `refs/remotes/origin/${branch}`;
-    track.url = await redactedUrl(env, repo.bare);
+    track.url = repo.external ? await redactedPushUrl(env, repo) : await redactedUrl(env, repo.bare);
     track.new = await hasRef(env, repo.bare, ref);
     track.old = await hasRef(env, repo.bare, remoteRef);
     if (track.new === null) throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" does not exist locally`, "branch_not_found");
@@ -65,7 +68,8 @@ async function attempt(env: Env, input: { repo: string; branch: string }, track:
       new ToolError("validation_failed", `"${redactUserinfo(branch)}" is a protected branch — create a new branch and push that`, "protected_branch");
     if (branch === "main" || branch === "master") throw protectedBranch();
 
-    await fetchRemote(env, repo.bare);
+    await assertOriginSupported(env, repo);
+    await fetchRemote(env, repo.bare, false, repo.external);
     track.old = await hasRef(env, repo.bare, remoteRef);
     const base = await defaultBranch(env, repo.bare);
     if (base === null) throw new ToolError("invalid_state", "the remote's default branch cannot be determined, so nothing is pushed", "default_branch_unknown");

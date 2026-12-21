@@ -1,11 +1,12 @@
 import { access, lstat, mkdir, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { ToolError } from "../tools/types.js";
 import { GitFailure, runGit } from "./git-run.js";
 import { redactUserinfo } from "./redact.js";
 import type { WorkspaceRoot } from "./root.js";
 import type { WorkspaceCallContext, WorkspaceProject, WorkspaceTestSeam } from "./types.js";
-import { validateRepoName } from "./url.js";
+import { detectExternals } from "./locate.js";
+import { validateCloneUrl, validateRepoName } from "./url.js";
 
 /** What one workspace service holds: the root resolved at creation and the test seam (empty in production). */
 export type Env = { root: WorkspaceRoot; seam: WorkspaceTestSeam };
@@ -99,7 +100,7 @@ export function transportFlags(env: Env): string[] {
 
 const queues = new Map<string, Promise<unknown>>();
 
-/** Runs `fn` after every earlier call under the same `key` (a repository folder) has settled; other keys run in parallel. */
+/** Runs `fn` after every earlier call under the same `key` (a repository folder, or the common git dir of an external one) has settled; other keys run in parallel. */
 export function serialise<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const previous = queues.get(key) ?? Promise.resolve();
   const next = previous.catch(() => undefined).then(fn);
@@ -119,10 +120,23 @@ export async function usableRoot(env: Env): Promise<string> {
   return realOrSelf(env.root.path);
 }
 
-export type Repo = { name: string; dir: string; bare: string };
+export type Repo = {
+  /** The id tools take and return as `repo`: the folder name, or the absolute identity path of an external repository. */
+  name: string;
+  /** The repository folder (workspace) or its identity path (external). */
+  dir: string;
+  /** The git cwd of every repository-level call: the bare directory, or the identity path of an external repository. */
+  bare: string;
+  /** The git directory holding refs and `FETCH_HEAD`. */
+  gitDir: string;
+  /** The per-repository queue key. */
+  key: string;
+  external: boolean;
+};
 
-/** A repository: a direct child of the root holding `.bare/HEAD`. */
-export async function resolveRepo(env: Env, name: string): Promise<Repo> {
+/** A repository: a direct child of the root holding `.bare/HEAD`, or (absolute `repo`) an external repository currently detected from the Folders set. */
+export async function resolveRepo(env: Env, name: string, ctx?: WorkspaceCallContext): Promise<Repo> {
+  if (isAbsolute(name)) return resolveExternal(env, name, ctx);
   validateRepoName(name);
   const root = await usableRoot(env);
   const dir = join(root, name);
@@ -131,7 +145,60 @@ export async function resolveRepo(env: Env, name: string): Promise<Repo> {
   if (!stat?.isDirectory() || !(await exists(join(bare, "HEAD")))) {
     throw new ToolError("not_found", `no repository "${redactUserinfo(name)}" in the workspace — call list_repos`, "repo_not_found");
   }
-  return { name, dir, bare };
+  return { name, dir, bare, gitDir: bare, key: dir, external: false };
+}
+
+/** The git common directory of a repository (real path); the queue key of an external one. */
+async function commonGitDir(env: Env, cwd: string): Promise<string> {
+  const out = await gitProbe(env, ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd });
+  return realOrSelf(out ? resolve(cwd, out) : cwd);
+}
+
+/** The `Repo` of a detected external repository. */
+export async function externalRepo(env: Env, id: string): Promise<Repo> {
+  const gitDir = await commonGitDir(env, id);
+  return { name: id, dir: id, bare: id, gitDir, key: gitDir, external: true };
+}
+
+async function resolveExternal(env: Env, name: string, ctx?: WorkspaceCallContext): Promise<Repo> {
+  await usableRoot(env);
+  const id = await realOrSelf(resolve(name));
+  const found = (await detectExternals(env, ctx)).find((e) => e.id === id);
+  if (!found) throw new ToolError("not_found", `no repository "${redactUserinfo(name)}" in the workspace — call list_repos`, "repo_not_found");
+  return externalRepo(env, found.id);
+}
+
+/** Every URL of `git remote get-url [--push] --all origin` (insteadOf rewrites applied), in git's order; `null` when the call fails or returns none. */
+async function originUrls(env: Env, repo: Repo, push: boolean): Promise<string[] | null> {
+  const out = await gitProbe(env, ["remote", "get-url", ...(push ? ["--push"] : []), "--all", "origin"], { cwd: repo.bare });
+  const urls = (out ?? "").split("\n").filter(Boolean);
+  return urls.length > 0 ? urls : null;
+}
+
+/** The push URLs of origin, redacted and space-separated in git's order (the push log's `url`); `null` when there is none. */
+export async function redactedPushUrl(env: Env, repo: Repo): Promise<string | null> {
+  const urls = await originUrls(env, repo, true);
+  return urls ? urls.map(redactUserinfo).join(" ") : null;
+}
+
+/**
+ * Before every network call on an external repository: both `get-url --all origin` and `get-url --push --all origin`
+ * must succeed with at least one URL, and every URL of both must pass the clone URL rules (ADR-016 §3).
+ */
+export async function assertOriginSupported(env: Env, repo: Repo): Promise<void> {
+  if (!repo.external) return;
+  const lists = [await originUrls(env, repo, false), await originUrls(env, repo, true)];
+  const refuse = (detail: string): never => {
+    throw new ToolError("invalid_state", `the repository's origin ${detail} — nothing was fetched or pushed`, "origin_unsupported");
+  };
+  if (lists[0] === null || lists[1] === null) refuse("is missing");
+  for (const url of lists.flat() as string[]) {
+    try {
+      validateCloneUrl(url, env.seam.allowLocalRemotes === true);
+    } catch {
+      refuse(`URL ${redactUserinfo(url)} is not an https or ssh URL without credentials`);
+    }
+  }
 }
 
 export type Worktree = { path: string; branch: string | null };
@@ -157,8 +224,10 @@ export async function defaultBranch(env: Env, bare: string): Promise<string | nu
 }
 
 /** `git fetch --prune --no-tags origin`, then `remote set-head origin --auto` (a failing set-head only leaves the old default in place). */
-export async function fetchRemote(env: Env, bare: string, clone = false): Promise<void> {
-  await git(env, [...transportFlags(env), "fetch", "--prune", "--no-tags", "--no-recurse-submodules", "origin"], { cwd: bare, clone });
+export async function fetchRemote(env: Env, bare: string, clone = false, explicitRefspec = false): Promise<void> {
+  // An external bare clone has no fetch refspec of its own; without one nothing lands in refs/remotes/origin.
+  const refspec = explicitRefspec ? ["+refs/heads/*:refs/remotes/origin/*"] : [];
+  await git(env, [...transportFlags(env), "fetch", "--prune", "--no-tags", "--no-recurse-submodules", "origin", ...refspec], { cwd: bare, clone });
   await gitProbe(env, [...transportFlags(env), "remote", "set-head", "origin", "--auto"], { cwd: bare });
 }
 

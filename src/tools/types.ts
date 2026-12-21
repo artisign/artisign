@@ -90,7 +90,8 @@ export type WarningKind =
   | "partial_result"
   // Workspace tools (ADR-015): a fetch that failed (the last known state is returned) and a worktree with changes that a push does not carry.
   | "fetch_failed"
-  | "uncommitted_changes";
+  | "uncommitted_changes"
+  | "external_unreadable";
 
 export type Warning = {
   kind: WarningKind;
@@ -150,6 +151,8 @@ export type ViewState = {
 export type ToolHandlerContext = {
   openProject?: (dir: string) => Promise<unknown>;
   listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
+  /** The Folders set (open project roots plus recent ones that still exist); the workspace uses it to detect external repositories (ADR-016 §2). */
+  listFolderRoots?: () => Promise<string[]>;
   viewState?: ViewState;
   source?: "agent" | "human";
   /** The connected MCP client's name — the default agent identity on comments (CHR-1254). */

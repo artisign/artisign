@@ -5,7 +5,12 @@ export type WorkspaceCallContext = {
   source?: "agent" | "human";
   clientName?: string;
   listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
+  /** The Folders set of the Open view: roots of open projects plus recent ones that still exist (ADR-016 §2). */
+  listFolderRoots?: () => Promise<string[]>;
 };
+
+/** Where a folder lies in git (ADR-016 §1): the repository (workspace name or external id), its checked-out branch and worktree. */
+export type LocatedRepo = { kind: "workspace" | "external"; repo: string; branch: string; worktree: string };
 
 /** Test-only seam of `createWorkspace`; never reachable through product config or environment. */
 export type WorkspaceTestSeam = {
@@ -21,7 +26,7 @@ export type WorkspaceTestSeam = {
   killGraceMs?: number;
 };
 
-export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" };
+export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" | "external_unreadable"; repo?: string };
 
 export type WorkspaceProject = { dir: string; project: string; open: boolean };
 
@@ -30,7 +35,11 @@ export type WorktreeSummary = { branch: string; path: string; dirty: boolean; ch
 export type BranchEntry = { branch: string; local: boolean; remote: boolean; ahead: number | null; behind: number | null; worktree: string | null };
 
 export type RepoEntry = {
+  /** The id every tool takes as `repo`: the folder name of a workspace repository, the absolute path of an external one. */
   repo: string;
+  kind: "workspace" | "external";
+  /** Display name; only external entries carry it (their `repo` is a path). */
+  name?: string;
   url: string | null;
   default_branch: string | null;
   last_fetched_at: string | null;
@@ -77,4 +86,6 @@ export type Workspace = {
   openBranch(input: { repo: string; branch: string; create?: boolean; base?: string }, ctx?: WorkspaceCallContext): Promise<OpenBranchResult>;
   commitBranch(input: { repo: string; branch: string; message: string }, ctx?: WorkspaceCallContext): Promise<CommitBranchResult>;
   pushBranch(input: { repo: string; branch: string }, ctx?: WorkspaceCallContext): Promise<PushBranchResult>;
+  /** Where a folder lies in git (ADR-016 §1); `null` when it is not in a usable repository. */
+  locate(dir: string): Promise<LocatedRepo | null>;
 };

@@ -112,13 +112,8 @@ describe("use case branch diff (ADR-016 §4)", () => {
     }
   });
 
-  // `:` and glob characters like `*` are invalid in Windows file names; brackets are valid there.
-  it.each([
-    { name: "glob characters (brackets)", files: ["pages/[id].tsx", "pages/i.tsx"], pick: "pages/[id].tsx", skip: false },
-    { name: "a leading colon", files: [":odd.txt", "o.txt"], pick: ":odd.txt", skip: WINDOWS },
-    { name: "a star", files: ["s*.txt", "sa.txt"], pick: "s*.txt", skip: WINDOWS },
-  ])("takes path literally: $name selects exactly one file", async ({ files, pick, skip }) => {
-    if (skip) return;
+  // `:` and `*` are invalid in Windows file names; brackets are valid there.
+  const literalPath = async (files: string[], pick: string): Promise<void> => {
     await mkdir(join(wt, "pages"), { recursive: true });
     for (const f of files) await writeFile(join(wt, f), "base\n");
     await ws.commitBranch({ repo: "library-app", branch, message: "files" });
@@ -127,7 +122,10 @@ describe("use case branch diff (ADR-016 §4)", () => {
     expect(res.uncommitted.map((e) => e.path)).toEqual([pick]);
     expect(res.uncommitted[0]!.patch).toContain(`+edited ${pick}`);
     for (const other of files.filter((f) => f !== pick)) expect(res.uncommitted[0]!.patch).not.toContain(other);
-  });
+  };
+  it("takes path literally: brackets select exactly one file", () => literalPath(["pages/[id].tsx", "pages/i.tsx"], "pages/[id].tsx"));
+  it.skipIf(WINDOWS)("takes path literally: a leading colon selects exactly one file", () => literalPath([":odd.txt", "o.txt"], ":odd.txt"));
+  it.skipIf(WINDOWS)("takes path literally: a star selects exactly one file", () => literalPath(["s*.txt", "sa.txt"], "s*.txt"));
 
   it("returns the patch of an LF file under core.autocrlf=true (git's CRLF warning on stderr is not a failure)", async () => {
     await writeFile(join(wt, "lf.txt"), "one\n");

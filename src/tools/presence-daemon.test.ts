@@ -1,7 +1,9 @@
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { startDaemon, type DaemonHandle } from "../daemon/start.js";
 import { createWorkspace } from "../workspace/index.js";
-import { createRemote, LOCAL_REMOTES, setupWorkspaceFixture, type WorkspaceFixture } from "../workspace/test-helpers.js";
+import { createRemote, git, LOCAL_REMOTES, setupWorkspaceFixture, type WorkspaceFixture } from "../workspace/test-helpers.js";
 import { toolKind } from "../mcp/activity.js";
 
 vi.setConfig({ testTimeout: 30_000 });
@@ -85,5 +87,71 @@ describe("agent presence over the daemon (ADR-016 §6)", () => {
     const event = JSON.parse(line.slice(6)) as { agents: { agent: { name: string }; repo: string }[] };
     expect(event.agents[0]).toMatchObject({ agent: { name: "ux" }, repo: "library-app" });
     expect(event.agents[0]).not.toHaveProperty("active");
+  });
+
+  type Seen = { agent?: { name?: string }; tool: string; ok: boolean; project: string | null; repo: string | null; branch: string | null };
+  const agentOf = async (name: string): Promise<Seen | undefined> => ((await api("list_repos", {})).agents as Seen[]).find((a) => a.agent?.name === name);
+  const as = (name: string): Record<string, string> => ({ "x-artisign-agent": name });
+
+  async function settled(name: string, want: (a: Seen) => boolean): Promise<Seen> {
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const seen = await agentOf(name);
+      if (seen && want(seen)) return seen;
+      if (Date.now() > deadline) throw new Error(`presence of ${name} never settled: ${JSON.stringify(seen)}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  }
+
+  it("puts an agent where the workspace tools say (ADR-016 §6 location table)", async () => {
+    const cloned = await mcp("clone_repo", { url: remoteUrl }, as("cloner"));
+    expect(await agentOf("cloner")).toMatchObject({ tool: "clone_repo", ok: true, repo: "library-app", branch: cloned.worktree && (cloned.worktree as { branch: string }).branch, project: null });
+
+    const opened = await mcp("open_branch", { repo: "library-app", branch: "feature-a", create: true }, as("opener"));
+    expect(opened.created_branch).toBe(true);
+    expect(await agentOf("opener")).toMatchObject({ tool: "open_branch", repo: "library-app", branch: "feature-a", project: null });
+
+    await writeFile(join(opened.path as string, "note.txt"), "x\n");
+    const committed = await mcp("commit_branch", { repo: "library-app", branch: "feature-a", message: "note" }, as("committer"));
+    expect(committed.sha).toBeTruthy();
+    expect(await agentOf("committer")).toMatchObject({ tool: "commit_branch", repo: "library-app", branch: "feature-a", project: null });
+
+    const pushed = await mcp("push_branch", { repo: "library-app", branch: "feature-a" }, as("pusher"));
+    expect(pushed.result, JSON.stringify(pushed)).toBe("pushed");
+    expect(await agentOf("pusher")).toMatchObject({ tool: "push_branch", ok: true, repo: "library-app", branch: "feature-a", project: null });
+
+    // A failed call refreshes the call but keeps the place.
+    await mcp("push_branch", { repo: "library-app", branch: "main" }, as("pusher"));
+    expect(await agentOf("pusher")).toMatchObject({ tool: "push_branch", ok: false, repo: "library-app", branch: "feature-a" });
+  });
+
+  it("resolves the project of a call to its repository through the real resolver and locate", async () => {
+    const base = dirname(fx.home);
+    const worktree = ((await mcp("clone_repo", { url: remoteUrl }, as("setup"))).worktree as { path: string }).path;
+
+    const inWorkspace = join(worktree, "scratch-design");
+    const external = join(base, "external", "design");
+    const plain = join(base, "plain", "design");
+    git(base, "init", "-q", "-b", "trunk", join(base, "external"));
+    for (const dir of [inWorkspace, external, plain]) {
+      await mkdir(dir, { recursive: true });
+      expect(await mcp("init_project", { dir, name: "p", seed: { kind: "empty" } }, as("setup"))).toHaveProperty("root");
+    }
+    await rm(join(plain, ".git"), { recursive: true, force: true }); // init_project made it a repository of its own
+    git(join(base, "external"), "add", "-A");
+    git(join(base, "external"), "commit", "-q", "-m", "init");
+
+    await mcp("get_project", { project: inWorkspace, view: "summary" }, as("in-workspace"));
+    expect(await settled("in-workspace", (a) => a.repo !== null)).toMatchObject({ ok: true, project: inWorkspace, repo: "library-app", branch: "main" });
+
+    await mcp("get_project", { project: external, view: "summary" }, as("in-external"));
+    const ext = await settled("in-external", (a) => a.repo !== null);
+    expect(ext).toMatchObject({ project: external, branch: "trunk" });
+    expect(ext.repo).toMatch(/external$/);
+
+    // Start in a repository so that "outside git" is visible as a change.
+    await mcp("open_branch", { repo: "library-app", branch: "main" }, as("in-plain"));
+    await mcp("get_project", { project: plain, view: "summary" }, as("in-plain"));
+    expect(await settled("in-plain", (a) => a.project === plain && a.repo === null)).toMatchObject({ ok: true, branch: null });
   });
 });

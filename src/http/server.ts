@@ -271,6 +271,8 @@ export type HttpServer = {
   server: Server;
   /** For the `/api/about` handler: `{ version, ...updateChecker.status() }`. */
   updateChecker: UpdateChecker;
+  /** The daemon's agent presence; the daemon closes it first on shutdown (it waits for locates running git inside project folders). */
+  presence: PresenceRegistry;
 };
 
 /**
@@ -443,7 +445,5 @@ export function createServer(
     servePreviewFile(url.pathname, res);
   });
 
-  server.on("close", () => presence.close());
-
-  return { server, updateChecker };
+  return { server, updateChecker, presence };
 }

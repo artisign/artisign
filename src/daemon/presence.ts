@@ -48,8 +48,8 @@ export function agentKey(identity: AgentIdentity | undefined): string {
 export type PresenceRegistry = PresenceSink & {
   /** Live entries (expired ones dropped), most recent first; `active` set when `withActive`. */
   snapshot: (withActive: boolean) => AgentPresence[];
-  /** Cancels the pending broadcast. */
-  close: () => void;
+  /** Cancels the pending broadcast and waits for locates in flight (they run git inside project folders); nothing new starts afterwards. */
+  close: () => Promise<void>;
 };
 
 export type PresenceOptions = {
@@ -66,7 +66,7 @@ export function createPresenceRegistry(options: PresenceOptions = {}): PresenceR
   const now = options.now ?? Date.now;
   const entries = new Map<string, AgentPresence>();
   const located = new Map<string, { at: number; value: { repo: string; branch: string } | null }>();
-  const inflight = new Set<string>();
+  const inflight = new Map<string, Promise<void>>();
   let timer: NodeJS.Timeout | undefined;
   let lastEmit = Number.NEGATIVE_INFINITY;
   let closed = false;
@@ -121,23 +121,26 @@ export function createPresenceRegistry(options: PresenceOptions = {}): PresenceR
   }
 
   /** Runs after the response, on a cache miss: the entry keeps its previous repo and branch until this settles; a throw keeps them for good. */
-  function resolveLocation(key: string, root: string): void {
-    if (!options.locate || inflight.has(root)) return;
-    inflight.add(root);
-    options
+  function resolveLocation(root: string): void {
+    if (!options.locate || closed || inflight.has(root)) return;
+    const run = options
       .locate(root)
       .then((found) => {
         const value = found ? { repo: found.repo, branch: found.branch } : null;
         remember(root, value);
-        const entry = entries.get(key);
-        if (entry && entry.project === root) {
+        // Every agent that came to this root while the locate ran gets the result, not only the one that started it.
+        let changed = false;
+        for (const entry of entries.values()) {
+          if (entry.project !== root) continue;
           entry.repo = value?.repo ?? null;
           entry.branch = value?.branch ?? null;
-          schedule();
+          changed = true;
         }
+        if (changed) schedule();
       })
       .catch(() => undefined)
       .finally(() => inflight.delete(root));
+    inflight.set(root, run);
   }
 
   function record(identity: AgentIdentity | undefined, call: PresenceCall): void {
@@ -172,7 +175,7 @@ export function createPresenceRegistry(options: PresenceOptions = {}): PresenceR
           entry.repo = hit.value?.repo ?? null;
           entry.branch = hit.value?.branch ?? null;
         } else {
-          resolveLocation(key, place.root);
+          resolveLocation(place.root);
         }
       }
       purge();
@@ -182,10 +185,11 @@ export function createPresenceRegistry(options: PresenceOptions = {}): PresenceR
     }
   }
 
-  function close(): void {
+  async function close(): Promise<void> {
     closed = true;
     if (timer) clearTimeout(timer);
     timer = undefined;
+    await Promise.all(inflight.values());
   }
 
   return { record, snapshot, close };

@@ -94,6 +94,30 @@ describe("presence registry (ADR-016 §6)", () => {
     expect(reg.snapshot(false)[0]).toMatchObject({ project: "/plain", repo: null, branch: null });
   });
 
+  it("gives every agent that came to the root during a locate its result, and waits for the locate on close", async () => {
+    let release!: (value: LocatedRepo) => void;
+    const locate = vi.fn(() => new Promise<LocatedRepo>((resolve) => (release = resolve)));
+    const reg = createPresenceRegistry({ now, locate });
+    reg.record({ name: "first" }, { ...call(), place: { kind: "project", root: "/w/lib/design" } });
+    reg.record({ name: "second" }, { ...call(), place: { kind: "project", root: "/w/lib/design" } });
+    expect(locate).toHaveBeenCalledTimes(1);
+    let closed = false;
+    const closing = reg.close().then(() => (closed = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(closed).toBe(false);
+    release(found("lib", "feature"));
+    await closing;
+    expect(reg.snapshot(false).map((a) => [a.agent?.name, a.repo, a.branch]).sort()).toEqual([["first", "lib", "feature"], ["second", "lib", "feature"]]);
+  });
+
+  it("starts no locate after close", async () => {
+    const locate = vi.fn(async () => found("lib", "x"));
+    const reg = createPresenceRegistry({ now, locate });
+    await reg.close();
+    reg.record({ name: "a" }, { ...call(), place: { kind: "project", root: "/x" } });
+    expect(locate).not.toHaveBeenCalled();
+  });
+
   it("keeps the previous repo and branch when locate throws", async () => {
     const reg = createPresenceRegistry({ now, locate: async () => Promise.reject(new Error("timeout")) });
     reg.record({ name: "a" }, { ...call("open_branch"), place: { kind: "repo", repo: "lib", branch: "main" } });
@@ -127,6 +151,6 @@ describe("presence registry (ADR-016 §6)", () => {
     expect(sent[1]![0]).not.toHaveProperty("active");
     await vi.advanceTimersByTimeAsync(5_000);
     expect(sent).toHaveLength(2);
-    reg.close();
+    await reg.close();
   });
 });

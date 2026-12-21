@@ -96,8 +96,9 @@ function capPatch(raw: string, stoppedByCap: boolean): { patch: string; patch_tr
 async function withPatch(env: Env, cwd: string, entry: DiffEntry, range: string[]): Promise<DiffEntry> {
   const read = async (args: string[], okCodes?: number[]): Promise<{ stdout: string; truncated: boolean }> => {
     const result = await gitCapped(env, args, { cwd, maxStdoutBytes: PATCH_CAP + 1, okCodes });
-    // Exit 1 is "differences" only for --no-index; anything on stderr is a real failure.
-    if (result.stderr.trim() !== "") throw new ToolError("git_error", redactUserinfo(result.stderr.trim().split("\n")[0]!), "git_failed");
+    // Exit 1 is "differences" only for --no-index, and only without an error:/fatal: line; warnings (autocrlf) are ignored.
+    const failure = result.stderr.split("\n").find((line) => /^(error|fatal):/.test(line));
+    if (failure !== undefined) throw new ToolError("git_error", redactUserinfo(failure), "git_failed");
     return result;
   };
   if (entry.directory) return { ...entry, patch: null };

@@ -126,6 +126,16 @@ describe("use case branch diff (ADR-016 §4)", () => {
     }
   });
 
+  it("returns the patch of an LF file under core.autocrlf=true (git's CRLF warning on stderr is not a failure)", async () => {
+    await writeFile(join(wt, "lf.txt"), "one\n");
+    await ws.commitBranch({ repo: "library-app", branch, message: "lf" });
+    git(wt, "config", "core.autocrlf", "true");
+    await writeFile(join(wt, "lf.txt"), "one\ntwo\n");
+    await writeFile(join(wt, "fresh-lf.txt"), "a\nb\n");
+    expect((await diff("lf.txt")).uncommitted[0]!.patch).toContain("+two");
+    expect((await diff("fresh-lf.txt")).uncommitted[0]!.patch).toContain("+a");
+  });
+
   it("lists an untracked nested repository as a directory entry with no patch, not a silent empty diff", async () => {
     const sub = join(wt, "sub");
     await mkdir(sub);

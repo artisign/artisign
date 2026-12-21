@@ -1,4 +1,5 @@
 import type { ServerResponse } from "node:http";
+import type { AgentPresence } from "../daemon/presence.js";
 import type { Store, ChangeCategory } from "../store/index.js";
 import type { ActivityEvent } from "../mcp/activity.js";
 import type { BoardState } from "../daemon/board-state.js";
@@ -27,7 +28,8 @@ export type BoardStateSseEvent = { type: "board_state"; filter: string | null; p
 export type LifecycleSseEvent =
   | { type: "project-switched"; root: string }
   | { type: "project-opened"; root: string }
-  | { type: "project-closed"; root: string };
+  | { type: "project-closed"; root: string }
+  | { type: "agents"; agents: AgentPresence[] };
 
 export type SseEvent = ChangeSseEvent | LifecycleSseEvent | ActivitySseEvent | BoardStateSseEvent;
 
@@ -199,6 +201,8 @@ export function createSseHub(store: Store): SseHub {
 }
 
 export type LifecycleHub = {
+  /** Whether any `/events` connection is registered. */
+  hasClients: () => boolean;
   /** Registers an already-open `/events` connection for daemon-wide lifecycle events. Returns the unregister function. */
   addClient: (res: ServerResponse) => () => void;
   broadcast: (event: LifecycleSseEvent) => void;
@@ -231,7 +235,7 @@ export function createLifecycleHub(): LifecycleHub {
     clients.endAll();
   }
 
-  return { addClient: clients.add, broadcast, close };
+  return { addClient: clients.add, hasClients: () => clients.size() > 0, broadcast, close };
 }
 
 /**

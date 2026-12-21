@@ -4,7 +4,8 @@ import { z } from "zod";
 import type { Store } from "../store/index.js";
 import { TOOLS, ToolError, type ToolHandlerContext } from "../tools/index.js";
 import { INSTRUCTIONS } from "./instructions.js";
-import { deriveActivityEvent, type ActivitySink } from "./activity.js";
+import { deriveActivityEvent, toolKind, type ActivitySink } from "./activity.js";
+import type { PresenceCall, PresencePlace, PresenceSink } from "../daemon/presence.js";
 import { changedPanes, snapshotForPanes, type PaneSnapshot } from "./use-case-panes.js";
 import { eventAgent, identityName, type AgentIdentity } from "./agent-identity.js";
 
@@ -28,7 +29,7 @@ function isImageResult(value: unknown): value is ImageResult {
 }
 
 /** What a named `project` resolves to for one call: its store, the context built over it, and its activity hub. */
-export type ResolvedProject = { store: Store; ctx: ToolHandlerContext; activity: ActivitySink };
+export type ResolvedProject = { store: Store; ctx: ToolHandlerContext; activity: ActivitySink; root: string };
 
 /**
  * Resolves a tool call's required `project` input (a known project's name or
@@ -62,6 +63,49 @@ function emitActivity(
   try {
     const agent = eventAgent(identity);
     activity.broadcastActivity({ ...deriveActivityEvent(tool, input, ok, result, panes), ...(agent ? { agent } : {}) });
+  } catch (err) {
+    console.error(err instanceof Error ? err.message : err);
+  }
+}
+
+/** Reads `{repo}` out of a workspace tool's result; undefined when the result carries none. */
+function resultRepo(result: unknown, pick: (r: Record<string, unknown>) => unknown = (r) => r.repo): string | undefined {
+  const value = result && typeof result === "object" ? pick(result as Record<string, unknown>) : undefined;
+  return typeof value === "string" ? value : undefined;
+}
+
+/** Where a successful call puts its agent (ADR-016 §6): the resolved project, or the repository a workspace tool names. */
+function presencePlace(tool: string, input: Record<string, unknown>, result: unknown, projectRoot: string | undefined): PresencePlace | undefined {
+  if (projectRoot !== undefined) return { kind: "project", root: projectRoot };
+  const branchInput = typeof input.branch === "string" ? input.branch : null;
+  switch (tool) {
+    case "list_repos": {
+      if (input.repo === undefined) return undefined;
+      const repo = resultRepo(result, (r) => (Array.isArray(r.repos) ? (r.repos[0] as Record<string, unknown> | undefined)?.repo : undefined));
+      return repo ? { kind: "repo", repo, branch: null } : undefined;
+    }
+    case "open_branch":
+    case "commit_branch":
+    case "push_branch":
+    case "get_branch_diff": {
+      const repo = resultRepo(result);
+      return repo ? { kind: "repo", repo, branch: branchInput } : undefined;
+    }
+    case "clone_repo": {
+      const repo = resultRepo(result);
+      const branch = resultRepo(result, (r) => (r.worktree as Record<string, unknown> | undefined)?.branch);
+      return repo ? { kind: "repo", repo, branch: branch ?? null } : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/** Records one call into the daemon's presence registry; never alters the response (the registry swallows its own failures). */
+function recordPresence(presence: PresenceSink | undefined, identity: AgentIdentity | undefined, call: PresenceCall): void {
+  if (!presence) return;
+  try {
+    presence.record(identity, call);
   } catch (err) {
     console.error(err instanceof Error ? err.message : err);
   }
@@ -101,6 +145,7 @@ export function createMcpServer(
   activity?: ActivitySink,
   resolveProject?: ProjectResolver,
   identity?: AgentIdentity,
+  presence?: PresenceSink,
 ): McpServer {
   const server = new McpServer(SERVER_INFO, { instructions: INSTRUCTIONS });
 
@@ -117,10 +162,11 @@ export function createMcpServer(
         let callActivity = activity;
         let input = rawInput;
         let before: PaneSnapshot | null = null;
+        let projectRoot: string | undefined;
         try {
           if (named) {
             const { project, ...rest } = rawInput;
-            ({ store: callStore, ctx: callCtx, activity: callActivity } = await resolveProject(project as string | undefined));
+            ({ store: callStore, ctx: callCtx, activity: callActivity, root: projectRoot } = await resolveProject(project as string | undefined));
             input = rest;
           }
           if (!callStore && toolDef.requiresProject !== false) {
@@ -152,6 +198,7 @@ export function createMcpServer(
           // A failed call names no pane; a failure of the comparison leaves the event without panes, never the response different.
           const panes = ok && before && callStore ? await changedPanes(callStore, before, toolDef.name, input).catch(() => []) : [];
           emitActivity(callActivity, toolDef.name, input, ok, result, identity, panes);
+          recordPresence(presence, identity, { tool: toolDef.name, kind: toolKind(toolDef.name, input), ok, ...(ok ? { place: presencePlace(toolDef.name, input, result, projectRoot) } : {}) });
         }
       },
     );

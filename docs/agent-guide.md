@@ -48,6 +48,8 @@ When the design lives in a repository, work in a worktree of its own branch, nev
 
 **External repositories.** A git checkout outside the workspace that holds an open or recent project shows up in `list_repos` as `kind: "external"`: its `repo` is an absolute path (use it as the `repo` input as is), `name` is only for display. Only repositories `list_repos` currently shows are accepted. Here `list_repos {repo, fetch: true}`, `commit_branch` (the branch must be checked out in a worktree; it commits only the changes inside the worktree's Artisign project folders and leaves everything else untouched, even what the human staged) and `push_branch` work with the same rules as above; `open_branch` is refused with `external_repo` — check the branch out with git. Fetch and push need every fetch and push URL of `origin` (after `pushurl` and `insteadOf`) to be an https (no credentials) or ssh URL, else `origin_unsupported`. An unreadable external repository is left out of `list_repos` with an `external_unreadable` warning.
 
+**Who is where.** `list_repos` also returns `agents`: the agents that called artisign over MCP in the last 30 minutes, with the repository, branch and project of their latest successful call and `active: true` within 60 seconds of it. Set `ARTISIGN_AGENT` so yours shows by name; callers without an identity appear as one shared entry. Shell-only agents are not visible.
+
 `push_branch` refuses the default branch, `main`, `master`, non-fast-forward pushes and commits that touch `.github/`; it never forces. A refusal carries a `reason` (`protected_branch`, `non_fast_forward`, `github_changes`): create a new branch or ask the human instead of working around it. Ask the user for the branch name before creating one.
 
 ### Who is calling

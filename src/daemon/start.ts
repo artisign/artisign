@@ -1,5 +1,6 @@
 import type { Server } from "node:http";
 import { createServer } from "../http/server.js";
+import type { PresenceRegistry } from "./presence.js";
 import { createWorkspace, type Workspace } from "../workspace/index.js";
 import { findRunningDaemon, writeLock, removeLock } from "./lock.js";
 import { readGlobalConfig } from "./global-config.js";
@@ -71,6 +72,7 @@ export async function startDaemon(opts: StartDaemonOptions = {}): Promise<Daemon
   // forever with no `stop()` handle for the caller to release it through.
   const registry = new ProjectRegistry();
   let server: Server | undefined;
+  let presence: PresenceRegistry | undefined;
   const updateChecker = opts.updateChecker ?? createUpdateChecker();
   // Resolved once: a changed workspace setting needs a restart.
   const workspace = opts.workspace ?? (await createWorkspace());
@@ -86,8 +88,9 @@ export async function startDaemon(opts: StartDaemonOptions = {}): Promise<Daemon
     // work in bootstrap mode. Projects still open
     // sequentially, in `opts.projects` order, so `activeProject` (the first
     // one) stays deterministic.
-    ({ server } = createServer(registry, updateChecker, shutdownControl, workspace));
+    ({ server, presence } = createServer(registry, updateChecker, shutdownControl, workspace));
     const boundServer = server;
+    const boundPresence = presence;
 
     const boundPort = await new Promise<number>((res, reject) => {
       boundServer.once("error", reject);
@@ -125,6 +128,7 @@ export async function startDaemon(opts: StartDaemonOptions = {}): Promise<Daemon
       if (stopped) return;
       stopped = true;
       updateChecker.stop();
+      await boundPresence.close();
       // Must happen before server.close(): an open SSE connection (e.g. a
       // preview tab left open) never ends on its own, and server.close()'s
       // callback waits for every connection to end — otherwise this hangs
@@ -144,6 +148,7 @@ export async function startDaemon(opts: StartDaemonOptions = {}): Promise<Daemon
     return { port: boundPort, registry, stop };
   } catch (err) {
     updateChecker.stop();
+    await presence?.close();
     await registry.closeAll();
     registry.lifecycle.close();
     const openedServer = server;

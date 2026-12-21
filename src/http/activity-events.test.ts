@@ -148,6 +148,8 @@ describe("CHR-630 activity SSE events", () => {
         await otherReader.cancel().catch(() => {});
       }
     } finally {
+      // The MCP call above starts a background locate (git inside `other`); stop() waits for it (the afterEach stop() is then a no-op).
+      await daemon.stop();
       await rm(other, { recursive: true, force: true });
     }
   });

@@ -120,6 +120,10 @@ describe("agent presence over the daemon (ADR-016 §6)", () => {
     expect(pushed.result, JSON.stringify(pushed)).toBe("pushed");
     expect(await agentOf("pusher")).toMatchObject({ tool: "push_branch", ok: true, repo: "library-app", branch: "feature-a", project: null });
 
+    const diffed = await mcp("get_branch_diff", { repo: "library-app", branch: "feature-a" }, as("differ"));
+    expect(diffed.repo, JSON.stringify(diffed)).toBe("library-app");
+    expect(await agentOf("differ")).toMatchObject({ tool: "get_branch_diff", kind: "read", ok: true, repo: "library-app", branch: "feature-a", project: null });
+
     // A failed call refreshes the call but keeps the place.
     await mcp("push_branch", { repo: "library-app", branch: "main" }, as("pusher"));
     expect(await agentOf("pusher")).toMatchObject({ tool: "push_branch", ok: false, repo: "library-app", branch: "feature-a" });

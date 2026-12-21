@@ -1,0 +1,10 @@
+{
+  "notes": "An external repository selected (`kind: external` in `list_repos`): a git checkout outside the workspace folder that holds an open or recent artisign project. It is detected automatically and listed under **Repositories** after the workspace repos, with the `source` icon (icon slot of `ws-repo-row`) and meta \"checked-out branch · path\" (`~` for the home folder). Identity in every call is its absolute `path`; `name` is the folder name and may repeat, so the path always shows. Its project folders no longer appear under Folders.\n\n**Branch column.** Header: name + origin URL + chip \"Your checkout\" (title explains it). No **New branch…** (`open_branch` refuses `external_repo`). Groups: **Checked out in <path>** (the one checked-out branch, `selected`/default rows, with changes and ahead counts) and **Not checked out** (local `local` rows with ahead/behind, origin-only `remote` rows). Footer hint: check out with git.\n\n**Detail.** State \"Checked out in your own folder\", path, facts as in the workspace, actions **Review changes** (→ changes mode for this checkout), **Commit changes…** (→ `workspace-commit-dialog-external`), **Push N commits…** (→ `push_branch`; refusals as in the workspace + `workspace-push-dialog-origin`). Hint: only the project folders are committed. Projects list as in a worktree.\n\n**Fetch.** Refresh calls `list_repos {repo: path, fetch: true}`; `origin_unsupported` → fetch-failed bar with \"artisign can't fetch from this origin\" (same copy as the push dialog). `external_unreadable` warning in `list_repos` → row with `warning` variant and meta \"can't read this checkout\".\n\n**Never here:** Clone, New branch, Open branch, removing the checkout.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

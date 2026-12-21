@@ -1,0 +1,10 @@
+{
+  "notes": "A branch with no uncommitted changes and nothing ahead of origin (here `main`, 3 behind). **Review changes**, **Commit** and **Push** are not shown; a quiet tray says \"Nothing to review\". If only one side is empty, show Review changes anyway (the list then has one section). No agent is in this branch, so the agents tray is absent. `main` uses the `selected` row variant here; the builder keeps the trunk node and the \"default\" chip on the selected default branch (trunk look + selected background).",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

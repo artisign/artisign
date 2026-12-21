@@ -1,0 +1,10 @@
+{
+  "notes": "No agent in the presence registry (`list_repos.agents` empty, no SSE `agents` entry). No avatar on any repo, folder or branch row, no agents tray in the detail. The **Agents** section stays (count \"None\") with one line telling where agents appear. It updates live when the first agent calls a tool.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

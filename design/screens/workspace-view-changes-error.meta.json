@@ -1,0 +1,10 @@
+{
+  "notes": "`get_branch_diff` failed. `inline-notice#error` in the changes column, announced once (`role=alert` on the container), plus **Try again** (→ loading) and **Back to branches**. Messages per reason:\n- `worktree_not_found` (shown): \"The branch folder is gone: <path> no longer exists. Open the branch again to get a fresh folder.\" Back to branches reloads `list_repos`.\n- `empty_repository`: \"This repository has no commits yet, so there is nothing to compare.\" No Try again.\n- `file_not_changed` (only when a file was selected and changed back meanwhile): no full error — reload the list and select the next file, with the notice \"loan-reminder.html has no changes any more.\" in the diff area.\n- `git_error` / anything else: \"git couldn't read the changes\" + git's first line in `code`.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

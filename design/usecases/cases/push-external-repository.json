@@ -49,7 +49,7 @@
       "actor": "founder-fin",
       "action": "Chooses Push on the checked-out branch of cafe-website",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-external",
         "node": "btn-push"
       }
     },
@@ -61,7 +61,7 @@
         "screen": "workspace-push-dialog",
         "node": "push-target"
       },
-      "note": "A checkout without an acceptable origin is refused (origin_unsupported) before any network call."
+      "note": "A checkout without an acceptable origin is refused (origin_unsupported) before any network call; the dialog then shows workspace-push-dialog-origin (push-refused)."
     },
     {
       "id": "push",
@@ -237,7 +237,11 @@
         {
           "id": "warn-uncommitted",
           "actor": "system",
-          "action": "Pushes the commits and warns that uncommitted changes stay in the checkout and were not pushed"
+          "action": "Pushes the commits and warns that uncommitted changes stay in the checkout and were not pushed",
+          "target": {
+            "screen": "workspace-push-dialog-pushed",
+            "node": "push-dirty"
+          }
         }
       ],
       "rejoin": "log-push"

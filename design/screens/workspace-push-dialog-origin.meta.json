@@ -1,0 +1,11 @@
+{
+  "notes": "`push_branch` refused with `origin_unsupported` (invalid_state): an effective origin URL (fetch or push address) is not ssh://, https:// or scp-like git@host:path — e.g. a local path, file://, ext::. Checked before any network call. Error notice names the offending address in `code` and says to push from a terminal or repoint origin. Only **Close**. Same reason on fetch shows in the fetch bar of `workspace-view-external`. The other refusals (`protected_branch`, `github_changes`, `non_fast_forward`) use the existing push dialog states for external checkouts too.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-push-dialog",
+  "variant_kind": "step"
+}

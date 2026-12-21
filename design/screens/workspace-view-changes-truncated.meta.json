@@ -1,0 +1,10 @@
+{
+  "notes": "Changes mode with a cut diff: `patch_truncated:true` (patch larger than 64 KiB, cut at a line end by the backend). Render the lines that came, then `inline-notice#warning` \"Only the first 64 KiB of this diff are shown\" with the total line count from the list entry and the hint to use `git diff`. The selected file here is in the **Committed, not on origin** section, so the header says so (icon `cloud_upload`).",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

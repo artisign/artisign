@@ -1,0 +1,11 @@
+{
+  "notes": "External checkout where only files outside the project folders changed (`changes_inside_artisign_projects = 0`, outside > 0). Known before committing from the split list, so the dialog opens directly in this state: info notice \"Nothing to commit in the project folders\", the not-included list, and only **Close**. No commit is made, no message field.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-commit-dialog-external",
+  "variant_kind": "step"
+}

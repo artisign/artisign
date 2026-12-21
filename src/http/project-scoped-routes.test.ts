@@ -285,6 +285,9 @@ describe("project-scoped /mcp and UI routes", () => {
     expect(secondRes.status).toBe(200);
     expect(secondRes.json.error).toBeUndefined();
 
+    // The call above starts a background locate (git inside `fresh`); stop() waits for it, so the folder is free to go (Windows holds the cwd).
+    // The afterEach stop() that follows is a no-op.
+    await daemon.stop();
     await rm(fresh, { recursive: true, force: true });
   });
 

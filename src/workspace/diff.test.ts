@@ -112,18 +112,21 @@ describe("use case branch diff (ADR-016 §4)", () => {
     }
   });
 
-  it("takes path literally: glob characters and a leading colon select exactly one file", async () => {
-    await mkdir(join(wt, "pages"));
-    for (const f of ["pages/[id].tsx", "pages/i.tsx", ":odd.txt", "o.txt"]) await writeFile(join(wt, f), "base\n");
+  // `:` and glob characters like `*` are invalid in Windows file names; brackets are valid there.
+  it.each([
+    { name: "glob characters (brackets)", files: ["pages/[id].tsx", "pages/i.tsx"], pick: "pages/[id].tsx", skip: false },
+    { name: "a leading colon", files: [":odd.txt", "o.txt"], pick: ":odd.txt", skip: WINDOWS },
+    { name: "a star", files: ["s*.txt", "sa.txt"], pick: "s*.txt", skip: WINDOWS },
+  ])("takes path literally: $name selects exactly one file", async ({ files, pick, skip }) => {
+    if (skip) return;
+    await mkdir(join(wt, "pages"), { recursive: true });
+    for (const f of files) await writeFile(join(wt, f), "base\n");
     await ws.commitBranch({ repo: "library-app", branch, message: "files" });
-    for (const f of ["pages/[id].tsx", "pages/i.tsx", ":odd.txt", "o.txt"]) await writeFile(join(wt, f), `edited ${f}\n`);
-    for (const f of ["pages/[id].tsx", ":odd.txt"]) {
-      const res = await diff(f);
-      expect(res.uncommitted.map((e) => e.path)).toEqual([f]);
-      expect(res.uncommitted[0]!.patch).toContain(`+edited ${f}`);
-      expect(res.uncommitted[0]!.patch).not.toContain("pages/i.tsx");
-      expect(res.uncommitted[0]!.patch).not.toContain("o.txt");
-    }
+    for (const f of files) await writeFile(join(wt, f), `edited ${f}\n`);
+    const res = await diff(pick);
+    expect(res.uncommitted.map((e) => e.path)).toEqual([pick]);
+    expect(res.uncommitted[0]!.patch).toContain(`+edited ${pick}`);
+    for (const other of files.filter((f) => f !== pick)) expect(res.uncommitted[0]!.patch).not.toContain(other);
   });
 
   it("returns the patch of an LF file under core.autocrlf=true (git's CRLF warning on stderr is not a failure)", async () => {

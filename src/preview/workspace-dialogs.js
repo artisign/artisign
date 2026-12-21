@@ -4,12 +4,14 @@ import { h, icon, fill } from "./usecases-dom.js";
 import { createModal } from "./float-dialog.js";
 import { callTool } from "./workspace-api.js";
 import { branchFolder, branchProblem, cloneFolderName, cloneProblem, commitProblem, pushProblem } from "./workspace-data.js";
+import { diffProblem, projectFoldersText, splitForCommit } from "./workspace-diff.js";
+import { countsEl, pathEl, statusChip } from "./workspace-file-dom.js";
 
-const NOTICE_ICONS = { error: "error", warning: "warning", success: "check_circle" };
+const NOTICE_ICONS = { error: "error", warning: "warning", success: "check_circle", info: "info" };
 
 /**
  * An inline notice (design `inline-notice`).
- * @param {"error" | "warning" | "success"} variant
+ * @param {"error" | "warning" | "success" | "info"} variant
  * @param {string} title
  * @param {string} [text]
  * @param {HTMLElement[]} [actions]
@@ -221,20 +223,40 @@ function summary(rows) {
   return h("dl", { class: "ws-summary" }, rows.map(([label, ...values]) => h("div", { class: "ws-summary-row" }, h("dt", null, label), h("dd", null, values))));
 }
 
+/** The files of one side of the external commit: static rows, same look as the changes list. */
+function fileRows(entries, { muted = false } = {}) {
+  return h("ul", { class: `ws-commit-files${muted ? " is-muted" : ""}` }, entries.map((e) => h("li", { class: "ws-file-row is-static" }, statusChip(e.status), pathEl(e), countsEl(e))));
+}
+
+const fileCount = (n) => `${n.toLocaleString("en-US")} ${n === 1 ? "file" : "files"}`;
+
+/** "src/menu.js, README.md", with the rest counted when there are many. */
+function nameList(entries) {
+  const names = entries.slice(0, 3).map((e) => e.path);
+  return entries.length > 3 ? `${names.join(", ")} and ${entries.length - 3} more` : names.join(", ");
+}
+
 function createCommit(cb) {
   const s = shell("ws-commit-dialog", "Commit changes", "Commits every change in this branch's folder.");
   const message = h("textarea", { class: "text-field-input ws-textarea", rows: "3", placeholder: "Describe what changed", autofocus: true });
   const messageField = field("Commit message", message, "");
   const slot = h("div", { class: "ws-dialog-slot" });
   const info = h("div");
-  s.body.append(info, messageField.el, slot);
-  const commit = button("Commit", { confirm: true, disabled: true }, () => void run());
+  const scope = h("div", { class: "ws-commit-scope" });
+  s.body.append(info, scope, messageField.el, slot);
+  const commit = button("Commit", { confirm: true, disabled: true }, () => (afterCommit ? afterCommit() : void run()));
   const cancel = button("Cancel", {}, () => s.modal.hide());
   s.foot.append(cancel, commit);
+  /** @type {any} */
   let ctx = { repo: "", branch: "", changes: 0, ahead: 0 };
   let busy = false;
+  let loading = false;
+  let included = 0;
+  /** @type {any[]} */ let outside = [];
+  /** @type {(() => void) | null} */ let afterCommit = null;
+  let seq = 0;
   const sync = () => {
-    commit.disabled = busy || message.value.trim() === "";
+    commit.disabled = busy || loading || message.value.trim() === "" || (ctx.external && included === 0);
   };
   message.addEventListener("input", sync);
 
@@ -255,32 +277,96 @@ function createCommit(cb) {
     commit.hidden = true;
     cancel.textContent = "Close";
     if (res.data.skipped_reason === "nothing_to_commit") {
-      fill(slot, notice("warning", "Nothing to commit", "This folder has no changes since the last commit."));
+      fill(slot, ctx.external ? notice("info", "Nothing to commit in the project folders", `${ctx.folders} has no changes since the last commit of ${ctx.branch}. artisign makes no commit.`) : notice("warning", "Nothing to commit", "This folder has no changes since the last commit."));
       return;
     }
     const files = res.data.files.length;
+    if (ctx.external) {
+      // An external checkout: what was left out is said here, and the next step is the footer's primary button.
+      const ahead = (ctx.ahead ?? 0) + 1;
+      const left = outside.length > 0 ? ` ${fileCount(outside.length)} outside the project folders ${outside.length === 1 ? "is" : "are"} still uncommitted: ${nameList(outside)}.` : "";
+      fill(scope);
+      fill(slot, notice("success", `Committed ${fileCount(files)} to ${ctx.branch}`, `The branch now has ${ahead} ${ahead === 1 ? "commit" : "commits"} that ${ahead === 1 ? "is" : "are"} not on origin yet.${left}`, [h("code", { class: "ws-notice-code" }, `${res.data.sha.slice(0, 7)} ${message.value.trim().split("\n")[0]}`)]));
+      cancel.textContent = "Done";
+      commit.hidden = false;
+      commit.disabled = false;
+      commit.textContent = `Push ${ahead} ${ahead === 1 ? "commit" : "commits"}\u2026`;
+      afterCommit = () => {
+        s.modal.hide();
+        ctx.onPush?.();
+      };
+      return;
+    }
     fill(
       slot,
-      notice("success", `Committed ${res.data.sha.slice(0, 7)}`, `${files} ${files === 1 ? "file" : "files"} in ${ctx.branch}. The commit is local until you push it.`, [button("Push…", {}, () => {
+      notice("success", `Committed ${res.data.sha.slice(0, 7)}`, `${files} ${files === 1 ? "file" : "files"} in ${ctx.branch}. The commit is local until you push it.`, [button("Push\u2026", {}, () => {
         s.modal.hide();
         ctx.onPush?.();
       })]),
     );
   }
 
+  /** The external checkout commits only its project folders: say which files go in and which stay. */
+  async function readScope() {
+    const mine = ++seq;
+    loading = true;
+    fill(scope, h("p", { class: "ws-hint" }, "Reading the changed files\u2026"), h("progress", { class: "ws-progress", "aria-label": "Reading the changed files" }));
+    sync();
+    const res = await callTool("get_branch_diff", { repo: ctx.repo, branch: ctx.branch });
+    if (mine !== seq) return;
+    loading = false;
+    if (!res.ok) {
+      const problem = diffProblem(res.error, { branch: ctx.branch });
+      fill(scope, notice("error", problem.title, problem.text));
+      messageField.el.hidden = true;
+      cancel.textContent = "Close";
+      commit.hidden = true;
+      return;
+    }
+    const split = splitForCommit(res.data.uncommitted ?? [], ctx.projectDirs);
+    included = split.included.length;
+    outside = split.outside;
+    const outsideBlock =
+      outside.length > 0
+        ? [h("div", { class: "ws-commit-head" }, h("span", null, "Not included"), h("span", { class: "ws-commit-count" }, `${fileCount(outside.length)} outside the project folders`)), fileRows(outside, { muted: true }), h("p", { class: "ws-hint" }, "These stay uncommitted in your checkout. Commit them with git when you're ready.")]
+        : [];
+    if (included === 0) {
+      // Nothing inside the project folders changed: no message to ask for, nothing to commit.
+      messageField.el.hidden = true;
+      commit.hidden = true;
+      cancel.textContent = "Close";
+      fill(scope, notice("info", "Nothing to commit in the project folders", `${ctx.folders} has no changes since the last commit of ${ctx.branch}. artisign makes no commit.`), outsideBlock);
+      return;
+    }
+    commit.textContent = `Commit ${fileCount(included)}`;
+    fill(scope, h("div", { class: "ws-commit-head" }, h("span", null, "Will be committed"), h("span", { class: "ws-commit-count" }, `${fileCount(included)} in ${ctx.folders}`)), fileRows(split.included), outsideBlock);
+    sync();
+  }
+
   return {
-    /** @param {{ repo: string, branch: string, changes: number, onPush?: () => void }} opts */
+    /** @param {{ repo: string, branch: string, changes: number, ahead?: number, onPush?: () => void, external?: { path: string, name: string, projectDirs: string[] } }} opts */
     open(opts) {
-      ctx = { ahead: 0, ...opts };
+      const external = opts.external;
+      ctx = { ahead: 0, ...opts, external: !!external, projectDirs: external?.projectDirs ?? [], folders: external ? projectFoldersText(external.projectDirs) : "" };
       busy = false;
+      loading = false;
+      included = 0;
+      outside = [];
+      afterCommit = null;
+      seq++;
       message.value = "";
       messageField.el.hidden = false;
       commit.hidden = false;
+      commit.textContent = "Commit";
       cancel.textContent = "Cancel";
       fill(slot);
-      fill(info, summary([["Repository", opts.repo], ["Branch", h("span", { class: "ws-mono" }, opts.branch)], ["Changes", `${opts.changes} changed ${opts.changes === 1 ? "file" : "files"}`]]));
+      fill(scope);
+      s.subEl.textContent = external ? "Saves the changes in the artisign project folders as one commit." : "Commits every change in this branch's folder.";
+      messageField.setHint(external ? "Say what changed, in one line. The commit uses the git name and email of the computer artisign runs on." : "");
+      fill(info, summary(external ? [["Repository", external.name, h("span", { class: "ws-mono ws-summary-url" }, ` ${external.path}`)], ["Branch", h("span", { class: "ws-mono" }, opts.branch)]] : [["Repository", opts.repo], ["Branch", h("span", { class: "ws-mono" }, opts.branch)], ["Changes", `${opts.changes} changed ${opts.changes === 1 ? "file" : "files"}`]]));
       sync();
       s.modal.show();
+      if (external) void readScope();
     },
     element: s.dialog,
   };
@@ -307,7 +393,8 @@ function createPush(cb) {
         s.modal.hide();
         ctx.onNewBranch?.();
       })] : [];
-      fill(slot, notice("error", problem.message, undefined, actions));
+      if (problem.state === "origin") fill(slot, notice("error", problem.title, problem.message, problem.detail ? [h("code", { class: "ws-notice-code" }, problem.detail)] : []));
+      else fill(slot, notice("error", problem.message, undefined, actions));
       if (problem.reload) cb.onReload();
       return;
     }
@@ -320,14 +407,14 @@ function createPush(cb) {
   }
 
   return {
-    /** @param {{ repo: string, url: string | null, branch: string, ahead: number, changes: number, onCommit?: () => void, onNewBranch?: () => void }} opts */
+    /** @param {{ repo: string, name?: string, path?: string, url: string | null, branch: string, ahead: number, changes: number, onCommit?: () => void, onNewBranch?: () => void }} opts `name` and `path` only for a checkout outside the workspace (`repo` is then its path) */
     open(opts) {
       ctx = opts;
       push.hidden = false;
       push.disabled = false;
       push.textContent = `Push ${opts.ahead} ${opts.ahead === 1 ? "commit" : "commits"}`;
       cancel.textContent = "Cancel";
-      fill(info, summary([["Repository", opts.repo, opts.url ? h("span", { class: "ws-mono ws-summary-url" }, ` ${opts.url}`) : null], ["Branch", h("span", { class: "ws-mono" }, `${opts.branch} → origin/${opts.branch}`)], ["Commits", `${opts.ahead} new ${opts.ahead === 1 ? "commit" : "commits"}`]]));
+      fill(info, summary([["Repository", opts.name ?? opts.repo, opts.path ? h("span", { class: "ws-mono ws-summary-url" }, ` ${opts.path}`) : opts.url ? h("span", { class: "ws-mono ws-summary-url" }, ` ${opts.url}`) : null], ["Branch", h("span", { class: "ws-mono" }, `${opts.branch} → origin/${opts.branch}`)], ["Commits", `${opts.ahead} new ${opts.ahead === 1 ? "commit" : "commits"}`]]));
       fill(
         slot,
         opts.changes > 0

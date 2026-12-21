@@ -420,11 +420,12 @@ describe("use case commit-branch", () => {
     byText("#ws-branch-list .ws-branch-row", "feature/loan").click();
   };
 
-  it("enables Commit only with changes and shows the count as files", async () => {
+  it("offers Commit only with changes and shows the count as files (a branch with nothing to review has no actions, CHR-1453)", async () => {
     view.show();
     await flush();
     byText("#ws-branch-list .ws-branch-row", "design/login").click();
-    expect($("#ws-btn-commit").disabled).toBe(true);
+    expect($("#ws-btn-commit")).toBeNull();
+    expect($("#ws-col-detail").textContent).toContain("Nothing to review");
     byText("#ws-branch-list .ws-branch-row", "feature/loan").click();
     expect($("#ws-btn-commit").disabled).toBe(false);
     expect($("#ws-col-detail").textContent).toContain("12 files");
@@ -488,9 +489,9 @@ describe("use case push-branch", () => {
     byText("#ws-branch-list .ws-branch-row", branch).click();
   };
 
-  it("enables Push only when commits are ahead and names the count", async () => {
+  it("offers Push only when commits are ahead and names the count", async () => {
     await select("design/login");
-    expect($("#ws-btn-push").disabled).toBe(true);
+    expect($("#ws-btn-push")).toBeNull();
     byText("#ws-branch-list .ws-branch-row", "feature/loan").click();
     expect($("#ws-btn-push").textContent).toBe("Push 2 commits…");
   });

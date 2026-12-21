@@ -5,6 +5,7 @@
   --chrome-ok-subtle: #e3f5e8;
   --ws-col-repos: 300px;
   --ws-col-branches: 392px;
+  --ws-row-list: 36px;
 }
 
 :root[data-theme="dark"] {
@@ -135,6 +136,23 @@
 }
 
 /* ---- Lists ---- */
+/* The left column scrolls as one: the lists, then the Agents section (CHR-1453). */
+.ws-scroll {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-height: 0;
+  padding: var(--space-md);
+  overflow: auto;
+}
+
+.ws-scroll > .ws-list {
+  flex: none;
+  padding: 0;
+  overflow: visible;
+}
+
 .ws-list {
   display: flex;
   flex: 1;
@@ -814,4 +832,622 @@
   height: 1px;
   margin: var(--space-md) 0;
   background: var(--chrome-border);
+}
+
+/* ============================================================================================================
+   CHR-1453 — checkouts outside the workspace, agent presence, changed files and the diff
+   (design `workspace-view*`, tag chr-1449). Colours and sizes are the chrome tokens; the diff's tints are the ok / error ones.
+   ============================================================================================================ */
+
+.ws-chip {
+  flex: none;
+  padding: 2px var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-hover);
+  font-size: var(--ui-chip);
+  color: var(--chrome-text-secondary);
+}
+
+.ws-chip[hidden],
+#ws-new-branch[hidden],
+.ws-hint-foot[hidden],
+.ws-legend[hidden] {
+  display: none;
+}
+
+.ws-hint-foot {
+  line-height: 1.5;
+}
+
+.ws-repo-warn {
+  flex: none;
+  font-size: var(--size-icon-sm);
+  color: var(--chrome-warning);
+}
+
+.ws-notice--info .ws-notice-icon {
+  color: var(--chrome-text-secondary);
+}
+
+.ws-facts--two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.ws-btn-icon .icon {
+  font-size: var(--size-icon-sm);
+}
+
+.ws-callout .ws-callout-icon {
+  margin-right: var(--space-sm);
+  font-size: var(--size-icon-sm);
+  vertical-align: middle;
+}
+
+.ws-callout--ok .ws-callout-icon {
+  color: var(--chrome-ok);
+}
+
+.ws-callout code {
+  font-size: var(--ui-xs);
+  color: var(--chrome-text);
+}
+
+/* ---- Agents: stacks on the rows, the section in the sidebar, the tray of a branch ---- */
+.ws-agent-slot:empty {
+  display: none;
+}
+
+.ws-agent-stack {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-right: var(--space-md);
+}
+
+.ws-agent-stack .agent-avatar + .agent-avatar {
+  margin-left: calc(-1 * var(--space-xs));
+}
+
+.ws-agents {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.ws-agents-head {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.ws-agents-count {
+  font-weight: 500;
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-agent-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-agent-item {
+  list-style: none;
+}
+
+.ws-agent-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  padding: var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--chrome-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-agent-row:hover:not(:disabled) {
+  background: var(--chrome-hover);
+}
+
+.ws-agent-row:disabled {
+  cursor: default;
+}
+
+.ws-agent-row:focus-visible {
+  outline: 2px solid var(--chrome-accent);
+  outline-offset: -2px;
+}
+
+.ws-agent-avatar {
+  display: inline-flex;
+  flex: none;
+  padding: 3px;
+}
+
+.ws-agent-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.ws-agent-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-xs);
+  font-size: var(--ui-sm);
+  white-space: nowrap;
+}
+
+.ws-agent-name b {
+  font-weight: 600;
+}
+
+.ws-agent-client {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-tertiary);
+  text-overflow: ellipsis;
+}
+
+.ws-agent-status {
+  overflow: hidden;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-agent-row.is-idle .ws-agent-status {
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-agent-row.is-failed .ws-agent-status {
+  color: var(--chrome-error);
+}
+
+.ws-agents-empty {
+  margin: 0;
+  padding: 0 var(--space-md);
+  font-size: var(--ui-xs);
+  line-height: 1.5;
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-agents-empty[hidden] {
+  display: none;
+}
+
+.ws-agent-tray {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  max-width: 660px;
+  padding: var(--space-lg) var(--space-xl);
+  border-radius: var(--radius-item);
+  background: var(--chrome-field);
+  font-size: var(--ui-sm);
+}
+
+.ws-tray-slot:empty {
+  display: none;
+}
+
+.ws-agent-tray-title {
+  font-weight: 600;
+}
+
+.ws-agent-tray-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-agent-tray-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  line-height: 1.4;
+}
+
+.ws-agent-tray-line .agent-avatar {
+  margin-right: var(--space-xs);
+}
+
+/* ---- Changes mode: the file list ---- */
+.ws-changes-head {
+  gap: var(--space-sm);
+  padding-left: var(--space-sm);
+}
+
+.ws-group-label--split {
+  display: flex;
+  justify-content: space-between;
+}
+
+.ws-group-count {
+  font-weight: 500;
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-group-empty {
+  padding: var(--space-sm) var(--space-md);
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-file-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  width: 100%;
+  height: var(--ws-row-list);
+  padding: 0 var(--space-md) 0 var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--chrome-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-file-row.is-static {
+  cursor: default;
+}
+
+button.ws-file-row:hover {
+  background: var(--chrome-hover);
+}
+
+.ws-file-row[aria-selected="true"] {
+  background: var(--chrome-accent-subtle);
+  color: var(--chrome-accent);
+}
+
+.ws-file-row:focus-visible {
+  outline: 2px solid var(--chrome-accent);
+  outline-offset: -2px;
+}
+
+.ws-file-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--ui-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-file-dir,
+.ws-file-from {
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-file-row[aria-selected="true"] .ws-file-name {
+  font-weight: 600;
+}
+
+.ws-file-row[aria-selected="true"] .ws-file-dir {
+  color: var(--chrome-text-secondary);
+}
+
+.ws-counts {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-tertiary);
+  font-variant-numeric: tabular-nums;
+  white-space: pre;
+}
+
+.ws-file-row[aria-selected="true"] .ws-counts {
+  color: var(--chrome-text-secondary);
+}
+
+.ws-added {
+  color: var(--chrome-ok);
+}
+
+.ws-removed {
+  color: var(--chrome-error);
+}
+
+.ws-file-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-chip-h);
+  height: var(--size-chip-h);
+  border-radius: var(--radius-xs);
+  background: var(--chrome-warning-subtle);
+  color: var(--chrome-warning);
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--ui-chip);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.ws-file-status[data-status="added"] {
+  background: var(--chrome-ok-subtle);
+  color: var(--chrome-ok);
+}
+
+.ws-file-status[data-status="deleted"] {
+  background: var(--chrome-error-subtle);
+  color: var(--chrome-error);
+}
+
+.ws-file-status[data-status="renamed"] {
+  background: var(--chrome-info-subtle);
+  color: var(--chrome-info);
+}
+
+.ws-changes-state {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.ws-changes-state-title {
+  margin: 0;
+  font-weight: 500;
+}
+
+.ws-changes-foot {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+/* ---- Changes mode: the diff ---- */
+.ws-diff-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.ws-diff-col[hidden],
+.ws-detail[hidden] {
+  display: none;
+}
+
+.ws-diff-placeholder {
+  margin: auto;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-diff-head {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  padding: var(--space-2xl) var(--space-2xl) var(--space-lg) 32px;
+}
+
+.ws-diff-titles {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.ws-diff-section {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  font-size: var(--ui-xs);
+  font-weight: 500;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-diff-section .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.ws-diff-path {
+  margin: 0;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-diff-dir {
+  font-weight: 400;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-diff-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-md);
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.ws-diff-counts {
+  display: inline-flex;
+  gap: var(--space-xs);
+}
+
+.ws-diff-from {
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-diff-nav {
+  display: flex;
+  flex: none;
+  gap: var(--space-2xs);
+}
+
+.float-icon-btn[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.ws-diff-body {
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--space-2xl) var(--space-2xl) 32px;
+  padding: var(--space-sm) 0;
+  overflow: auto;
+  border-radius: var(--radius-inset);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-raised);
+}
+
+.ws-diff-body:focus-visible {
+  outline: 2px solid var(--chrome-accent);
+  outline-offset: -2px;
+}
+
+.ws-diff-body.is-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ws-diff-line {
+  display: grid;
+  grid-template-columns: 44px 44px 20px 1fr;
+  min-width: max-content;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--ui-sm);
+  line-height: 20px;
+}
+
+.ws-diff-line[data-type="added"] {
+  background: var(--chrome-ok-subtle);
+}
+
+.ws-diff-line[data-type="removed"] {
+  background: var(--chrome-error-subtle);
+}
+
+.ws-diff-line[data-type="hunk"] {
+  grid-template-columns: 108px 1fr;
+  margin: var(--space-sm) 0 var(--space-2xs);
+  padding: var(--space-xs) 0;
+  background: var(--chrome-field);
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-diff-line[data-type="note"] {
+  grid-template-columns: 108px 1fr;
+  color: var(--chrome-text-tertiary);
+  font-style: italic;
+}
+
+.ws-diff-gap {
+  text-align: center;
+  user-select: none;
+}
+
+.ws-diff-no {
+  padding-right: var(--space-md);
+  color: var(--chrome-text-tertiary);
+  text-align: right;
+  user-select: none;
+}
+
+.ws-diff-mark {
+  text-align: center;
+  font-weight: 600;
+  color: var(--chrome-text-tertiary);
+  user-select: none;
+}
+
+.ws-diff-line[data-type="added"] .ws-diff-mark {
+  color: var(--chrome-ok);
+}
+
+.ws-diff-line[data-type="removed"] .ws-diff-mark {
+  color: var(--chrome-error);
+}
+
+.ws-diff-code {
+  white-space: pre;
+}
+
+.ws-diff-notice {
+  position: sticky;
+  left: 0;
+  padding: var(--space-xl) var(--space-lg) var(--space-sm);
+}
+
+.ws-diff-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-sm);
+  max-width: 360px;
+  text-align: center;
+  font-size: var(--ui-sm);
+}
+
+.ws-diff-state > span {
+  line-height: 1.5;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-diff-state-icon {
+  font-size: 28px;
+  color: var(--chrome-text-tertiary);
+}
+
+/* ---- The commit dialog of a checkout outside the workspace ---- */
+.ws-commit-scope {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.ws-commit-head {
+  display: flex;
+  justify-content: space-between;
+  padding: var(--space-md) 0 0;
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-commit-count {
+  font-weight: 500;
+  color: var(--chrome-text-tertiary);
+}
+
+.ws-commit-files {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.ws-commit-files.is-muted {
+  opacity: 0.75;
 }

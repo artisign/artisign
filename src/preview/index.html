@@ -466,20 +466,40 @@
             <button type="button" id="ws-add-folder" class="ws-ghost-btn"><span class="icon" aria-hidden="true">create_new_folder</span>Add folder…</button>
             <button type="button" id="ws-clone" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>Clone…</button>
           </header>
-          <div id="ws-repo-list" class="ws-list" role="listbox" aria-label="Repositories and folders"></div>
+          <div class="ws-scroll">
+            <div id="ws-repo-list" class="ws-list" role="listbox" aria-label="Repositories and folders"></div>
+            <!-- CHR-1453: every agent that called an artisign tool, with where it works (design `workspace-view`, section `agents`). -->
+            <section id="ws-agents" class="ws-agents" aria-labelledby="ws-agents-title">
+              <h3 id="ws-agents-title" class="ws-group-label ws-agents-head">Agents<span id="ws-agents-count" class="ws-agents-count"></span></h3>
+              <ul id="ws-agent-list" class="ws-agent-list"></ul>
+              <p id="ws-agents-empty" class="ws-agents-empty" hidden>Agents show up here once they call an artisign tool, with the repository and branch they work in.</p>
+            </section>
+          </div>
           <footer class="ws-col-foot"><span class="ws-foot-label">Workspace folder</span><span id="ws-root-path" class="ws-mono"></span></footer>
         </section>
         <section id="ws-col-branches" class="ws-col" aria-labelledby="ws-branches-title" hidden>
           <header class="ws-col-head">
             <div class="ws-col-titles"><h2 id="ws-branches-title" class="ws-col-title"></h2><span id="ws-repo-url" class="ws-mono ws-url"></span></div>
+            <span id="ws-checkout-chip" class="ws-chip" data-tooltip="A git checkout outside the workspace folder. artisign follows the branch you have checked out." hidden>Your checkout</span>
             <button type="button" id="ws-new-branch" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>New branch…</button>
           </header>
           <div class="ws-fetch-bar"><span id="ws-fetch-status" aria-live="polite"></span><button type="button" id="ws-refresh" class="float-icon-btn" data-tooltip="Fetch from origin"><span class="icon" aria-hidden="true">refresh</span></button></div>
           <div id="ws-fetch-notice"></div>
           <div id="ws-branch-list" class="ws-list" role="listbox" aria-label="Branches"></div>
-          <footer class="ws-col-foot ws-legend"><span><span class="ws-rail-node" aria-hidden="true"></span>Open, has its own folder</span><span><span class="ws-rail-node is-remote" aria-hidden="true"></span>Only on origin</span></footer>
+          <footer id="ws-branches-foot" class="ws-col-foot ws-legend"><span><span class="ws-rail-node" aria-hidden="true"></span>Open, has its own folder</span><span><span class="ws-rail-node is-remote" aria-hidden="true"></span>Only on origin</span></footer>
+          <footer id="ws-branches-hint" class="ws-col-foot ws-hint-foot" hidden>To work in another branch here, check it out with git. artisign follows the checkout.</footer>
         </section>
         <section id="ws-col-detail" class="ws-detail" aria-live="polite"></section>
+        <!-- CHR-1453: changes mode (design `workspace-view-changes`): Review changes swaps the branch column for the changed files and the detail column for one file's diff. -->
+        <section id="ws-col-changes" class="ws-col" aria-labelledby="ws-changes-title" hidden>
+          <header class="ws-col-head ws-changes-head">
+            <button type="button" id="ws-changes-back" class="float-icon-btn" aria-label="Back to the branches" data-tooltip="Back to branches"><span class="icon" aria-hidden="true">arrow_back</span></button>
+            <div class="ws-col-titles"><h2 id="ws-changes-title" class="ws-col-title">Changes</h2><span id="ws-changes-branch" class="ws-mono ws-url"></span></div>
+          </header>
+          <div id="ws-file-list" class="ws-list" role="listbox" aria-label="Changed files"></div>
+          <footer id="ws-changes-foot" class="ws-col-foot ws-changes-foot"></footer>
+        </section>
+        <section id="ws-col-diff" class="ws-diff-col" aria-labelledby="ws-diff-path" hidden></section>
       </main>
       <!-- CHR-1272: no project open (design `no-project-empty-state`). Only the brand with the "No project" picker and the settings button stay in the top bar (the rest is project-only); this card sits on the dotted workspace. -->
       <main id="no-project-state" hidden>

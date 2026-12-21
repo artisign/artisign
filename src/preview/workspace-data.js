@@ -21,8 +21,14 @@ export function relativeTime(iso, now = Date.now()) {
 /** @param {number} n @param {string} one @param {string} many */
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** The meta line of a repository row: `main · 3 open · fetched 2 min ago`. */
-export function repoMeta(repo, now = Date.now()) {
+export const isExternal = (repo) => repo.kind === "external";
+
+/** What a repository is called: an external one is its folder name (its `repo` is the absolute path), a workspace one its `repo`. */
+export const repoName = (repo) => repo.name ?? repo.repo;
+
+/** The meta line of a repository row: `main · 3 open · fetched 2 min ago`; for a checkout outside the workspace `design/menu-page · ~/code/cafe-website`. */
+export function repoMeta(repo, now = Date.now(), home = "") {
+  if (isExternal(repo)) return [repo.worktrees[0]?.branch, shortenHome(repo.repo, home)].filter(Boolean).join(" · ");
   const parts = [];
   if (repo.default_branch) parts.push(repo.default_branch);
   parts.push(`${repo.worktrees.length} open`);
@@ -46,6 +52,14 @@ export function branchStatus(entry, changes) {
   return { changes: changes > 0 ? count(changes, "change", "changes") : null, sync };
 }
 
+/** The status of a local branch that is not checked out: "2 ahead · 1 behind", "Up to date", "Local only". */
+export function closedBranchStatus(entry) {
+  const ahead = entry.ahead ?? 0;
+  if (entry.behind === null || entry.behind === undefined) return ahead > 0 ? `${ahead} ahead` : "Local only";
+  if (ahead === 0 && entry.behind === 0) return "Up to date";
+  return [ahead > 0 ? `${ahead} ahead` : null, entry.behind > 0 ? `${entry.behind} behind` : null].filter(Boolean).join(" · ");
+}
+
 /** The default branch first, then by name. */
 export function sortBranches(list, defaultBranch) {
   return [...list].sort((a, b) => (a.branch === defaultBranch ? -1 : b.branch === defaultBranch ? 1 : a.branch.localeCompare(b.branch)));
@@ -65,34 +79,35 @@ export function shortenHome(path, home) {
   return p.startsWith(`${h}/`) ? `~${path.slice(home.replace(/[\\/]+$/, "").length)}` : path;
 }
 
-const parentOf = (path) => {
+export const parentOf = (path) => {
   const at = lastSep(path);
   if (at < 0) return path;
   const parent = path.slice(0, at);
   if (parent === "") return path.slice(0, 1);
   return /^[A-Za-z]:$/.test(parent) ? path.slice(0, at + 1) : parent;
 };
-const baseOf = (path) => path.slice(lastSep(path) + 1);
-const inside = (path, dir) => {
+export const baseOf = (path) => path.slice(lastSep(path) + 1);
+export const inside = (path, dir) => {
   const p = fold(slashed(path));
   const d = fold(slashed(dir));
   return p === d || p.startsWith(d.endsWith("/") ? d : `${d}/`);
 };
 
 /**
- * Folders: the projects the preview knows (open, then recent) whose root lies outside the workspace root, grouped by their parent folder, newest first.
+ * Folders: the projects the preview knows (open, then recent) whose root lies outside the workspace root and in no worktree of a listed repository (a checkout outside the workspace is listed under Repositories instead), grouped by their parent folder, newest first.
  * @param {{ open: { root: string, name: string }[], recent: string[] }} state
  * @param {string | null} workspaceRoot
  * @param {string} [home]
+ * @param {{ repo: string, worktrees: { path: string, branch: string }[] }[]} [repos] the repositories of `list_repos`
  */
-export function groupFolders(state, workspaceRoot, home = "") {
+export function groupFolders(state, workspaceRoot, home = "", repos = []) {
   const seen = new Set();
   const projects = [];
   for (const p of state.open ?? []) projects.push({ root: p.root, name: p.name || baseOf(p.root) });
   for (const root of state.recent ?? []) projects.push({ root, name: baseOf(root) });
   const groups = new Map();
   for (const p of projects) {
-    if (seen.has(p.root) || (workspaceRoot && inside(p.root, workspaceRoot))) continue;
+    if (seen.has(p.root) || (workspaceRoot && inside(p.root, workspaceRoot)) || ownerOfProject(p.root, repos)) continue;
     seen.add(p.root);
     const path = parentOf(p.root);
     if (!groups.has(path)) groups.set(path, { name: baseOf(path) || path, path, projects: [] });
@@ -199,6 +214,22 @@ export function commitProblem(err) {
   }
 }
 
+const ORIGIN_RULE = "artisign pushes only to an origin with an ssh:// or https:// address, or the git@host:path form, and checks it before it connects. Push this branch from a terminal yourself, or point origin at your git host.";
+
+/** A fetch that was refused before it started (`origin_unsupported`, an external repository): the same words as the push dialog. */
+export function fetchRefused(err) {
+  return err.reason === "origin_unsupported" ? { title: "artisign can't fetch from this origin", detail: firstLine(err.message), message: ORIGIN_RULE.replace("pushes only to", "talks only to").replace("Push this branch from a terminal yourself, or point", "Fetch with git in a terminal yourself, or point") } : null;
+}
+
+/**
+ * Which folder rows could not be read as a repository: `external_unreadable` warnings of `list_repos` carry the repository id or the folder root.
+ * @param {{ kind: string, repo?: string }[]} warnings
+ * @param {{ path: string, projects: { root: string }[] }} folder
+ */
+export function folderUnreadable(warnings, folder) {
+  return (warnings ?? []).some((w) => w.kind === "external_unreadable" && w.repo && (inside(w.repo, folder.path) || folder.projects.some((p) => inside(p.root, w.repo))));
+}
+
 /** @param {ToolFailure} err */
 export function pushProblem(err) {
   switch (err.reason) {
@@ -208,6 +239,8 @@ export function pushProblem(err) {
       return { state: "github", reload: false, message: "A commit changes files under .github/. artisign never pushes workflow changes. Remove them from the branch, then push again." };
     case "non_fast_forward":
       return { state: "non-ff", reload: false, message: "origin has commits this branch does not have, so a push would overwrite them. Update the branch with git (pull or rebase), then push again." };
+    case "origin_unsupported":
+      return { state: "origin", reload: false, title: "Nothing was pushed: artisign can't push to this origin", detail: firstLine(err.message), message: ORIGIN_RULE };
     case "default_branch_unknown":
       return { state: "error", reload: false, message: "artisign can't tell which branch is the default on origin, so nothing was pushed. Fetch again and retry." };
     case "push_log_unwritable":

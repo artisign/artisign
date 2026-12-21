@@ -23,6 +23,10 @@
  *     // follow mode's own on/off/paused state — the activity feed fills even while follow is
  *     // off; only navigation/highlighting is gated on follow state, and that gating lives in
  *     // the caller (app.js), not here.
+ *   onAgents?: (event: { type: "agents", agents: object[] }) => void,
+ *     // CHR-1453/ADR-016 §6 — the daemon-level agent presence: a FULL snapshot (without `active`) whenever
+ *     // something changed, at most once a second, on every connection whether or not a project is open.
+ *     // Only changes are sent: the first state and every resync after a drop come from `list_repos.agents`.
  *   onOpen?: (isReconnect: boolean) => void, // fires on every successful (re)connect;
  *     `isReconnect` is false for the very first connect and true for every one after a drop, so
  *     the caller can resync state it may have missed while disconnected (EventSource itself only
@@ -31,7 +35,7 @@
  * }} options
  * @returns {EventSource}
  */
-export function connectEvents({ project, onChange, onLifecycle, onBoardState, onActivity, onOpen, onDisconnect }) {
+export function connectEvents({ project, onChange, onLifecycle, onBoardState, onActivity, onAgents, onOpen, onDisconnect }) {
   const url = project ? `/events?project=${encodeURIComponent(project)}` : "/events";
   const source = new EventSource(url);
   let hasOpenedBefore = false;
@@ -48,6 +52,7 @@ export function connectEvents({ project, onChange, onLifecycle, onBoardState, on
       if (parsed.type === "change") onChange(parsed);
       else if (parsed.type === "board_state") onBoardState?.(parsed);
       else if (parsed.type === "activity") onActivity?.(parsed);
+      else if (parsed.type === "agents") onAgents?.(parsed);
       else if (
         parsed.type === "project-switched" ||
         parsed.type === "project-opened" ||

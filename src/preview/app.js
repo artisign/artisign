@@ -2185,8 +2185,11 @@ function reconnectSse(project) {
     onLifecycle: handleLifecycleEvent,
     onBoardState: handleBoardStateEvent,
     onActivity: handleActivityEvent,
+    onAgents: (event) => workspaceView.setAgents(event.agents),
     onOpen: (isReconnect) => {
       renderConnectionStatus(true);
+      // The `agents` event only carries changes: the Open view reads the presence again on every (re)connect (`list_repos.agents`).
+      void workspaceView.resync();
       // The SSE gap while disconnected is invisible to us — EventSource only
       // replays events sent after it reopens, not what happened during the
       // drop — so resync from scratch on reconnect.

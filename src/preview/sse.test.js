@@ -57,6 +57,26 @@ describe("connectEvents", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
+  it("dispatches the daemon-wide agents snapshot to onAgents only (CHR-1453, ADR-016 §6)", () => {
+    const onChange = vi.fn();
+    const onLifecycle = vi.fn();
+    const onAgents = vi.fn();
+    connectEvents({ onChange, onLifecycle, onAgents });
+    const [source] = FakeEventSource.instances;
+    const agents = [{ agent: { id: "b1", name: "Dex" }, last_at: 1, tool: "write_html", kind: "write", ok: true, project: null, repo: "library-app", branch: "main" }];
+
+    source.emit({ type: "agents", agents });
+
+    expect(onAgents).toHaveBeenCalledWith({ type: "agents", agents });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(onLifecycle).not.toHaveBeenCalled();
+  });
+
+  it("ignores an agents event when nobody listens", () => {
+    connectEvents({ onChange: vi.fn() });
+    expect(() => FakeEventSource.instances[0].emit({ type: "agents", agents: [] })).not.toThrow();
+  });
+
   it("dispatches parsed board_state events to onBoardState, not onChange or onLifecycle (CHR-624)", () => {
     const onChange = vi.fn();
     const onLifecycle = vi.fn();

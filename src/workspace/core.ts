@@ -65,10 +65,9 @@ export async function gitRaw(env: Env, args: string[], options: CallOptions = {}
 }
 
 /** Untrimmed stdout read up to `maxStdoutBytes` (git is stopped past it); `truncated` says whether the cap was hit. */
-export async function gitCapped(env: Env, args: string[], options: CallOptions & { maxStdoutBytes: number }): Promise<{ stdout: string; truncated: boolean }> {
+export async function gitCapped(env: Env, args: string[], options: CallOptions & { maxStdoutBytes: number }): Promise<{ stdout: string; stderr: string; truncated: boolean }> {
   try {
-    const { stdout, truncated } = await run(env, args, options);
-    return { stdout, truncated };
+    return await run(env, args, options);
   } catch (err) {
     throw toToolError(err);
   }

@@ -129,7 +129,7 @@ A client that connects to `http://127.0.0.1:<port>/mcp` directly, without the br
 
 ## The 37 tools
 
-Every tool except `list_projects`, `init_project`, `get_guide` and the five workspace tools takes a required `project` input: a known project's name (as `list_projects` returns it) or an absolute path to a project folder. There is no implicit "current project" for agents.
+Every tool except `list_projects`, `init_project`, `get_guide` and the six workspace tools takes a required `project` input: a known project's name (as `list_projects` returns it) or an absolute path to a project folder. There is no implicit "current project" for agents.
 
 | Bucket | Tool | Does |
 |---|---|---|

@@ -112,6 +112,32 @@ describe("use case branch diff (ADR-016 §4)", () => {
     }
   });
 
+  it("takes path literally: glob characters and a leading colon select exactly one file", async () => {
+    await mkdir(join(wt, "pages"));
+    for (const f of ["pages/[id].tsx", "pages/i.tsx", ":odd.txt", "o.txt"]) await writeFile(join(wt, f), "base\n");
+    await ws.commitBranch({ repo: "library-app", branch, message: "files" });
+    for (const f of ["pages/[id].tsx", "pages/i.tsx", ":odd.txt", "o.txt"]) await writeFile(join(wt, f), `edited ${f}\n`);
+    for (const f of ["pages/[id].tsx", ":odd.txt"]) {
+      const res = await diff(f);
+      expect(res.uncommitted.map((e) => e.path)).toEqual([f]);
+      expect(res.uncommitted[0]!.patch).toContain(`+edited ${f}`);
+      expect(res.uncommitted[0]!.patch).not.toContain("pages/i.tsx");
+      expect(res.uncommitted[0]!.patch).not.toContain("o.txt");
+    }
+  });
+
+  it("lists an untracked nested repository as a directory entry with no patch, not a silent empty diff", async () => {
+    const sub = join(wt, "sub");
+    await mkdir(sub);
+    git(sub, "init", "-q");
+    await writeFile(join(sub, "f.txt"), "x\n");
+    git(sub, "add", "-A");
+    git(sub, "commit", "-qm", "x");
+    const res = await diff();
+    expect(res.uncommitted.find((e) => e.path === "sub/")).toMatchObject({ untracked: true, directory: true, additions: null });
+    expect((await diff("sub/")).uncommitted[0]).toMatchObject({ directory: true, patch: null });
+  });
+
   it("flags binary files (tracked and untracked) with no patch body", async () => {
     const bytes = Buffer.from([0, 1, 2, 3, 0, 255, 0, 7]);
     await writeFile(join(wt, "pic.bin"), bytes);

@@ -63,7 +63,10 @@ async function trackedEntries(env: Env, cwd: string, range: string[]): Promise<D
 
 async function untrackedEntries(env: Env, cwd: string): Promise<DiffEntry[]> {
   const out = await gitRaw(env, ["ls-files", "--others", "--exclude-standard", "-z"], { cwd });
-  return out.split("\0").filter(Boolean).map((path) => ({ path, status: "added" as const, untracked: true as const, binary: null, additions: null, deletions: null }));
+  return out
+    .split("\0")
+    .filter(Boolean)
+    .map((path) => ({ path, status: "added" as const, untracked: true as const, ...(path.endsWith("/") ? { directory: true as const } : {}), binary: null, additions: null, deletions: null }));
 }
 
 /** The merge-base `ahead` is measured from: the branch's own origin ref, else the remote's default branch; `null` when there is none. */
@@ -91,7 +94,13 @@ function capPatch(raw: string, stoppedByCap: boolean): { patch: string; patch_tr
 
 /** Fills `patch` of one entry (and, for an untracked file, its counts). */
 async function withPatch(env: Env, cwd: string, entry: DiffEntry, range: string[]): Promise<DiffEntry> {
-  const read = (args: string[], okCodes?: number[]): ReturnType<typeof gitCapped> => gitCapped(env, args, { cwd, maxStdoutBytes: PATCH_CAP + 1, okCodes });
+  const read = async (args: string[], okCodes?: number[]): Promise<{ stdout: string; truncated: boolean }> => {
+    const result = await gitCapped(env, args, { cwd, maxStdoutBytes: PATCH_CAP + 1, okCodes });
+    // Exit 1 is "differences" only for --no-index; anything on stderr is a real failure.
+    if (result.stderr.trim() !== "") throw new ToolError("git_error", redactUserinfo(result.stderr.trim().split("\n")[0]!), "git_failed");
+    return result;
+  };
+  if (entry.directory) return { ...entry, patch: null };
   if (entry.untracked) {
     // `--no-index` exits 1 when the files differ, which is the normal answer here.
     const stat = await read(["diff", ...DIFF_FLAGS, "--numstat", "-z", "--no-index", "--", "/dev/null", entry.path], [1]);
@@ -103,7 +112,7 @@ async function withPatch(env: Env, cwd: string, entry: DiffEntry, range: string[
   }
   if (entry.binary) return { ...entry, patch: null };
   const paths = entry.old_path !== undefined ? [entry.old_path, entry.path] : [entry.path];
-  const { stdout, truncated } = await read(["diff", ...DIFF_FLAGS, "-U3", ...range, "--", ...paths]);
+  const { stdout, truncated } = await read(["--literal-pathspecs", "diff", ...DIFF_FLAGS, "-U3", ...range, "--", ...paths]);
   return { ...entry, ...capPatch(stdout, truncated) };
 }
 

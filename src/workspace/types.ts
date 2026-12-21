@@ -83,6 +83,8 @@ export type DiffEntry = {
   old_path?: string;
   status: "added" | "modified" | "deleted" | "renamed";
   untracked?: true;
+  /** An untracked directory (a nested repository): listed, never expanded, never has a patch. */
+  directory?: true;
   binary: boolean | null;
   additions: number | null;
   deletions: number | null;

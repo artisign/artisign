@@ -243,10 +243,10 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
   function diffBody(row, shown) {
     const { entry, section: sectionName } = row;
     const name = pathParts(entry).name;
-    if (diff?.key !== row.key || diff.state === "loading") return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", "aria-busy": "true" }, h("progress", { class: "ws-progress", "aria-label": "Reading the diff" }));
-    if (diff.state === "error") return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body" }, notice("error", diff.problem.title, diff.problem.text));
-    if (entry.directory === true) return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body" }, stateBlock("folder", `${name} is a folder with its own git repository`, "artisign lists it but does not look inside."));
-    if (shown.binary === true) return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body" }, stateBlock("image", `${name} is a binary file`, binaryNote(entry, sectionName, ctx.branch)));
+    if (diff?.key !== row.key || diff.state === "loading") return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1", "aria-busy": "true" }, h("progress", { class: "ws-progress", "aria-label": "Reading the diff" }));
+    if (diff.state === "error") return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1" }, notice("error", diff.problem.title, diff.problem.text));
+    if (entry.directory === true) return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1" }, stateBlock("folder", `${name} is a folder with its own git repository`, "artisign lists it but does not look inside."));
+    if (shown.binary === true) return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1" }, stateBlock("image", `${name} is a binary file`, binaryNote(entry, sectionName, ctx.branch)));
     const lines = parsePatch(shown.patch ?? "");
     const body = h("div", { class: "ws-diff-body", id: "ws-diff-body", role: "region", tabindex: "0", "aria-label": `Diff of ${entry.path}` });
     if (lines.length === 0) {

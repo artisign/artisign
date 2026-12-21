@@ -723,6 +723,23 @@ describe("use case review-branch-changes", () => {
     expect($("#ws-col-branches").hidden).toBe(false);
   });
 
+  it("focus in the diff body survives J: the loading body that replaces it is focusable too, so the next J, K and Escape still arrive", async () => {
+    await review();
+    $("#ws-diff-body").focus();
+    const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    const release = daemon.hold();
+    press("j");
+    await flush();
+    expect($("#ws-diff-body").getAttribute("aria-busy")).toBe("true");
+    expect(document.activeElement).toBe($("#ws-diff-body"));
+    press("j");
+    release();
+    await flush();
+    expect($("#ws-diff-path").textContent).toBe("design/screens/reminder-sent.html");
+    press("Escape");
+    expect($("#ws-col-branches").hidden).toBe(false);
+  });
+
   it("a focused next button keeps focus after it loads the next diff", async () => {
     await review();
     $("#ws-next-file").focus();

@@ -46,10 +46,10 @@ describe("MCP server — protocol-level", () => {
     expect(client.getServerVersion()).toMatchObject({ name: "artisign", version });
   });
 
-  it("lists all 36 tools", async () => {
+  it("lists all 37 tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort());
-    expect(tools).toHaveLength(36);
+    expect(tools).toHaveLength(37);
   });
 
   it("successfully calls every one of the 27 tools that don't need a browser or daemon board-state context (get_screenshot/inspect_node/set_board_state excluded)", async () => {
@@ -252,8 +252,9 @@ describe("MCP server — instructions budget", () => {
   // CHR-1411 (ADR-015): the WORKSPACE block and the PROJECT line naming the workspace tools
   // (+412 chars): 1217 to 1320.5, measured at 1320.5.
   // CHR-1450 (ADR-016): the WORKSPACE block names external repositories (+108 chars): 1320.5 to 1347.5, measured at 1347.5.
-  it("pins the measured instructions size as information, not a limit (~1347.5 tokens, chars/4 heuristic)", () => {
-    expect(INSTRUCTIONS.length / 4).toBe(1347.5);
+  // CHR-1451 (ADR-016): the WORKSPACE block names get_branch_diff (+66 chars): 1347.5 to 1364, measured at 1364.
+  it("pins the measured instructions size as information, not a limit (~1364 tokens, chars/4 heuristic)", () => {
+    expect(INSTRUCTIONS.length / 4).toBe(1364);
   });
 });
 
@@ -311,9 +312,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1412: list_repos names last_fetched_at and changes: 46,256 to 46,308 (+52 chars, ~+13 tokens).
   // CHR-1450 (ADR-016): list_repos names external repositories, open_branch says workspace repositories only: 46,308 to 46,512 (+204 chars, ~+51 tokens).
   // CHR-1450 review: commit_branch names the external project-folder scope: 46,512 to 46,593 (+81 chars, ~+20 tokens).
+  // CHR-1451 (ADR-016): the new tool get_branch_diff: 46,593 to 47,121 (+528 chars, ~+132 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (46,593 chars, ~11,648 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(46_593);
+  it("pins the measured tools/list size as information, not a limit (47,121 chars, ~11,780 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(47_121);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own
@@ -332,7 +334,7 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   });
 
   it("advertises no $schema key on any inputSchema", () => {
-    expect(tools).toHaveLength(36);
+    expect(tools).toHaveLength(37);
     for (const tool of tools) {
       expect(tool.inputSchema, tool.name).not.toHaveProperty("$schema");
     }

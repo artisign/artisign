@@ -78,6 +78,34 @@ export type PushBranchResult = {
   warnings: WorkspaceWarning[];
 };
 
+export type DiffEntry = {
+  path: string;
+  old_path?: string;
+  status: "added" | "modified" | "deleted" | "renamed";
+  untracked?: true;
+  /** An untracked directory (a nested repository): listed, never expanded, never has a patch. */
+  directory?: true;
+  binary: boolean | null;
+  additions: number | null;
+  deletions: number | null;
+  /** Only with `path`: the unified diff of this file; `null` for a binary file. */
+  patch?: string | null;
+  patch_truncated?: boolean;
+};
+
+export type BranchDiffResult = {
+  repo: string;
+  branch: string;
+  head: string;
+  /** The merge-base `ahead` is measured from; `null` when there is no origin ref to compare with. */
+  base: string | null;
+  uncommitted: DiffEntry[];
+  ahead: DiffEntry[] | null;
+  /** A section hit the 1000-entry cap. */
+  truncated: boolean;
+  warnings: WorkspaceWarning[];
+};
+
 export type Workspace = {
   /** Resolved once when the service is created; a changed setting needs a restart. */
   readonly root: import("./root.js").WorkspaceRoot;
@@ -86,6 +114,8 @@ export type Workspace = {
   openBranch(input: { repo: string; branch: string; create?: boolean; base?: string }, ctx?: WorkspaceCallContext): Promise<OpenBranchResult>;
   commitBranch(input: { repo: string; branch: string; message: string }, ctx?: WorkspaceCallContext): Promise<CommitBranchResult>;
   pushBranch(input: { repo: string; branch: string }, ctx?: WorkspaceCallContext): Promise<PushBranchResult>;
+  /** A branch's changed files (uncommitted and ahead of origin); with `path` that file's patch (ADR-016 §4). Read-only. */
+  branchDiff(input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchDiffResult>;
   /** Where a folder lies in git (ADR-016 §1); `null` when it is not in a usable repository. */
   locate(dir: string): Promise<LocatedRepo | null>;
 };

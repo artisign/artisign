@@ -52,6 +52,7 @@ const READ_TOOLS = new Set([
   "list_use_cases",
   "get_use_case",
   "suggest_use_case_variants",
+  "get_branch_diff",
 ]);
 
 function toolKind(tool: string, input: Record<string, unknown>): "read" | "write" {

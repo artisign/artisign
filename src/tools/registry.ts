@@ -21,7 +21,7 @@ import { setMeta } from "./meta.js";
 import { getGuide } from "./guide.js";
 import { writeMockup, getMockup, promoteMockup } from "./mockups.js";
 import { setBoardState } from "./board-state.js";
-import { listRepos, cloneRepo, openBranch, commitBranch, pushBranch } from "./workspace.js";
+import { listRepos, cloneRepo, openBranch, commitBranch, pushBranch, getBranchDiff } from "./workspace.js";
 import { listUseCases, getUseCase, setUseCases, generatePersonas, suggestVariants } from "./usecases.js";
 import { SORT_KEYS, USE_CASE_STATUSES } from "../usecases/index.js";
 import {
@@ -485,6 +485,14 @@ export const TOOLS: ToolDefinition[] = [
     "Pushes one branch fast-forward to origin, refusing the default branch, main, master and commits touching .github/. Every attempt is logged.",
     { repo: z.string(), branch: z.string() },
     (_store, input, ctx) => pushBranch(input, ctx),
+    { requiresProject: false },
+  ),
+
+  tool(
+    "get_branch_diff",
+    "Lists a branch's changed files in its worktree (repo as in list_repos): uncommitted (incl. untracked) and ahead (commits not on origin; null without an origin ref) with status, old_path and line counts. path (a changed file) adds its unified diff (64 KiB cap; binary: patch null). Read-only.",
+    { repo: z.string(), branch: z.string(), path: z.string().optional() },
+    (_store, input, ctx) => getBranchDiff(input, ctx),
     { requiresProject: false },
   ),
 

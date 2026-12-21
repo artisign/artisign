@@ -27,3 +27,7 @@ export async function commitBranch(input: Input, ctx?: ToolHandlerContext): Prom
 export async function pushBranch(input: Input, ctx?: ToolHandlerContext): Promise<unknown> {
   return (await workspaceOf(ctx)).pushBranch(input as { repo: string; branch: string }, ctx);
 }
+
+export async function getBranchDiff(input: Input, ctx?: ToolHandlerContext): Promise<unknown> {
+  return (await workspaceOf(ctx)).branchDiff(input as { repo: string; branch: string; path?: string }, ctx);
+}

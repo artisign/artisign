@@ -139,7 +139,7 @@ describe("project-scoped /mcp and UI routes", () => {
       result: { tools: Array<{ name: string; inputSchema: { properties?: Record<string, unknown>; required?: string[] } }> };
     };
 
-    const unbound = new Set(["list_projects", "init_project", "get_guide", "list_repos", "clone_repo", "open_branch", "commit_branch", "push_branch"]);
+    const unbound = new Set(["list_projects", "init_project", "get_guide", "list_repos", "clone_repo", "open_branch", "commit_branch", "push_branch", "get_branch_diff"]);
     expect(result.tools.length).toBeGreaterThan(unbound.size);
     for (const tool of result.tools) {
       if (unbound.has(tool.name)) {

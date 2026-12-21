@@ -252,11 +252,12 @@ function createCommit(cb) {
   let busy = false;
   let loading = false;
   let included = 0;
+  let cut = false;
   /** @type {any[]} */ let outside = [];
   /** @type {(() => void) | null} */ let afterCommit = null;
   let seq = 0;
   const sync = () => {
-    commit.disabled = busy || loading || message.value.trim() === "" || (ctx.external && included === 0);
+    commit.disabled = busy || loading || message.value.trim() === "" || (ctx.external && included === 0 && !cut);
   };
   message.addEventListener("input", sync);
 
@@ -330,7 +331,9 @@ function createCommit(cb) {
       outside.length > 0
         ? [h("div", { class: "ws-commit-head" }, h("span", null, "Not included"), h("span", { class: "ws-commit-count" }, `${fileCount(outside.length)} outside the project folders`)), fileRows(outside, { muted: true }), h("p", { class: "ws-hint" }, "These stay uncommitted in your checkout. Commit them with git when you're ready.")]
         : [];
-    if (included === 0) {
+    // A list cut at the cap may hide files inside the project folders: never conclude "nothing to commit" from it. The server commits the project folders as before.
+    cut = res.data.truncated === true;
+    if (included === 0 && !cut) {
       // Nothing inside the project folders changed: no message to ask for, nothing to commit.
       messageField.el.hidden = true;
       commit.hidden = true;
@@ -338,8 +341,9 @@ function createCommit(cb) {
       fill(scope, notice("info", "Nothing to commit in the project folders", `${ctx.folders} has no changes since the last commit of ${ctx.branch}. artisign makes no commit.`), outsideBlock);
       return;
     }
-    commit.textContent = `Commit ${fileCount(included)}`;
-    fill(scope, h("div", { class: "ws-commit-head" }, h("span", null, "Will be committed"), h("span", { class: "ws-commit-count" }, `${fileCount(included)} in ${ctx.folders}`)), fileRows(split.included), outsideBlock);
+    commit.textContent = cut ? "Commit changes" : `Commit ${fileCount(included)}`;
+    const cutNote = cut ? notice("warning", "The list of changed files is incomplete", `Only the first files are shown. artisign commits every change inside ${ctx.folders}, including the ones not listed.`) : null;
+    fill(scope, cutNote, included > 0 ? [h("div", { class: "ws-commit-head" }, h("span", null, "Will be committed"), h("span", { class: "ws-commit-count" }, `${fileCount(included)}${cut ? " listed" : ""} in ${ctx.folders}`)), fileRows(split.included)] : null, outsideBlock);
     sync();
   }
 
@@ -351,6 +355,7 @@ function createCommit(cb) {
       busy = false;
       loading = false;
       included = 0;
+      cut = false;
       outside = [];
       afterCommit = null;
       seq++;

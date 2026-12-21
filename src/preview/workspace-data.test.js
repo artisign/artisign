@@ -15,6 +15,7 @@ import {
   openBranchProblem,
   commitProblem,
   pushProblem,
+  folderUnreadable,
 } from "./workspace-data.js";
 
 const NOW = Date.parse("2026-12-17T12:00:00Z");
@@ -155,5 +156,15 @@ describe("Windows paths (the daemon sends path.resolve'd paths with backslashes)
     expect(shortenHome("C:\\Users\\me\\Sites", "C:\\Users\\me")).toBe("~\\Sites");
     expect(shortenHome("C:\\Users\\me", "C:\\Users\\me")).toBe("~");
     expect(shortenHome("C:\\Users\\meg\\x", "C:\\Users\\me")).toBe("C:\\Users\\meg\\x");
+  });
+});
+
+describe("folderUnreadable (CHR-1453)", () => {
+  const warnings = [{ kind: "external_unreadable", repo: "/home/me/code/broken", message: "bad object" }];
+  it("marks the folder whose project lies in the unreadable checkout", () => {
+    expect(folderUnreadable(warnings, { path: "/home/me/code/broken", projects: [{ root: "/home/me/code/broken/design" }] })).toBe(true);
+  });
+  it("does not mark a folder that merely contains the checkout somewhere below it", () => {
+    expect(folderUnreadable(warnings, { path: "/home/me/code", projects: [{ root: "/home/me/code/other/design" }] })).toBe(false);
   });
 });

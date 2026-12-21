@@ -381,6 +381,22 @@ describe("use case see-agent-presence", () => {
   });
 });
 
+describe("nested folder groups (CHR-1453)", () => {
+  it("an agent in a nested group's project shows on that group only, not on the group above it", async () => {
+    projects = { open: [], recent: ["/home/me/Sites/shop/web", "/home/me/Sites/shop/web/apps/admin"] };
+    daemon.setAgents([presence({ repo: null, branch: null, project: "/home/me/Sites/shop/web/apps/admin" })]);
+    await showView();
+    const outer = byText(".ws-repo-row", "shop");
+    const nested = byText(".ws-repo-row", "apps");
+    expect(outer.querySelector(".agent-avatar")).toBeNull();
+    expect(nested.querySelector(".agent-avatar")).toBeTruthy();
+    expect($("#ws-agent-list .ws-agent-status").textContent).toContain("apps");
+    $("#ws-agent-list .ws-agent-row").click();
+    await flush();
+    expect($("#ws-detail-name").textContent).toBe("apps");
+  });
+});
+
 describe("use case see-all-agents", () => {
   it("lists every agent below Folders, active first, with client, state and place, and counts them", async () => {
     projects = { open: [], recent: ["/home/me/Sites/portfolio/web"] };
@@ -686,6 +702,35 @@ describe("use case review-branch-changes", () => {
     expect($('#ws-file-list [role="option"][aria-selected="true"]').dataset.key).toBe("ahead:design/screens/loan-detail.html");
   });
 
+  it("keeps the keyboard alive after a pick: focus follows the selected row, J, K and Escape work on the focused element", async () => {
+    await review();
+    const press = (key) => {
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    };
+    $("#ws-file-list [role=option]").focus();
+    press("j");
+    await flush();
+    expect($("#ws-diff-path").textContent).toBe("design/screens/reminder-settings.html");
+    expect(document.activeElement.getAttribute("role")).toBe("option");
+    expect(document.activeElement.getAttribute("aria-selected")).toBe("true");
+    press("j");
+    await flush();
+    expect($("#ws-diff-path").textContent).toBe("design/screens/reminder-sent.html");
+    press("k");
+    await flush();
+    expect($("#ws-diff-path").textContent).toBe("design/screens/reminder-settings.html");
+    press("Escape");
+    expect($("#ws-col-branches").hidden).toBe(false);
+  });
+
+  it("a focused next button keeps focus after it loads the next diff", async () => {
+    await review();
+    $("#ws-next-file").focus();
+    $("#ws-next-file").click();
+    await flush();
+    expect(document.activeElement.id).toBe("ws-next-file");
+  });
+
   it("the footer opens the same Commit and Push dialogs as the branch detail", async () => {
     await review();
     $("#ws-changes-commit").click();
@@ -829,6 +874,24 @@ describe("use case commit-external-repository", () => {
     expect(byText("#ws-commit-dialog button", "Close")).toBeTruthy();
     expect(dialog.textContent).not.toContain("Commit 0 files");
     expect(callsOf("commit_branch")).toEqual([]);
+  });
+
+  it("a cut file list never concludes there is nothing to commit: Commit stays available with a note that the list is incomplete", async () => {
+    daemon.setDiffs({ [`${EXT}|design/menu-page`]: { uncommitted: [entry("src/menu.js"), entry("README.md")], ahead: [], truncated: true } });
+    await showView();
+    await pickRepo("#ws-repo-ext-_home_me_code_cafe-website");
+    $("#ws-btn-commit").click();
+    await flush();
+    const dialog = $("#ws-commit-dialog");
+    expect(dialog.querySelector(".ws-notice--info")).toBeNull();
+    expect(dialog.textContent).toContain("The list of changed files is incomplete");
+    expect(dialog.querySelector("textarea").closest(".text-field").hidden).toBe(false);
+    type("docs: more screens");
+    const commit = byText("#ws-commit-dialog button", "Commit changes");
+    expect(commit.disabled).toBe(false);
+    commit.click();
+    await flush();
+    expect(callsOf("commit_branch")).toEqual([{ repo: EXT, branch: "design/menu-page", message: "docs: more screens" }]);
   });
 
   it("a workspace repository commits the whole worktree as before, with no file list", async () => {

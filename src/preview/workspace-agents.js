@@ -8,7 +8,6 @@
 
 import { IDLE_AFTER_MS } from "./agent-bar.js";
 import { agentKey, AGENT_SLOTS, MAX_STACK } from "./agent-registry.js";
-import { inside } from "./workspace-data.js";
 
 /** An entry whose latest call is older than this is not shown. */
 export const HIDE_AFTER_MS = 30 * 60_000;
@@ -151,8 +150,8 @@ export function stateWord(entry, now) {
 export const inRepo = (entry, repo) => entry.repo === repo;
 /** @param {AgentEntry} entry @param {string} repo @param {string} branch */
 export const inBranch = (entry, repo, branch) => entry.repo === repo && entry.branch === branch;
-/** An agent in a plain folder: no repository, and its project lies in the folder group. */
-export const inFolder = (entry, folderPath) => entry.repo === null && entry.project !== null && inside(entry.project, folderPath);
+/** An agent in a plain folder: no repository, and its project is exactly one of the folder group's project roots (a nested group never claims the projects of its parent). */
+export const inFolder = (entry, folder) => entry.repo === null && entry.project !== null && folder.projects.some((p) => p.root === entry.project);
 
 /**
  * Where an agent is, in words: "library-app › feature/loan-reminders", "library-app", or the folder's name.

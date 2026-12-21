@@ -4,7 +4,7 @@ import { h, icon, fill } from "./usecases-dom.js";
 import { handleListArrowKeys, setRovingTabindex } from "./menu-keys.js";
 import { callTool } from "./workspace-api.js";
 import { createWorkspaceDialogs, notice } from "./workspace-dialogs.js";
-import { baseOf, branchStatus, closedBranchStatus, fetchRefused, folderUnreadable, groupFolders, inside, isExternal, openBranchProblem, parentOf, relativeTime, repoMeta, repoName, shortenHome, sortBranches } from "./workspace-data.js";
+import { baseOf, branchStatus, closedBranchStatus, fetchRefused, folderUnreadable, groupFolders, isExternal, openBranchProblem, parentOf, relativeTime, repoMeta, repoName, shortenHome, sortBranches } from "./workspace-data.js";
 import { createWorkspaceAgents, inBranch, inFolder, inRepo, countText } from "./workspace-agents.js";
 import { agentRow, agentStack, agentTray, stackSignature } from "./workspace-agents-dom.js";
 import { createChangesPanel } from "./workspace-changes.js";
@@ -514,7 +514,7 @@ export function createWorkspaceView({ rootEl, getProjects, home = () => "", open
 
   // ---- agents ----------------------------------------------------------------------------
 
-  const folderNameOf = (project) => folders().find((f) => inside(project, f.path))?.name ?? baseOf(parentOf(project));
+  const folderNameOf = (project) => folders().find((f) => f.projects.some((p) => p.root === project))?.name ?? baseOf(parentOf(project));
   const names = () => ({
     repoName: (id) => {
       const r = repos.find((x) => x.repo === id);
@@ -529,7 +529,7 @@ export function createWorkspaceView({ rootEl, getProjects, home = () => "", open
       const known = repos.some((r) => r.repo === agent.repo);
       return known ? () => goTo(agent.repo, agent.branch) : null;
     }
-    const folder = agent.project ? folders().find((f) => inFolder(agent, f.path)) : undefined;
+    const folder = agent.project ? folders().find((f) => inFolder(agent, f)) : undefined;
     return folder ? () => selectFolder(folder.path) : null;
   }
 
@@ -561,9 +561,11 @@ export function createWorkspaceView({ rootEl, getProjects, home = () => "", open
 
   function syncStacks() {
     const list = agents.entries(now());
+    const groups = folders();
     for (const slot of rootEl.querySelectorAll(".ws-agent-slot")) {
       const { scope, ref, where, branch: slotBranch } = /** @type {HTMLElement} */ (slot).dataset;
-      const here = list.filter((a) => (scope === "repo" ? inRepo(a, ref) : scope === "folder" ? inFolder(a, ref) : inBranch(a, ref, slotBranch)));
+      const folder = scope === "folder" ? groups.find((f) => f.path === ref) : undefined;
+      const here = list.filter((a) => (scope === "repo" ? inRepo(a, ref) : scope === "folder" ? folder !== undefined && inFolder(a, folder) : inBranch(a, ref, slotBranch)));
       if (!setSignature(/** @type {HTMLElement} */ (slot), stackSignature(here, where))) continue;
       fill(/** @type {HTMLElement} */ (slot), agentStack(here, where));
     }

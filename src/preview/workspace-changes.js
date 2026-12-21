@@ -4,7 +4,7 @@
 // File names and file content are untrusted text: every string goes into the DOM as text, never as markup.
 
 import { h, icon, fill } from "./usecases-dom.js";
-import { handleListArrowKeys, setRovingTabindex } from "./menu-keys.js";
+import { captureFocus, handleListArrowKeys, setRovingTabindex } from "./menu-keys.js";
 import { callTool } from "./workspace-api.js";
 import { notice } from "./workspace-dialogs.js";
 import { SECTION_LABEL, SECTIONS, STATUS_LABEL, binaryNote, countsOf, diffProblem, flatRows, pathParts, parsePatch, rowKey, sectionCount, truncatedNote } from "./workspace-diff.js";
@@ -184,9 +184,13 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
       fill(listEl, h("div", { class: "ws-changes-state" }, h("p", { class: "ws-changes-state-title" }, "No changed files"), h("p", { class: "ws-hint" }, `${ctx?.branch} has no uncommitted changes and no commits that origin does not have.`)));
       return;
     }
+    // The rebuild drops the focused row: when focus was in the list, it follows the selection (so J/K/Esc keep working from the keyboard).
+    const hadFocus = document.activeElement instanceof Element && listEl.contains(document.activeElement);
     fill(listEl, SECTIONS.map(section));
     const optionRows = [...listEl.querySelectorAll('[role="option"]')];
-    setRovingTabindex(optionRows, optionRows.find((r) => r.getAttribute("aria-selected") === "true") ?? optionRows[0]);
+    const active = optionRows.find((r) => r.getAttribute("aria-selected") === "true") ?? optionRows[0];
+    setRovingTabindex(optionRows, active);
+    if (hadFocus) active?.focus();
   }
 
   function renderFoot() {
@@ -201,6 +205,13 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
   const placeholder = (text) => h("p", { class: "ws-diff-placeholder" }, text);
 
   function renderDiff() {
+    // The diff is rebuilt on every pick and read: put focus back on the same control (prev/next, the diff body) when it was there.
+    const restore = captureFocus(diffEl, "id", () => /** @type {HTMLElement | undefined} */ (diffEl.querySelector("#ws-diff-body") ?? undefined));
+    paintDiff();
+    restore();
+  }
+
+  function paintDiff() {
     if (status === "error") return fill(diffEl, placeholder("No diff to show."));
     if (status === "loading") return fill(diffEl, placeholder("The diff of the file you pick shows here."));
     const row = rows().find((r) => r.key === selected);

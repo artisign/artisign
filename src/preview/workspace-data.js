@@ -227,7 +227,7 @@ export function fetchRefused(err) {
  * @param {{ path: string, projects: { root: string }[] }} folder
  */
 export function folderUnreadable(warnings, folder) {
-  return (warnings ?? []).some((w) => w.kind === "external_unreadable" && w.repo && (inside(w.repo, folder.path) || folder.projects.some((p) => inside(p.root, w.repo))));
+  return (warnings ?? []).some((w) => w.kind === "external_unreadable" && w.repo && folder.projects.some((p) => inside(p.root, w.repo)));
 }
 
 /** @param {ToolFailure} err */

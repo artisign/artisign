@@ -141,9 +141,18 @@ describe("which row an agent belongs to", () => {
   });
 
   it("an agent outside git belongs to the folder group that holds its project", () => {
-    expect(inFolder(folderAgent, "/home/me/Sites/portfolio")).toBe(true);
-    expect(inFolder(folderAgent, "/home/me/Sites/other")).toBe(false);
-    expect(inFolder(dex, "/ws/library-app")).toBe(false);
+    const group = (path, ...roots) => ({ path, projects: roots.map((root) => ({ root })) });
+    expect(inFolder(folderAgent, group("/home/me/Sites/portfolio", folderAgent.project))).toBe(true);
+    expect(inFolder(folderAgent, group("/home/me/Sites/other", "/home/me/Sites/other/web"))).toBe(false);
+    expect(inFolder(dex, group("/ws/library-app", "/ws/library-app/design"))).toBe(false);
+  });
+
+  it("a folder group claims only the exact project roots it lists, never the projects of a nested group", () => {
+    const outer = { path: "/home/me/Sites", projects: [{ root: "/home/me/Sites/shop" }] };
+    const nested = { path: "/home/me/Sites/shop/apps", projects: [{ root: "/home/me/Sites/shop/apps/admin" }] };
+    const inNested = { ...folderAgent, project: "/home/me/Sites/shop/apps/admin" };
+    expect(inFolder(inNested, nested)).toBe(true);
+    expect(inFolder(inNested, outer)).toBe(false);
   });
 
   it("says where in words", () => {

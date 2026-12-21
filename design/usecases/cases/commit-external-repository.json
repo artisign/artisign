@@ -46,7 +46,7 @@
       "actor": "founder-fin",
       "action": "Chooses Commit on the checked-out branch of cafe-website",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-external",
         "node": "btn-commit"
       }
     },
@@ -55,8 +55,8 @@
       "actor": "system",
       "action": "Lists the changed files inside the checkout's Artisign project folders, untracked ones included, as the files that will be committed, and the changed files outside them, such as src/menu.js and README.md, as not included",
       "target": {
-        "screen": "workspace-commit-dialog",
-        "node": "commit-target"
+        "screen": "workspace-commit-dialog-external",
+        "node": "commit-files"
       },
       "data": [
         {
@@ -84,14 +84,18 @@
     {
       "id": "check-list",
       "actor": "founder-fin",
-      "action": "Checks the list: the 6 design files go in, his own edits in src/menu.js and README.md stay out"
+      "action": "Checks the list: the 6 design files go in, his own edits in src/menu.js and README.md stay out",
+      "target": {
+        "screen": "workspace-commit-dialog-external",
+        "node": "commit-excluded"
+      }
     },
     {
       "id": "enter-message",
       "actor": "founder-fin",
       "action": "Enters the commit message",
       "target": {
-        "screen": "workspace-commit-dialog",
+        "screen": "workspace-commit-dialog-external",
         "node": "commit-message"
       }
     },
@@ -100,7 +104,7 @@
       "actor": "system",
       "action": "Commits the files inside the project folders with the host's git identity; the checkout's own git hooks run",
       "target": {
-        "screen": "workspace-commit-dialog",
+        "screen": "workspace-commit-dialog-external",
         "node": "commit-confirm"
       },
       "data": [
@@ -122,7 +126,7 @@
       "actor": "system",
       "action": "Shows the new commit with its 6 files, the branch as 2 commits ahead, and the 2 changes outside the project folders as still uncommitted",
       "target": {
-        "screen": "workspace-commit-dialog-committed",
+        "screen": "workspace-commit-dialog-external-committed",
         "node": "commit-done"
       }
     }
@@ -151,7 +155,7 @@
           "actor": "system",
           "action": "Says there is nothing to commit in the Artisign project folders, lists the changes outside them as not included, and makes no commit",
           "target": {
-            "screen": "workspace-commit-dialog-nothing",
+            "screen": "workspace-commit-dialog-external-outside",
             "node": "commit-nothing"
           }
         }

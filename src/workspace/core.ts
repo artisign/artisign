@@ -32,15 +32,17 @@ export function toToolError(err: unknown): unknown {
   return new ToolError("git_error", redactUserinfo(firstLine(err.stderr) || err.message), "git_failed");
 }
 
-type CallOptions = { cwd?: string; timeoutMs?: number; clone?: boolean };
+type CallOptions = { cwd?: string; timeoutMs?: number; clone?: boolean; maxStdoutBytes?: number; okCodes?: number[] };
 
-function run(env: Env, args: string[], options: CallOptions): Promise<{ stdout: string; stderr: string }> {
+function run(env: Env, args: string[], options: CallOptions): Promise<{ stdout: string; stderr: string; truncated: boolean }> {
   const seam = env.seam;
   return runGit(args, {
     cwd: options.cwd,
     binary: seam.gitBinary ?? "git",
     timeoutMs: options.timeoutMs ?? (options.clone ? (seam.cloneTimeoutMs ?? CLONE_TIMEOUT_MS) : (seam.timeoutMs ?? TIMEOUT_MS)),
     killGraceMs: seam.killGraceMs ?? KILL_GRACE_MS,
+    maxStdoutBytes: options.maxStdoutBytes,
+    okCodes: options.okCodes,
   });
 }
 
@@ -57,6 +59,15 @@ export async function git(env: Env, args: string[], options: CallOptions = {}): 
 export async function gitRaw(env: Env, args: string[], options: CallOptions = {}): Promise<string> {
   try {
     return (await run(env, args, options)).stdout;
+  } catch (err) {
+    throw toToolError(err);
+  }
+}
+
+/** Untrimmed stdout read up to `maxStdoutBytes` (git is stopped past it); `truncated` says whether the cap was hit. */
+export async function gitCapped(env: Env, args: string[], options: CallOptions & { maxStdoutBytes: number }): Promise<{ stdout: string; stderr: string; truncated: boolean }> {
+  try {
+    return await run(env, args, options);
   } catch (err) {
     throw toToolError(err);
   }

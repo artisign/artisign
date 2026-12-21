@@ -15,11 +15,11 @@ import { createRemote, git, LOCAL_REMOTES, setupWorkspaceFixture, type Remote, t
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const WORKSPACE_TOOLS = ["list_repos", "clone_repo", "open_branch", "commit_branch", "push_branch"];
+const WORKSPACE_TOOLS = ["list_repos", "clone_repo", "open_branch", "commit_branch", "push_branch", "get_branch_diff"];
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 
 describe("workspace tools in the palette (ADR-015 §12)", () => {
-  it("registers the five tools, none of which needs a project or takes a `project` input", () => {
+  it("registers the six tools, none of which needs a project or takes a `project` input", () => {
     for (const name of WORKSPACE_TOOLS) {
       const tool = TOOLS.find((t) => t.name === name);
       expect(tool, name).toBeDefined();
@@ -27,7 +27,7 @@ describe("workspace tools in the palette (ADR-015 §12)", () => {
       expect(Object.keys(tool!.inputShape)).not.toContain("project");
       expect(tool!.description.length).toBeGreaterThan(20);
     }
-    expect(TOOLS).toHaveLength(36);
+    expect(TOOLS).toHaveLength(37);
   });
 
   it("validates inputs: clone_repo needs a url, push_branch takes exactly repo and branch (no force flag)", () => {

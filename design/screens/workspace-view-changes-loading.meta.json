@@ -1,0 +1,10 @@
+{
+  "notes": "While `get_branch_diff {repo, branch}` runs. The column shows `progress-bar` (native `<progress>` without `value`) with the branch name; the column carries `aria-busy=true`. No live region for \"Reading…\". The diff area waits with a quiet placeholder. Selecting another file later shows the same bar inside the diff area only; the list stays. Result → `workspace-view-changes`; error → `workspace-view-changes-error`.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

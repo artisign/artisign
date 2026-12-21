@@ -108,6 +108,10 @@
       "id": "go-idle",
       "actor": "system",
       "action": "Shows Coda as idle once its last call is more than 60 seconds ago, still on design/login; 30 minutes after its last call it disappears",
+      "target": {
+        "screen": "workspace-view",
+        "node": "agent-unnamed"
+      },
       "data": [
         {
           "object": "agent-presence",
@@ -120,7 +124,8 @@
             "active": false
           }
         }
-      ]
+      ],
+      "note": "Drawn on the idle agent without a name (plain avatar, \"Idle\"); an idle Coda looks the same on its row."
     },
     {
       "id": "pick-free-branch",
@@ -148,7 +153,11 @@
         {
           "id": "no-indicators",
           "actor": "system",
-          "action": "Shows no agent indicator on any row"
+          "action": "Shows no agent indicator on any row",
+          "target": {
+            "screen": "workspace-view-no-agents",
+            "node": "repo-list"
+          }
         }
       ],
       "outcome": "Fin works anywhere."
@@ -168,7 +177,12 @@
         {
           "id": "repo-only",
           "actor": "system",
-          "action": "Shows Dex on the acme/library-app row only, on no branch row, because it has just listed the repository's branches"
+          "action": "Shows Dex on the acme/library-app row only, on no branch row, because it has just listed the repository's branches",
+          "target": {
+            "screen": "workspace-view-many-agents",
+            "node": "repo-marketing-site"
+          },
+          "note": "Drawn with Rook, who reads in marketing-site without a branch: the stack sits on the repository row only."
         }
       ],
       "rejoin": "live-update"
@@ -189,6 +203,10 @@
           "id": "stacked",
           "actor": "system",
           "action": "Shows Dex and Coda together on the feature/loan-reminders row, each with its name; beyond three agents the rest are counted",
+          "target": {
+            "screen": "workspace-view-many-agents",
+            "node": "branch-loan-reminders"
+          },
           "note": "Two sessions with the same agent name are two entries, told apart by their MCP client."
         }
       ],

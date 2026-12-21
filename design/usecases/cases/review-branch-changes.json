@@ -68,8 +68,8 @@
       "actor": "system",
       "action": "Lists the changed files in two sections, Not committed and Committed, not on origin, each with its status (added, modified, deleted, renamed with the old path) and added/removed line counts; untracked files appear as new",
       "target": {
-        "screen": "workspace-view",
-        "node": "fact-changes"
+        "screen": "workspace-view-changes",
+        "node": "file-list"
       },
       "data": [
         {
@@ -88,12 +88,20 @@
     {
       "id": "open-file",
       "actor": "founder-fin",
-      "action": "Opens design/screens/loan-reminder.html from Not committed"
+      "action": "Opens design/screens/loan-reminder.html from Not committed",
+      "target": {
+        "screen": "workspace-view-changes",
+        "node": "file-loan-reminder"
+      }
     },
     {
       "id": "show-diff",
       "actor": "system",
       "action": "Shows the file's unified diff with 3 lines of context",
+      "target": {
+        "screen": "workspace-view-changes",
+        "node": "diff-body"
+      },
       "data": [
         {
           "object": "file-diff",
@@ -110,8 +118,8 @@
       "actor": "founder-fin",
       "action": "Goes back to the list and picks the next file, or goes on to Commit or Push",
       "target": {
-        "screen": "workspace-view",
-        "node": "detail-actions"
+        "screen": "workspace-view-changes",
+        "node": "changes-foot"
       }
     }
   ],
@@ -136,7 +144,11 @@
         {
           "id": "no-files",
           "actor": "system",
-          "action": "Says the branch matches origin and has nothing uncommitted; no file list"
+          "action": "Says the branch matches origin and has nothing uncommitted; no file list",
+          "target": {
+            "screen": "workspace-view-no-changes",
+            "node": "no-changes"
+          }
         }
       ],
       "outcome": "Nothing to review."
@@ -158,6 +170,10 @@
           "id": "show-truncated",
           "actor": "system",
           "action": "Shows the first 64 KiB of the diff, cut at a line end, and says the rest is not shown",
+          "target": {
+            "screen": "workspace-view-changes-truncated",
+            "node": "truncated-notice"
+          },
           "data": [
             {
               "object": "file-diff",
@@ -185,12 +201,20 @@
         {
           "id": "open-binary",
           "actor": "founder-fin",
-          "action": "Opens design/assets/cover.png"
+          "action": "Opens design/assets/cover.png",
+          "target": {
+            "screen": "workspace-view-changes",
+            "node": "file-cover"
+          }
         },
         {
           "id": "show-binary",
           "actor": "system",
           "action": "Says the binary file changed and shows no diff",
+          "target": {
+            "screen": "workspace-view-changes-binary",
+            "node": "diff-body"
+          },
           "data": [
             {
               "object": "file-diff",

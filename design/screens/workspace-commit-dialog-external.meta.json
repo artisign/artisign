@@ -1,0 +1,11 @@
+{
+  "notes": "Commit dialog for an **external** checkout. `commit_branch` there stages and commits only the artisign project folders (approvals.jsonl excluded), so the dialog shows the file list split by `changed-file.outside_artisign_project` from `get_branch_diff {repo: path, branch}` (`uncommitted[]` only):\n- **Will be committed** — inside a project folder (count + \"in design/\" from the project dirs).\n- **Not included** — outside every project folder, dimmed, with the hint that they stay uncommitted. Section hidden when empty.\n\nRows are the same `ws-file-row` + `ws-file-status` as the changes view (one list, two places), display-only here: `role=listitem`, no selection, no flow. The confirm button names the count (\"Commit 6 files\"). Message field, validation and errors as `workspace-commit-dialog`.\n\n**Results.** `{sha, files}` → `-external-committed`. Nothing inside the project folders (`skipped_reason: nothing_to_commit`, outside list not empty) → `-external-outside`; nothing at all → `workspace-commit-dialog-nothing`. `operation_in_progress` → error notice as in the workspace dialog.\n\nIn a workspace worktree the dialog stays as before (`workspace-commit-dialog`): Commit takes the whole worktree, no split.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace",
+    "dialog"
+  ],
+  "variant_of": "workspace-commit-dialog",
+  "variant_kind": "state"
+}

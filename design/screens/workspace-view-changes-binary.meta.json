@@ -1,0 +1,10 @@
+{
+  "notes": "Changes mode with a binary file selected (`binary:true` in `get_branch_diff`, no `patch`). The diff area shows a plain message instead of lines; the file icon follows the type (image for png/jpg/svg/webp, otherwise `draft`). Status and section come from the list entry. Everything else as `workspace-view-changes`.",
+  "tags": [
+    "chr-1446",
+    "chr-1449",
+    "workspace"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

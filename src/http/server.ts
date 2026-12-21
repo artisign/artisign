@@ -21,6 +21,7 @@ import { isAllowedHost, isAllowedOrigin, hasJsonContentType } from "./origin-gua
 import { sendJson } from "./json.js";
 import type { ProjectRegistry, ProjectHandle } from "../daemon/project-registry.js";
 import type { Workspace } from "../workspace/index.js";
+import { createPresenceRegistry, type PresenceRegistry } from "../daemon/presence.js";
 import { ToolError, type ViewState, type BoardStatePatch, type ToolHandlerContext } from "../tools/index.js";
 import { readVersion } from "../version.js";
 import { createUpdateChecker, type UpdateChecker } from "../daemon/update-status.js";
@@ -168,9 +169,10 @@ function buildViewState(handle: ProjectHandle, source: "agent" | "human"): ViewS
 }
 
 /** Builds the `ToolHandlerContext` for one request — `source` is set by the caller: `"agent"` for `/mcp`, `"human"` for `POST /api/tools/<name>`. `viewState` is undefined when no project resolved (bootstrap mode) — nothing to compose it over. */
-function buildToolContext(handle: ProjectHandle | undefined, registry: ProjectRegistry, source: "agent" | "human", workspace?: Workspace): ToolHandlerContext {
+function buildToolContext(handle: ProjectHandle | undefined, registry: ProjectRegistry, source: "agent" | "human", workspace?: Workspace, presence?: PresenceRegistry): ToolHandlerContext {
   return {
     ...(workspace ? { workspace } : {}),
+    ...(presence ? { listAgents: () => presence.snapshot(true) } : {}),
     openProject: (dir: string) => registry.open(dir),
     listProjects: () => registry.listKnown(),
     listFolderRoots: () => registry.listFolderRoots(),
@@ -194,7 +196,7 @@ function normalizeProjectParam(url: URL): string | undefined {
  * else is a known project's name. There is deliberately no fallback to the
  * active project — that slot belongs to the preview UI.
  */
-function createMcpProjectResolver(registry: ProjectRegistry, workspace?: Workspace): ProjectResolver {
+function createMcpProjectResolver(registry: ProjectRegistry, workspace?: Workspace, presence?: PresenceRegistry): ProjectResolver {
   return async (project) => {
     const requested = project?.trim();
     if (!requested) throw new ToolError("validation_failed", "project is required — call list_projects");
@@ -224,7 +226,7 @@ function createMcpProjectResolver(registry: ProjectRegistry, workspace?: Workspa
         throw new ToolError("not_found", err instanceof Error ? err.message : String(err));
       }
     }
-    return { store: handle.store, ctx: buildToolContext(handle, registry, "agent", workspace), activity: handle.sseHub };
+    return { store: handle.store, ctx: buildToolContext(handle, registry, "agent", workspace, presence), activity: handle.sseHub, root: handle.root };
   };
 }
 
@@ -236,7 +238,7 @@ function createMcpProjectResolver(registry: ProjectRegistry, workspace?: Workspa
  *
  * Zero projects open is fine: `list_projects` and `init_project` need none.
  */
-async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, registry: ProjectRegistry, url: URL, workspace?: Workspace): Promise<void> {
+async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, registry: ProjectRegistry, url: URL, workspace?: Workspace, presence?: PresenceRegistry): Promise<void> {
   if (url.searchParams.has("project")) {
     sendMcpError(
       res,
@@ -245,7 +247,7 @@ async function handleMcpRoute(req: IncomingMessage, res: ServerResponse, registr
     return;
   }
 
-  const mcpHandler = createMcpHttpHandler(undefined, buildToolContext(undefined, registry, "agent", workspace), undefined, createMcpProjectResolver(registry, workspace));
+  const mcpHandler = createMcpHttpHandler(undefined, buildToolContext(undefined, registry, "agent", workspace, presence), undefined, createMcpProjectResolver(registry, workspace, presence), presence);
   await mcpHandler(req, res);
 }
 
@@ -299,6 +301,12 @@ export function createServer(
   shutdown?: ShutdownControl,
   workspace?: Workspace,
 ): HttpServer {
+  // ADR-016 §6: one presence registry per daemon, fed by the MCP wrapper only, announced on the daemon-wide lifecycle stream.
+  const presence = createPresenceRegistry({
+    ...(workspace ? { locate: (dir: string) => workspace.locate(dir) } : {}),
+    broadcast: (agents) => registry.lifecycle.broadcast({ type: "agents", agents }),
+    hasClients: () => registry.lifecycle.hasClients(),
+  });
   const server = createHttpServer((req, res) => {
     // First check, before /health and routing: blocks DNS rebinding (see isAllowedHost).
     if (!isAllowedHost(req)) {
@@ -385,7 +393,7 @@ export function createServer(
       }
 
       if (isMcp) {
-        handleMcpRoute(req, res, registry, url, workspace).catch((err: unknown) => failSafe(res, err));
+        handleMcpRoute(req, res, registry, url, workspace, presence).catch((err: unknown) => failSafe(res, err));
         return;
       }
 
@@ -399,7 +407,7 @@ export function createServer(
       // (only when nothing was explicitly requested — an explicit miss
       // already returned above) rather than 503ing before dispatch.
       if (isToolsApi) {
-        handleToolsApi(req, res, handle?.store, buildToolContext(handle, registry, "human", workspace))
+        handleToolsApi(req, res, handle?.store, buildToolContext(handle, registry, "human", workspace, presence))
           .then(respondUnhandled)
           .catch((err: unknown) => failSafe(res, err));
         return;
@@ -434,6 +442,8 @@ export function createServer(
 
     servePreviewFile(url.pathname, res);
   });
+
+  server.on("close", () => presence.close());
 
   return { server, updateChecker };
 }

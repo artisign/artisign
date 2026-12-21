@@ -511,7 +511,7 @@ describe("ProjectRegistry", () => {
     const events: { type: string; root: string }[] = [];
     const originalBroadcast = registry.lifecycle.broadcast.bind(registry.lifecycle);
     registry.lifecycle.broadcast = (event) => {
-      events.push(event);
+      if (event.type !== "agents") events.push(event);
       originalBroadcast(event);
     };
 
@@ -555,7 +555,7 @@ describe("ProjectRegistry", () => {
     const events: { type: string; root: string }[] = [];
     const originalBroadcast = registry.lifecycle.broadcast.bind(registry.lifecycle);
     registry.lifecycle.broadcast = (event) => {
-      events.push(event);
+      if (event.type !== "agents") events.push(event);
       if (event.type === "project-closed") activeAtProjectClosed = registry.activeProject;
       originalBroadcast(event);
     };

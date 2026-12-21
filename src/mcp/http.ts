@@ -4,6 +4,7 @@ import type { Store } from "../store/index.js";
 import type { ToolHandlerContext } from "../tools/index.js";
 import { createMcpServer, type ProjectResolver } from "./server.js";
 import type { ActivitySink } from "./activity.js";
+import type { PresenceSink } from "../daemon/presence.js";
 import { readAgentIdentity } from "./agent-identity.js";
 
 /**
@@ -22,9 +23,10 @@ export function createMcpHttpHandler(
   ctx?: ToolHandlerContext,
   activity?: ActivitySink,
   resolveProject?: ProjectResolver,
+  presence?: PresenceSink,
 ): (req: IncomingMessage, res: ServerResponse) => Promise<void> {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const server = createMcpServer(store, ctx, activity, resolveProject, readAgentIdentity(req.headers));
+    const server = createMcpServer(store, ctx, activity, resolveProject, readAgentIdentity(req.headers), presence);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
     res.on("close", () => {
       void transport.close();

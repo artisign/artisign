@@ -1,5 +1,6 @@
 import type { CommitResult } from "../store/index.js";
 import type { Workspace } from "../workspace/types.js";
+import type { AgentPresence } from "../daemon/presence.js";
 
 export type View = "summary" | "tree" | "full";
 export type ResponseMode = "summary" | "diff" | "full";
@@ -153,6 +154,8 @@ export type ToolHandlerContext = {
   listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
   /** The Folders set (open project roots plus recent ones that still exist); the workspace uses it to detect external repositories (ADR-016 §2). */
   listFolderRoots?: () => Promise<string[]>;
+  /** Read-only snapshot of the daemon-level agent presence, with `active` (ADR-016 §6); `list_repos` carries it. Recording is not reachable from a handler. */
+  listAgents?: () => AgentPresence[];
   viewState?: ViewState;
   source?: "agent" | "human";
   /** The connected MCP client's name — the default agent identity on comments (CHR-1254). */

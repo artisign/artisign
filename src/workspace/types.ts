@@ -1,4 +1,5 @@
 import type { Warning } from "../tools/types.js";
+import type { AgentPresence } from "../daemon/presence.js";
 
 /** What the workspace tools need from the calling context. */
 export type WorkspaceCallContext = {
@@ -7,6 +8,8 @@ export type WorkspaceCallContext = {
   listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
   /** The Folders set of the Open view: roots of open projects plus recent ones that still exist (ADR-016 §2). */
   listFolderRoots?: () => Promise<string[]>;
+  /** The daemon's agent presence with `active` (ADR-016 §6). */
+  listAgents?: () => AgentPresence[];
 };
 
 /** Where a folder lies in git (ADR-016 §1): the repository (workspace name or external id), its checked-out branch and worktree. */
@@ -47,7 +50,7 @@ export type RepoEntry = {
   branches?: BranchEntry[];
 };
 
-export type ListReposResult = { workspace_root: string; repos: RepoEntry[]; warnings: WorkspaceWarning[] };
+export type ListReposResult = { workspace_root: string; repos: RepoEntry[]; agents: AgentPresence[]; warnings: WorkspaceWarning[] };
 
 export type CloneRepoResult = {
   repo: string;

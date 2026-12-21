@@ -311,9 +311,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1412: list_repos names last_fetched_at and changes: 46,256 to 46,308 (+52 chars, ~+13 tokens).
   // CHR-1450 (ADR-016): list_repos names external repositories, open_branch says workspace repositories only: 46,308 to 46,512 (+204 chars, ~+51 tokens).
   // CHR-1450 review: commit_branch names the external project-folder scope: 46,512 to 46,593 (+81 chars, ~+20 tokens).
+  // CHR-1452 (ADR-016): list_repos names the agents it carries: 46,593 to 46,646 (+53 chars, ~+13 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (46,593 chars, ~11,648 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(46_593);
+  it("pins the measured tools/list size as information, not a limit (46,646 chars, ~11,662 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(46_646);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own

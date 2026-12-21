@@ -18,7 +18,7 @@ describe("use case browse-workspace (ADR-015 §10)", () => {
   afterEach(() => fx.cleanup());
 
   it("lists zero repositories while the root does not exist (empty-workspace branch)", async () => {
-    expect(await ws.listRepos({})).toEqual({ workspace_root: fx.root, repos: [], warnings: [] });
+    expect(await ws.listRepos({})).toEqual({ workspace_root: fx.root, repos: [], agents: [], warnings: [] });
   });
 
   it("ignores folders that are not repositories", async () => {

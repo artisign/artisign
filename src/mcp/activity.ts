@@ -45,6 +45,8 @@ const READ_TOOLS = new Set([
   "find_nodes",
   "list_comments",
   "list_projects",
+  "list_repos",
+  "get_branch_diff",
   "get_guide",
   "get_mockup",
   "get_screenshot",
@@ -54,7 +56,7 @@ const READ_TOOLS = new Set([
   "suggest_use_case_variants",
 ]);
 
-function toolKind(tool: string, input: Record<string, unknown>): "read" | "write" {
+export function toolKind(tool: string, input: Record<string, unknown>): "read" | "write" {
   // set_board_state with no field is its own read form — there is no get_board_state.
   if (tool === "set_board_state" && input.filter === undefined && input.pins === undefined && input.expanded === undefined) return "read";
   // generate_personas with dry_run only previews.

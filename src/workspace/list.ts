@@ -94,7 +94,7 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
       }
       return entryFor(env, repo, true, ctx);
     });
-    return { workspace_root: env.root.path, repos: [entry], warnings };
+    return { workspace_root: env.root.path, repos: [entry], agents: ctx?.listAgents?.() ?? [], warnings };
   }
 
   const names = (await readdir(root).catch(() => [])).sort();
@@ -115,5 +115,5 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
       unreadable(external.id, err);
     }
   }
-  return { workspace_root: env.root.path, repos, warnings };
+  return { workspace_root: env.root.path, repos, agents: ctx?.listAgents?.() ?? [], warnings };
 }

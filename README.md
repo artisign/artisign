@@ -155,11 +155,11 @@ Every tool except `list_projects`, `init_project`, `get_guide` and the six works
 | Lifecycle | `promote_to_system` | Lift an inline value or a repeated element into a token, component, or pattern. |
 | Lifecycle | `promote_mockup` | Copy a chosen mockup variant into a new, design-system-bound screen (the mockup stays). |
 | Lifecycle | `delete_entity` | Delete a screen, component, pattern, or mockup; refuses a component still referenced by a screen, and a screen that still has variants (`has_variants`) unless `cascade: true` deletes the whole subtree. |
-| Workspace | `list_repos` | The workspace's repositories (`last_fetched_at`: when they were last fetched, null if never) with their open worktrees (`dirty`, `changes`: the number of uncommitted entries, `ahead`, `behind`); with `repo` also every local and remote branch and each worktree's Artisign projects, `fetch: true` fetches first. |
+| Workspace | `list_repos` | The workspace's repositories (`last_fetched_at`: when they were last fetched, null if never) with their open worktrees (`dirty`, `changes`: the number of uncommitted files, `ahead`, `behind`); with `repo` also every local and remote branch and each worktree's Artisign projects, `fetch: true` fetches first. |
 | Workspace | `clone_repo` | Clones an https or ssh repository into the workspace and opens its default branch in a worktree. |
 | Workspace | `open_branch` | Opens a branch in its own worktree; `create: true` starts a new branch from `base` (default: the remote's default branch). |
 | Workspace | `commit_branch` | Commits every change in a branch's worktree with the given message. |
-| Workspace | `get_branch_diff` | A branch's changed files — uncommitted (incl. untracked) and ahead of origin — with status, old path and line counts; `path` adds that file's unified diff (64 KiB cap, binary flagged). Read-only; works on external repositories. |
+| Workspace | `get_branch_diff` | A branch's changed files — uncommitted (incl. untracked) and ahead of origin — with status, old path and line counts; `path` adds that file's unified diff (64 KiB cap, binary flagged); `compare: "default"` lists the net changes against the default branch as screens, components, patterns, tokens, mockups and use cases. Read-only; works on external repositories. |
 | Workspace | `push_branch` | Pushes one branch fast-forward to `origin`; refuses the default branch, `main`, `master` and commits touching `.github/`. |
 | Comments | `reply_comment`, `create_comment` | Answer, resolve, reopen or re-anchor a thread; start a thread on a screen, mockup or use-case card node. |
 | Visual review | `get_screenshot` | Screenshots a rendered screen (or one node), or one mockup variant, as a PNG — the write → screenshot → adjust loop. |

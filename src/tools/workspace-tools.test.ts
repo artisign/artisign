@@ -112,6 +112,17 @@ describe("workspace tools over MCP and /api/tools", () => {
     expect((await api("open_branch", { repo: "nope", branch: "x" })).status).toBe(404);
   });
 
+  it("get_branch_diff takes compare: the default form stays, \"default\" answers in its own shape", async () => {
+    await api("clone_repo", { url: remote.url });
+    const input = { repo: "library-app", branch: "main" };
+    const plain = (await api("get_branch_diff", input)).json;
+    expect((await api("get_branch_diff", { ...input, compare: "origin" })).json).toEqual(plain);
+    expect(Object.keys(plain).sort()).toEqual(["ahead", "base", "branch", "head", "repo", "truncated", "uncommitted", "warnings"]);
+    const compared = (await api("get_branch_diff", { ...input, compare: "default" })).json;
+    expect(compared).toMatchObject({ compared_to: "origin/main", items: [], other_files: 0, ahead: 0 });
+    expect((await api("get_branch_diff", { ...input, compare: "main" })).status).toBe(400);
+  });
+
   it("omits `reason` where a ToolError has none", async () => {
     const res = await api("list_repos", { fetch: true });
     expect(res.status).toBe(400);

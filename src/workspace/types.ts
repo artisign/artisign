@@ -109,6 +109,35 @@ export type BranchDiffResult = {
   warnings: WorkspaceWarning[];
 };
 
+export type DesignItem = {
+  /** The project folder as in `WorkspaceProject.dir`. */
+  project: string;
+  kind: "screen" | "component" | "pattern" | "token" | "mockup" | "use_case";
+  /** A token is `<bucket>.<name>`, `*` when `tokens.json` cannot be parsed. */
+  name: string;
+  status: "added" | "modified" | "deleted";
+};
+
+/** `get_branch_diff {compare: "default"}` (ADR-017 §4). */
+export type BranchCompareResult = {
+  repo: string;
+  branch: string;
+  head: string;
+  /** The merge-base with `compared_to`; `null` when there is none, then only uncommitted work is listed. */
+  base: string | null;
+  compared_to: string | null;
+  uncommitted_files: number;
+  ahead: number;
+  behind: number | null;
+  items: DesignItem[];
+  other_files: number;
+  /** Only with `path`: the matching file with its net patch. */
+  files?: DiffEntry[];
+  /** `items` was cut at 1000. */
+  truncated: boolean;
+  warnings: WorkspaceWarning[];
+};
+
 export type Workspace = {
   /** Resolved once when the service is created; a changed setting needs a restart. */
   readonly root: import("./root.js").WorkspaceRoot;
@@ -119,6 +148,8 @@ export type Workspace = {
   pushBranch(input: { repo: string; branch: string }, ctx?: WorkspaceCallContext): Promise<PushBranchResult>;
   /** A branch's changed files (uncommitted and ahead of origin); with `path` that file's patch (ADR-016 §4). Read-only. */
   branchDiff(input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchDiffResult>;
+  /** A branch's net changes against the default branch plus uncommitted work (ADR-017 §2). Read-only. */
+  compareBranch(input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchCompareResult>;
   /** Where a folder lies in git (ADR-016 §1); `null` when it is not in a usable repository. */
   locate(dir: string): Promise<LocatedRepo | null>;
 };

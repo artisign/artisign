@@ -1,7 +1,8 @@
 import { ToolError } from "../tools/types.js";
+import { changedFiles, designChanges, type ChangedFile } from "./changes.js";
 import { redactUserinfo } from "./redact.js";
-import { defaultBranch, gitCapped, gitProbe, gitRaw, listWorktrees, resolveRepo, serialise, validateBranch, type Env } from "./core.js";
-import type { BranchDiffResult, DiffEntry, WorkspaceCallContext } from "./types.js";
+import { defaultBranch, gitCapped, gitProbe, gitRaw, listWorktrees, resolveRepo, serialise, validateBranch, type Env, type Repo } from "./core.js";
+import type { BranchCompareResult, BranchDiffResult, DiffEntry, WorkspaceCallContext } from "./types.js";
 
 /** Entries per section; beyond it the section is cut and `truncated` is set (ADR-016 §4). */
 const ENTRY_CAP = 1000;
@@ -117,18 +118,28 @@ async function withPatch(env: Env, cwd: string, entry: DiffEntry, range: string[
   return { ...entry, ...capPatch(stdout, truncated) };
 }
 
+/** The branch's worktree and its `HEAD` commit. */
+async function checkedOut(env: Env, repo: Repo, branch: string): Promise<{ cwd: string; head: string }> {
+  const worktree = (await listWorktrees(env, repo.bare)).find((w) => w.branch === branch);
+  if (!worktree) {
+    throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" is not checked out in a worktree${repo.external ? " — check it out with git" : " — call open_branch"}`, "worktree_not_found");
+  }
+  const cwd = worktree.path;
+  const head = await gitProbe(env, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { cwd });
+  if (head === null) throw new ToolError("invalid_state", "the repository has no commits yet", "empty_repository");
+  return { cwd, head };
+}
+
+function notChanged(path: string, branch: string): ToolError {
+  return new ToolError("not_found", `"${redactUserinfo(path)}" is not a changed file of branch "${redactUserinfo(branch)}"`, "file_not_changed");
+}
+
 /** A branch's changed files, and with `path` one file's patch (ADR-016 §4). Read-only: no stage, no fetch, no checkout. */
 export async function branchDiff(env: Env, input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchDiffResult> {
   const repo = await resolveRepo(env, input.repo, ctx);
   await validateBranch(env, input.branch);
   return serialise(repo.key, async () => {
-    const worktree = (await listWorktrees(env, repo.bare)).find((w) => w.branch === input.branch);
-    if (!worktree) {
-      throw new ToolError("not_found", `branch "${redactUserinfo(input.branch)}" is not checked out in a worktree${repo.external ? " — check it out with git" : " — call open_branch"}`, "worktree_not_found");
-    }
-    const cwd = worktree.path;
-    const head = await gitProbe(env, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { cwd });
-    if (head === null) throw new ToolError("invalid_state", "the repository has no commits yet", "empty_repository");
+    const { cwd, head } = await checkedOut(env, repo, input.branch);
 
     const uncommitted = [...(await trackedEntries(env, cwd, ["HEAD"])), ...(await untrackedEntries(env, cwd))];
     const base = await aheadBase(env, repo.bare, cwd, input.branch);
@@ -141,7 +152,7 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
       const inUncommitted = uncommitted.filter(matches);
       const inAhead = (ahead ?? []).filter(matches);
       if (inUncommitted.length === 0 && inAhead.length === 0) {
-        throw new ToolError("not_found", `"${redactUserinfo(wanted)}" is not a changed file of branch "${redactUserinfo(input.branch)}"`, "file_not_changed");
+        throw notChanged(wanted, input.branch);
       }
       return {
         ...result,
@@ -159,4 +170,76 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
       warnings: [],
     };
   });
+}
+
+/** The net patch of one changed file from `from` to its current state. */
+async function netPatch(env: Env, cwd: string, from: string, file: ChangedFile): Promise<DiffEntry> {
+  const entry: DiffEntry = { path: file.path, status: file.status, binary: false, additions: null, deletions: null };
+  if (file.untracked && file.status === "added") {
+    return withPatch(env, cwd, { ...entry, untracked: true, ...(file.path.endsWith("/") ? { directory: true as const } : {}), binary: null }, []);
+  }
+  // Removed from the index but still on disk: compare the old blob with the file, which a pathspec diff would call deleted.
+  const range = ["--no-renames", file.untracked ? `${from}:${file.path}` : from];
+  const numstat = await gitRaw(env, ["--literal-pathspecs", "diff", ...DIFF_FLAGS, "--numstat", "-z", ...range, "--", file.path], { cwd });
+  const counts = parseNumstat(numstat).get(file.path) ?? { binary: false, additions: 0, deletions: 0 };
+  // `withPatch` compares an untracked entry with /dev/null, so the mark is added afterwards.
+  const patched = await withPatch(env, cwd, { ...entry, ...counts }, range);
+  return file.untracked ? { ...patched, untracked: true } : patched;
+}
+
+/**
+ * A branch's net changes against `origin/<default>` plus uncommitted work (ADR-017 §2), as design objects; with
+ * `path` one file's net patch instead. Reads commit ids only, so it does not wait in the repository's queue.
+ */
+export async function compareBranch(env: Env, input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchCompareResult> {
+  const repo = await resolveRepo(env, input.repo, ctx);
+  await validateBranch(env, input.branch);
+  const { cwd, head } = await checkedOut(env, repo, input.branch);
+
+  const fallback = await defaultBranch(env, repo.bare);
+  const ref = fallback === null ? null : `refs/remotes/origin/${fallback}`;
+  // `null` without the ref or without a common history; no guess at main or master.
+  const base = ref === null ? null : await gitProbe(env, ["merge-base", head, ref], { cwd });
+  const from = base ?? head;
+
+  const revCount = async (...args: string[]): Promise<number> => Number(await gitRaw(env, ["rev-list", "--count", ...args], { cwd }));
+  const own = `refs/remotes/origin/${input.branch}`;
+  const [files, status, ahead, behind] = await Promise.all([
+    changedFiles(env, cwd, from),
+    gitRaw(env, ["status", "--porcelain", "-z", "--untracked-files=all"], { cwd }),
+    // As list_repos counts them (ADR-015 §10).
+    revCount(head, "--not", "--remotes=origin"),
+    gitProbe(env, ["rev-parse", "--verify", "--quiet", `${own}^{commit}`], { cwd }).then((remote) => (remote === null ? null : revCount(`${head}..${remote}`))),
+  ]);
+  const result = {
+    repo: repo.name,
+    branch: input.branch,
+    head,
+    base,
+    compared_to: base === null ? null : `origin/${fallback}`,
+    uncommitted_files: countStatus(status),
+    ahead,
+    behind,
+  };
+
+  if (input.path !== undefined) {
+    const file = files.find((f) => f.path === input.path);
+    if (!file) throw notChanged(input.path, input.branch);
+    return { ...result, items: [], other_files: 0, files: [await netPatch(env, cwd, from, file)], truncated: false, warnings: [] };
+  }
+  const changes = await designChanges(env, cwd, from, files);
+  return { ...result, items: changes.items.slice(0, ENTRY_CAP), other_files: changes.other_files, truncated: changes.items.length > ENTRY_CAP, warnings: [] };
+}
+
+/** Files of `git status --porcelain -z`; a rename or copy carries its old path as a second field. */
+function countStatus(out: string): number {
+  const fields = out.split("\0");
+  let count = 0;
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i]!;
+    if (field === "") continue;
+    count++;
+    if (/^([RC]|.[RC])/.test(field)) i++;
+  }
+  return count;
 }

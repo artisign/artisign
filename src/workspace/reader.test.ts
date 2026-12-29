@@ -182,7 +182,7 @@ describe("the list_repos reader (ADR-017 §5)", () => {
         git(fx.scripts, "clone", "-q", remote.url, dir);
         roots.push(dir);
       }
-      const log = join(fx.scripts, "locating");
+      const log = join(fx.scripts, "locating.log");
       const real = execFileSync("which", ["git"], { encoding: "utf-8" }).trim();
       // `--show-toplevel` is the first call of locating a candidate.
       const gitBinary = await fakeGit(fx, "locating", '*" --show-toplevel "*', `echo start >> '${log}'; sleep 0.3; ${real} "$@"; code=$?; echo end >> '${log}'; exit $code`);

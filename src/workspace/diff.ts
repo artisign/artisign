@@ -64,17 +64,32 @@ async function trackedEntries(env: Env, cwd: string, range: string[]): Promise<D
   });
 }
 
+/** The status letters of an unmerged path. */
+const UNMERGED = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
+
+/** What `git diff HEAD` calls a path with these two `git status` letters; `null` when it does not list it. */
+function againstHead(code: string): DiffEntry["status"] | null {
+  if (UNMERGED.has(code)) return "modified";
+  // Staged as new and gone from disk again.
+  if (code === "AD") return null;
+  if (code.includes("D")) return "deleted";
+  return code.includes("A") ? "added" : "modified";
+}
+
 /**
- * The files changed against `HEAD`. When the line counts cannot be read, the files still are: without counts and
- * without rename detection, both of which need the file contents.
+ * The files changed against `HEAD`. When the line counts cannot be read, the files still are, from `git status`, which
+ * needs no file contents: without counts and without rename detection.
  */
 async function uncommittedEntries(env: Env, cwd: string): Promise<DiffEntry[]> {
   try {
     return await trackedEntries(env, cwd, ["HEAD"]);
   } catch (err) {
     if (!(err instanceof ToolError) || err.code !== "git_error" || err.reason === "timeout") throw err;
-    const out = await gitRaw(env, ["diff", ...DIFF_FLAGS, "--no-renames", "--name-status", "-z", "HEAD"], { cwd });
-    return parseNameStatus(out).map((entry) => ({ ...entry, binary: null }));
+    const entries = await readStatus(env, cwd, ["--no-renames", "--untracked-files=no"]);
+    return entries.flatMap(({ path, code }) => {
+      const status = againstHead(code);
+      return status === null ? [] : [{ path, status, binary: null, additions: null, deletions: null }];
+    });
   }
 }
 
@@ -167,6 +182,11 @@ async function withPatch(env: Env, cwd: string, entry: DiffEntry, range: string[
     if (counts.binary) return { ...base, patch: null };
     const { stdout, truncated } = await read(["diff", ...DIFF_FLAGS, "-U3", "--no-index", "--", "/dev/null", entry.path], [1]);
     return { ...base, ...capPatch(stdout, truncated) };
+  }
+  if (entry.binary === null) {
+    // Listed without counts: whether the file is binary is not known yet.
+    const stat = await read(["--literal-pathspecs", "diff", ...DIFF_FLAGS, "--numstat", "-z", ...range, "--", entry.path]);
+    entry = { ...entry, ...(parseNumstat(stat.stdout).get(entry.path) ?? { binary: false, additions: 0, deletions: 0 }) };
   }
   if (entry.binary) return { ...entry, patch: null };
   const paths = entry.old_path !== undefined ? [entry.old_path, entry.path] : [entry.path];

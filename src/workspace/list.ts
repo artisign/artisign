@@ -76,16 +76,22 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
     return { workspace_root: env.root.path, repos: [entry], agents: ctx?.listAgents?.() ?? [], warnings };
   }
 
-  const unreadable = (repo: string, err: unknown): void => {
+  const unreadable = (repo: string, err: unknown, kind: WorkspaceWarning["kind"] = "external_unreadable"): void => {
     const failure = toToolError(err);
-    warnings.push({ kind: "external_unreadable", repo: redactUserinfo(repo), message: redactUserinfo(failure instanceof Error ? failure.message : String(failure)) });
+    warnings.push({ kind, repo: redactUserinfo(repo), message: redactUserinfo(failure instanceof Error ? failure.message : String(failure)) });
   };
   const workspaceEntries = async (): Promise<(RepoEntry | null)[]> => {
     const names = (await readdir(root).catch(() => [])).sort();
     return settleAll(
       names.map(async (name) => {
         const repo = await resolveRepo(read, name).catch(() => null);
-        return repo ? serialise(repo.key, () => entryFor(read, repo)) : null;
+        if (!repo) return null;
+        try {
+          return await serialise(repo.key, () => entryFor(read, repo));
+        } catch (err) {
+          unreadable(name, err, "repo_unreadable");
+          return null;
+        }
       }),
     );
   };

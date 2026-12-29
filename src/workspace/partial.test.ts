@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Workspace, WorkspaceCallContext } from "./index.js";
@@ -18,7 +19,7 @@ describe("reading a repository that does not hold every object (ADR-017 §5)", (
   beforeEach(async () => {
     fx = await setupWorkspaceFixture();
     ws = await newWorkspace();
-    remote = await createRemote(fx, "library-app", { "README.md": "library\n", "design/artisign.json": "{}\n", "design/design-system/tokens.json": tokens("#000") });
+    remote = await createRemote(fx, "library-app", { "README.md": "library\n", "design/artisign.json": "{}\n", "design/design-system/tokens.json": tokens("#000"), "logo.bin": "\u0000one" });
     git(remote.bare, "config", "uploadpack.allowFilter", "true");
     // `work` changes the tokens twice before `main` changes them again, so the values at the fork are on no tip.
     await pushToRemote(remote, "work", { "design/design-system/tokens.json": tokens("#111") }, "first");
@@ -109,6 +110,98 @@ describe("reading a repository that does not hold every object (ADR-017 §5)", (
     expect(await refusal(ws.listRepos({ repo: checkout }, ctx))).toMatchObject({ code: "git_error" });
   });
 
+  describe("when the contents of HEAD are not there", () => {
+    const TOKENS = "design/design-system/tokens.json";
+    const changed = (path: string, status: string) => ({ path, status, binary: null, additions: null, deletions: null });
+    beforeEach(() => {
+      clone("blob:none");
+      // Moved without a checkout: the tokens of the new `HEAD` were never downloaded.
+      git(checkout, "update-ref", "refs/heads/mine", "refs/remotes/origin/work~1");
+    });
+
+    it("lists staged and unstaged changes side by side", async () => {
+      await put(folder("mine"), TOKENS, tokens("#444"));
+      await put(folder("mine"), "README.md", "edited\n");
+      expect((await diff("mine")).uncommitted).toEqual([changed("README.md", "modified"), changed(TOKENS, "modified")]);
+    });
+
+    it("lists a renamed file as deleted and added", async () => {
+      git(folder("mine"), "mv", "README.md", "READ.md");
+      expect((await diff("mine")).uncommitted).toEqual([changed("READ.md", "added"), changed("README.md", "deleted"), changed(TOKENS, "modified")]);
+    });
+
+    it("maps a file that is gone again and a conflict as the diff would", async () => {
+      await put(folder("mine"), "brief.txt", "x\n");
+      git(folder("mine"), "add", "brief.txt");
+      await rm(join(folder("mine"), "brief.txt"));
+      await rm(join(folder("mine"), "logo.bin"));
+      const blob = git(folder("mine"), "rev-parse", "HEAD:README.md");
+      const stages = [1, 2, 3].map((stage) => `100644 ${blob} ${stage}\tREADME.md\n`).join("");
+      execFileSync("git", ["update-index", "--index-info"], { cwd: folder("mine"), input: `0 ${"0".repeat(40)}\tREADME.md\n${stages}` });
+      expect((await diff("mine")).uncommitted).toEqual([changed("README.md", "modified"), changed(TOKENS, "modified"), changed("logo.bin", "deleted")]);
+    });
+
+    it("answers for a binary file without a text patch, and fails for a patch whose content is missing", async () => {
+      await put(folder("mine"), "logo.bin", "\u0000two");
+      git(folder("mine"), "add", "logo.bin");
+      expect((await diff("mine", { path: "logo.bin" })).uncommitted).toEqual([{ path: "logo.bin", status: "modified", binary: true, additions: null, deletions: null, patch: null }]);
+      expect(await refusal(diff("mine", { path: TOKENS }))).toMatchObject({ code: "git_error" });
+    });
+
+    it("counts the lines of a patch it can give", async () => {
+      await put(folder("mine"), "README.md", "edited\n");
+      expect((await diff("mine", { path: "README.md" })).uncommitted[0]).toMatchObject({ binary: false, additions: 1, deletions: 1, patch: expect.stringContaining("+edited") });
+    });
+  });
+
+  it("fails when the folders of HEAD are not there either", async () => {
+    clone("tree:0");
+    git(checkout, "update-ref", "refs/heads/mine", "refs/remotes/origin/work~1");
+    expect(await refusal(diff("mine"))).toMatchObject({ code: "git_error" });
+  });
+
+  describe.each(["blob:none", "tree:0"])("a partial clone of the workspace (%s)", (filter) => {
+    let bare: string;
+    beforeEach(async () => {
+      const other = await createRemote(fx, "cafe-finder");
+      await ws.cloneRepo({ url: other.url });
+      bare = join(fx.root, "library-app", ".bare");
+      await mkdir(dirname(bare), { recursive: true });
+      git(fx.scripts, "clone", "-q", "--bare", `--filter=${filter}`, pathToFileURL(remote.bare).href, bare);
+      git(bare, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+      git(bare, "fetch", "-q", "origin");
+      git(bare, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main");
+    });
+
+    it("keeps the uncommitted files when what is ahead cannot be read", async () => {
+      const opened = await ws.openBranch({ repo: "library-app", branch: "mine", create: true, base: "work" });
+      await put(opened.path, "README.md", "edited\n");
+      const res = await ws.branchDiff({ repo: "library-app", branch: "mine" });
+      expect(res).toMatchObject({ base: null, ahead: null, uncommitted: [{ path: "README.md" }] });
+      expect(res.warnings).toEqual([expect.objectContaining({ kind: "repo_unreadable", repo: "library-app" })]);
+    });
+
+    it("lists the other repositories when this one cannot be read", async () => {
+      await ws.openBranch({ repo: "library-app", branch: "work" });
+      // `status` fails: with `tree:0` the folders of this commit are not there; with `blob:none` the index is damaged.
+      if (filter === "tree:0") git(bare, "update-ref", "refs/heads/work", "refs/remotes/origin/work~1");
+      else await writeFile(join(bare, "worktrees", "work", "index"), "not an index");
+      const res = await ws.listRepos({});
+      expect(res.repos.map((r) => r.repo)).toEqual(["cafe-finder"]);
+      expect(res.warnings).toEqual([expect.objectContaining({ kind: "repo_unreadable", repo: "library-app" })]);
+      expect(await refusal(ws.listRepos({ repo: "library-app" }))).toMatchObject({ code: "git_error" });
+    });
+
+    it.skipIf(WINDOWS)("treats a repository that runs out of time the same way", async () => {
+      await ws.openBranch({ repo: "library-app", branch: "work" });
+      const binary = await fakeGit(fx, "hanging", '*" status "*', `case "$(pwd)" in */library-app/*) exec sleep 30 ;; esac`);
+      const spied = await newWorkspace({ ...LOCAL_REMOTES, gitBinary: binary, timeoutMs: 3000 });
+      const res = await spied.listRepos({});
+      expect(res.repos.map((r) => r.repo)).toEqual(["cafe-finder"]);
+      expect(res.warnings).toEqual([expect.objectContaining({ kind: "repo_unreadable", repo: "library-app" })]);
+    });
+  });
+
   it.each(["blob:none", "tree:0"])("opens a branch in a partial clone of the workspace (%s)", async (filter) => {
     const bare = join(fx.root, "library-app", ".bare");
     await mkdir(dirname(bare), { recursive: true });
@@ -120,6 +213,18 @@ describe("reading a repository that does not hold every object (ADR-017 §5)", (
   });
 
   describe.skipIf(WINDOWS)("git calls", () => {
+    it("reading never starts a transfer, with older git versions too", async () => {
+      const bundle = join(fx.scripts, "objects.bundle");
+      git(remote.bare, "bundle", "create", "-q", bundle, "main", "work");
+      git(checkout, "config", "fetch.bundleURI", bundle);
+      // Stands in for a git that does not know `GIT_NO_LAZY_FETCH`.
+      const old = await newWorkspace({ ...LOCAL_REMOTES, gitBinary: await fakeGit(fx, "old-git", "*", "unset GIT_NO_LAZY_FETCH") });
+      const state = async (): Promise<unknown> => [git(checkout, "for-each-ref"), await packs()];
+      const before = await state();
+      for (const read of [() => compare("mine", old), () => diff("mine", {}, old), () => old.listRepos({}, ctx), () => old.recentRepos({ repo: checkout, recent: 10 }, ctx)]) await read().catch(() => undefined);
+      expect(await state()).toEqual(before);
+    });
+
     beforeEach(async () => {
       clone("blob:none");
       await put(folder("mine"), "README.md", "edited\n");

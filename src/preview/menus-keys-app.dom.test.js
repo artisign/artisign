@@ -28,6 +28,7 @@ function stubDaemon() {
     const path = String(url).split("?")[0];
     const json = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => "" });
     if (path === "/api/projects") return json({ active: "/p", open: [{ root: "/p", name: "alpha" }, { root: "/q", name: "beta" }], recent: ["/r/gamma"] });
+    if (path === "/api/tools/list_repos") return json({ workspace_root: "/ws", repos: [], recent: [], folders: [{ project: "/r/gamma", changed_at: null }], agents: [], warnings: [] });
     if (path === "/api/projects/open") return json({ active: "/r/gamma", open: [{ root: "/r/gamma", name: "gamma" }], recent: [] });
     if (path === "/api/screens") return json({ screens: [{ name: "one", tags: [], notes: "" }] });
     if (path === "/api/board-state") return json({ filter: null, pinned: [], expanded: [] });
@@ -45,7 +46,6 @@ const flush = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 };
 const $ = (sel) => document.querySelector(sel);
-const later = () => new Promise((r) => setTimeout(r, 5));
 const keydown = (target, key, init = {}) => {
   const evt = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
   target.dispatchEvent(evt);
@@ -73,93 +73,6 @@ afterEach(() => {
   for (const [type, fn, opts] of documentListeners) document.removeEventListener(type, fn, opts);
   document.addEventListener = nativeAddEventListener;
   vi.unstubAllGlobals();
-});
-
-describe("project menu", () => {
-  const rows = () => [...document.querySelectorAll("#project-menu button.chrome-menu-item")];
-
-  it("is an ARIA menu: roles, the current project checked, opening focuses the first actionable row", () => {
-    const trigger = $("#project-picker-trigger");
-    expect($("#project-menu").getAttribute("role")).toBe("menu");
-    trigger.focus();
-    trigger.click();
-    expect($("#project-menu").hidden).toBe(false);
-    expect(rows().map((r) => r.dataset.tooltip || r.id)).toEqual(["/p", "/q", "/r/gamma", "menu-action-open", "menu-action-init"]);
-    expect(document.activeElement).toBe(rows()[0]);
-    const current = $("#project-menu [aria-current]");
-    expect(current).toBe(rows()[0]); // the current project is a row like the others
-    expect([current.getAttribute("role"), current.getAttribute("aria-checked")]).toEqual(["menuitemradio", "true"]);
-    expect(rows()[1].getAttribute("role")).toBe("menuitemradio");
-    expect(rows()[1].getAttribute("aria-checked")).toBe("false");
-    expect($("#menu-action-open").getAttribute("role")).toBe("menuitem");
-    expect(rows().map((r) => r.tabIndex)).toEqual([0, -1, -1, -1, -1]);
-    // The shortcut hint in the group label is decoration.
-    expect($("#menu-label-open .chrome-menu-hint").getAttribute("aria-hidden")).toBe("true");
-  });
-
-  it("↑/↓/Home/End move through the rows, Escape closes and returns focus to the trigger", () => {
-    const trigger = $("#project-picker-trigger");
-    trigger.click();
-    keydown(document.activeElement, "ArrowDown");
-    expect(document.activeElement).toBe(rows()[1]);
-    keydown(document.activeElement, "End");
-    expect(document.activeElement).toBe(rows()[4]);
-    keydown(document.activeElement, "ArrowDown");
-    expect(document.activeElement).toBe(rows()[0]);
-    keydown(document.activeElement, "ArrowUp");
-    expect(document.activeElement).toBe(rows()[4]);
-    keydown(document.activeElement, "Home");
-    expect(document.activeElement).toBe(rows()[0]);
-    keydown(document.activeElement, "Escape");
-    expect($("#project-menu").hidden).toBe(true);
-    expect(document.activeElement).toBe(trigger);
-  });
-
-  it("tabbing out of the menu closes it without pulling focus back", async () => {
-    $("#project-picker-trigger").click();
-    const outside = $("#flow-mode-toggle");
-    // A pointer press or a programmatic focus move elsewhere is not a tab-out ...
-    outside.focus();
-    $("#project-menu").dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }));
-    expect($("#project-menu").hidden).toBe(false);
-    // ... a keyboard Tab is.
-    const row = document.querySelector("#project-menu button.chrome-menu-item");
-    row.focus();
-    keydown(row, "Tab");
-    outside.focus();
-    await later();
-    expect($("#project-menu").hidden).toBe(true);
-    expect(document.activeElement).toBe(outside);
-  });
-
-  it("Shift+Tab from the first row onto the trigger closes the menu (aria-expanded false)", async () => {
-    const trigger = $("#project-picker-trigger");
-    trigger.click();
-    const first = document.querySelector("#project-menu button.chrome-menu-item");
-    keydown(first, "Tab", { shiftKey: true });
-    trigger.focus();
-    await later();
-    expect($("#project-menu").hidden).toBe(true);
-    expect(trigger.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(trigger);
-  });
-
-  it("an outside click closes the menu without pulling focus back", () => {
-    $("#project-picker-trigger").click();
-    const outside = $("#flow-mode-toggle");
-    outside.focus();
-    outside.click();
-    expect($("#project-menu").hidden).toBe(true);
-    expect(document.activeElement).toBe(outside);
-  });
-
-  it("clicking Open… closes the menu and shows the Open view (CHR-1412)", () => {
-    $("#project-picker-trigger").click();
-    $("#menu-action-open").click();
-    expect($("#project-menu").hidden).toBe(true);
-    expect($("#workspace-view").hidden).toBe(false);
-    expect($("#menu-action-open").textContent).toContain("Open…");
-  });
 });
 
 describe("zoom popover (CHR-1267)", () => {
@@ -205,24 +118,6 @@ describe("zoom popover (CHR-1267)", () => {
   });
 });
 
-describe("choosing a project row", () => {
-  const rows = () => [...document.querySelectorAll("#project-menu button.chrome-menu-item")];
-
-  it.each([
-    ["an open project", 1],
-    ["a recent project", 2],
-    ["the current project", 0],
-  ])("%s closes the menu and focuses the trigger", async (_name, index) => {
-    const trigger = $("#project-picker-trigger");
-    trigger.click();
-    rows()[index].focus();
-    rows()[index].click();
-    expect($("#project-menu").hidden).toBe(true);
-    expect(document.activeElement).toBe(trigger);
-    await flush(); // let the switch / open request finish inside the stubs
-  });
-});
-
 describe("project dialogs", () => {
   it("are native modal dialogs with a name; the focus round trip starts and ends on the trigger", async () => {
     for (const id of ["open-project-dialog", "init-project-dialog"]) {
@@ -231,10 +126,9 @@ describe("project dialogs", () => {
       expect(dialog.getAttribute("closedby")).toBe("any");
       expect(document.getElementById(dialog.getAttribute("aria-labelledby")).textContent).toMatch(/add folder|new project/i);
     }
-    const trigger = $("#project-picker-trigger");
+    const trigger = $("#project-button");
     trigger.focus();
-    trigger.click();
-    $("#menu-action-open").click(); // the menu closes; the Open view's Add folder… opens the folder browser and the dialog remembers it
+    trigger.click(); // the workspace; its Add folder… opens the folder browser and the dialog remembers it
     await flush();
     const addFolder = $("#ws-add-folder");
     addFolder.focus();
@@ -244,24 +138,24 @@ describe("project dialogs", () => {
     expect(pressEscape($("#open-project-dialog"))).toBe(true);
     expect($("#open-project-dialog").open).toBe(false);
     expect(document.activeElement).toBe(addFolder);
-    trigger.click();
-    $("#menu-action-init").click();
+    trigger.focus();
+    $("#ws-new-project").click();
     await flush();
     expect(document.activeElement).toBe($("#init-name-input"));
     $("#init-project-dialog .btn-cancel").click();
-    expect(document.activeElement).toBe(trigger);
+    expect($("#init-project-dialog").open).toBe(false);
   });
 });
 
 describe("shortcut reference focus restore", () => {
-  it("falls back to the project picker when the element that opened it is hidden by then", () => {
+  it("falls back to the project button when the element that opened it is hidden by then", () => {
     const flow = $("#flow-mode-toggle");
     flow.focus();
     keydown(document.body, "?", { shiftKey: true });
     flow.hidden = true;
     pressEscape($("#shortcuts-dialog"));
     expect($("#shortcuts-dialog").open).toBe(false);
-    expect(document.activeElement).toBe($("#project-picker-trigger"));
+    expect(document.activeElement).toBe($("#project-button"));
   });
 });
 

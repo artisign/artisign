@@ -1,4 +1,4 @@
-// The four dialogs of the Open view (CHR-1412): Clone, New branch, Commit, Push. Native <dialog> + showModal() in the float-dialog look (float-dialog.js); every call goes through workspace-api.js and every failure is mapped to its state by workspace-data.js. The view owns what happens after a success (callbacks).
+// The four dialogs of the workspace (CHR-1412): Clone, New branch, Commit, Push. Native <dialog> + showModal() in the float-dialog look (float-dialog.js); every call goes through workspace-api.js and every failure is mapped to its state by workspace-data.js. The view owns what happens after a success (callbacks).
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { createModal } from "./float-dialog.js";
@@ -203,12 +203,12 @@ function createBranch(cb) {
   }
 
   return {
-    /** @param {{ repo: string, branches: string[], defaultBranch: string | null }} opts */
-    open({ repo, branches, defaultBranch }) {
+    /** @param {{ repo: string, branches: string[], defaultBranch: string | null, base?: string }} opts `base`: preselected start ("New branch from here…") */
+    open({ repo, branches, defaultBranch, base: from = defaultBranch }) {
       ctx = { repo, defaultBranch };
       branch.value = "";
       fill(slot);
-      fill(base, ...branches.map((b) => h("option", { value: b, selected: b === defaultBranch }, b === defaultBranch ? `${b} (default branch)` : b)));
+      fill(base, ...branches.map((b) => h("option", { value: b, selected: b === from }, b === defaultBranch ? `${b} (default branch)` : b)));
       folderHint();
       baseField.setHint("");
       sync();
@@ -412,14 +412,15 @@ function createPush(cb) {
   }
 
   return {
-    /** @param {{ repo: string, name?: string, path?: string, url: string | null, branch: string, ahead: number, changes: number, onCommit?: () => void, onNewBranch?: () => void }} opts `name` and `path` only for a checkout outside the workspace (`repo` is then its path) */
+    /** @param {{ repo: string, name?: string, path?: string, url: string | null, branch: string, ahead: number, changes: number, gone?: boolean, onCommit?: () => void, onNewBranch?: () => void }} opts `name` and `path` only for a checkout outside the workspace (`repo` is then its path) */
     open(opts) {
       ctx = opts;
       push.hidden = false;
       push.disabled = false;
-      push.textContent = `Push ${opts.ahead} ${opts.ahead === 1 ? "commit" : "commits"}`;
+      // A branch that is gone from origin is created there anew: there is no number of commits to name.
+      push.textContent = opts.gone ? "Push" : `Push ${opts.ahead} ${opts.ahead === 1 ? "commit" : "commits"}`;
       cancel.textContent = "Cancel";
-      fill(info, summary([["Repository", opts.name ?? opts.repo, opts.path ? h("span", { class: "ws-mono ws-summary-url" }, ` ${opts.path}`) : opts.url ? h("span", { class: "ws-mono ws-summary-url" }, ` ${opts.url}`) : null], ["Branch", h("span", { class: "ws-mono" }, `${opts.branch} → origin/${opts.branch}`)], ["Commits", `${opts.ahead} new ${opts.ahead === 1 ? "commit" : "commits"}`]]));
+      fill(info, summary([["Repository", opts.name ?? opts.repo, opts.path ? h("span", { class: "ws-mono ws-summary-url" }, ` ${opts.path}`) : opts.url ? h("span", { class: "ws-mono ws-summary-url" }, ` ${opts.url}`) : null], ["Branch", h("span", { class: "ws-mono" }, `${opts.branch} → origin/${opts.branch}`)], ...(opts.gone ? [] : [["Commits", `${opts.ahead} new ${opts.ahead === 1 ? "commit" : "commits"}`]])]));
       fill(
         slot,
         opts.changes > 0

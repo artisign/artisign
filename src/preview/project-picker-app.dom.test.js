@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 //
-// CHR-775 — the project picker is tab-local: the real index.html body, the
+// CHR-775 — the project of a tab is tab-local (CHR-1521: it is chosen in the workspace): the real index.html body, the
 // real modules, a stubbed daemon (fetch + EventSource). The daemon's
 // `active` is only the default for a fresh tab; it must never drag a tab.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
@@ -11,6 +11,7 @@ const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<scrip
 let calls;
 let sources;
 let projects;
+let openable; // the folder without git the workspace lists
 
 const memoryStorage = new Map();
 const storageStub = {
@@ -49,9 +50,12 @@ function stubDaemon() {
     const json = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => "" });
     if (path === "/api/projects") return json(projects);
     if (path === "/api/projects/open") {
-      projects = { active: "/r", open: [...projects.open, { root: "/r", name: "gamma" }], recent: [] };
+      const { dir } = JSON.parse(init.body);
+      const name = { "/r/x": "gamma", "/q/x": "beta" }[dir] ?? "gamma";
+      projects = { active: dir, open: [...projects.open.filter((p) => p.root !== dir), { root: dir, name }], recent: [] };
       return json(projects);
     }
+    if (path === "/api/tools/list_repos") return json({ workspace_root: "/ws", repos: [], recent: [], folders: [{ project: openable, changed_at: new Date().toISOString() }], agents: [], warnings: [] });
     if (path === "/api/screens") return json({ screens: [] });
     if (path === "/api/board-state") return json({ filter: null, pinned: [], expanded: [] });
     if (path === "/api/mockups") return json({ mockups: [] });
@@ -68,8 +72,15 @@ const flush = async () => {
 const $ = (sel) => document.querySelector(sel);
 const liveSource = () => sources.filter((s) => !s.closed).at(-1);
 const emit = (source, event) => source.onmessage({ data: JSON.stringify(event) });
-const pickerName = () => $("#project-picker-name").textContent;
-const menuRow = (name) => [...document.querySelectorAll("#menu-open-list .menu-item")].find((r) => r.textContent.includes(name));
+const pickerName = () => $("#project-button-name").textContent;
+/** The project button, then the folder's row in the workspace: one click each. */
+async function openViaWorkspace(dir) {
+  openable = dir;
+  $("#project-button").click();
+  await flush();
+  $("#ws-content .ws-name").click();
+  await flush();
+}
 
 async function boot() {
   await import("./app.js");
@@ -84,10 +95,11 @@ beforeEach(() => {
     active: "/p",
     open: [
       { root: "/p", name: "alpha" },
-      { root: "/q", name: "beta" },
+      { root: "/q/x", name: "beta" },
     ],
     recent: [],
   };
+  openable = "/r/x";
   stubDaemon();
 });
 afterEach(() => {
@@ -95,28 +107,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe("project picker is tab-local (CHR-775)", () => {
-  it("switching in the picker changes this tab only and never activates on the daemon", async () => {
+describe("the project is tab-local (CHR-775)", () => {
+  it("choosing a project in the workspace moves this tab to it and names it on the button", async () => {
     await boot();
     expect(liveSource().url).toBe("/events?project=%2Fp");
 
-    menuRow("beta").click();
-    await flush();
+    await openViaWorkspace("/q/x");
 
     expect(calls.some((c) => c.includes("activate"))).toBe(false);
-    expect(calls.some((c) => c.startsWith("POST") && !c.includes("/api/tools/get_project") && !c.includes("/api/tools/list_repos"))).toBe(false); // the nav tree reads each frame size through get_project; the branch picker reads the workspace (CHR-1412) through list_repos
-    expect(liveSource().url).toBe("/events?project=%2Fq");
+    expect(liveSource().url).toBe("/events?project=%2Fq%2Fx");
     expect(pickerName()).toBe("beta");
-    expect(calls).toContain("GET /api/screens?project=%2Fq");
+    expect($("#workspace-view").hidden).toBe(true);
+    expect(calls).toContain("GET /api/screens?project=%2Fq%2Fx");
   });
 
   it("ignores project-switched: another tab's choice does not move this one", async () => {
     await boot();
     const before = sources.length;
     const callsBefore = calls.length;
-    projects = { ...projects, active: "/q" }; // the daemon default moved, e.g. because of another tab
+    projects = { ...projects, active: "/q/x" }; // the daemon default moved, e.g. because of another tab
 
-    emit(liveSource(), { type: "project-switched", root: "/q" });
+    emit(liveSource(), { type: "project-switched", root: "/q/x" });
     await flush();
 
     expect(sources.length).toBe(before);
@@ -127,35 +138,18 @@ describe("project picker is tab-local (CHR-775)", () => {
 
   it("project-closed moves the tab only when its own project closed", async () => {
     await boot();
-    menuRow("beta").click(); // tab shows /q
-    await flush();
+    await openViaWorkspace("/q/x");
 
-    projects = { active: "/q", open: [{ root: "/q", name: "beta" }], recent: [] };
+    projects = { active: "/q/x", open: [{ root: "/q/x", name: "beta" }], recent: [] };
     emit(liveSource(), { type: "project-closed", root: "/p" }); // some other project
     await flush();
-    expect(liveSource().url).toBe("/events?project=%2Fq");
+    expect(liveSource().url).toBe("/events?project=%2Fq%2Fx");
 
     projects = { active: "/p", open: [{ root: "/p", name: "alpha" }], recent: [] };
-    emit(liveSource(), { type: "project-closed", root: "/q" }); // this tab's own project
+    emit(liveSource(), { type: "project-closed", root: "/q/x" }); // this tab's own project
     await flush();
     expect(liveSource().url).toBe("/events?project=%2Fp");
     expect(pickerName()).toBe("alpha");
-  });
-
-  it("opening a project from the picker switches the opening tab to it and highlights it", async () => {
-    projects = { ...projects, recent: ["/r"] };
-    await boot();
-    const sourcesBefore = sources.length;
-
-    document.querySelector("#menu-recent-list .menu-item").click();
-    await flush();
-
-    expect(calls).toContain("POST /api/projects/open");
-    expect(sources.length).toBeGreaterThan(sourcesBefore);
-    expect(liveSource().url).toBe("/events?project=%2Fr");
-    expect(pickerName()).toBe("gamma");
-    expect(menuRow("gamma").classList.contains("menu-item-active")).toBe(true);
-    expect(menuRow("alpha").classList.contains("menu-item-active")).toBe(false);
   });
 
   it("an empty tab picks up the daemon default on a lifecycle event", async () => {
@@ -171,7 +165,7 @@ describe("project picker is tab-local (CHR-775)", () => {
     expect(pickerName()).toBe("alpha");
   });
 
-  it("the picker names the new project before its screens finish loading", async () => {
+  it("the button names the new project before its screens finish loading", async () => {
     await boot();
     let release;
     const gate = new Promise((r) => (release = r));
@@ -181,15 +175,13 @@ describe("project picker is tab-local (CHR-775)", () => {
       return realFetch(url, init);
     });
 
-    menuRow("beta").click();
-    await flush();
+    await openViaWorkspace("/q/x");
     expect(pickerName()).toBe("beta");
     release();
     await flush();
   });
 
   it("a lifecycle sync that was in flight when the user opened a project does not move the tab back", async () => {
-    projects = { ...projects, recent: ["/r"] };
     await boot();
     let release;
     const gate = new Promise((r) => (release = r));
@@ -205,14 +197,13 @@ describe("project picker is tab-local (CHR-775)", () => {
       return realFetch(url, init);
     });
 
-    emit(liveSource(), { type: "project-switched", root: "/q" }); // sync starts, response held back
+    emit(liveSource(), { type: "project-switched", root: "/q/x" }); // sync starts, response held back
     await flush();
-    document.querySelector("#menu-recent-list .menu-item").click(); // user opens /r meanwhile
-    await flush();
+    await openViaWorkspace("/r/x"); // user opens /r meanwhile
     release();
     await flush();
 
-    expect(liveSource().url).toBe("/events?project=%2Fr");
+    expect(liveSource().url).toBe("/events?project=%2Fr%2Fx");
     expect(pickerName()).toBe("gamma");
   });
 
@@ -225,28 +216,15 @@ describe("project picker is tab-local (CHR-775)", () => {
       return realFetch(url, init);
     });
 
-    emit(liveSource(), { type: "project-closed", root: "/q" });
+    emit(liveSource(), { type: "project-closed", root: "/q/x" });
     await flush();
 
     expect(err).toHaveBeenCalledWith("failed to refresh projects:", "daemon gone");
   });
 });
 
-describe("menu and empty-state rows are buttons without glyph icons (CHR-911)", () => {
+describe("empty-state rows are buttons without glyph icons (CHR-911)", () => {
   const GLYPH_ICON = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFF0B\u25B8\u25BE]/u;
-
-  it("renders project-menu rows as buttons with a check icon on the current one", async () => {
-    projects = { ...projects, recent: ["/r"] };
-    await boot();
-    const rows = [...document.querySelectorAll("#project-menu .menu-item")];
-    expect(rows).toHaveLength(3);
-    // Every row is a button, the current project included (CHR-920: it must be keyboard-reachable).
-    expect(rows.map((r) => r.tagName)).toEqual(["BUTTON", "BUTTON", "BUTTON"]);
-    expect(menuRow("alpha").classList.contains("menu-item-active")).toBe(true);
-    expect(menuRow("alpha").querySelector(".menu-item-check").textContent).toBe("check");
-    expect(menuRow("alpha").getAttribute("aria-current")).toBe("true");
-    expect($("#project-menu").textContent).not.toMatch(GLYPH_ICON);
-  });
 
   it("renders the empty-state recent rows as buttons", async () => {
     projects = { active: null, open: [], recent: ["/work/acme"] };
@@ -374,14 +352,5 @@ describe("menu and empty-state rows are buttons without glyph icons (CHR-911)", 
     await flush();
     expect($("#empty-error").textContent).toBe("Could not reach artisign. Try again.");
     expect($("#empty-recent-list .empty-recent-row").hasAttribute("aria-disabled")).toBe(false);
-  });
-
-  it("tells recents that share a base name apart by their shortened path, with the full path as title", async () => {
-    projects = { active: "/p", open: [{ root: "/p", name: "alpha" }], recent: ["/work/acme/design", "/work/other/design"] };
-    await boot();
-    const rows = [...document.querySelectorAll("#menu-recent-list .menu-item")];
-    expect(rows.map((r) => r.querySelector(".menu-item-name").textContent)).toEqual(["design", "design"]);
-    expect(rows.map((r) => r.querySelector(".menu-item-path").textContent)).toEqual(["\u2026/acme/design", "\u2026/other/design"]);
-    expect(rows.map((r) => r.dataset.tooltip)).toEqual(["/work/acme/design", "/work/other/design"]);
   });
 });

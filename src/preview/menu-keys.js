@@ -1,4 +1,4 @@
-// Keyboard helpers shared by the project menu, the variant popover, the project dialogs and the shortcut reference (CHR-920): arrow-key movement through a list of rows, a roving tab stop, and the focused-row bookkeeping around a rebuild (a modal dialog's Tab trap is the browser's). Plain functions over DOM nodes, no state.
+// Keyboard helpers shared by the variant popover, the project dialogs and the shortcut reference (CHR-920): arrow-key movement through a list of rows, a roving tab stop, and the focused-row bookkeeping around a rebuild (a modal dialog's Tab trap is the browser's). Plain functions over DOM nodes, no state.
 
 const FOCUSABLE = 'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]';
 

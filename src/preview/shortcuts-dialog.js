@@ -4,7 +4,7 @@ import { SHORTCUTS } from "./shortcuts.js";
 import { createModal } from "./float-dialog.js";
 
 /** Group order as drawn: three columns, read row by row. */
-const GROUPS = ["Canvas tools", "Panel tools", "Zoom", "Views", "Agent", "Fold cards", "Project", "General"];
+const GROUPS = ["Canvas tools", "Panel tools", "Zoom", "Views", "Agent", "Fold cards", "Workspace", "General"];
 
 /** The view a key is limited to, named in its row (CHR-1283): the reference must not suggest G works in the Screens view. */
 const VIEW_NAMES = { board: "Board", screens: "Screens" };

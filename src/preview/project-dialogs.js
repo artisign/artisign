@@ -440,10 +440,10 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
     }
   });
 
-  /** Resets to a fresh browse from home. */
-  function reset() {
+  /** Resets to a fresh browse, from home unless a folder is given. */
+  function reset(start = "") {
     clear();
-    void loadPath(homePath ?? undefined);
+    void loadPath(start || (homePath ?? undefined));
   }
 
   /** Back to nothing: no stale folders, name, hint or message stay behind a closed dialog, and a request still in flight cannot paint into it. */
@@ -505,8 +505,9 @@ export function createProjectDialogs({ openDialogEl, initDialogEl, fallbackFocus
     if (openModal.show()) openBrowser.reset();
   }
 
-  function showInitDialog() {
-    if (initModal.show()) initBrowser.reset();
+  /** @param {string} [dir] the folder to start in */
+  function showInitDialog(dir) {
+    if (initModal.show()) initBrowser.reset(dir);
   }
 
   function hide() {

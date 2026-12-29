@@ -2,7 +2,7 @@
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { callTool } from "./workspace-api.js";
-import { branchStatus, ownerOfProject, sortBranches } from "./workspace-data.js";
+import { branchStatus, ownerOfProject, repoName, sortBranches } from "./workspace-data.js";
 
 /**
  * @param {{
@@ -11,7 +11,7 @@ import { branchStatus, ownerOfProject, sortBranches } from "./workspace-data.js"
  *   view: { showBranch: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string) => void },
  * }} options
  */
-export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl, switchProject, view }) {
+export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl, switchProject, view, onOwner = () => {} }) {
   /** @type {{ repo: string, branch: string, dir: string } | null} */ let owner = null;
   let projectRoot = null;
   let seq = 0;
@@ -42,6 +42,7 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
     if (rootChanged) {
       seq++;
       owner = null;
+      onOwner(null);
       close();
     }
     const gen = seq;
@@ -55,11 +56,14 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
     if (!res.ok && !rootChanged && owner) return; // a lookup that failed for the project already shown keeps what is shown
     owner = res.ok ? ownerOfProject(root, res.data.repos ?? []) : null;
     rootEl.hidden = owner === null;
+    const entry = owner && res.data.repos.find((r) => r.repo === owner.repo);
+    onOwner(entry ? repoName(entry) : null); // a checkout outside the workspace is known by its folder name, not its path
     if (!owner) {
       close();
       return;
     }
     labelEl.textContent = owner.branch;
+    labelEl.dataset.tooltip = owner.branch; // two lines at most: the whole name is one hover away
     triggerEl.setAttribute("aria-label", `Branch ${owner.branch} of ${owner.repo}`);
     const wt = res.data.repos.find((r) => r.repo === owner.repo)?.worktrees.find((w) => w.branch === owner.branch);
     dirtyEl.hidden = !(wt?.dirty ?? false);

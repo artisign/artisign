@@ -89,6 +89,12 @@ describe("folder browser breadcrumbs", () => {
     expect(openEl.querySelector(".breadcrumb-list").textContent).not.toMatch(/chevron/); // the chevron is CSS, not a node
   });
 
+  it("New project starts in the folder it was called for (CHR-1521)", async () => {
+    dialogs.showInitDialog(`${HOME}/sites`);
+    await settle();
+    expect(crumbLabels(initEl).at(-1)).toBe("sites");
+  });
+
   it("does not double the slash in the New project hint at the filesystem root", async () => {
     dialogs.showInitDialog();
     await settle();

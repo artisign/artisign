@@ -1,4 +1,4 @@
-// Changes mode of the Open view (CHR-1453, design `workspace-view-changes` and its states, ADR-016 §4): the changed files of one
+// Changes mode of the workspace (CHR-1453, design `workspace-view-changes` and its states, ADR-016 §4): the changed files of one
 // branch and the diff of the one that is picked. Review changes swaps the branch column for the file list and the detail column
 // for the diff; Back returns. Everything comes from `get_branch_diff` (list first, one patch on demand) and nothing is written.
 // File names and file content are untrusted text: every string goes into the DOM as text, never as markup.

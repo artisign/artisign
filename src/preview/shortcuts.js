@@ -19,12 +19,11 @@
  *   target?: string,       // the view a Views entry opens
  *   zoom?: "fit" | number, // the zoom level a Zoom preset sets
  *   view?: "board" | "screens", // only while the Board / any other view is active
- *   overlay?: "project-menu" | "zoom-menu", // only while that menu is open (and then only these keys)
  *   unbound?: boolean,     // listed in the reference only; its key is handled by the control itself
  * }} ShortcutDef
  */
 
-export const SHORTCUT_GROUPS = ["Canvas tools", "Panel tools", "Views", "Zoom", "Agent", "Fold cards", "Project", "General"];
+export const SHORTCUT_GROUPS = ["Canvas tools", "Panel tools", "Views", "Zoom", "Agent", "Fold cards", "Workspace", "General"];
 
 /** @type {ShortcutDef[]} */
 export const SHORTCUTS = [
@@ -58,9 +57,9 @@ export const SHORTCUTS = [
   { id: "tool-bar-fold", group: "Fold cards", label: "Tool bar", key: "\\", char: true, display: "\\" },
   { id: "panel-agent", group: "Fold cards", label: "Agent bar", key: "]", char: true, display: "]" },
 
-  { id: "project-menu", group: "Project", label: "Project menu", key: "p", display: "P" },
-  { id: "menu-open", group: "Project", label: "Open, in the menu", key: "o", display: "O", overlay: "project-menu" },
-  { id: "menu-new", group: "Project", label: "New project, in the menu", key: "n", display: "N", overlay: "project-menu" },
+  { id: "workspace", group: "Workspace", label: "Open the workspace", key: "p", display: "P" },
+  { id: "branches", group: "Workspace", label: "Branches", key: "b", display: "B" },
+  { id: "workspace-back", group: "Workspace", label: "Back to the project", key: "Escape", display: "Esc", aria: "Escape", unbound: true },
 
   { id: "filter", group: "General", label: "Find a screen", key: "/", char: true, display: "/" },
   { id: "theme", group: "General", label: "Cycle theme", key: "t", display: "T" },
@@ -127,7 +126,7 @@ function matches(def, event) {
  * Which shortcut, if any, an event triggers.
  *
  * @param {KeyboardEvent} event
- * @param {{ view: string, overlay: null | "project-menu" | "zoom-menu" | "other", mac: boolean }} context `overlay`: the open menu / dialog / popover, if any; `mac`: whether a plain Option counts for a character key
+ * @param {{ view: string, overlay: null | "zoom-menu" | "other", mac: boolean }} context `overlay`: the open menu / dialog / popover, if any; `mac`: whether a plain Option counts for a character key
  * @returns {string | null} a SHORTCUTS id
  */
 export function resolveShortcut(event, { view, overlay, mac }) {
@@ -148,11 +147,6 @@ export function resolveShortcut(event, { view, overlay, mac }) {
     if (def.view === "board" && view !== "board") continue;
     if (def.view === "screens" && view === "board") continue;
     if (event.repeat && def.id !== "zoom-in" && def.id !== "zoom-out") return null;
-    // An overlay-only key (N in the project menu) shares its letter with a tool: keep looking when this entry is not the one that applies.
-    if (def.overlay) {
-      if (overlay === def.overlay) return def.id;
-      continue;
-    }
     // While a menu or dialog is open only its own keys act: the zoom presets and +/- belong to the zoom menu.
     if (overlay === "zoom-menu") {
       if (def.group === "Zoom") return def.id;

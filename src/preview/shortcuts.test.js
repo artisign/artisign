@@ -19,10 +19,10 @@ describe("mapping", () => {
 
   it("never binds the same key combination twice for one view and overlay", () => {
     const seen = new Map();
-    for (const def of SHORTCUTS) {
+    for (const def of SHORTCUTS.filter((d) => !d.unbound)) { // an unbound key is only listed
       for (const view of ["screens", "board"]) {
         if (def.view && def.view !== (view === "board" ? "board" : "screens")) continue;
-        const combo = [view, def.overlay ?? "", def.code ?? def.key?.toLowerCase(), Boolean(def.shift)].join("|");
+        const combo = [view, def.code ?? def.key?.toLowerCase(), Boolean(def.shift)].join("|");
         expect(seen.has(combo), `${def.id} collides with ${seen.get(combo)}`).toBe(false);
         seen.set(combo, def.id);
       }
@@ -49,7 +49,8 @@ describe("resolveShortcut", () => {
     expect(press("n")).toBe("notes");
     expect(press("m")).toBe("comments");
     expect(press("d")).toBeNull(); // CHR-1284: the Design system button and D are gone; the view tab and 3 switch views
-    expect(press("p")).toBe("project-menu");
+    expect(press("p")).toBe("workspace");
+    expect(press("b")).toBe("branches");
     expect(press("/")).toBe("filter");
     expect(press("t")).toBe("theme");
     expect(press("?", { shiftKey: true })).toBe("help");
@@ -92,13 +93,6 @@ describe("resolveShortcut", () => {
     expect(press("e")).toBeNull();
     expect(press("g")).toBeNull();
     expect(press("G", { shiftKey: true })).toBeNull();
-  });
-
-  it("O exists only while the project menu is open, and N means Notes outside it", () => {
-    expect(press("o")).toBeNull();
-    expect(press("n")).toBe("notes");
-    expect(press("o", {}, { overlay: "project-menu" })).toBe("menu-open");
-    expect(press("n", {}, { overlay: "project-menu" })).toBe("menu-new");
   });
 
   it("modifier guard: letters and digits never fire with Ctrl, Cmd or Alt held", () => {
@@ -169,7 +163,6 @@ describe("resolveShortcut", () => {
 
   it("overlay guard: while a dialog, popover or menu is open only its own keys act", () => {
     for (const k of ["f", "1", "p", "t", "/", "?", "Escape"]) expect(press(k, k === "?" ? { shiftKey: true } : {}, { overlay: "other" })).toBeNull();
-    expect(press("f", {}, { overlay: "project-menu" })).toBeNull();
     expect(press("t", {}, { overlay: "zoom-menu" })).toBeNull();
     // The zoom menu's own keys: presets and +/-.
     expect(press("!", { shiftKey: true, code: "Digit1" }, { overlay: "zoom-menu" })).toBe("zoom-fit");

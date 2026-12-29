@@ -16,7 +16,7 @@ const doc = new DOMParser().parseFromString(html, "text/html");
 const css = readFileSync(resolve(cwd(), "src/preview/style.css"), "utf8");
 
 describe("floating surfaces and empty states in index.html", () => {
-  const surfaces = ["#project-menu", "#no-project-state", "#open-project-dialog", "#init-project-dialog", "#empty-guide"];
+  const surfaces = ["#topbar-brand", "#workspace-view", "#no-project-state", "#open-project-dialog", "#init-project-dialog", "#empty-guide"];
 
   for (const selector of surfaces) {
     it(`${selector} has no glyph icons`, () => {
@@ -26,9 +26,9 @@ describe("floating surfaces and empty states in index.html", () => {
     });
   }
 
-  it("uses Material Symbols for the menu actions, the empty state and the quick chips", () => {
+  it("uses Material Symbols for the project button, the empty state and the quick chips", () => {
     const icons = (selector) => [...doc.querySelectorAll(`${selector} .icon`)].map((i) => i.textContent);
-    expect(icons("#project-menu")).toEqual(["folder_open", "add"]);
+    expect(icons("#topbar-brand")).toContain("folder_open");
     expect(icons("#no-project-state")).toEqual(["folder_open"]);
     expect(icons("#open-project-dialog .quick-access")).toEqual(["home", "folder_special", "desktop_windows"]);
   });

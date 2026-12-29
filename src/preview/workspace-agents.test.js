@@ -2,7 +2,7 @@
 // agent is active or idle, when one drops out, which row it belongs to, and the words that describe it.
 import { describe, it, expect } from "vitest";
 import { IDLE_AFTER_MS } from "./agent-bar.js";
-import { ageText, countText, createWorkspaceAgents, describeAgents, HIDE_AFTER_MS, inBranch, inFolder, inRepo, placeText, stateWord, clientLine } from "./workspace-agents.js";
+import { countText, createWorkspaceAgents, describeAgents, HIDE_AFTER_MS, inBranch, inFolder, inRepo, placeText, stateWord, clientLine } from "./workspace-agents.js";
 
 const NOW = 1_800_000_000_000;
 const presence = (over = {}) => ({ agent: { id: "b1", name: "Dex", client: "Claude Code" }, last_at: NOW - 1000, tool: "write_html", kind: "write", ok: true, project: "/ws/library-app/feature%2Floan/design", repo: "library-app", branch: "feature/loan-reminders", ...over });
@@ -110,13 +110,9 @@ describe("use case see-all-agents: the list", () => {
     expect(reg.entries(NOW).map((e) => e.slot).sort()).toEqual([1, 1, 2, 3, 4, 5]);
   });
 
-  it("words: state, age, counts", () => {
+  it("words: state and counts", () => {
     const [w, r, f, i] = entriesOf([presence(), presence({ agent: { id: "r" }, kind: "read" }), presence({ agent: { id: "f" }, ok: false }), presence({ agent: { id: "i" }, last_at: NOW - 4 * 60_000 })]).sort((a, b) => a.key.localeCompare(b.key));
     expect([stateWord(i, NOW), stateWord(r, NOW), stateWord(f, NOW), stateWord(w, NOW)].sort()).toEqual(["Idle for 4 min", "Last call failed", "Reading", "Writing"].sort());
-    expect(ageText(1000)).toBe("just now");
-    expect(ageText(20_000)).toBe("20 s ago");
-    expect(ageText(4 * 60_000)).toBe("4 min ago");
-    expect(ageText(3 * 3_600_000)).toBe("3 h ago");
     expect(countText(entriesOf([presence(), presence({ agent: { id: "i" }, last_at: NOW - 4 * 60_000 })]))).toBe("1 active · 1 idle");
     expect(countText([])).toBe("None");
     expect(countText(entriesOf([presence()]))).toBe("1 active");

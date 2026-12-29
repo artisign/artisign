@@ -1,4 +1,4 @@
-/* CHR-1412 — the Open view (design `workspace-view` and its dialogs, tag chr-1410): repositories, branches, folders. Built on the chrome tokens of style.css; the two notice tints are the design's new tokens `chrome-*.error-subtle` / `ok-subtle`. */
+/* CHR-1412, CHR-1521 — the workspace (design `workspace-view`, tag chr-1514) and its dialogs. Built on the chrome tokens of style.css; the two notice tints are the design's new tokens `chrome-*.error-subtle` / `ok-subtle`. */
 
 :root {
   --chrome-error-subtle: #fdecea;
@@ -17,30 +17,676 @@
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 }
 
-/* ---- The card: three columns, two when no repository is selected ---- */
+/* ---- The workspace (CHR-1521, design `workspace-view`): Projects | the content ---- */
 .ws-card {
   position: fixed;
-  z-index: 35;
-  top: 72px;
-  right: var(--space-xl);
-  bottom: var(--space-xl);
-  left: var(--space-xl);
+  z-index: 30;
+  inset: 72px var(--space-xl) var(--space-xl);
   display: grid;
-  grid-template-columns: var(--ws-col-repos) var(--ws-col-branches) 1fr;
+  grid-template-columns: var(--ws-col-repos) minmax(0, 1fr);
   overflow: hidden;
   border-radius: var(--radius-card);
   background: var(--chrome-float);
   backdrop-filter: blur(16px);
   box-shadow: var(--chrome-shadow-card);
   color: var(--chrome-text);
-  font-size: var(--ui-base);
+  font-size: var(--ui-sm);
 }
 
-.ws-card[data-cols="2"] {
-  grid-template-columns: var(--ws-col-repos) 1fr;
+.ws-card[data-mode="changes"] {
+  grid-template-columns: var(--ws-col-repos) var(--ws-col-branches) minmax(0, 1fr);
+}
+
+.ws-card[data-mode="blank"] {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .ws-card[hidden],
+.ws-card [hidden] {
+  display: none !important;
+}
+
+#ws-main {
+  border-right: 0;
+}
+
+.ws-main-head {
+  gap: var(--space-sm);
+  padding-left: var(--space-2xl);
+}
+
+.ws-title-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+#ws-main-sub {
+  overflow: hidden;
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#ws-recent-actions {
+  display: flex;
+  gap: var(--space-2xs);
+}
+
+#ws-find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  width: 220px;
+  min-width: 120px;
+  height: var(--size-field-lg);
+  padding: 0 var(--space-md);
+  border: 1px solid transparent;
+  border-radius: var(--radius-item);
+  background: var(--chrome-field);
+}
+
+#ws-find:focus-within {
+  border-color: var(--chrome-border-strong);
+  background: var(--chrome-raised);
+  box-shadow: 0 0 0 2px var(--chrome-focus-ring);
+}
+
+#ws-find .icon {
+  color: var(--chrome-text-secondary);
+  font-size: var(--size-icon-sm);
+}
+
+#ws-search {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--chrome-text);
+  font: inherit;
+}
+
+#ws-search::-webkit-search-cancel-button {
+  appearance: none;
+}
+
+#ws-search-clear {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+#ws-refresh[aria-busy="true"] .icon,
+.ws-spin {
+  animation: ws-spin 1s linear infinite;
+}
+
+.ws-scroll.ws-main-scroll {
+  gap: 0;
+  padding: 0 var(--space-md) var(--space-xl);
+}
+
+#ws-main-title {
+  font-size: var(--ui-title);
+}
+
+#ws-notices:not(:empty) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-md) 0;
+}
+
+#ws-status {
+  margin: 0;
+  padding: var(--space-lg) var(--space-lg) 0;
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+  font-weight: 600;
+}
+
+#ws-status:empty {
+  padding: 0;
+}
+
+#ws-status.ws-status--quiet + #ws-content .ws-section-title {
+  display: none;
+}
+
+.ws-section-title {
+  margin: 0;
+  padding: var(--space-lg) var(--space-lg) var(--space-xs);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+}
+
+.ws-older-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: var(--space-2xs) 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.ws-older-toggle .icon {
+  font-size: var(--size-icon-sm);
+}
+
+.ws-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 270px 168px 104px var(--size-control);
+  column-gap: var(--space-xl);
+  align-items: center;
+  min-height: 52px;
+  padding: 0 var(--space-md) 0 var(--space-lg);
+  box-shadow: 0 1px 0 var(--chrome-border);
+  cursor: pointer;
+}
+
+.ws-row--recent {
+  min-height: 64px;
+}
+
+.ws-row--older {
+  min-height: var(--size-row-section);
+  color: var(--chrome-text-secondary);
+  box-shadow: none;
+}
+
+.ws-row:hover,
+.ws-row:focus-within {
+  border-radius: var(--radius-inset);
+  background: var(--chrome-field);
+}
+
+.ws-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  min-width: 0;
+}
+
+.ws-title,
+.ws-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.ws-sub {
+  gap: var(--space-sm);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+  white-space: nowrap;
+}
+
+.ws-sub .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.ws-name {
+  min-width: 0;
+  overflow: hidden;
+  padding: var(--space-2xs) 0;
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: inherit;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--ui-base);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere; /* a long branch name wraps, it is never cut */
+  text-align: left;
+}
+
+.ws-row--older .ws-name {
+  font-size: var(--ui-xs);
+  font-weight: 400;
+}
+
+.ws-name mark,
+.ws-sub mark {
+  border-radius: 2px;
+  background: var(--chrome-warning-subtle);
+  color: inherit;
+}
+
+.ws-changes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: var(--ui-xs);
+  line-height: 1.45;
+}
+
+.ws-row--single .ws-changes,
+.ws-row--older .ws-changes {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-screens,
+.ws-more,
+.ws-changes-note {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ws-screens {
+  margin-right: var(--space-xs);
+  font-weight: 600;
+}
+
+.ws-more,
+.ws-changes-note {
+  color: var(--chrome-text-secondary);
+}
+
+.ws-state-cell {
+  min-width: 0;
+}
+
+.ws-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+  white-space: nowrap;
+}
+
+.ws-state-mark {
+  display: inline-flex;
+  justify-content: center;
+  width: var(--size-icon-xs);
+  font-size: var(--size-icon-xs);
+}
+
+.ws-state--uncommitted {
+  color: var(--chrome-warning);
+  font-weight: 500;
+}
+
+.ws-state--to-push {
+  color: var(--chrome-text);
+  font-weight: 500;
+}
+
+.ws-time {
+  display: flex;
+  justify-content: flex-end;
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ws-open-pill,
+.ws-sub-time {
+  display: none;
+}
+
+.ws-open-pill {
+  align-items: center;
+  height: var(--size-field-lg);
+  padding: 0 var(--space-xl);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-primary);
+  color: var(--chrome-primary-text);
+  font-size: var(--ui-base);
+  font-weight: 500;
+}
+
+.ws-row--recent:hover .ws-time-text,
+.ws-row--recent:focus-within .ws-time-text {
+  display: none;
+}
+
+.ws-row--recent:hover .ws-open-pill,
+.ws-row--recent:focus-within .ws-open-pill {
+  display: inline-flex;
+}
+
+.ws-row--recent:hover .ws-sub-time,
+.ws-row--recent:focus-within .ws-sub-time {
+  display: inline;
+}
+
+.ws-row-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--size-control);
+  height: var(--size-control);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--chrome-text-secondary);
+  cursor: pointer;
+}
+
+.ws-row:hover .ws-row-more,
+.ws-row-more:focus-visible {
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-raised);
+  color: var(--chrome-text);
+}
+
+.ws-name:focus-visible,
+.ws-row-more:focus-visible,
+.ws-older-toggle:focus-visible,
+.ws-projects-chip:focus-visible,
+.ws-tray-project:focus-visible,
+#ws-search-clear:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 1px;
+}
+
+.ws-projects-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2xs);
+  padding: 0 var(--space-md);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-raised);
+  color: var(--chrome-text-secondary);
+  font: inherit;
+  font-size: var(--ui-2xs);
+  cursor: pointer;
+}
+
+.ws-projects-chip .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.ws-tray {
+  padding: var(--space-xs) var(--space-lg) var(--space-lg);
+  box-shadow: 0 1px 0 var(--chrome-border);
+}
+
+.ws-tray-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  padding: var(--space-xl);
+  border-radius: var(--radius-inset);
+  background: var(--chrome-field);
+  line-height: 1.45;
+}
+
+.ws-tray-card--error {
+  background: var(--chrome-error-subtle);
+}
+
+.ws-tray-card strong {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.ws-tray-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+  align-self: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ws-tray-project {
+  width: 100%;
+  padding: var(--space-sm) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-item);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ws-tray-project:hover,
+.ws-tray-project.is-first {
+  background: var(--chrome-raised);
+}
+
+.ws-create {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+  align-self: stretch;
+  max-width: 420px;
+}
+
+.ws-create .text-field {
+  align-self: stretch;
+}
+
+.ws-tray-error {
+  margin: 0;
+  color: var(--chrome-error);
+}
+
+.ws-note {
+  padding: var(--space-2xl) var(--space-lg);
+}
+
+.ws-note h3 {
+  margin: 0 0 var(--space-xs);
+  font-size: var(--ui-base);
+}
+
+.ws-note p {
+  margin: 0 0 var(--space-lg);
+  color: var(--chrome-text-secondary);
+}
+
+#ws-foot-note {
+  margin: 0;
+  padding: var(--space-xl) var(--space-lg);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+}
+
+.ws-row.is-skeleton {
+  cursor: default;
+}
+
+.ws-skeleton {
+  display: block;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+}
+
+.ws-skeleton--name {
+  width: 56%;
+  height: 10px;
+}
+
+.ws-skeleton--sub {
+  width: 28%;
+}
+
+.ws-skeleton--changes,
+.ws-skeleton--state {
+  width: 56%;
+}
+
+.ws-skeleton--time {
+  width: 60%;
+  justify-self: end;
+}
+
+#ws-blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-2xl);
+  overflow: auto;
+}
+
+.ws-blank-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+  max-width: 440px;
+  text-align: center;
+  line-height: 1.45;
+}
+
+.ws-blank-card h2 {
+  margin: 0;
+  font-size: var(--ui-title);
+}
+
+.ws-blank-card p {
+  margin: 0;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-blank-icon {
+  font-size: 32px;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-blank-actions {
+  display: flex;
+  gap: var(--space-md);
+}
+
+.ws-blank-code {
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-item);
+  background: var(--chrome-field);
+}
+
+.ws-group-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2xs);
+}
+
+.ws-repo-status {
+  flex: none;
+  font-size: var(--size-icon-sm);
+}
+
+.ws-repo-warn {
+  color: var(--chrome-warning);
+}
+
+/* The row menu (design `workspace-view-row-menu`): a native popover in the top layer, anchored to "…". */
+#ws-row-menu {
+  min-width: 260px;
+  margin: var(--space-xs) 0;
+  padding: var(--space-md);
+  border: 0;
+  border-radius: var(--radius-item);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
+  box-shadow: var(--chrome-shadow-float);
+  font-size: var(--ui-sm);
+}
+
+#ws-row-menu:popover-open,
+#ws-row-menu:not([popover]):not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+#ws-row-menu[popover] {
+  position: fixed;
+  inset: auto;
+  position-area: block-end span-inline-start;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+}
+
+#ws-row-menu hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--chrome-border);
+}
+
+.ws-menu-text {
+  flex: 1;
+}
+
+.ws-menu-hint {
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+}
+
+/* Narrower windows: the changed screens stand above the state, header actions keep their icon, the sidebar gives up width. */
+@media (max-width: 1100px) {
+  .ws-card {
+    --ws-col-repos: 220px;
+  }
+
+  .ws-row {
+    grid-template-columns: minmax(0, 1fr) 190px 104px var(--size-control);
+    grid-template-areas: "name changes time more" "name state time more";
+  }
+
+  .ws-row > :first-child {
+    grid-area: name;
+  }
+
+  .ws-row > .ws-changes {
+    grid-area: changes;
+  }
+
+  .ws-row > .ws-state-cell {
+    grid-area: state;
+  }
+
+  .ws-row > .ws-time {
+    grid-area: time;
+  }
+
+  .ws-row > .ws-row-more {
+    grid-area: more;
+  }
+
+  #ws-recent-actions .ws-ghost-btn,
+  #ws-new-branch {
+    font-size: 0;
+  }
+
+  #ws-recent-actions .ws-ghost-btn .icon,
+  #ws-new-branch .icon {
+    font-size: var(--size-icon-sm);
+  }
+}
+
 .ws-col[hidden] {
   display: none;
 }
@@ -113,8 +759,7 @@
 }
 
 .ws-ghost-btn:focus-visible,
-.ws-repo-row:focus-visible,
-.ws-branch-row:focus-visible {
+.ws-repo-row:focus-visible {
   outline: 2px solid var(--chrome-accent);
   outline-offset: -2px;
 }
@@ -214,8 +859,7 @@
   color: var(--chrome-text-secondary);
 }
 
-.ws-repo-row[aria-selected="true"] .ws-repo-icon,
-.ws-repo-row[aria-selected="true"] .ws-repo-chevron {
+.ws-repo-row[aria-selected="true"] .ws-repo-icon {
   color: var(--chrome-accent);
 }
 
@@ -227,7 +871,17 @@
 }
 
 .ws-repo-name {
+  font-size: var(--ui-base);
+  font-weight: 500;
+}
+
+.ws-repo-row[aria-selected="true"] .ws-repo-name {
   font-weight: 600;
+}
+
+/* The one entry above Repositories needs no heading; the group keeps its name for assistive technology. */
+.ws-group:first-child > .ws-group-label {
+  display: none;
 }
 
 .ws-repo-meta {
@@ -239,69 +893,6 @@
   white-space: nowrap;
 }
 
-.ws-repo-chevron {
-  flex: none;
-  font-size: var(--size-icon-sm);
-  color: var(--chrome-text-tertiary);
-}
-
-/* Branches: a rail with a node per branch (filled = open with its own folder, ring = only on origin). */
-.ws-branch-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: var(--space-lg);
-  width: 100%;
-  min-height: 36px;
-  padding: 0 var(--space-md) 0 var(--space-lg);
-  border: 0;
-  border-radius: var(--radius-menu);
-  background: none;
-  color: var(--chrome-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.ws-branch-row:hover {
-  background: var(--chrome-hover);
-}
-
-.ws-branch-row[aria-selected="true"] {
-  background: var(--chrome-accent-subtle);
-  color: var(--chrome-accent);
-}
-
-.ws-branch-name {
-  overflow: hidden;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ws-branch-row.is-trunk .ws-branch-name,
-.ws-branch-row[aria-selected="true"] .ws-branch-name {
-  font-weight: 600;
-}
-
-.ws-branch-row.is-remote:not([aria-selected="true"]) {
-  color: var(--chrome-text-secondary);
-}
-
-.ws-branch-status {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-md);
-  margin-left: auto;
-  font-size: var(--ui-xs);
-  color: var(--chrome-text-secondary);
-  white-space: nowrap;
-}
-
-.ws-cloud {
-  font-size: var(--size-icon-xs);
-}
-
 .ws-badge {
   padding: 0 var(--space-sm);
   border-radius: var(--radius-pill);
@@ -310,72 +901,12 @@
   color: var(--chrome-text-secondary);
 }
 
-.ws-rail-node {
-  display: inline-block;
-  flex: none;
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-pill);
-  background: var(--chrome-text-secondary);
-}
-
-.ws-branch-row[aria-selected="true"] .ws-rail-node {
-  background: var(--chrome-accent);
-}
-
-.ws-branch-row.is-remote .ws-rail-node,
-.ws-rail-node.is-remote {
-  background: none;
-  box-shadow: inset 0 0 0 2px var(--chrome-text-tertiary);
-}
-
-.ws-legend {
-  flex-direction: row;
-  gap: var(--space-xl);
-}
-
-.ws-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-}
-
-.ws-changes {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  color: var(--chrome-warning);
-}
-
 .ws-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
   border-radius: var(--radius-pill);
   background: var(--chrome-warning);
-}
-
-.ws-fetch-bar {
-  display: flex;
-  align-items: center;
-  flex: none;
-  gap: var(--space-md);
-  height: var(--size-bar-sub);
-  padding: 0 var(--space-md) 0 var(--space-xl);
-  font-size: var(--ui-xs);
-  color: var(--chrome-text-tertiary);
-}
-
-.ws-fetch-bar > span {
-  flex: 1;
-}
-
-#ws-fetch-notice:not(:empty) {
-  padding: 0 var(--space-md) var(--space-md);
-}
-
-#ws-refresh[aria-busy="true"] .icon {
-  animation: ws-spin 1s linear infinite;
 }
 
 @keyframes ws-spin {
@@ -388,111 +919,6 @@
   #ws-refresh[aria-busy="true"] .icon {
     animation: none;
   }
-}
-
-/* ---- Detail ---- */
-.ws-detail {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2xl);
-  min-height: 0;
-  padding: var(--space-2xl) var(--space-2xl) var(--space-2xl) 32px;
-  overflow: auto;
-}
-
-.ws-detail-head {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-sm);
-}
-
-.ws-state {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-xs);
-  font-size: var(--ui-xs);
-  font-weight: 500;
-  color: var(--chrome-text-secondary);
-}
-
-.ws-state .icon {
-  font-size: var(--size-icon-xs);
-}
-
-.ws-detail-name {
-  margin: 0;
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  overflow-wrap: anywhere;
-}
-
-.ws-detail-path {
-  font-size: var(--ui-2xs);
-  color: var(--chrome-text-tertiary);
-  overflow-wrap: anywhere;
-}
-
-.ws-facts {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 1px;
-  margin: 0;
-  overflow: hidden;
-  border-radius: var(--radius-inset);
-  background: var(--chrome-border);
-}
-
-.ws-fact {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-xs);
-  padding: var(--space-lg) var(--space-xl);
-  background: var(--chrome-raised);
-}
-
-.ws-fact dt {
-  font-size: var(--ui-2xs);
-  font-weight: 600;
-  color: var(--chrome-text-secondary);
-}
-
-.ws-fact dd {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-sm);
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-.ws-fact dd.is-warn {
-  color: var(--chrome-warning);
-}
-
-.ws-fact dd.is-warn .ws-dot {
-  width: 8px;
-  height: 8px;
-}
-
-.ws-actions {
-  display: flex;
-  gap: var(--space-md);
-}
-
-.ws-projects {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-lg);
-  max-width: 660px;
-}
-
-.ws-projects h3 {
-  margin: 0;
-  font-size: var(--ui-base);
-  font-weight: 600;
 }
 
 .ws-project-list {
@@ -542,59 +968,6 @@
   color: var(--chrome-text-tertiary);
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.ws-hint,
-.ws-muted {
-  margin: 0;
-  font-size: var(--ui-xs);
-  line-height: 1.5;
-  color: var(--chrome-text-tertiary);
-}
-
-.ws-create,
-.ws-callout {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-lg);
-  max-width: 560px;
-  padding: var(--space-2xl);
-  border-radius: var(--radius-frame);
-  background: var(--chrome-field);
-}
-
-.ws-callout span {
-  font-size: var(--ui-sm);
-  line-height: 1.5;
-  color: var(--chrome-text-secondary);
-}
-
-.ws-create .text-field {
-  align-self: stretch;
-}
-
-.ws-empty {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-lg);
-  max-width: 460px;
-  margin: 0 auto;
-  text-align: center;
-}
-
-.ws-empty h2 {
-  margin: 0;
-  font-size: var(--ui-title);
-}
-
-.ws-empty p {
-  margin: 0;
-  line-height: 1.5;
-  color: var(--chrome-text-secondary);
 }
 
 /* ---- Inline notice (design `inline-notice`) ---- */
@@ -739,11 +1112,16 @@
 }
 
 #ws-branch-trigger .ws-branch-label {
-  max-width: 220px;
+  display: -webkit-box;
+  min-width: 0;
   overflow: hidden;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  text-align: left;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; /* a long name takes two lines before it is cut; the tooltip has all of it */
 }
 
 #ws-branch-menu {
@@ -848,54 +1226,15 @@
   color: var(--chrome-text-secondary);
 }
 
-.ws-chip[hidden],
-#ws-new-branch[hidden],
-.ws-hint-foot[hidden],
-.ws-legend[hidden] {
+.ws-chip[hidden] {
   display: none;
-}
-
-.ws-hint-foot {
-  line-height: 1.5;
-}
-
-.ws-repo-warn {
-  flex: none;
-  font-size: var(--size-icon-sm);
-  color: var(--chrome-warning);
 }
 
 .ws-notice--info .ws-notice-icon {
   color: var(--chrome-text-secondary);
 }
 
-.ws-facts--two {
-  grid-template-columns: repeat(2, 1fr);
-}
-
-.ws-btn-icon .icon {
-  font-size: var(--size-icon-sm);
-}
-
-.ws-callout .ws-callout-icon {
-  margin-right: var(--space-sm);
-  font-size: var(--size-icon-sm);
-  vertical-align: middle;
-}
-
-.ws-callout--ok .ws-callout-icon {
-  color: var(--chrome-ok);
-}
-
-.ws-callout code {
-  font-size: var(--ui-xs);
-  color: var(--chrome-text);
-}
-
 /* ---- Agents: stacks on the rows, the section in the sidebar, the tray of a branch ---- */
-.ws-agent-slot:empty {
-  display: none;
-}
 
 .ws-agent-stack {
   display: inline-flex;
@@ -1027,45 +1366,6 @@
 
 .ws-agents-empty[hidden] {
   display: none;
-}
-
-.ws-agent-tray {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  max-width: 660px;
-  padding: var(--space-lg) var(--space-xl);
-  border-radius: var(--radius-item);
-  background: var(--chrome-field);
-  font-size: var(--ui-sm);
-}
-
-.ws-tray-slot:empty {
-  display: none;
-}
-
-.ws-agent-tray-title {
-  font-weight: 600;
-}
-
-.ws-agent-tray-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ws-agent-tray-line {
-  display: flex;
-  align-items: center;
-  gap: var(--space-md);
-  line-height: 1.4;
-}
-
-.ws-agent-tray-line .agent-avatar {
-  margin-right: var(--space-xs);
 }
 
 /* ---- Changes mode: the file list ---- */
@@ -1225,8 +1525,7 @@ button.ws-file-row:hover {
   min-height: 0;
 }
 
-.ws-diff-col[hidden],
-.ws-detail[hidden] {
+.ws-diff-col[hidden] {
   display: none;
 }
 
@@ -1450,4 +1749,8 @@ button.ws-file-row:hover {
 
 .ws-commit-files.is-muted {
   opacity: 0.75;
+}
+
+#ws-root-path {
+  overflow-wrap: anywhere;
 }

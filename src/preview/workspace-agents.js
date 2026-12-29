@@ -1,4 +1,4 @@
-// Who works where, as the Open view shows it (CHR-1453, ADR-016 §6, design tag note chr-1449). Pure: no DOM, no clock of its own.
+// Who works where, as the workspace shows it (CHR-1453, ADR-016 §6, design tag note chr-1449). Pure: no DOM, no clock of its own.
 //
 // The daemon holds the presence of every agent that called an artisign tool (in memory, from MCP calls only). The preview gets
 // it twice: the `agents` field of `list_repos` (the first state and every resync) and the daemon-wide `agents` event on /events
@@ -23,16 +23,6 @@ const UNNAMED = "Agent";
  *   repo: string | null, branch: string | null, project: string | null,
  * }} AgentEntry
  */
-
-/** @param {number} ms */
-export function ageText(ms) {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  if (s < 5) return "just now";
-  if (s < 60) return `${s} s ago`;
-  const m = Math.floor(s / 60);
-  if (m < 60) return `${m} min ago`;
-  return `${Math.floor(m / 60)} h ago`;
-}
 
 /** "Idle for 4 min": the time since the latest call, without "ago". */
 function idleFor(ms) {

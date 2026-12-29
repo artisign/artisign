@@ -113,9 +113,14 @@
   "branches": [
     {
       "id": "already-merged",
-      "title": "The branch was merged into main in the meantime",
+      "title": "The branch was merged into main with a merge commit in the meantime",
       "from": "open-workspace",
       "when": [
+        {
+          "subject": "system",
+          "property": "branch_commits_not_in_default_branch",
+          "value": 0
+        },
         {
           "subject": "system",
           "property": "files_changed_against_default_branch",
@@ -124,17 +129,50 @@
       ],
       "steps": [
         {
-          "id": "listed-without-screens",
+          "id": "not-in-recent",
           "actor": "system",
-          "action": "Still lists the branch at the time of its last commit, but without changed screens"
+          "action": "Leaves the branch out of Recently changed, because nothing in it is its own any more and it has no time of a last change",
+          "target": {
+            "screen": "workspace-view",
+            "node": "recent-list"
+          },
+          "note": "The drawn list still shows the branch, as in the main flow."
+        },
+        {
+          "id": "go-to-repository",
+          "actor": "founder-fin",
+          "action": "Clicks the repository",
+          "target": {
+            "screen": "workspace-view",
+            "node": "repo-library-app"
+          }
+        },
+        {
+          "id": "expand-older",
+          "actor": "founder-fin",
+          "action": "Expands the older branches",
+          "target": {
+            "screen": "workspace-view-repo",
+            "node": "group-older-toggle"
+          }
+        },
+        {
+          "id": "listed-without-time",
+          "actor": "system",
+          "action": "Lists the branch under Older, after the branches with a time, with an empty time and without changed screens",
+          "target": {
+            "screen": "workspace-view-repo-older",
+            "node": "group-older"
+          },
+          "note": "A row with an empty time is not drawn."
         },
         {
           "id": "open-merged",
           "actor": "founder-fin",
           "action": "Clicks the branch",
           "target": {
-            "screen": "workspace-view",
-            "node": "row-room-booking"
+            "screen": "workspace-view-repo-older",
+            "node": "group-older"
           }
         },
         {
@@ -151,6 +189,32 @@
       "outcome": "The work is in main; there is nothing left to look at in this branch."
     },
     {
+      "id": "squash-merged",
+      "title": "The branch was squash-merged into main in the meantime",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "git-remote",
+          "property": "merged_branch_with",
+          "value": "squash"
+        }
+      ],
+      "steps": [
+        {
+          "id": "listed-as-before",
+          "actor": "system",
+          "action": "Still lists the branch at the time of its last commit, with its changed screens; git records no link to the squash commit, so it does not claim that the branch was merged",
+          "target": {
+            "screen": "workspace-view",
+            "node": "row-room-booking"
+          },
+          "note": "The state stays Pushed while the branch exists on origin; once it is deleted there, see deleted-on-origin."
+        }
+      ],
+      "rejoin": "open-finished",
+      "outcome": "The branch can be found and opened as before and moves down the list as it ages."
+    },
+    {
       "id": "deleted-on-origin",
       "title": "The branch was deleted on origin in the meantime",
       "from": "open-workspace",
@@ -165,12 +229,12 @@
         {
           "id": "listed-as-gone",
           "actor": "system",
-          "action": "Still lists the branch at the time of its last commit, with its changed screens and the state No longer on origin; does not claim that it was merged and offers no commits to push",
+          "action": "Still lists the branch at the time of its last commit, with its changed screens and the state No longer on origin; does not claim that it was merged and names no commits to push",
           "target": {
             "screen": "workspace-view-repo-older",
             "node": "branch-queue-position"
           },
-          "note": "Drawn with lib-172-reservation-queue-position."
+          "note": "Drawn with lib-172-reservation-queue-position. The row menu still offers the push, as Push to origin again…"
         }
       ],
       "rejoin": "open-finished",

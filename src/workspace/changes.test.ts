@@ -173,6 +173,43 @@ describe("use case changes against the default branch (ADR-017 §2, §3)", () =>
     expect(removed.other_files).toBe(2);
   });
 
+  it.each([
+    ["without an enclosing project", false],
+    ["inside a root project", true],
+  ])("counts files of a fixture project as other files, %s", async (_name, rootProject) => {
+    if (rootProject) {
+      await put("artisign.json", "{}\n");
+      await commit();
+      await push();
+    }
+    const base = (await compare()).other_files;
+    const files = ["artisign.json", "screens/note.html", "design-system/tokens.json", "mockups/pad/mockup.json"].map((file) => `src/__fixtures__/notes-app/${file}`);
+    for (const file of files) await put(file, "{}\n");
+    // Below a project's own folders too.
+    await put("design/mockups/__fixtures__/artisign.json", "{}\n");
+    const added = await compare();
+    expect(added.items).toEqual([]);
+    expect(added.other_files).toBe(base + 5);
+
+    await commit();
+    await push();
+    git(remote.seed, "fetch", "origin");
+    git(remote.seed, "checkout", "-q", "main");
+    git(remote.seed, "merge", "--ff-only", "-q", `origin/${branch}`);
+    git(remote.seed, "push", "origin", "main");
+    await fetch();
+    await put(files[0]!, '{"name":"x"}\n');
+    await put(files[1]!, "<p></p>\n");
+    const modified = await compare();
+    expect(modified.items).toEqual([]);
+    expect(modified.other_files).toBe(2);
+
+    await rm(join(wt, "src"), { recursive: true });
+    const deleted = await compare();
+    expect(deleted.items).toEqual([]);
+    expect(deleted.other_files).toBe(4);
+  });
+
   it("is empty on a clean default branch, lists commits not on origin when ahead or diverged, and is empty after a push", async () => {
     const main = join(fx.root, "library-app", "main");
     expect(await compare(undefined, "main")).toMatchObject({ items: [], other_files: 0, ahead: 0, behind: 0, uncommitted_files: 0 });

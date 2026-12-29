@@ -5,9 +5,8 @@
 import { lstat, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { CONFIG_FILENAME } from "../init/artisign-config.js";
 import { categorize } from "../store/watcher.js";
-import { discoverProjects, gitRaw, type Env } from "./core.js";
+import { discoverProjects, gitRaw, isProjectFile, isTestData, type Env } from "./core.js";
 import { seconds, type StatusEntry } from "./reader.js";
 import type { ChangeSummary, DesignItem } from "./types.js";
 
@@ -116,8 +115,6 @@ export async function fileTimes(worktree: string, entries: StatusEntry[]): Promi
 /** The folder of a path, `"."` at the top. */
 export const folderOf = (path: string): string => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".");
 
-export const isProjectFile = (path: string): boolean => path === CONFIG_FILENAME || path.endsWith(`/${CONFIG_FILENAME}`);
-
 /** The nearest enclosing project folder of a file, and the file's path inside it. */
 function inProject(path: string, dirs: Set<string>): { dir: string; rel: string } | null {
   for (let dir = folderOf(path); ; dir = folderOf(dir)) {
@@ -208,7 +205,7 @@ export const itemKey = (item: { project: string; kind: string; name: string }): 
 
 /**
  * Maps the changed files of a worktree (as `changedFiles` against `from` returns them) to design objects. A project is
- * the nearest folder with an `artisign.json`, a removed one included; every file without an item counts in `other_files`.
+ * the nearest folder with an `artisign.json`, a removed one included; every file without an item, test data too, counts in `other_files`.
  * With `to` the files are those between the commits `from` and `to`, and nothing is read from disk (`worktree` may be bare).
  */
 export async function designChanges(
@@ -225,7 +222,7 @@ export async function designChanges(
   const items = new Map<string, DesignItem>();
   let other = 0;
   for (const file of files) {
-    const found = inProject(file.path, dirs);
+    const found = isTestData(file.path) ? null : inProject(file.path, dirs);
     if (found !== null && categorize(found.rel) === "tokens") {
       const changes = await tokenChanges(env, worktree, from, file, options.to);
       const listed = changes ?? [{ name: "*", status: file.status }];

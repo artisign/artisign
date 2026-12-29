@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
 import { pathIdentity } from "../store/paths.js";
 import { FsStore } from "../store/index.js";
 import { watchAndReindex, type WatchAndReindexHandle } from "../model/index.js";
@@ -172,10 +172,7 @@ export class ProjectRegistry {
     const next = this.recentChain.then(async () => {
       try {
         const config = await readGlobalConfig();
-        const recentProjects = [root, ...(config.recentProjects ?? []).filter((p) => p !== root)].slice(
-          0,
-          RECENT_PROJECTS_CAP,
-        );
+        const recentProjects = await capRecent([root, ...(config.recentProjects ?? []).filter((p) => p !== root)]);
         // An idempotent re-open of an already-open root recomputes the same
         // front-of-list result every time; skip the atomic write for it
         // rather than costing an I/O round trip on every repeated open().
@@ -418,6 +415,24 @@ export class ProjectRegistry {
     // survives it.
     await this.close(canonicalRoot);
   }
+}
+
+/**
+ * The first `RECENT_PROJECTS_CAP` of `roots` (the one just opened first). When they do not all fit, deleted folders
+ * give up their places before an existing one falls out; with room they stay, so one that comes back is listed again.
+ */
+async function capRecent(roots: string[]): Promise<string[]> {
+  if (roots.length <= RECENT_PROJECTS_CAP) return roots;
+  const deleted = await Promise.all(roots.map(isDeleted));
+  return roots.filter((_root, i) => i === 0 || !deleted[i]).slice(0, RECENT_PROJECTS_CAP);
+}
+
+/** Only a path that is certainly not there; one that cannot be checked (permissions) counts as present. */
+async function isDeleted(path: string): Promise<boolean> {
+  return stat(path).then(
+    () => false,
+    (err: NodeJS.ErrnoException) => err.code === "ENOENT" || err.code === "ENOTDIR",
+  );
 }
 
 /**

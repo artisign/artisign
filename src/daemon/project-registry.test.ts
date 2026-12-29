@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, readFile, writeFile, stat, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, readFile, writeFile, stat, symlink, utimes } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -387,6 +387,112 @@ describe("ProjectRegistry", () => {
 
     const recentProjects = (await readGlobalConfig()).recentProjects ?? [];
     expect(recentProjects.sort()).toEqual([dirA, dirB].sort());
+  });
+
+  describe("deleted folders in recentProjects", () => {
+    /** Folders that exist, listed without opening them: only the list matters here. */
+    const folders = (count: number): Promise<string[]> =>
+      Promise.all(
+        Array.from({ length: count }, async () => {
+          const dir = await mkdtemp(join(tmpdir(), "artisign-recent-"));
+          dirs.push(dir);
+          return dir;
+        }),
+      );
+    const deleted = (count: number): string[] => Array.from({ length: count }, (_, i) => join(tmpdir(), `artisign-deleted-${process.pid}-${i}`));
+    const recent = async (): Promise<string[] | undefined> => (await readGlobalConfig()).recentProjects;
+
+    it("give up their place before the oldest existing one falls out; order and cap stay", async () => {
+      const [a, b, c, d, e] = await folders(5);
+      const [f, g, h, i, j] = deleted(5);
+      const list = [f!, a!, g!, b!, h!, c!, i!, d!, j!, e!];
+      await writeGlobalConfig({ recentProjects: list, knownProjects: list });
+      const opened = await makeProject();
+
+      await registry.open(opened);
+
+      expect(await recent()).toEqual([opened, a, b, c, d, e]);
+      expect((await readGlobalConfig()).knownProjects).toEqual([...list, realpathSync(opened)]);
+    });
+
+    it("drops only the oldest existing folder when the others still exceed the cap", async () => {
+      const existing = await folders(10);
+      const [gone] = deleted(1);
+      await writeGlobalConfig({ recentProjects: [gone!, ...existing.slice(0, 9)] });
+      const first = await makeProject();
+      const second = await makeProject();
+
+      await registry.open(first);
+      expect(await recent()).toEqual([first, ...existing.slice(0, 9)]);
+      await registry.open(second);
+      expect(await recent()).toEqual([second, first, ...existing.slice(0, 8)]);
+    });
+
+    it("stay while there is room, so a folder that comes back is still listed", async () => {
+      const [gone] = deleted(1);
+      await writeGlobalConfig({ recentProjects: [gone!] });
+      const opened = await makeProject();
+
+      await registry.open(opened);
+
+      expect(await recent()).toEqual([opened, gone]);
+    });
+
+    it("count a path below a file as deleted", async () => {
+      const existing = await folders(9);
+      const file = join(existing[0]!, "notes.txt");
+      await writeFile(file, "x");
+      await writeGlobalConfig({ recentProjects: [...existing, join(file, "design")] });
+      const opened = await makeProject();
+
+      await registry.open(opened);
+
+      expect(await recent()).toEqual([opened, ...existing]);
+    });
+
+    // Root reads every folder, and Windows has no such permission bits.
+    it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keep a folder that cannot be checked", async () => {
+      const existing = await folders(9);
+      const [locked] = await folders(1);
+      const hidden = join(locked!, "design");
+      await mkdir(hidden);
+      await writeGlobalConfig({ recentProjects: [hidden, ...existing] });
+      const opened = await makeProject();
+      await chmod(locked!, 0o000);
+      try {
+        await registry.open(opened);
+      } finally {
+        await chmod(locked!, 0o700);
+      }
+
+      expect(await recent()).toEqual([opened, hidden, ...existing.slice(0, 8)]);
+    });
+
+    it("give up their places to projects opened at the same time", async () => {
+      const existing = await folders(5);
+      await writeGlobalConfig({ recentProjects: [...deleted(5), ...existing] });
+      const opened = await Promise.all(Array.from({ length: 5 }, () => makeProject()));
+
+      await Promise.all(opened.map((dir) => registry.open(dir)));
+
+      const list = (await recent())!;
+      expect(list.slice(0, 5).sort()).toEqual([...opened].sort());
+      expect(list.slice(5)).toEqual(existing);
+    });
+
+    it("write nothing when the front project of a full list is opened again", async () => {
+      const [gone] = deleted(1);
+      const existing = await folders(8);
+      const opened = await makeProject();
+      await writeGlobalConfig({ recentProjects: [opened, gone!, ...existing], knownProjects: [realpathSync(opened)] });
+      const path = join(artisignHome.home, "config.json");
+      const written = new Date("2025-01-10T10:00:00Z");
+      await utimes(path, written, written);
+
+      await registry.open(opened);
+
+      expect((await stat(path)).mtimeMs).toBe(written.getTime());
+    });
   });
 
   it("activeProject: unset until the first open(), unaffected by a second open()", async () => {

@@ -97,6 +97,11 @@ export async function gitExitCode(env: Env, args: string[], options: CallOptions
   }
 }
 
+/** The merge-base of two commits; `null` when they share no history (exit 1). Every other failure is an error. */
+export async function mergeBase(env: Env, a: string, b: string, cwd: string): Promise<string | null> {
+  return (await git(env, ["merge-base", a, b], { cwd, okCodes: [1] })) || null;
+}
+
 /** Per-call `-c` flags of every call that talks to the remote (ADR-015 §3). */
 export function transportFlags(env: Env): string[] {
   return [

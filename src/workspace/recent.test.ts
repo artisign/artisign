@@ -290,9 +290,13 @@ describe("list_repos {recent} (ADR-017 §1, §4, §5)", () => {
     });
 
     it.each([
-      ["an empty", ""],
-      ["a garbage", "nonsense\n"],
-    ])("leaves out a repository with %s origin ref file, which git only warns about; the other forms behave as before", async (_name, content) => {
+      ["an empty origin ref file", "work", ""],
+      ["a garbage origin ref file", "work", "nonsense\n"],
+      ["an empty origin/HEAD", "HEAD", ""],
+      ["a garbage origin/HEAD", "HEAD", "nonsense\n"],
+      // The name a file manager gives a duplicate.
+      ["a ref file with an invalid name", "main 2", `${MISSING}\n`],
+    ])("leaves out a repository with %s, which git does not fail on by itself; the other forms behave as before", async (_name, file, content) => {
       const second = await createRemote(fx, "cafe-finder", { "design/artisign.json": "{}\n" });
       await ws.cloneRepo({ url: second.url });
       const checkout = join(fx.scripts, "checkout");
@@ -303,16 +307,43 @@ describe("list_repos {recent} (ADR-017 §1, §4, §5)", () => {
       git(dir, "push", "-q", "-u", "origin", "work");
       await commit(dir, "b.txt", FEB);
 
-      await writeFile(join(bare, "refs", "remotes", "origin", "work"), content);
+      await writeFile(join(bare, "refs", "remotes", "origin", file), content);
       await mkdir(join(checkout, ".git", "refs", "remotes", "origin"), { recursive: true });
-      await writeFile(join(checkout, ".git", "refs", "remotes", "origin", "work"), content);
+      await writeFile(join(checkout, ".git", "refs", "remotes", "origin", file), content);
       const res = await recent({}, ctx);
       expect(res.repos.map((r) => r.repo)).toEqual(["cafe-finder"]);
       expect(res.warnings.map((w) => [w.kind, w.repo]).sort()).toEqual([["external_unreadable", checkout], ["repo_unreadable", "library-app"]]);
-      expect(res.warnings.every((w) => w.message.includes("refs/remotes/origin/work"))).toBe(true);
+      expect(res.warnings.every((w) => w.message.includes(`origin/${file}`))).toBe(true);
 
       // As before ADR-017: counting fails, and with it the listing of a workspace repository.
       for (const input of [{}, { repo: "library-app" }]) expect(await refusal(ws.listRepos(input, ctx))).toMatchObject({ code: "git_error" });
+    });
+
+    it.each([
+      ["no origin", (): void => void git(bare, "remote", "remove", "origin")],
+      ["no origin refs", (): void => {
+        git(bare, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+        git(bare, "update-ref", "-d", "refs/remotes/origin/main");
+      }],
+      ["no origin/HEAD", (): void => void git(bare, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")],
+      ["an origin/HEAD naming a missing branch", (): void => void git(bare, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/removed")],
+    ])("lists a healthy repository with %s without a warning", async (_name, arrange) => {
+      await commit(addWorktree("work"), "a.txt", JAN);
+      arrange();
+      const res = await recent();
+      expect(res.warnings).toEqual([]);
+      expect(res.recent.find((r) => r.branch === "work")).toMatchObject({ changed_at: JAN, ahead: expect.any(Number) });
+    });
+
+    it("says nothing about the changes of a worktree whose merge-base git cannot compute", async () => {
+      const dir = addWorktree("work");
+      await commit(dir, "a.txt", JAN);
+      await commit(dir, "b.txt", FEB);
+      const older = git(dir, "rev-parse", "HEAD^");
+      await rm(join(bare, "objects", older.slice(0, 2), older.slice(2)));
+      const res = await recent();
+      expect(res.recent.find((r) => r.branch === "work")).toMatchObject({ worktree: dir, uncommitted: null, changed: null });
+      expect(res.warnings).toEqual([expect.objectContaining({ kind: "worktree_unreadable", repo: "library-app" })]);
     });
 
     it("counts through a commit without an author date, in every form", async () => {

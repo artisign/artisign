@@ -217,6 +217,14 @@ describe("use case changes against the default branch (ADR-017 §2, §3)", () =>
     expect(lines(await compare())).toEqual(["design screen search modified"]);
   });
 
+  it.skipIf(WINDOWS)("fails when git cannot compute the merge-base, instead of reporting nothing changed", async () => {
+    await put("design/screens/search.html", "<p></p>\n");
+    await commit();
+    const binary = await fakeGit(fx, "no-merge-base", '*" merge-base "*', "exit 128");
+    const broken = await newWorkspace({ ...LOCAL_REMOTES, gitBinary: binary });
+    expect(await refusal(broken.compareBranch({ repo: "library-app", branch }))).toMatchObject({ code: "git_error" });
+  });
+
   it("lists uncommitted work only when the default branch is unknown or shares no history", async () => {
     await put("design/screens/search.html", "<p></p>\n");
     await commit();
@@ -229,6 +237,9 @@ describe("use case changes against the default branch (ADR-017 §2, §3)", () =>
     const unrelated = await compare();
     expect(unrelated).toMatchObject(only);
     expect(lines(unrelated)).toEqual(["design screen catalog modified"]);
+    // origin/HEAD still names the default branch, but there is no ref for it.
+    git(bare, "update-ref", "-d", "refs/remotes/origin/main");
+    expect(await compare()).toMatchObject(only);
     git(bare, "update-ref", "refs/remotes/origin/main", main);
     git(bare, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
     const unknown = await compare();

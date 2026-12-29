@@ -8,7 +8,7 @@ import { dirname, isAbsolute, join } from "node:path";
 import { FsStore } from "../store/fs-store.js";
 import { ToolError } from "../tools/types.js";
 import { changedFiles, designChanges, diffFiles, type ChangedFile } from "./changes.js";
-import { discoverProjects, externalRepo, git, gitProbe, openProjectRoots, resolveRepo, serialise, toToolError, usableRoot, type Env, type Repo } from "./core.js";
+import { discoverProjects, externalRepo, git, mergeBase, openProjectRoots, resolveRepo, serialise, toToolError, usableRoot, type Env, type Repo } from "./core.js";
 import { settleAll } from "./limit.js";
 import { fetchForListing } from "./list.js";
 import { externalName, externalsOf, locateFolders, type LocatedFolder } from "./locate.js";
@@ -151,7 +151,7 @@ async function changesOf(env: Env, repo: Repo, snapshot: RepoSnapshot, branch: s
   let committed = cache.get(key);
   if (!committed) {
     // No common history, like an unknown default branch, leaves only the uncommitted work.
-    const base = onDefault === undefined || onDefault === tip ? tip : await gitProbe(env, ["merge-base", tip, onDefault], { cwd: worktree.path });
+    const base = onDefault === undefined || onDefault === tip ? tip : await mergeBase(env, tip, onDefault, worktree.path);
     committed = { base: base ?? tip };
     if (base !== null) remember(key, committed);
   }

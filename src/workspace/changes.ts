@@ -9,7 +9,7 @@ import { CONFIG_FILENAME } from "../init/artisign-config.js";
 import { categorize } from "../store/watcher.js";
 import { discoverProjects, gitRaw, type Env } from "./core.js";
 import { seconds, type StatusEntry } from "./reader.js";
-import type { DesignItem } from "./types.js";
+import type { ChangeSummary, DesignItem } from "./types.js";
 
 export type ChangedFile = {
   /** Relative to the worktree. */
@@ -114,7 +114,9 @@ export async function fileTimes(worktree: string, entries: StatusEntry[]): Promi
 }
 
 /** The folder of a path, `"."` at the top. */
-const folderOf = (path: string): string => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".");
+export const folderOf = (path: string): string => (path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : ".");
+
+export const isProjectFile = (path: string): boolean => path === CONFIG_FILENAME || path.endsWith(`/${CONFIG_FILENAME}`);
 
 /** The nearest enclosing project folder of a file, and the file's path inside it. */
 function inProject(path: string, dirs: Set<string>): { dir: string; rel: string } | null {
@@ -174,11 +176,16 @@ function flattenTokens(text: string): Map<string, unknown> | null {
   return values;
 }
 
-/** The changed tokens of one `tokens.json`; `null` when either side cannot be parsed. An absent side holds no tokens. */
-async function tokenChanges(env: Env, worktree: string, from: string, file: ChangedFile): Promise<{ name: string; status: DesignItem["status"] }[] | null> {
-  const before = file.status === "added" ? "{}" : await gitRaw(env, ["cat-file", "blob", `${from}:${file.path}`], { cwd: worktree });
+/**
+ * The changed tokens of one `tokens.json`, against commit `to` or else the file in the worktree; `null` when either
+ * side cannot be parsed. An absent side holds no tokens.
+ */
+async function tokenChanges(env: Env, worktree: string, from: string, file: ChangedFile, to?: string): Promise<{ name: string; status: DesignItem["status"] }[] | null> {
+  const blob = (commit: string): Promise<string> => gitRaw(env, ["cat-file", "blob", `${commit}:${file.path}`], { cwd: worktree });
+  const before = file.status === "added" ? "{}" : await blob(from);
   let after = "{}";
-  if (file.status !== "deleted") {
+  if (file.status !== "deleted" && to !== undefined) after = await blob(to);
+  else if (file.status !== "deleted") {
     const path = join(worktree, file.path);
     // A symlink or folder in place of the file is not read.
     if (!(await lstat(path)).isFile()) return null;
@@ -202,24 +209,25 @@ export const itemKey = (item: { project: string; kind: string; name: string }): 
 /**
  * Maps the changed files of a worktree (as `changedFiles` against `from` returns them) to design objects. A project is
  * the nearest folder with an `artisign.json`, a removed one included; every file without an item counts in `other_files`.
+ * With `to` the files are those between the commits `from` and `to`, and nothing is read from disk (`worktree` may be bare).
  */
 export async function designChanges(
   env: Env,
   worktree: string,
   from: string,
   files: ChangedFile[],
-  options: { projectDirs?: string[]; onFile?: (item: DesignItem, path: string) => void } = {},
+  options: { projectDirs?: string[]; to?: string; onFile?: (item: DesignItem, path: string) => void } = {},
 ): Promise<{ items: DesignItem[]; other_files: number }> {
   if (files.length === 0) return { items: [], other_files: 0 };
   const dirs = new Set(options.projectDirs ?? (await discoverProjects(env, worktree)).map((p) => p.dir));
-  for (const { path } of files) if (path === CONFIG_FILENAME || path.endsWith(`/${CONFIG_FILENAME}`)) dirs.add(folderOf(path));
+  for (const { path } of files) if (isProjectFile(path)) dirs.add(folderOf(path));
 
   const items = new Map<string, DesignItem>();
   let other = 0;
   for (const file of files) {
     const found = inProject(file.path, dirs);
     if (found !== null && categorize(found.rel) === "tokens") {
-      const changes = await tokenChanges(env, worktree, from, file);
+      const changes = await tokenChanges(env, worktree, from, file, options.to);
       const listed = changes ?? [{ name: "*", status: file.status }];
       // A rewrite that changes no value is still a changed file of the branch.
       if (listed.length === 0) other++;
@@ -241,4 +249,19 @@ export async function designChanges(
     if (object.main || !items.has(itemKey(item))) items.set(itemKey(item), item);
   }
   return { items: [...items.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, item]) => item), other_files: other };
+}
+
+/** Screen names of a summary. */
+const SCREEN_NAMES = 3;
+
+/** The counts of a row (ADR-017 §3); `screenTimes` (by project and name) puts the screens changed last first. */
+export function summaryOf(items: DesignItem[], otherFiles: number, screenTimes: Map<string, number> = new Map()): ChangeSummary {
+  const screens = items.filter((item) => item.kind === "screen");
+  const timeOf = (item: DesignItem): number => screenTimes.get(`${item.project}\0${item.name}`) ?? -1;
+  const ordered = [...screens].sort((a, b) => timeOf(b) - timeOf(a) || a.name.localeCompare(b.name));
+  const summary: ChangeSummary = { screens: ordered.slice(0, SCREEN_NAMES).map((item) => item.name), screen_count: screens.length };
+  const count = (kind: DesignItem["kind"]): number => items.filter((item) => item.kind === kind).length;
+  const counts = { components: count("component"), patterns: count("pattern"), tokens: count("token"), mockups: count("mockup"), use_cases: count("use_case"), other_files: otherFiles };
+  for (const [name, value] of Object.entries(counts) as [keyof typeof counts, number][]) if (value > 0) summary[name] = value;
+  return summary;
 }

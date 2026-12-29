@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, readFile, writeFile, stat, symlink } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, readFile, writeFile, stat, symlink, utimes } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -387,6 +387,192 @@ describe("ProjectRegistry", () => {
 
     const recentProjects = (await readGlobalConfig()).recentProjects ?? [];
     expect(recentProjects.sort()).toEqual([dirA, dirB].sort());
+  });
+
+  describe("deleted folders in recentProjects", () => {
+    /** Folders that exist, listed without opening them: only the list matters here. */
+    const folders = (count: number): Promise<string[]> =>
+      Promise.all(
+        Array.from({ length: count }, async () => {
+          const dir = await mkdtemp(join(tmpdir(), "artisign-recent-"));
+          dirs.push(dir);
+          return dir;
+        }),
+      );
+    const deleted = (count: number): string[] => Array.from({ length: count }, (_, i) => join(tmpdir(), `artisign-deleted-${process.pid}-${i}`));
+    const recent = async (): Promise<string[] | undefined> => (await readGlobalConfig()).recentProjects;
+
+    it("give up their place before the oldest existing one falls out; order and cap stay", async () => {
+      const [a, b, c, d, e] = await folders(5);
+      const [f, g, h, i, j] = deleted(5);
+      const list = [f!, a!, g!, b!, h!, c!, i!, d!, j!, e!];
+      await writeGlobalConfig({ recentProjects: list, knownProjects: list });
+      const opened = await makeProject();
+
+      await registry.open(opened);
+
+      expect(await recent()).toEqual([opened, a, b, c, d, e]);
+      expect((await readGlobalConfig()).knownProjects).toEqual([...list, realpathSync(opened)]);
+    });
+
+    it("drops only the oldest existing folder when the others still exceed the cap", async () => {
+      const existing = await folders(10);
+      const [gone] = deleted(1);
+      await writeGlobalConfig({ recentProjects: [gone!, ...existing.slice(0, 9)] });
+      const first = await makeProject();
+      const second = await makeProject();
+
+      await registry.open(first);
+      expect(await recent()).toEqual([first, ...existing.slice(0, 9)]);
+      await registry.open(second);
+      expect(await recent()).toEqual([second, first, ...existing.slice(0, 8)]);
+    });
+
+    it("stay while there is room, so a folder that comes back is still listed", async () => {
+      const [gone] = deleted(1);
+      await writeGlobalConfig({ recentProjects: [gone!] });
+      const opened = await makeProject();
+
+      await registry.open(opened);
+
+      expect(await recent()).toEqual([opened, gone]);
+    });
+
+    it("count a path below a file as deleted", async () => {
+      const existing = await folders(9);
+      const file = join(existing[0]!, "notes.txt");
+      await writeFile(file, "x");
+      await writeGlobalConfig({ recentProjects: [...existing, join(file, "design")] });
+      const opened = await makeProject();
+
+      await registry.open(opened);
+
+      expect(await recent()).toEqual([opened, ...existing]);
+    });
+
+    // Root reads every folder, and Windows has no such permission bits.
+    it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("keep a folder that cannot be checked", async () => {
+      const existing = await folders(9);
+      const [locked] = await folders(1);
+      const hidden = join(locked!, "design");
+      await mkdir(hidden);
+      await writeGlobalConfig({ recentProjects: [hidden, ...existing] });
+      const opened = await makeProject();
+      await chmod(locked!, 0o000);
+      try {
+        await registry.open(opened);
+      } finally {
+        await chmod(locked!, 0o700);
+      }
+
+      expect(await recent()).toEqual([opened, hidden, ...existing.slice(0, 8)]);
+    });
+
+    it("give up their places to projects opened at the same time", async () => {
+      const existing = await folders(5);
+      await writeGlobalConfig({ recentProjects: [...deleted(5), ...existing] });
+      const opened = await Promise.all(Array.from({ length: 5 }, () => makeProject()));
+
+      await Promise.all(opened.map((dir) => registry.open(dir)));
+
+      const list = (await recent())!;
+      expect(list.slice(0, 5).sort()).toEqual([...opened].sort());
+      expect(list.slice(5)).toEqual(existing);
+    });
+
+    describe("with a folder check that never answers, as on a dead network drive", () => {
+      /** A registry whose check of a `hung` path never settles; `checked` records every check it starts. */
+      const hanging = (hung: string[]): { checked: string[] } => {
+        const checked: string[] = [];
+        registry = new ProjectRegistry((path) => {
+          checked.push(path);
+          return hung.includes(path) ? new Promise(() => {}) : stat(path);
+        });
+        return { checked };
+      };
+
+      it("lets every open return, keeps the folder and the cap, and checks it only once", async () => {
+        const [dead] = deleted(1);
+        const [gone] = deleted(2).slice(1);
+        const existing = await folders(8);
+        await writeGlobalConfig({ recentProjects: [dead!, gone!, ...existing] });
+        const { checked } = hanging([dead!]);
+        const [one, two, three] = await Promise.all([makeProject(), makeProject(), makeProject()]);
+
+        await registry.open(one!);
+        expect(await recent()).toEqual([one, dead, ...existing]);
+        await Promise.all([registry.open(two!), registry.open(three!)]);
+        await registry.open(one!);
+
+        const list = (await recent())!;
+        expect(list).toHaveLength(10);
+        // `two` and `three` were opened at the same time, in either order.
+        expect(list[0]).toBe(one);
+        expect(list.slice(1, 3).sort()).toEqual([two, three].sort());
+        expect(list[3]).toBe(dead);
+        expect(checked.filter((path) => path === dead)).toHaveLength(1);
+      });
+
+      it("still recognises folders deleted afterwards, also for projects opened at the same time", async () => {
+        const [dead] = deleted(1);
+        const e = await folders(9);
+        await writeGlobalConfig({ recentProjects: [...e.slice(0, 5), dead!, ...e.slice(5)] });
+        hanging([dead!]);
+        const [one, two, three] = await Promise.all([makeProject(), makeProject(), makeProject()]);
+        await registry.open(one!);
+        expect(await recent()).toEqual([one, ...e.slice(0, 5), dead, ...e.slice(5, 8)]);
+
+        await Promise.all([rm(e[1]!, { recursive: true }), rm(e[2]!, { recursive: true })]);
+        await Promise.all([registry.open(two!), registry.open(three!)]);
+
+        const list = (await recent())!;
+        expect(list.slice(0, 2).sort()).toEqual([two, three].sort());
+        expect(list.slice(2)).toEqual([one, e[0], e[3], e[4], dead, e[5], e[6], e[7]]);
+      });
+
+      it("still recognises deleted folders once the hanging one has left the list", async () => {
+        const [dead] = deleted(1);
+        const e = await folders(9);
+        await writeGlobalConfig({ recentProjects: [...e, dead!] });
+        hanging([dead!]);
+        const [one, two] = await Promise.all([makeProject(), makeProject()]);
+        await registry.open(one!);
+        expect(await recent()).toEqual([one, ...e]);
+
+        await Promise.all([rm(e[1]!, { recursive: true }), rm(e[2]!, { recursive: true })]);
+        await registry.open(two!);
+
+        expect(await recent()).toEqual([two, one, e[0], ...e.slice(3)]);
+      });
+
+      it("never has more than two checks waiting, so file system threads stay free", async () => {
+        const dead = deleted(10);
+        await writeGlobalConfig({ recentProjects: dead });
+        const { checked } = hanging(dead);
+        const first = await makeProject();
+        const second = await makeProject();
+
+        await registry.open(first);
+        await registry.open(second);
+
+        expect(checked.filter((path) => dead.includes(path))).toHaveLength(2);
+        expect(await recent()).toEqual([second, first, ...dead.slice(0, 8)]);
+      });
+    });
+
+    it("write nothing when the front project of a full list is opened again", async () => {
+      const [gone] = deleted(1);
+      const existing = await folders(8);
+      const opened = await makeProject();
+      await writeGlobalConfig({ recentProjects: [opened, gone!, ...existing], knownProjects: [realpathSync(opened)] });
+      const path = join(artisignHome.home, "config.json");
+      const written = new Date("2025-01-10T10:00:00Z");
+      await utimes(path, written, written);
+
+      await registry.open(opened);
+
+      expect((await stat(path)).mtimeMs).toBe(written.getTime());
+    });
   });
 
   it("activeProject: unset until the first open(), unaffected by a second open()", async () => {

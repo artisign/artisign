@@ -40,7 +40,8 @@ export async function setupWorkspaceFixture(): Promise<WorkspaceFixture> {
         if (saved[key] === undefined) delete process.env[key];
         else process.env[key] = saved[key];
       }
-      await rm(base, { recursive: true, force: true });
+      // A call that fails early can leave a git process of its own running for a moment; Windows locks its folder.
+      await rm(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     },
   };
 }

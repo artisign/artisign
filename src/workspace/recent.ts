@@ -1,31 +1,30 @@
 /**
  * `list_repos {recent}` (ADR-017): the branches changed last across the repositories. Every branch gets its time
  * from the shared reader; only the returned rows are compared with the default branch. Nothing here waits in a
- * repository's queue and nothing is stored but what immutable commits decide.
+ * repository's queue, and only what immutable commits decide is kept (a failure to read it for 10 minutes).
  */
 import { readdir } from "node:fs/promises";
 import { isAbsolute } from "node:path";
 import { FsStore } from "../store/fs-store.js";
 import { ToolError } from "../tools/types.js";
-import { changedFiles, committedFor, committedKey, designChanges, diffFiles, fileTimes, remember, type ChangedFile } from "./changes.js";
+import { changedFiles, committedFor, committedKey, designChanges, diffFiles, fileTimes, remember, summaryOf, type ChangedFile } from "./changes.js";
 import { discoverProjects, externalRepo, git, mergeBase, openProjectRoots, resolveRepo, serialise, toToolError, usableRoot, type Env, type Repo } from "./core.js";
 import { settleAll } from "./limit.js";
 import { fetchForListing } from "./list.js";
 import { externalName, externalsOf, locateFolders, type LocatedFolder } from "./locate.js";
-import { reachable, readRepo, readStatus, seconds, type RepoSnapshot, type StatusEntry } from "./reader.js";
+import { branchNames, nameBudget, type NameBudget, type Names } from "./names.js";
+import { reachable, readRepo, readStatus, seconds, type Graph, type RepoSnapshot, type StatusEntry } from "./reader.js";
 import { redactUserinfo } from "./redact.js";
-import type { BranchChange, ChangeSummary, DesignItem, RecentRepo, RecentReposResult, WorkspaceCallContext, WorkspaceProject, WorkspaceWarning } from "./types.js";
+import type { BranchChange, ChangeSummary, RecentRepo, RecentReposResult, WorkspaceCallContext, WorkspaceProject, WorkspaceWarning } from "./types.js";
 
 /** The time limit of each git call here (ADR-017 §5). */
 const TIMEOUT_MS = 10_000;
-/** Screen names of a summary. */
-const SCREEN_NAMES = 3;
 
 /** What `git status` said about a worktree; `entries` is `null` when it cannot be read. */
 type Worktree = { path: string; entries: StatusEntry[] | null; times: Map<string, number>; error?: unknown };
 
 /** A branch with its time, and the rest of its row to be read if it is returned. */
-type Candidate = { repo: string; branch: string; at: number | null; row: () => Promise<BranchChange> };
+type Candidate = { repo: string; branch: string; at: number | null; row: (budget: NameBudget) => Promise<BranchChange> };
 
 type Call = { env: Env; ctx?: WorkspaceCallContext; openRoots: Set<string>; warnings: WorkspaceWarning[] };
 
@@ -126,15 +125,14 @@ async function changesOf(env: Env, repo: Repo, snapshot: RepoSnapshot, branch: s
   return { from: base, files: committed.files };
 }
 
-function summaryOf(items: DesignItem[], otherFiles: number, screenTimes: Map<string, number>): ChangeSummary {
-  const screens = items.filter((item) => item.kind === "screen");
-  const timeOf = (item: DesignItem): number => screenTimes.get(`${item.project}\0${item.name}`) ?? -1;
-  const ordered = [...screens].sort((a, b) => timeOf(b) - timeOf(a) || a.name.localeCompare(b.name));
-  const summary: ChangeSummary = { screens: ordered.slice(0, SCREEN_NAMES).map((item) => item.name), screen_count: screens.length };
-  const count = (kind: DesignItem["kind"]): number => items.filter((item) => item.kind === kind).length;
-  const counts = { components: count("component"), patterns: count("pattern"), tokens: count("token"), mockups: count("mockup"), use_cases: count("use_case"), other_files: otherFiles };
-  for (const [name, value] of Object.entries(counts) as [keyof typeof counts, number][]) if (value > 0) summary[name] = value;
-  return summary;
+/** The names of a returned branch without a worktree (ADR-017 §9), from the local tip or else origin's. */
+async function closedNames(call: Call, repo: Repo, snapshot: RepoSnapshot, graph: Graph | null, budget: NameBudget, branch: string, gone: boolean): Promise<Names> {
+  const tip = snapshot.locals.get(branch) ?? snapshot.remotes.get(branch);
+  const onDefault = snapshot.defaultBranch === null ? undefined : snapshot.remotes.get(snapshot.defaultBranch);
+  if (gone || tip === undefined || onDefault === undefined) return { changed: null };
+  // The graph holds the commits the default branch lacks; without it git is asked, and answers the same.
+  const ownCommits = graph ? graph.has(tip) : tip !== onDefault;
+  return branchNames(call.env, repo, budget, { tip, onDefault, ownCommits });
 }
 
 /** Projects, and what the worktree changes in them; projects with changes come first. */
@@ -160,7 +158,7 @@ async function describeWorktree(call: Call, repo: Repo, snapshot: RepoSnapshot, 
 async function scan(call: Call, repo: Repo): Promise<{ entry: RecentRepo; candidates: Candidate[] }> {
   const snapshot = await readRepo(call.env, repo, { dates: true });
   // Read here, so that a log that runs out of time fails the repository instead of every branch in turn.
-  await snapshot.graph();
+  const graph = await snapshot.graph();
   const paths = new Map(snapshot.worktrees.map((w) => [w.branch, w.path]));
   const worktrees = new Map(await settleAll([...paths].map(async ([branch, path]) => [branch, await readWorktree(call.env, path)] as const)));
   // Reported here and not with the row: an unreadable worktree sinks without its file times and may be cut.
@@ -179,7 +177,7 @@ async function scan(call: Call, repo: Repo): Promise<{ entry: RecentRepo; candid
     branches.map(async (branch): Promise<Candidate> => {
       const worktree = worktrees.get(branch);
       const at = notAfterNow(newest([await ownCommitTime(call, repo, snapshot, branch), ...(worktree?.times.values() ?? [])]));
-      return { repo: repo.name, branch, at, row: () => rowOf(call, repo, snapshot, { branch, at, worktree, unreadable: unreadable.has(branch) }) };
+      return { repo: repo.name, branch, at, row: (budget) => rowOf(call, repo, snapshot, budget, { branch, at, worktree, graph, unreadable: unreadable.has(branch) }) };
     }),
   );
   const entry: RecentRepo = {
@@ -196,12 +194,14 @@ async function scan(call: Call, repo: Repo): Promise<{ entry: RecentRepo; candid
 }
 
 /** One returned row. It never fails: what cannot be read stays `null`, with a warning. */
-async function rowOf(call: Call, repo: Repo, snapshot: RepoSnapshot, scanned: { branch: string; at: number | null; worktree?: Worktree; unreadable: boolean }): Promise<BranchChange> {
+async function rowOf(call: Call, repo: Repo, snapshot: RepoSnapshot, budget: NameBudget, scanned: { branch: string; at: number | null; worktree?: Worktree; graph: Graph | null; unreadable: boolean }): Promise<BranchChange> {
   const { branch, at, worktree } = scanned;
   const local = snapshot.locals.has(branch);
   const upstream = snapshot.upstreams.get(branch);
   const originRef = "refs/remotes/origin/";
   const gone = upstream?.startsWith(originRef) === true && !snapshot.remotes.has(upstream.slice(originRef.length));
+  // Before the first wait: the rows are asked for newest first and take their place in the budget in that order.
+  const names = worktree ? undefined : closedNames(call, repo, snapshot, scanned.graph, budget, branch, gone);
   let counts: { ahead: number | null; behind: number | null } = { ahead: null, behind: null };
   if (local) {
     try {
@@ -224,7 +224,8 @@ async function rowOf(call: Call, repo: Repo, snapshot: RepoSnapshot, scanned: { 
     projects: [],
     changed: null,
   };
-  if (!worktree || scanned.unreadable) return row;
+  if (!worktree) return { ...row, ...(await names!) };
+  if (scanned.unreadable) return row;
   try {
     const described = await describeWorktree(call, repo, snapshot, branch, worktree);
     return { ...row, uncommitted: worktree.entries!.length, ...described };
@@ -248,7 +249,7 @@ async function plainFolders(located: LocatedFolder[], listed: Set<string>): Prom
 export async function recentRepos(env: Env, input: { repo?: string; fetch?: boolean; recent: number }, ctx?: WorkspaceCallContext): Promise<RecentReposResult> {
   if (input.fetch === true && input.repo === undefined) throw new ToolError("validation_failed", "fetch needs a repo — it fetches one repository");
   const root = await usableRoot(env);
-  const call: Call = { env: { root: env.root, seam: { ...env.seam, timeoutMs: env.seam.timeoutMs ?? TIMEOUT_MS } }, ctx, openRoots: await openProjectRoots(ctx), warnings: [] };
+  const call: Call = { env: { root: env.root, seam: { ...env.seam, timeoutMs: env.seam.timeoutMs ?? TIMEOUT_MS }, localOnly: true }, ctx, openRoots: await openProjectRoots(ctx), warnings: [] };
 
   let located: LocatedFolder[] = [];
   let repos: Repo[];
@@ -303,7 +304,8 @@ export async function recentRepos(env: Env, input: { repo?: string; fetch?: bool
   const candidates = scanned.flatMap((result) => result.candidates);
   // Newest first; without a time last, by repository and name.
   candidates.sort((a, b) => (b.at ?? -1) - (a.at ?? -1) || a.repo.localeCompare(b.repo) || a.branch.localeCompare(b.branch));
-  const recent = await settleAll(candidates.slice(0, input.recent).map((candidate) => candidate.row()));
+  const budget = nameBudget();
+  const recent = await settleAll(candidates.slice(0, input.recent).map((candidate) => candidate.row(budget)));
 
   const listed = new Set(scanned.map((result) => result.entry.repo));
   return {

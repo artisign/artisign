@@ -24,6 +24,11 @@ export type GitRunOptions = {
   maxStdoutBytes?: number;
   /** Exit codes besides 0 that are an answer, not a failure (`diff --no-index` exits 1 for "differences"). */
   okCodes?: number[];
+  /**
+   * Never contact a remote: a partial clone does not fetch a missing object, the call fails instead. Older git versions
+   * ignore `GIT_NO_LAZY_FETCH`; the empty `GIT_ALLOW_PROTOCOL` allows no transport on any version.
+   */
+  localOnly?: boolean;
 };
 
 /**
@@ -35,7 +40,7 @@ export function runGit(args: string[], options: GitRunOptions): Promise<{ stdout
     const child = spawn(options.binary, [...GIT_FLAGS, ...args], {
       cwd: options.cwd,
       // GIT_OPTIONAL_LOCKS=0: read calls (status, diff) never refresh the index behind the caller's back.
-      env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0" },
+      env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...(options.localOnly ? { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } : {}) },
       stdio: ["ignore", "pipe", "pipe"],
       // Its own process group (no controlling terminal either), so a timeout takes git's helpers (ssh, remote-https) with it.
       detached: process.platform !== "win32",

@@ -1,7 +1,7 @@
 import { cloneRepo } from "./clone.js";
 import { openBranch } from "./branch.js";
 import { commitBranch } from "./commit.js";
-import { branchDiff } from "./diff.js";
+import { branchDiff, compareBranch } from "./diff.js";
 import { listRepos } from "./list.js";
 import { locate } from "./locate.js";
 import { pushBranch } from "./push.js";
@@ -22,6 +22,7 @@ export async function createWorkspace(options: { testSeam?: WorkspaceTestSeam } 
     commitBranch: (input, ctx) => commitBranch(env, input, ctx),
     pushBranch: (input, ctx) => pushBranch(env, input, ctx),
     branchDiff: (input, ctx) => branchDiff(env, input, ctx),
+    compareBranch: (input, ctx) => compareBranch(env, input, ctx),
     locate: (dir) => locate(env, dir),
   };
 }

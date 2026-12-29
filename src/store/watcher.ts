@@ -10,7 +10,8 @@ const DEBOUNCE_MS = 100;
 // this settle delay (see `scanNewDir`).
 const NEW_DIR_RESCAN_MS = 250;
 
-function categorize(relativePath: string): ChangeCategory {
+/** The one table from a project-relative path to what it holds. */
+export function categorize(relativePath: string): ChangeCategory {
   const segments = relativePath.split("/");
   if (segments[0] === "screens") return "screen";
   if (segments[0] === "mockups") return "mockup";

@@ -270,16 +270,8 @@ const inspectorErrorEl = document.getElementById("inspector-error");
 const inspectOverlayEl = document.getElementById("inspect-overlay");
 const flowOverlayEl = document.getElementById("flow-overlay");
 const noProjectStateEl = document.getElementById("no-project-state");
-const projectPickerTrigger = document.getElementById("project-picker-trigger");
-const projectPickerName = document.getElementById("project-picker-name");
-const projectMenu = document.getElementById("project-menu");
-const menuLabelOpen = document.getElementById("menu-label-open");
-const menuOpenList = document.getElementById("menu-open-list");
-const menuDivider1 = document.getElementById("menu-divider-1");
-const menuLabelRecent = document.getElementById("menu-label-recent");
-const menuRecentList = document.getElementById("menu-recent-list");
-const menuActionOpen = document.getElementById("menu-action-open");
-const menuActionInit = document.getElementById("menu-action-init");
+const projectButton = document.getElementById("project-button");
+const projectButtonName = document.getElementById("project-button-name");
 const emptyRecentList = document.getElementById("empty-recent-list");
 const emptyRecentEl = document.getElementById("empty-recent");
 const emptyPromptEl = document.getElementById("empty-ai-prompt");
@@ -796,7 +788,7 @@ async function openScreenThread(screen, threadId) {
 const useCases = createUseCasesView({
   rootEl: usecasesViewEl,
   getProject: () => activeProjectRoot,
-  getProjectName: () => projectPickerName.textContent ?? "",
+  getProjectName: () => projectButtonName.textContent ?? "",
   getScreens: () => screens,
   onDataChanged: () => updateScreenUseCases(), // the reverse entry follows `usecases` events
   viewSwitchParent: document.getElementById("app"), // CHR-1327: the view switch floats under the view tabs, centred on the window,
@@ -1018,16 +1010,12 @@ const inspectorPanel = createInspectorPanel(
 
 const projectUI = createProjectUI(
   {
-    triggerEl: projectPickerTrigger,
-    nameEl: projectPickerName,
-    menuEl: projectMenu,
-    openLabelEl: menuLabelOpen,
-    openListEl: menuOpenList,
-    dividerEl: menuDivider1,
-    recentLabelEl: menuLabelRecent,
-    recentListEl: menuRecentList,
-    actionOpenEl: menuActionOpen,
-    actionInitEl: menuActionInit,
+    buttonEl: projectButton,
+    nameEl: projectButtonName,
+    repoEl: document.getElementById("project-button-repo"),
+    backPillEl: document.getElementById("ws-back-pill"),
+    backBtnEl: document.getElementById("ws-back"),
+    backLabelEl: document.getElementById("ws-back-label"),
     noProjectEl: noProjectStateEl,
     bodyEl,
     topbarEl: document.getElementById("topbar"),
@@ -1039,13 +1027,7 @@ const projectUI = createProjectUI(
     emptyBtnInitEl: emptyBtnInit,
   },
   {
-    // Tab-local (CHR-775): the daemon's activeProject is only the default for a fresh tab.
-    onSwitch: async (root) => {
-      projectsRequestId++; // supersede any in-flight sync: it was computed before this pick
-      renderProjects(projectsState, root); // before the load, so the picker never lags behind (or lies after a failed boot)
-      await switchToProject(root);
-    },
-    // Answers the message to show when it fails (the no-project card says it; the project menu has no place for one).
+    // Answers the message to show when it fails (the no-project card says it).
     onOpenRecent: async (dir) => {
       // Only the request itself is "could not reach artisign"; a failure while applying its result is reported as what it is (it propagates to the card).
       let result;
@@ -1063,50 +1045,69 @@ const projectUI = createProjectUI(
       await syncProjects(); // the recent path may no longer exist — drop it from the list
       return result.message;
     },
-    // CHR-1412: "Open…" is the Open view (repositories, branches, folders); its Add folder… is the folder browser.
-    onOpenDialog: () => {
+    // CHR-1521: one click to every project.
+    onWorkspace: () => {
       workspaceView.show();
       loadHomeFolder();
+    },
+    onBack: () => {
+      workspaceView.hide();
+      projectButton.focus();
     },
     onInitDialog: () => projectDialogs.showInitDialog(),
   },
 );
 
 const projectDialogs = createProjectDialogs(
-  { openDialogEl: openProjectDialogEl, initDialogEl: initProjectDialogEl, fallbackFocusEl: projectPickerTrigger },
+  { openDialogEl: openProjectDialogEl, initDialogEl: initProjectDialogEl, fallbackFocusEl: projectButton },
   {
+    // "Add folder…" adds it to the workspace's Folders; the tab keeps its project.
     onOpen: async (dir) => {
       const result = await openProject(dir);
-      if (result.ok) await applyProjectsResult(result.projects);
+      if (result.ok) {
+        projectsRequestId++; // supersede any in-flight sync: it predates this open
+        renderProjects(result.projects);
+        void workspaceView.showFolder(dir);
+      }
       return result;
     },
     onInit: async (dir, name) => {
       const result = await initProject(dir, name);
-      if (result.ok) await applyProjectsResult(result.projects);
+      if (result.ok) {
+        await applyProjectsResult(result.projects);
+        workspaceView.hide();
+      }
       return result;
     },
   },
 );
 
-// CHR-1412: the Open view. Opening or creating a project from it is the same switch as from the folder browser.
+// The workspace (CHR-1412, CHR-1521). Opening or creating a project from it is the same switch as from the folder browser.
 let homeFolder = "";
 const workspaceView = createWorkspaceView({
   rootEl: document.getElementById("workspace-view"),
-  getProjects: () => projectsState,
   home: () => homeFolder,
+  // The answer and the switch are apart: the workspace applies it only if its click is still the latest.
   openProject: async (dir) => {
     const result = await openProject(dir);
-    if (result.ok) await applyProjectsResult(result.projects);
-    return result;
+    return result.ok ? { ok: true, apply: () => applyProjectsResult(result.projects) } : result;
   },
   initProject: async (dir, name) => {
     const result = await initProject(dir, name);
-    if (result.ok) await applyProjectsResult(result.projects);
-    return result;
+    return result.ok ? { ok: true, apply: () => applyProjectsResult(result.projects) } : result;
   },
   onAddFolder: () => projectDialogs.showOpenDialog(),
-  onNewProject: () => projectDialogs.showInitDialog(),
-  onOpened: () => workspaceView.hide(),
+  onNewProject: (dir) => projectDialogs.showInitDialog(dir),
+  onShownChange: (shown) => {
+    projectUI.setWorkspaceShown(shown);
+    document.body.classList.toggle("in-workspace", shown);
+  },
+  canLeave: () => !topbarEl.classList.contains("is-empty"),
+  onLeft: () => document.getElementById("project-button")?.focus(),
+  onOpened: () => {
+    workspaceView.hide();
+    document.getElementById("project-button")?.focus();
+  },
   onWorktreeChanged: () => void branchPicker.resync(),
 });
 const branchPicker = createBranchPicker({
@@ -1121,6 +1122,7 @@ const branchPicker = createBranchPicker({
     return result;
   },
   view: workspaceView,
+  onOwner: (name) => projectUI.setRepo(name),
 });
 
 /** The home folder, shortened to ~ in the folders list; read once, when the view first opens. */
@@ -1136,11 +1138,8 @@ function loadHomeFolder() {
     .catch(() => {});
 }
 
-let projectsState = { active: null, open: [], recent: [] }; // last /api/projects response; its `active` is the daemon's default, not this tab's
-
 /** Renders the picker/empty-state for this tab: the highlighted project is the tab's own, never the daemon-global default. */
 function renderProjects(state, active = activeProjectRoot) {
-  projectsState = state;
   projectUI.render({ ...state, active });
   workspaceView.renderFolders();
   void branchPicker.sync(active);
@@ -2188,7 +2187,7 @@ function reconnectSse(project) {
     onAgents: (event) => workspaceView.setAgents(event.agents),
     onOpen: (isReconnect) => {
       renderConnectionStatus(true);
-      // The `agents` event only carries changes: the Open view reads the presence again on every (re)connect (`list_repos.agents`).
+      // The `agents` event only carries changes: the workspace reads the presence again on every (re)connect (`list_repos.agents`).
       void workspaceView.resync();
       // The SSE gap while disconnected is invisible to us — EventSource only
       // replays events sent after it reopens, not what happened during the
@@ -2579,7 +2578,7 @@ async function loadScreens() {
 
 /** CHR-890 — names the active project (as the picker shows it) in the guide's prompt. */
 function syncGuidePrompt() {
-  emptyGuidePromptEl.textContent = `Design a login screen in my artisign project ${projectPickerName.textContent}`;
+  emptyGuidePromptEl.textContent = `Design a login screen in my artisign project ${projectButtonName.textContent}`;
 }
 
 const emptyGuideCopyLabel = document.getElementById("empty-guide-copy-label");
@@ -4041,7 +4040,7 @@ const shortcutsDialog = createShortcutsDialog({
   gridEl: document.getElementById("shortcuts-columns"),
   closeEl: document.getElementById("shortcuts-close"),
   mac: macPlatform,
-  fallbackFocusEl: projectPickerTrigger,
+  fallbackFocusEl: projectButton,
 });
 const mcpDialog = createMcpDialog({
   dialogEl: document.getElementById("mcp-dialog"),
@@ -4050,7 +4049,7 @@ const mcpDialog = createMcpDialog({
   summaryEl: document.getElementById("mcp-summary"),
   closeEl: document.getElementById("mcp-close"),
   doneEl: document.getElementById("mcp-done"),
-  fallbackFocusEl: projectPickerTrigger,
+  fallbackFocusEl: projectButton,
 });
 const whatsNewDialog = createWhatsNewDialog({
   dialogEl: document.getElementById("whats-new-dialog"),
@@ -4058,7 +4057,7 @@ const whatsNewDialog = createWhatsNewDialog({
   summaryEl: document.getElementById("whats-new-summary"),
   closeEl: document.getElementById("whats-new-close"),
   doneEl: document.getElementById("whats-new-done"),
-  fallbackFocusEl: projectPickerTrigger,
+  fallbackFocusEl: projectButton,
 });
 
 /** Every released section, from the settings menu (CHR-928). */
@@ -4137,7 +4136,6 @@ async function refreshAbout() {
 void refreshAbout();
 setInterval(refreshAbout, ABOUT_REFRESH_MS);
 const topbarEl = document.getElementById("topbar");
-const projectMenuEl = document.getElementById("project-menu");
 
 /** Clicks `el` unless it is disabled or sits inside a hidden container; true when it acted. */
 function pressControl(el) {
@@ -4150,7 +4148,7 @@ function pressControl(el) {
 function openOverlay() {
   // Any open modal: the shortcut list, the MCP and What's New dialogs, the project dialogs, the Use Cases forms.
   if (document.querySelector("dialog.float-dialog[open], dialog.uc-dialog[open]")) return "other";
-  if (!projectMenuEl.hidden) return "project-menu";
+  if (workspaceView.isMenuOpen()) return "other";
   if (zoomPill?.isOpen()) return "zoom-menu";
   // A native popover menu (the Use Cases filter and sort menus) is open or not by :popover-open, never by `hidden`.
   if (settingsMenu.isOpen()) return "other";
@@ -4165,8 +4163,10 @@ function controlFor(id) {
   return control ?? carriers[0]?.closest("button") ?? null;
 }
 
-/** Still available with no project open: the picker, its menu, the theme and the reference. */
-const NO_PROJECT_SHORTCUTS = new Set(["project-menu", "menu-open", "menu-new", "theme", "help"]);
+/** Still available with no project open: the workspace and its search, the theme and the reference. */
+const NO_PROJECT_SHORTCUTS = new Set(["workspace", "filter", "theme", "help"]);
+/** While the workspace covers the project, only these act (Escape is the workspace's own). */
+const WORKSPACE_SHORTCUTS = new Set(["workspace", "filter", "theme", "help"]);
 
 /** The Agent bar shows in every view but the Design System, which carries Follow and the Live chip in the top bar. */
 function agentBarShown() {
@@ -4204,6 +4204,8 @@ function runShortcut(id) {
       stepZoom(id === "zoom-in" ? 1 : -1);
       return true;
     case "filter":
+      if (workspaceView.isShown()) return workspaceView.focusSearch(); // the same key finds a branch
+      if (topbarEl.classList.contains("is-empty")) return false;
       if (currentView === "usecases") return useCases.focusSearch(); // the same key searches the use cases
       if (sidebarScreensEl.dataset.collapsed === "true") pressControl(sidebarScreensCollapseBtn);
       screenFilterInput.focus();
@@ -4221,7 +4223,7 @@ function runShortcut(id) {
       else if (!toolPanels.close(true)) return false; // then the Notes or Comments panel
       return true;
     default:
-      // Everything else is "click its control": modes, status bar, follow, panels, project menu and its items, the Board toolbar.
+      // Everything else is "click its control": modes, status bar, follow, panels, the workspace and branch buttons, the Board toolbar.
       return pressControl(controlFor(id));
   }
 }
@@ -4244,6 +4246,7 @@ function onShortcutKeydown(evt) {
   const id = resolveShortcut(evt, { view: currentView, overlay, mac: macPlatform });
   if (!id) return;
   if (topbarEl.classList.contains("is-empty") && !NO_PROJECT_SHORTCUTS.has(id)) return;
+  if (workspaceView.isShown() && !WORKSPACE_SHORTCUTS.has(id)) return;
   if (runShortcut(id) && id !== "leave") evt.preventDefault();
 }
 

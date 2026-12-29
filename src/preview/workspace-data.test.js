@@ -1,10 +1,7 @@
 // CHR-1412 — the pure rules of the Open view (design `workspace-view`, tag note chr-1410): what the lists show, and which state each backend reason leads to.
 import { describe, it, expect } from "vitest";
 import {
-  relativeTime,
   branchStatus,
-  repoMeta,
-  groupFolders,
   ownerOfProject,
   cloneFolderName,
   branchFolder,
@@ -18,25 +15,8 @@ import {
   folderUnreadable,
 } from "./workspace-data.js";
 
-const NOW = Date.parse("2026-12-17T12:00:00Z");
-const ago = (ms) => new Date(NOW - ms).toISOString();
 
 describe("use case browse-workspace — what the lists show", () => {
-  it("formats last_fetched_at relative to now, null as never fetched", () => {
-    expect(relativeTime(null, NOW)).toBe("never fetched");
-    expect(relativeTime(ago(10_000), NOW)).toBe("just now");
-    expect(relativeTime(ago(2 * 60_000), NOW)).toBe("2 min ago");
-    expect(relativeTime(ago(3 * 3_600_000), NOW)).toBe("3 h ago");
-    expect(relativeTime(ago(26 * 3_600_000), NOW)).toBe("yesterday");
-    expect(relativeTime(ago(5 * 86_400_000), NOW)).toBe("5 days ago");
-  });
-
-  it("describes a repository row: default branch, open worktrees, fetched", () => {
-    const repo = { repo: "library-app", default_branch: "main", worktrees: [{}, {}, {}], last_fetched_at: ago(2 * 60_000) };
-    expect(repoMeta(repo, NOW)).toBe("main · 3 open · fetched 2 min ago");
-    expect(repoMeta({ ...repo, default_branch: null, last_fetched_at: null, worktrees: [] }, NOW)).toBe("0 open · never fetched");
-  });
-
   it("derives the branch status text from ahead, behind and the change count", () => {
     expect(branchStatus({ ahead: 2, behind: 0 }, 12)).toEqual({ changes: "12 changes", sync: "2 to push" });
     expect(branchStatus({ ahead: 0, behind: 3 }, 0)).toEqual({ changes: null, sync: "3 to pull" });
@@ -48,18 +28,6 @@ describe("use case browse-workspace — what the lists show", () => {
   it("sorts the default branch first, then by name", () => {
     const list = [{ branch: "feature/b" }, { branch: "main" }, { branch: "design/a" }];
     expect(sortBranches(list, "main").map((b) => b.branch)).toEqual(["main", "design/a", "feature/b"]);
-  });
-
-  it("lists folders: known projects outside the workspace root, grouped by parent folder, newest first", () => {
-    const state = {
-      open: [{ root: "/home/me/Sites/portfolio/web", name: "web" }, { root: "/srv/ws/library-app/main/design", name: "design" }],
-      recent: ["/home/me/notes-app/design", "/home/me/Sites/portfolio/api"],
-    };
-    const folders = groupFolders(state, "/srv/ws", "/home/me");
-    expect(folders).toEqual([
-      { name: "portfolio", path: "/home/me/Sites/portfolio", meta: "~/Sites/portfolio · 2 projects", projects: [{ name: "web", root: "/home/me/Sites/portfolio/web" }, { name: "api", root: "/home/me/Sites/portfolio/api" }] },
-      { name: "notes-app", path: "/home/me/notes-app", meta: "~/notes-app · 1 project", projects: [{ name: "design", root: "/home/me/notes-app/design" }] },
-    ]);
   });
 
   it("shortens the home folder to ~", () => {
@@ -139,17 +107,6 @@ describe("Windows paths (the daemon sends path.resolve'd paths with backslashes)
     expect(ownerOfProject("C:\\ws\\app\\main", repos)).toEqual({ repo: "app", branch: "main", dir: "." });
     expect(ownerOfProject("C:\\ws\\app\\main-2\\design", repos)).toBeNull();
     expect(ownerOfProject("C:\\other\\design", repos)).toBeNull();
-  });
-
-  it("groups folders by parent folder and keeps worktree projects out of Folders", () => {
-    const state = {
-      open: [{ root: "C:\\ws\\app\\feature%2Fx\\design", name: "design" }, { root: "C:\\Users\\me\\Sites\\portfolio\\web", name: "web" }],
-      recent: ["C:\\Users\\me\\Sites\\portfolio\\api", "D:\\notes\\design"],
-    };
-    expect(groupFolders(state, "C:\\ws", "C:\\Users\\me")).toEqual([
-      { name: "portfolio", path: "C:\\Users\\me\\Sites\\portfolio", meta: "~\\Sites\\portfolio · 2 projects", projects: [{ name: "web", root: "C:\\Users\\me\\Sites\\portfolio\\web" }, { name: "api", root: "C:\\Users\\me\\Sites\\portfolio\\api" }] },
-      { name: "notes", path: "D:\\notes", meta: "D:\\notes · 1 project", projects: [{ name: "design", root: "D:\\notes\\design" }] },
-    ]);
   });
 
   it("shortens a home folder with backslashes", () => {

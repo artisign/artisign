@@ -421,12 +421,6 @@
   text-transform: uppercase;
 }
 
-/* The label row of the project menu carries its shortcut at the right edge. */
-.chrome-menu-label:has(.chrome-menu-hint) {
-  display: flex;
-  align-items: center;
-}
-
 .chrome-menu-hint {
   flex: none;
   margin-left: auto;
@@ -523,7 +517,8 @@
 .crumb:focus-visible,
 .dir-row:focus-visible,
 .empty-recent-row:focus-visible,
-#project-picker-trigger:focus-visible {
+#project-button:focus-visible,
+#ws-back:focus-visible {
   outline: 2px solid var(--chrome-focus-ring);
   outline-offset: 1px;
 }
@@ -2333,56 +2328,6 @@ button.chrome-section-header:focus-visible {
   height: 100%;
   background: var(--frame-surface);
   display: block;
-}
-
-/* Project picker */
-
-#project-picker {
-  position: relative;
-}
-
-#project-picker-trigger {
-  max-width: 280px;
-}
-
-#project-picker-trigger.project-picker-empty {
-  color: var(--chrome-text-secondary);
-}
-
-#project-picker-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 500;
-}
-
-#project-menu {
-  position: absolute;
-  top: calc(100% + var(--space-xs));
-  left: 0;
-  width: 272px;
-  z-index: 20;
-}
-
-.menu-item-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* The project root as the row's right-aligned hint, truncated; the full path is also the row's title. */
-.menu-item-path {
-  min-width: 0;
-  max-width: 50%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.menu-item-active .menu-item-name {
-  font-weight: 600;
 }
 
 .screen-item-toggle:disabled {
@@ -7291,9 +7236,10 @@ body {
   top: var(--space-xl);
   right: var(--space-xl);
   left: var(--space-xl);
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); /* no column is narrower than its pill: the tabs never cover the branch name */
+  align-items: start;
+  column-gap: var(--space-lg);
   pointer-events: none;
 }
 
@@ -7305,10 +7251,39 @@ body {
   display: none;
 }
 
+#topbar-left {
+  display: flex;
+  grid-column: 1;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  justify-self: start;
+}
+
 #view-tabs {
-  position: absolute;
-  left: 50%;
-  transform: translateX(-50%);
+  grid-column: 2;
+}
+
+#topbar-end {
+  grid-column: 3;
+  justify-self: end;
+}
+
+@media (max-width: 1100px) {
+  #project-button-repo {
+    display: none;
+  }
+
+  #project-button-name {
+    max-width: 120px;
+  }
+
+  #ws-branch-trigger .ws-branch-label {
+    max-width: 150px;
+  }
+
+  #view-tabs .view-tab {
+    padding: 0 var(--space-md);
+  }
 }
 
 #app-title {
@@ -7317,21 +7292,93 @@ body {
   font-weight: 600;
 }
 
-#topbar #project-picker-trigger {
+/* CHR-1521 — the project button: the open project (and its repository), or "Workspace"; one click to every project. */
+#project-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
   height: var(--size-float-control);
-  padding: 0 var(--space-lg) 0 var(--space-md);
+  padding: 0 var(--space-lg);
   border: none;
   border-radius: var(--radius-pill);
   background: var(--chrome-field);
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: var(--ui-base);
   font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-#topbar #project-picker-trigger:hover {
+#project-button:hover {
   background: var(--chrome-hover);
 }
 
-#topbar #project-picker-trigger[aria-expanded="true"] {
-  box-shadow: 0 0 0 2px var(--chrome-focus-ring);
+#project-button.is-on {
+  background: var(--chrome-primary);
+  color: var(--chrome-primary-text);
+}
+
+#project-button .icon {
+  font-size: var(--size-icon-sm);
+  color: var(--chrome-text-secondary);
+}
+
+#project-button.is-on .icon {
+  color: inherit;
+}
+
+#project-button-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#project-button-repo {
+  color: var(--chrome-text-secondary);
+  font-weight: 400;
+}
+
+#project-button:not(.is-workspace) #project-button-workspace,
+#project-button.is-workspace #project-button-name,
+#project-button.is-workspace #project-button-repo,
+#project-button-repo[hidden] {
+  display: none;
+}
+
+#ws-back-pill[hidden] {
+  display: none;
+}
+
+#ws-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: var(--size-float-control);
+  padding: 0 var(--space-xl);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: var(--ui-base);
+  cursor: pointer;
+}
+
+#ws-back:hover {
+  background: var(--chrome-hover);
+}
+
+#ws-back .icon {
+  font-size: var(--size-icon-sm);
+}
+
+/* The workspace covers the project: its tabs and branch button leave the top bar. */
+body.in-workspace #view-tabs,
+body.in-workspace #ws-branch-picker,
+body.in-workspace #no-project-state {
+  display: none;
 }
 
 .view-tab {

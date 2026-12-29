@@ -1,4 +1,4 @@
-// The Open view's calls (CHR-1412): the workspace tools over `POST /api/tools/<name>` (the daemon logs a push from here with source "human"). Answers are never thrown: `{ ok: true, data }` or `{ ok: false, error: { code, reason?, message } }`.
+// The workspace's calls (CHR-1412): the workspace tools over `POST /api/tools/<name>` (the daemon logs a push from here with source "human"). Answers are never thrown: `{ ok: true, data }` or `{ ok: false, error: { code, reason?, message } }`.
 
 /**
  * @param {string} name

@@ -1,4 +1,4 @@
-// Changes mode of the Open view (CHR-1453, design `workspace-view-changes` and its states, ADR-016 §4): the changed files of one
+// Changes mode of the workspace (CHR-1453, design `workspace-view-changes` and its states, ADR-016 §4): the changed files of one
 // branch and the diff of the one that is picked. Review changes swaps the branch column for the file list and the detail column
 // for the diff; Back returns. Everything comes from `get_branch_diff` (list first, one patch on demand) and nothing is written.
 // File names and file content are untrusted text: every string goes into the DOM as text, never as markup.
@@ -180,13 +180,18 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
       );
       return;
     }
+    const unknown = result.ahead === null ? notice("warning", "Commits can't be compared", result.warnings?.[0]?.message.split("\n")[0] ?? "Commits that origin does not have are not listed.") : null;
+    if (rows().length === 0 && unknown) {
+      fill(listEl, h("div", { class: "ws-changes-state" }, unknown));
+      return;
+    }
     if (rows().length === 0) {
       fill(listEl, h("div", { class: "ws-changes-state" }, h("p", { class: "ws-changes-state-title" }, "No changed files"), h("p", { class: "ws-hint" }, `${ctx?.branch} has no uncommitted changes and no commits that origin does not have.`)));
       return;
     }
     // The rebuild drops the focused row: when focus was in the list, it follows the selection (so J/K/Esc keep working from the keyboard).
     const hadFocus = document.activeElement instanceof Element && listEl.contains(document.activeElement);
-    fill(listEl, SECTIONS.map(section));
+    fill(listEl, SECTIONS.map(section), unknown ? h("li", { role: "presentation" }, unknown) : null);
     const optionRows = [...listEl.querySelectorAll('[role="option"]')];
     const active = optionRows.find((r) => r.getAttribute("aria-selected") === "true") ?? optionRows[0];
     setRovingTabindex(optionRows, active);

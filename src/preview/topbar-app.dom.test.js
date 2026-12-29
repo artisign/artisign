@@ -259,25 +259,15 @@ describe("zoom popover vs the other floating things", () => {
     expect(inspect.getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("opening the zoom popover closes the project menu, and the project menu's trigger closes the zoom popover", async () => {
-    await boot();
-    $("#project-picker-trigger").click();
-    expect($("#project-menu").hidden).toBe(false);
-    $("#zoom-trigger").click();
-    expect($("#project-menu").hidden).toBe(true);
-    expect(zoomOpen()).toBe(true);
-    // The project trigger stops click propagation, so only a pointerdown capture hears it.
-    $("#project-picker-trigger").dispatchEvent(new Event("pointerdown", { bubbles: true }));
-    expect(zoomOpen()).toBe(false);
-  });
+
 });
 
 describe("floating top groups (CHR-1267)", () => {
   it("is three floating groups: brand + project picker, the view tabs, status + settings", async () => {
     await boot();
-    expect([...$("#topbar").children].map((el) => el.id)).toEqual(["topbar-brand", "view-tabs", "topbar-end"]);
-    expect([...$("#topbar").children].every((el) => el.classList.contains("float-pill"))).toBe(true);
-    expect($("#topbar-brand").contains($("#project-picker-trigger"))).toBe(true);
+    expect([...$("#topbar").children].map((el) => el.id)).toEqual(["topbar-left", "view-tabs", "topbar-end"]);
+    expect([$("#topbar-brand"), $("#view-tabs"), $("#topbar-end")].every((el) => el.classList.contains("float-pill"))).toBe(true);
+    expect($("#topbar-brand").contains($("#project-button"))).toBe(true);
     expect($("#topbar-end").contains($("#settings-trigger"))).toBe(true);
     expect([...document.querySelectorAll("#view-tabs .view-tab")].map((t) => t.dataset.view)).toEqual(["screens", "board", "design-system", "usecases"]);
   });

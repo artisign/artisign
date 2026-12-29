@@ -1,126 +1,51 @@
 // @vitest-environment jsdom
 //
-// CHR-1412 — the Open view, driven the way the seven workspace use cases (browse-workspace, clone-repository, open-branch, create-branch, open-project-in-branch, commit-branch, push-branch) describe it: the markup of index.html, a fake daemon behind `POST /api/tools/<name>`, real clicks.
+// CHR-1521 — the workspace, driven the way its use cases describe it (open-last-changed-branch, find-finished-branch,
+// find-one-of-many-branches, browse-workspace, clone-repository, open-branch, create-branch, open-project-in-branch,
+// commit-branch, push-branch): the markup of index.html, a fake daemon behind `POST /api/tools/<name>`, real clicks.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import html from "./index.html?raw";
 import { installDialogStubs, pressEscape } from "./dialog-stub.test-helper.js";
 import { createWorkspaceView } from "./workspace-view.js";
+import { sharedPrefix } from "./workspace-list.js";
+import { ROOT, branch, fakeDaemon, libraryApp, project } from "./workspace-fake.test-helper.js";
+
+vi.mock("./workspace-list.js", async (original) => {
+  const module = /** @type {typeof import("./workspace-list.js")} */ (await original());
+  return { ...module, sharedPrefix: vi.fn(module.sharedPrefix) };
+});
 
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
-const ROOT = "/srv/ws";
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
 const flush = async () => {
-  for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 };
 const byText = (sel, text) => $$(sel).find((el) => el.textContent.includes(text));
-const json = (status, body) => ({ ok: status < 400, status, statusText: "x", json: async () => body });
-
-/** A fake daemon: one repository, `library-app`, with the branches the use cases need. */
-function fakeDaemon() {
-  const calls = [];
-  const fail = {}; // tool name → error body, one shot
-  const repo = {
-    repo: "library-app",
-    url: "git@github.com:acme/library-app.git",
-    default_branch: "main",
-    last_fetched_at: new Date(Date.now() - 2 * 60_000).toISOString(),
-    worktrees: [
-      { branch: "main", path: `${ROOT}/library-app/main`, dirty: false, changes: 0, ahead: 0, behind: 3, projects: [{ dir: "design", project: `${ROOT}/library-app/main/design`, open: false }] },
-      { branch: "feature/loan", path: `${ROOT}/library-app/feature%2Floan`, dirty: true, changes: 12, ahead: 2, behind: 0, projects: [{ dir: "design", project: `${ROOT}/library-app/feature%2Floan/design`, open: false }] },
-      { branch: "design/login", path: `${ROOT}/library-app/design%2Flogin`, dirty: false, changes: 0, ahead: 0, behind: 0, projects: [] },
-    ],
-    branches: [
-      { branch: "main", local: true, remote: true, ahead: 0, behind: 3, worktree: `${ROOT}/library-app/main` },
-      { branch: "feature/loan", local: true, remote: true, ahead: 2, behind: 0, worktree: `${ROOT}/library-app/feature%2Floan` },
-      { branch: "design/login", local: true, remote: true, ahead: 0, behind: 0, worktree: `${ROOT}/library-app/design%2Flogin` },
-      { branch: "fix/search", local: false, remote: true, ahead: null, behind: null, worktree: null },
-    ],
-  };
-  const repos = [repo];
-  const summary = (r) => ({ repo: r.repo, url: r.url, default_branch: r.default_branch, last_fetched_at: r.last_fetched_at, worktrees: r.worktrees.map((w) => Object.fromEntries(Object.entries(w).filter(([k]) => k !== "projects"))) });
-  const handlers = {
-    list_repos: (input) => {
-      const warnings = [];
-      if (input.fetch && fail.fetch) warnings.push({ kind: "fetch_failed", message: "fatal: unable to access origin\nmore" });
-      if (input.repo) {
-        const r = repos.find((x) => x.repo === input.repo);
-        if (!r) return json(404, { code: "not_found", reason: "repo_not_found", message: "no such repository" });
-        if (input.fetch && !fail.fetch) r.last_fetched_at = new Date().toISOString();
-        return json(200, { workspace_root: ROOT, repos: [r], warnings });
-      }
-      return json(200, { workspace_root: ROOT, repos: repos.map(summary), warnings });
-    },
-    clone_repo: (input) => {
-      const name = input.name ?? input.url.split("/").pop().replace(/\.git$/, "");
-      repos.push({ repo: name, url: input.url, default_branch: "main", last_fetched_at: new Date().toISOString(), worktrees: [{ branch: "main", path: `${ROOT}/${name}/main`, dirty: false, changes: 0, ahead: 0, behind: 0, projects: [] }], branches: [{ branch: "main", local: true, remote: true, ahead: 0, behind: 0, worktree: `${ROOT}/${name}/main` }] });
-      return json(200, { repo: name, url: input.url, default_branch: "main", worktree: { branch: "main", path: `${ROOT}/${name}/main`, projects: [] } });
-    },
-    open_branch: (input) => {
-      const r = repos.find((x) => x.repo === input.repo);
-      const path = `${ROOT}/${input.repo}/${input.branch.replace(/\//g, "%2F")}`;
-      const known = r.branches.find((b) => b.branch === input.branch);
-      if (input.create && known) return json(409, { code: "conflict", reason: "branch_exists", message: "exists" });
-      if (known) known.worktree = path;
-      else r.branches.push({ branch: input.branch, local: true, remote: false, ahead: 0, behind: null, worktree: path });
-      r.worktrees.push({ branch: input.branch, path, dirty: false, changes: 0, ahead: 0, behind: null, projects: [] });
-      return json(200, { repo: input.repo, branch: input.branch, path, created_branch: !!input.create, created_worktree: true, projects: [], warnings: [] });
-    },
-    commit_branch: (input) => {
-      const wt = repo.worktrees.find((w) => w.branch === input.branch);
-      if (wt.changes === 0) return json(200, { repo: "library-app", branch: input.branch, sha: null, files: [], skipped_reason: "nothing_to_commit" });
-      const files = Array.from({ length: wt.changes }, (_, i) => `f${i}.txt`);
-      wt.changes = 0;
-      wt.dirty = false;
-      wt.ahead += 1;
-      repo.branches.find((b) => b.branch === input.branch).ahead = wt.ahead;
-      return json(200, { repo: "library-app", branch: input.branch, sha: "abcdef1234567", files });
-    },
-    push_branch: (input) => {
-      if (input.branch === "main") return json(400, { code: "validation_failed", reason: "protected_branch", message: "protected" });
-      const wt = repo.worktrees.find((w) => w.branch === input.branch);
-      const commits = wt.ahead;
-      wt.ahead = 0;
-      repo.branches.find((b) => b.branch === input.branch).ahead = 0;
-      const warnings = wt.changes > 0 ? [{ kind: "uncommitted_changes", message: `the worktree has ${wt.changes} uncommitted changes; a push carries commits only` }] : [];
-      return json(200, { repo: "library-app", branch: input.branch, result: "pushed", old: null, new: "abc", commits, warnings });
-    },
-  };
-  const fetchStub = async (url, init) => {
-    const name = String(url).replace("/api/tools/", "");
-    const input = JSON.parse(init.body);
-    calls.push({ name, input });
-    if (fail[name]) {
-      const body = fail[name];
-      delete fail[name];
-      return json(body.status ?? 400, body);
-    }
-    return handlers[name](input);
-  };
-  return { fetchStub, calls, fail, repo, repos };
-}
+const DAY = 24 * 60 * 60_000;
 
 let daemon;
 let view;
-let projects;
 let opened;
 let initialised;
-let addFolderClicks;
+let shownChanges;
 let worktreeChanges;
+let addFolderClicks;
+let newProjectDirs;
 
-function mount(extra = {}) {
+function mount({ extra = {}, ...options } = {}) {
   document.body.innerHTML = bodyHtml;
   installDialogStubs();
-  daemon = fakeDaemon();
+  daemon = fakeDaemon(options);
   vi.stubGlobal("fetch", daemon.fetchStub);
-  projects = { open: [], recent: [] };
   opened = [];
   initialised = [];
-  addFolderClicks = 0;
+  shownChanges = [];
   worktreeChanges = 0;
+  addFolderClicks = 0;
+  newProjectDirs = [];
   view = createWorkspaceView({
     rootEl: $("#workspace-view"),
-    getProjects: () => projects,
     home: () => "/home/me",
     openProject: async (dir) => {
       opened.push(dir);
@@ -131,8 +56,9 @@ function mount(extra = {}) {
       return { ok: true };
     },
     onAddFolder: () => addFolderClicks++,
-    onNewProject: () => {},
+    onNewProject: (dir) => newProjectDirs.push(dir),
     onOpened: () => view.hide(),
+    onShownChange: (shown) => shownChanges.push(shown),
     onWorktreeChanged: () => worktreeChanges++,
     ...extra,
   });
@@ -140,404 +66,1436 @@ function mount(extra = {}) {
 
 beforeEach(() => mount());
 afterEach(() => {
+  view.hide();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
 const callsOf = (name) => daemon.calls.filter((c) => c.name === name).map((c) => c.input);
+const show = async () => {
+  view.show();
+  await flush();
+};
+const row = (name) => $(`#ws-content .ws-row[data-branch="${name}"]`);
+const rowNames = () => $$("#ws-content .ws-row").map((r) => r.dataset.branch);
+const headings = () => $$("#ws-content .ws-section-title").map((h) => h.textContent);
+const menuItem = (label) => byText("#ws-row-menu button", label);
+const openMenu = (name) => row(name).querySelector(".ws-row-more").click();
+const openRepo = async (id = "library-app") => {
+  $(`#ws-repo-${id}`).click();
+  await flush();
+};
+const type = async (text) => {
+  $("#ws-search").value = text;
+  $("#ws-search").dispatchEvent(new Event("input"));
+  await flush();
+};
+
+describe("use case open-last-changed-branch", () => {
+  it("leads with the branches changed last, newest first, under day headings, and focuses the first", async () => {
+    await show();
+    expect(callsOf("list_repos")).toEqual([{ recent: 200 }]);
+    expect($("#ws-main-title").textContent).toBe("Recently changed");
+    expect(rowNames()).toEqual(["feature/loan", "main", "design/login", "fix/search"]);
+    expect(headings()).toEqual(["Today"]);
+    expect(document.activeElement).toBe(row("feature/loan").querySelector(".ws-name"));
+    expect($("#ws-nav-recent").getAttribute("aria-selected")).toBe("true");
+    expect(shownChanges).toEqual([true]);
+  });
+
+  it("every row shows changed screens, commit and push state and the time", async () => {
+    await show();
+    const text = row("feature/loan").textContent;
+    expect(text).toContain("loan, reminder");
+    expect(text).toContain("2 more screens");
+    expect(text).toContain("12 files not committed");
+    expect(text).toContain("1 min ago");
+    expect(row("fix/search").textContent).toContain("Not opened yet");
+    expect(row("fix/search").textContent).toContain("Only on origin");
+    expect(row("design/login").textContent).toContain("No artisign project in this branch");
+    expect(row("main").textContent).toContain("1 commit to pull".replace("1 commit", "3 commits"));
+  });
+
+  it("never reads unknown changes as nothing changed or Pushed", async () => {
+    daemon.lib.branches.push(branch("feature/broken", { worktree: `${ROOT}/library-app/broken`, changed: null, ahead: null, behind: null, age: 2 * 60_000 }));
+    await show();
+    const text = row("feature/broken").textContent;
+    expect(text).toContain("Changed files unknown");
+    expect(text).not.toContain("No screens changed");
+    expect(text).not.toContain("Pushed");
+  });
+
+  it("one click opens the project of a branch with a worktree, without any workspace write", async () => {
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    await flush();
+    expect(opened).toEqual([`${ROOT}/library-app/feature%2Floan/design`]);
+    expect(callsOf("open_branch")).toEqual([]);
+    expect(view.isShown()).toBe(false);
+  });
+
+  it("one click on a branch only on origin creates its folder at once, without a question", async () => {
+    daemon.lib.branches.find((b) => b.branch === "fix/search").projects = [project(`${ROOT}/library-app/fix%2Fsearch`)];
+    await show();
+    row("fix/search").click();
+    await flush();
+    expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "fix/search" }]);
+    expect($("dialog[open]")).toBeNull();
+    expect(opened).toEqual([`${ROOT}/library-app/fix%2Fsearch/design`]);
+  });
+
+  it("says that it is opening after a moment, with the real branch name", async () => {
+    await show();
+    let release;
+    const answer = daemon.handlers.open_branch;
+    daemon.handlers.open_branch = async (input) => {
+      await new Promise((r) => (release = r));
+      return answer(input);
+    };
+    row("fix/search").querySelector(".ws-name").click();
+    expect(row("fix/search").textContent).not.toContain("Opening");
+    await new Promise((r) => setTimeout(r, 350));
+    expect(row("fix/search").querySelector("[role=status]").textContent).toContain("Opening, creating its folder");
+    expect(document.body.textContent).not.toContain("%2F");
+    release();
+    await flush();
+  });
+
+  it("a branch without a project offers Create project in a folder of the branch", async () => {
+    await show();
+    row("design/login").querySelector(".ws-name").click();
+    expect($(".ws-tray").textContent).toContain("No artisign project in this branch yet");
+    const input = $("#ws-create-dir");
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe("design");
+    $(".ws-create button").click();
+    await flush();
+    expect(initialised).toEqual([[`${ROOT}/library-app/design%2Flogin/design`, ""]]);
+  });
+
+  it("a branch with several projects lists them below the row, first focused, and Esc closes the tray", async () => {
+    const wt = `${ROOT}/library-app/feature%2Floan`;
+    daemon.lib.branches[1].projects = [project(wt, "design"), project(wt, "site")];
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    const items = $$(".ws-tray-project");
+    expect(items.map((i) => i.textContent)).toEqual(["design", "site"]);
+    expect(document.activeElement).toBe(items[0]);
+    items[0].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect($(".ws-tray")).toBeNull();
+    expect(view.isShown()).toBe(true);
+    row("feature/loan").querySelector(".ws-projects-chip").click();
+    $$(".ws-tray-project")[1].click();
+    await flush();
+    expect(opened).toEqual([`${wt}/site`]);
+  });
+
+  it("says why a branch could not be opened, and Try again tries again", async () => {
+    await show();
+    daemon.fail.open_branch = { status: 409, code: "conflict", reason: "folder_exists", message: "in the way" };
+    row("fix/search").querySelector(".ws-name").click();
+    await flush();
+    const alert = $(".ws-tray [role=alert]");
+    expect(alert.textContent).toContain("A folder that is not this branch is in the way");
+    byText(".ws-tray button", "Try again").click();
+    await flush();
+    expect(callsOf("open_branch").length).toBe(2);
+  });
+});
 
 describe("use case browse-workspace", () => {
-  it("lists repositories with default branch, open count and fetch age, and selects the first with its branches", async () => {
-    view.show();
-    await flush();
-    const row = $("#ws-repo-library-app");
-    expect(row.textContent).toContain("library-app");
-    expect(row.textContent).toContain("main · 3 open · fetched 2 min ago");
-    expect(row.getAttribute("aria-selected")).toBe("true");
-    expect(callsOf("list_repos")).toEqual([{}, { repo: "library-app" }]);
-    expect($("#ws-branches-title").textContent).toBe("library-app");
-    expect($("#ws-repo-url").textContent).toBe("git@github.com:acme/library-app.git");
+  it("names a repository with its newest change and lists its branches with older ones collapsed", async () => {
+    daemon.lib.branches.push(branch("feature/old", { age: 40 * DAY }), branch("feature/dirty-old", { age: 40 * DAY, worktree: `${ROOT}/library-app/d`, changes: 1 }));
+    await show();
+    expect($("#ws-repo-library-app").textContent).toContain("Changed 1 min ago");
+    await openRepo();
+    expect($("#ws-main-title").textContent).toBe("library-app");
+    expect($("#ws-main-sub").textContent).toBe("6 branches, fetched 2 min ago");
+    expect($("#ws-search").placeholder).toBe("Find one of 6 branches");
+    expect(rowNames()).toEqual(["feature/loan", "design/login", "fix/search", "feature/dirty-old", "main"]);
+    const toggle = $(".ws-older-toggle");
+    expect(toggle.textContent).toContain("Older, 1 branch");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    toggle.click();
+    expect(row("feature/old")).not.toBeNull();
+    expect($(".ws-older-toggle").getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe($(".ws-older-toggle"));
   });
 
-  it("groups branches into open and not open, the default branch first, with status text", async () => {
-    view.show();
-    await flush();
-    const groups = $$("#ws-branch-list [role=group]").map((g) => g.querySelector(".ws-group-label").textContent);
-    expect(groups).toEqual(["Open in the workspace", "Not open"]);
-    const names = $$("#ws-branch-list .ws-branch-row").map((r) => r.dataset.branch);
-    expect(names).toEqual(["main", "design/login", "feature/loan", "fix/search"]);
-    expect(byText("#ws-branch-list .ws-branch-row", "main").textContent).toContain("3 to pull");
-    expect(byText("#ws-branch-list .ws-branch-row", "feature/loan").textContent).toContain("12 changes");
-    expect(byText("#ws-branch-list .ws-branch-row", "feature/loan").textContent).toContain("2 to push");
-    expect(byText("#ws-branch-list .ws-branch-row", "design/login").textContent).toContain("Up to date");
-    expect(byText("#ws-branch-list .ws-branch-row", "fix/search").textContent).toContain("origin");
+  it("leaves out the prefix most branches share, keeping the full name accessible", async () => {
+    daemon.state.repos[0].branches = ["main", "marlow/a", "marlow/b"].map((n) => branch(n));
+    await show();
+    const name = row("marlow/a").querySelector(".ws-name");
+    expect(name.textContent).toBe("a");
+    expect(name.getAttribute("aria-label")).toBe("marlow/a");
+    expect(name.dataset.tooltip).toBe("marlow/a");
   });
 
-  it("shows the fetch time and fetches on Refresh, then shows the new time", async () => {
-    view.show();
-    await flush();
-    expect($("#ws-fetch-status").textContent).toMatch(/^Fetched from origin at .+, 2 min ago$/);
+  it("fetches on the refresh button and keeps the list with a notice when origin cannot be reached", async () => {
+    await show();
+    await openRepo();
     $("#ws-refresh").click();
     await flush();
-    expect(callsOf("list_repos")).toContainEqual({ repo: "library-app", fetch: true });
-    expect($("#ws-fetch-status").textContent).toMatch(/just now$/);
-  });
-
-  it("a fetch_failed warning keeps the list and offers Try again", async () => {
-    view.show();
-    await flush();
-    daemon.fail.fetch = true;
+    expect(callsOf("list_repos")).toContainEqual({ repo: "library-app", recent: 5000, fetch: true });
+    daemon.state.fetchFails = true;
     $("#ws-refresh").click();
     await flush();
-    expect($("#ws-fetch-notice").textContent).toContain("Could not reach origin");
-    expect($("#ws-fetch-notice").textContent).toContain("fatal: unable to access origin");
-    expect($$("#ws-branch-list .ws-branch-row").length).toBe(4);
-    daemon.fail.fetch = false;
-    byText("#ws-fetch-notice button", "Try again").click();
+    expect($("#ws-notices").textContent).toContain("Couldn't fetch from origin");
+    expect($("#ws-notices").textContent).toContain("fatal: unable to access origin");
+    expect($$("#ws-content .ws-row").length).toBe(4);
+    expect($("#ws-repo-library-app").textContent).toContain("Last fetch failed");
+    daemon.state.fetchFails = false;
+    byText("#ws-notices button", "Try again").click();
     await flush();
-    expect($("#ws-fetch-notice").textContent).toBe("");
+    expect($("#ws-notices").textContent).toBe("");
   });
 
-  it("lists folders outside the workspace root, grouped by parent, and shows their projects without a branch column", async () => {
-    projects = { open: [{ root: "/home/me/Sites/portfolio/web", name: "web" }, { root: `${ROOT}/library-app/main/design`, name: "design" }], recent: ["/home/me/Sites/portfolio/api"] };
-    view.show();
+  it("says which repository cannot be read, above the list", async () => {
+    daemon.state.repos.push({ repo: "cafe-website", kind: "workspace", url: "u", default_branch: "main", branches: [], broken: "fatal: bad object\nmore" });
+    await show();
+    expect($("#ws-notices").textContent).toContain("cafe-website can't be read, its branches are missing below");
+    expect($("#ws-notices").textContent).toContain("fatal: bad object");
+    expect($("#ws-repo-cafe-website").textContent).toContain("Can't be read");
+  });
+
+  it("lists folders without git in Recently changed and in the sidebar, and shows a folder's projects", async () => {
+    mount({ folders: [{ project: "/home/me/Sites/portfolio/web", age: 2 * DAY }, { project: "/home/me/Sites/portfolio/blog", age: 3 * DAY }] });
+    await show();
+    const folder = row("portfolio");
+    expect(folder.textContent).toContain("Folder without git");
+    expect(folder.textContent).toContain("Changed files unknown");
+    folder.querySelector(".ws-name").click();
     await flush();
-    const folder = byText(".ws-repo-row", "portfolio");
-    expect(folder.textContent).toContain("~/Sites/portfolio · 2 projects");
-    folder.click();
-    await flush();
-    expect($("#ws-col-branches").hidden).toBe(true);
-    expect($("#ws-detail-name").textContent).toBe("portfolio");
-    expect($$(".ws-project-row").length).toBe(2);
-    expect($("#ws-btn-commit")).toBeNull();
-    expect($("#ws-btn-push")).toBeNull();
-    byText(".ws-project-row button", "Open project").click();
+    expect($("#ws-main-title").textContent).toBe("portfolio");
+    expect($("#ws-main-sub").textContent).toBe("Folder without git at ~/Sites/portfolio");
+    expect(rowNames()).toEqual(["web", "blog"]);
+    expect($("#ws-foot-note").textContent).toContain("Without git");
+    $("#ws-folder-new").click();
+    expect(newProjectDirs).toEqual(["/home/me/Sites/portfolio"]);
+    row("web").querySelector(".ws-name").click();
     await flush();
     expect(opened).toEqual(["/home/me/Sites/portfolio/web"]);
   });
 
-  it("shows an empty state with Clone and Add folder when there is nothing", async () => {
-    daemon.repos.length = 0;
-    view.show();
-    await flush();
-    expect($("#ws-col-detail").textContent).toContain("No repositories yet");
-    byText("#ws-col-detail button", "Add folder…").click();
+  it("shows the header actions Add folder, Clone and New project", async () => {
+    await show();
+    $("#ws-add-folder").click();
+    expect(addFolderClicks).toBe(1);
+    $("#ws-new-project").click();
+    expect(newProjectDirs).toEqual([""]);
+    $("#ws-clone").click();
+    expect($("#ws-clone-dialog").hasAttribute("open")).toBe(true);
+  });
+
+  it("an empty workspace offers Add folder and Clone", async () => {
+    mount({ repos: [] });
+    await show();
+    expect($("#ws-blank").textContent).toContain("Nothing to open yet");
+    expect($("#ws-col-repos").hidden).toBe(true);
+    expect(document.activeElement.textContent).toBe("Clone repository…");
+    byText("#ws-blank button", "Add folder…").click();
     expect(addFolderClicks).toBe(1);
   });
 
-  it("workspace_root_invalid leaves the folders working and says what is wrong", async () => {
-    projects = { open: [], recent: ["/home/me/notes/design"] };
-    daemon.fail.list_repos = { code: "invalid_state", reason: "workspace_root_invalid", message: "workspaceRoot is a file" };
-    view.show();
-    await flush();
-    expect($("#ws-col-detail").textContent).toContain("The workspace folder is not usable");
-    expect($("#ws-col-detail").textContent).toContain("workspaceRoot is a file");
-    expect($$(".ws-repo-row").length).toBe(1);
+  it("a workspace root that cannot be used says what is wrong and how to fix it", async () => {
+    daemon.fail.list_repos = { status: 500, code: "io_error", reason: "workspace_root_invalid", message: "workspaceRoot must be absolute" };
+    await show();
+    expect($("#ws-blank").textContent).toContain("The workspace folder can't be used");
+    expect($("#ws-blank").textContent).toContain("workspaceRoot must be absolute");
+    expect($("#ws-blank").textContent).toContain("ARTISIGN_WORKSPACE");
+    expect(document.activeElement.textContent).toBe("Add folder…"); // the keyboard lands on the one action
   });
 
-  it("opens by Escape only when no dialog is open, and moves between rows with the arrow keys", async () => {
-    view.show();
+  it("a failed read is a notice with Try again, not an empty workspace", async () => {
+    daemon.fail.list_repos = { status: 500, code: "io_error", message: "boom" };
+    await show();
+    expect($("#ws-notices").textContent).toContain("Could not read the workspace");
+    byText("#ws-notices button", "Try again").click();
     await flush();
-    const rows = $$("#ws-branch-list .ws-branch-row");
-    rows[0].focus();
-    rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(rows[1]);
-    rows[1].dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
-    expect($("#workspace-view").hidden).toBe(true);
+    expect(rowNames().length).toBe(4);
+  });
+
+  it("says so when nothing changed in the last 14 days and keeps what changed last", async () => {
+    daemon.lib.branches.forEach((b) => (b.age = 30 * DAY));
+    await show();
+    expect($("#ws-content").textContent).toContain("Nothing changed in the last 14 days");
+    expect(headings()).toEqual(["Before that"]);
+    expect(rowNames().length).toBe(4);
+  });
+
+  it("moves between rows with the arrow keys", async () => {
+    await show();
+    const first = row("feature/loan").querySelector(".ws-name");
+    first.focus();
+    first.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(row("main").querySelector(".ws-name"));
   });
 });
 
-describe("use case clone-repository", () => {
-  const openClone = async () => {
-    view.show();
+describe("external checkouts", () => {
+  const EXT = "/home/me/code/cafe-website";
+  const cafe = () => ({
+    repo: EXT,
+    kind: "external",
+    name: "cafe-website",
+    url: "git@github.com:acme/cafe-website.git",
+    default_branch: "main",
+    fetchedAge: 60_000,
+    branches: [branch("design/menu-page", { worktree: EXT, changes: 8, projects: [project(EXT)] }), branch("main"), branch("fix/opening-hours", { ahead: 2, behind: 1 })],
+  });
+
+  it("is your checkout, with its path, checked out and not checked out, and no New branch", async () => {
+    mount({ repos: [libraryApp(), cafe()] });
+    await show();
+    $(`#ws-repo-ext-_home_me_code_cafe-website`).click();
     await flush();
+    expect($("#ws-checkout-chip").hidden).toBe(false);
+    expect($("#ws-new-branch").hidden).toBe(true);
+    expect($("#ws-main-sub").textContent).toContain("3 branches in ~/code/cafe-website");
+    expect(headings()).toEqual(["Checked out", "Not checked out"]);
+    expect($("#ws-foot-note").textContent).toContain("artisign works in the branch that is checked out here");
+    row("fix/opening-hours").querySelector(".ws-name").click();
+    expect($(".ws-tray").textContent).toContain("git switch fix/opening-hours");
+    expect(callsOf("open_branch")).toEqual([]);
+  });
+
+  it("an origin artisign refuses says so", async () => {
+    mount({ repos: [cafe()] });
+    await show();
+    $(`#ws-repo-ext-_home_me_code_cafe-website`).click();
+    await flush();
+    daemon.state.originRefused = true;
+    $("#ws-refresh").click();
+    await flush();
+    expect($("#ws-notices").textContent).toContain("artisign can't fetch from this origin");
+    expect($("#ws-notices").textContent).toContain("/mnt/backup/cafe-website.git");
+  });
+});
+
+describe("use case find-one-of-many-branches", () => {
+  it("searches every branch of every repository with one call, marks the match and clears with Esc", async () => {
+    daemon.lib.branches.push(branch("lib-184-library-card-lost", { age: 90 * DAY }));
+    await show();
+    await type("card");
+    expect(callsOf("list_repos").filter((c) => c.recent === 5000)).toEqual([{ recent: 5000 }]);
+    await type("car");
+    expect(callsOf("list_repos").filter((c) => c.recent === 5000).length).toBe(1);
+    expect(rowNames()).toEqual(["lib-184-library-card-lost"]);
+    expect($("#ws-status").textContent).toBe("1 branch in all repositories, newest first");
+    expect(row("lib-184-library-card-lost").querySelector("mark").textContent).toBe("car");
+    $("#ws-search").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect($("#ws-search").value).toBe("");
+    expect(view.isShown()).toBe(true);
+    expect(rowNames().length).toBeGreaterThan(1);
+  });
+
+  it("searches inside a repository, older branches included", async () => {
+    daemon.lib.branches.push(branch("lib-117-digital-card", { age: 90 * DAY }));
+    await show();
+    await openRepo();
+    await type("card");
+    expect(rowNames()).toEqual(["lib-117-digital-card"]);
+    expect($("#ws-status").textContent).toBe("1 of 5 branches, newest first");
+  });
+
+  it("no hit explains what to do and Clear search keeps the focus in the field", async () => {
+    await show();
+    await type("wishlist");
+    expect($("#ws-content").textContent).toContain("No branch or folder matches “wishlist”");
+    byText("#ws-content button", "Clear search").click();
+    expect(document.activeElement).toBe($("#ws-search"));
+    expect(rowNames().length).toBe(4);
+  });
+});
+
+describe("the row menu", () => {
+  it("holds open, review, commit, push, new branch and all branches, with reasons for what is not possible", async () => {
+    await show();
+    openMenu("fix/search");
+    expect(menuItem("Review code").disabled).toBe(true);
+    expect(menuItem("Review code").textContent).toContain("Not opened yet");
+    expect(menuItem("Commit…").disabled).toBe(true);
+    expect(menuItem("New branch from here…").disabled).toBe(false);
+    expect(menuItem("All branches of library-app")).toBeTruthy();
+    openMenu("feature/loan");
+    expect(menuItem("Commit 12 files…").disabled).toBe(false);
+    expect(menuItem("Push 2 commits…").disabled).toBe(false);
+  });
+
+  it("never offers to push the default branch, and Push to origin again when it is gone", async () => {
+    daemon.lib.branches[0].ahead = 1;
+    daemon.lib.branches[2].gone = true;
+    await show();
+    openMenu("main");
+    expect(menuItem("Push 1 commit…").disabled).toBe(true);
+    openMenu("design/login");
+    expect(menuItem("Push to origin again…").disabled).toBe(false);
+  });
+
+  it("returns the focus to the button on Esc", async () => {
+    await show();
+    const more = row("feature/loan").querySelector(".ws-row-more");
+    more.focus();
+    more.click();
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(more);
+    expect(view.isShown()).toBe(true);
+  });
+
+  it("All branches goes to the repository", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("All branches of library-app").click();
+    await flush();
+    expect($("#ws-main-title").textContent).toBe("library-app");
+  });
+
+  it("commits, refreshes the row and tells the top bar", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("Commit 12 files…").click();
+    await flush();
+    const dialog = $("#ws-commit-dialog");
+    expect(dialog.hasAttribute("open")).toBe(true);
+    const message = dialog.querySelector("textarea");
+    message.value = "Add loan screens";
+    message.dispatchEvent(new Event("input"));
+    byText("#ws-commit-dialog button", "Commit").click();
+    await flush();
+    expect(callsOf("commit_branch")).toEqual([{ repo: "library-app", branch: "feature/loan", message: "Add loan screens" }]);
+    expect(worktreeChanges).toBe(1);
+    expect(row("feature/loan").textContent).toContain("3 commits to push");
+  });
+
+  it("pushes the commits of a branch", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("Push 2 commits…").click();
+    await flush();
+    byText("#ws-push-dialog button", "Push 2 commits").click();
+    await flush();
+    expect(callsOf("push_branch")).toEqual([{ repo: "library-app", branch: "feature/loan" }]);
+  });
+
+  it("New branch from here preselects the branch as the base and opens the new branch", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("New branch from here…").click();
+    await flush();
+    const dialog = $("#ws-branch-dialog");
+    expect(dialog.querySelector("select").value).toBe("feature/loan");
+    const input = dialog.querySelector("input");
+    input.value = "design/search-filters";
+    input.dispatchEvent(new Event("input"));
+    byText("#ws-branch-dialog button", "Create branch").click();
+    await flush();
+    expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "design/search-filters", create: true, base: "feature/loan" }]);
+    expect($("#ws-main-title").textContent).toBe("library-app");
+    expect($(".ws-tray").textContent).toContain("No artisign project in this branch yet");
+  });
+
+  it("selects a cloned repository", async () => {
+    await show();
     $("#ws-clone").click();
-    return $("#ws-clone-dialog");
-  };
-  const type = (input, value) => {
-    input.value = value;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-
-  it("proposes the folder name from the URL and sends name only when it was changed", async () => {
-    const dialog = await openClone();
-    const [url, name] = dialog.querySelectorAll("input");
-    const clone = byText("#ws-clone-dialog button", "Clone");
-    expect(clone.disabled).toBe(true);
-    type(url, "git@github.com:acme/cafe-finder.git");
-    expect(name.value).toBe("cafe-finder");
-    clone.click();
-    await flush();
-    expect(callsOf("clone_repo")).toEqual([{ url: "git@github.com:acme/cafe-finder.git" }]);
-  });
-
-  it("sends the changed name, closes, reloads and selects the new repository", async () => {
-    const dialog = await openClone();
-    const [url, name] = dialog.querySelectorAll("input");
-    type(url, "https://github.com/acme/cafe-finder");
-    type(name, "cafe");
+    const input = $("#ws-clone-dialog input");
+    input.value = "https://example.com/acme/cafe-finder.git";
+    input.dispatchEvent(new Event("input"));
     byText("#ws-clone-dialog button", "Clone").click();
     await flush();
-    expect(callsOf("clone_repo")).toEqual([{ url: "https://github.com/acme/cafe-finder", name: "cafe" }]);
-    expect(dialog.open).toBe(false);
-    expect($("#ws-repo-cafe").getAttribute("aria-selected")).toBe("true");
+    expect($("#ws-main-title").textContent).toBe("cafe-finder");
+  });
+});
+
+describe("Esc", () => {
+  const escape = () => $("#ws-repo-list .ws-repo-row").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+
+  it("leaves the workspace, but not while a dialog is open", async () => {
+    await show();
+    $("#ws-clone").click();
+    pressEscape($("#ws-clone-dialog"));
+    expect(view.isShown()).toBe(true);
+    escape();
+    expect(view.isShown()).toBe(false);
+    expect(shownChanges).toEqual([true, false]);
   });
 
-  it("a rejected URL marks the field invalid and describes it, the rest of the dialog stays", async () => {
-    const dialog = await openClone();
-    const [url] = dialog.querySelectorAll("input");
-    daemon.fail.clone_repo = { code: "validation_failed", reason: "url_scheme", message: "x" };
-    type(url, "http://github.com/acme/cafe-finder");
-    byText("#ws-clone-dialog button", "Clone").click();
+  it("stays when there is no project to go back to", async () => {
+    mount({ extra: { canLeave: () => false } });
+    await show();
+    escape();
+    expect(view.isShown()).toBe(true);
+  });
+});
+
+describe("staying current (ADR-017 §6)", () => {
+  const writes = () => daemon.calls.filter((c) => c.name === "list_repos").length;
+
+  it("asks again 10 s after the answer, not while hidden", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(writes()).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(writes()).toBe(2);
+    view.hide();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(writes()).toBe(2);
+  });
+
+  it("shows a change made while it is open without a manual refresh, keeping the focus on the row", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    row("feature/loan").querySelector(".ws-name").focus();
+    daemon.lib.branches[1].changed = { screens: ["sign-in"], screen_count: 1 };
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(row("feature/loan").textContent).toContain("sign-in");
+    expect(document.activeElement).toBe(row("feature/loan").querySelector(".ws-name"));
+  });
+
+  it("asks at once when an agent wrote", async () => {
+    await show();
+    daemon.state.agents = [{ agent: { id: "a", name: "Dex" }, last_at: Date.now(), tool: "write_html", kind: "write", ok: true, project: null, repo: "library-app", branch: "feature/loan" }];
+    view.setAgents(daemon.state.agents);
     await flush();
-    expect(url.getAttribute("aria-invalid")).toBe("true");
-    expect(document.getElementById(url.getAttribute("aria-describedby")).textContent).toMatch(/^Invalid URL\. Use an https:\/\/ or ssh address/);
-    expect(dialog.open).toBe(true);
-    type(url, "https://github.com/acme/cafe-finder");
-    expect(url.hasAttribute("aria-invalid")).toBe(false);
+    expect(writes()).toBe(2);
+    expect(row("feature/loan").textContent).toContain("Dex is writing");
   });
 
-  it("repo_exists and a failed clone are shown in the dialog", async () => {
-    const dialog = await openClone();
+  it("fills in pending names without moving rows", async () => {
+    vi.useFakeTimers();
+    Object.assign(daemon.lib.branches[3], { changed: null, changed_pending: true });
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(row("fix/search").textContent).toContain("Reading changed screens…");
+    const order = rowNames();
+    Object.assign(daemon.lib.branches[3], { changed: { screens: ["search-results"], screen_count: 1 }, changed_pending: false });
+    await vi.advanceTimersByTimeAsync(200);
+    expect(row("fix/search").textContent).toContain("search-results");
+    expect(rowNames()).toEqual(order);
+  });
+});
+
+// ---- review round 1 (PR #349) ------------------------------------------------
+
+const keydown = (target, key) => {
+  const evt = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  target.dispatchEvent(evt);
+  return evt;
+};
+const wt = (b) => `${ROOT}/library-app/${b.replace(/\//g, "%2F")}`;
+const submit = async (dialog, button, text) => {
+  const field = dialog.querySelector("textarea, input");
+  field.value = text;
+  field.dispatchEvent(new Event("input", { bubbles: true }));
+  byText(`#${dialog.id} button`, button).click();
+  await flush();
+};
+
+describe("review: unknown is not empty", () => {
+  it("1: a repository the answer leaves out is still named, also when it is the only one", async () => {
+    mount({ repos: [{ ...libraryApp(), broken: "fatal: bad object" }] });
+    await show();
+    expect($("#ws-notices").textContent).toContain("library-app can't be read");
+    expect($("#ws-repo-library-app").textContent).toContain("Can't be read");
+    expect($("#workspace-view").textContent).not.toContain("Nothing to open yet");
+  });
+
+  it("1: a single unreadable branch does not claim the repository's branches are missing", async () => {
+    daemon.state.warnings = [{ kind: "repo_unreadable", repo: "library-app", message: "fatal: broken ref" }];
+    await show();
+    expect($("#ws-notices").textContent).toContain("fatal: broken ref");
+    expect($("#ws-notices").textContent).not.toContain("branches are missing");
+    expect($("#ws-repo-library-app").textContent).not.toContain("Can't be read");
+  });
+
+  it("2: a branch whose folder could not be read does not offer to create a project in it", async () => {
+    daemon.lib.branches.push(branch("feature/broken", { worktree: wt("feature/broken"), changed: null, ahead: null, behind: null }));
+    await show();
+    row("feature/broken").querySelector(".ws-name").click();
+    expect($(".ws-tray").textContent).toContain("This branch can't be read");
+    expect($("#ws-create-dir")).toBeNull();
+  });
+
+  it("3: after a commit in Review code the counts are fresh, also with a repository visited before", async () => {
+    await show();
+    await openRepo();
+    $("#ws-nav-recent").click();
+    await flush();
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await flush();
+    $("#ws-changes-foot button").click();
+    await flush();
+    await submit($("#ws-commit-dialog"), "Commit", "Add loan screens");
+    pressEscape($("#ws-commit-dialog"));
+    expect($("#ws-changes-foot").textContent).toContain("Push 3 commits");
+    expect(byText("#ws-changes-foot button", "Commit changes").disabled).toBe(true);
+  });
+
+  it("4: going back to Recently changed reads it again at once", async () => {
+    await show();
+    await openRepo();
+    daemon.lib.branches[1].changed = { screens: ["sign-in"], screen_count: 1 };
+    $("#ws-nav-recent").click();
+    await flush();
+    expect(row("feature/loan").textContent).toContain("sign-in");
+  });
+
+  it("5: a failed search says so, offers Try again and is repeated", async () => {
+    await show();
+    daemon.fail.list_repos = { status: 500, code: "io_error", message: "boom" };
+    await type("loan");
+    expect($("#ws-content").textContent).toContain("Could not search");
+    expect($("#ws-content").textContent).toContain("boom");
+    byText("#ws-content button", "Try again").click();
+    await flush();
+    expect(rowNames()).toEqual(["feature/loan"]);
+  });
+
+  it("6: New branch says why it cannot start", async () => {
+    await show();
+    daemon.fail.list_repos = { status: 500, code: "io_error", message: "boom" };
+    openMenu("feature/loan");
+    menuItem("New branch from here…").click();
+    await flush();
+    expect($("#ws-problem-dialog").open).toBe(true);
+    expect($("#ws-problem-dialog").textContent).toContain("boom");
+  });
+
+  it("6: Commit says why it cannot start, also from Review code and with the workspace hidden", async () => {
+    await show();
+    view.hide();
+    daemon.fail.list_repos = { status: 500, code: "io_error", message: "boom" };
+    await view.openCommit("library-app", "feature/loan");
+    expect($("#ws-problem-dialog").textContent).toContain("boom");
+    pressEscape($("#ws-problem-dialog"));
+    await view.openPush("library-app", "no-such-branch");
+    expect($("#ws-problem-dialog").open).toBe(true);
+    expect($("#ws-problem-dialog").textContent).toContain("no longer open");
+  });
+});
+
+describe("review: opening and creating", () => {
+  it("7: of two clicks the later one wins", async () => {
+    const release = {};
+    mount({ extra: { openProject: (dir) => new Promise((done) => (release[dir] = () => (opened.push(dir), done({ ok: true })))), onOpened: () => shownChanges.push("opened") } });
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    row("main").querySelector(".ws-name").click();
+    await flush();
+    release[`${wt("main")}/design`]?.();
+    release[`${wt("feature/loan")}/design`]?.();
+    await flush();
+    release[`${wt("main")}/design`]?.();
+    await flush();
+    expect(opened.at(-1)).toBe(`${wt("main")}/design`);
+    expect(shownChanges.filter((s) => s === "opened")).toEqual(["opened"]);
+  });
+
+  it("8: a new branch does not pull the tab away after another one was opened", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("New branch from here…").click();
+    await flush();
+    const answer = daemon.handlers.open_branch;
+    daemon.handlers.open_branch = async (input) => {
+      daemon.lib.branches.push(branch(input.branch, { projects: [project(wt(input.branch))] }));
+      return answer({ ...input, create: false });
+    };
+    let release;
+    const list = daemon.handlers.list_repos;
+    const dialog = $("#ws-branch-dialog");
+    dialog.querySelector("input").value = "design/new";
+    dialog.querySelector("input").dispatchEvent(new Event("input"));
+    daemon.handlers.list_repos = async (input) => {
+      await new Promise((r) => (release = r));
+      return list(input);
+    };
+    byText("#ws-branch-dialog button", "Create branch").click();
+    await flush();
+    daemon.handlers.list_repos = list;
+    $("#ws-nav-recent").click();
+    release();
+    await flush();
+    expect(opened).toEqual([]);
+  });
+
+  it("9: a new branch without a time is shown, its Older group opened", async () => {
+    await show();
+    await openRepo();
+    const answer = daemon.handlers.open_branch;
+    daemon.handlers.open_branch = async (input) => {
+      const res = answer(input);
+      daemon.lib.branches.at(-1).age = null;
+      return res;
+    };
+    $("#ws-new-branch").click();
+    await flush();
+    const list = daemon.handlers.list_repos;
+    daemon.handlers.list_repos = async (input) => {
+      await new Promise((r) => setTimeout(r, 400)); // slower than the skeleton delay: a render happens before the answer
+      return list(input);
+    };
+    await submit($("#ws-branch-dialog"), "Create branch", "design/empty");
+    await new Promise((r) => setTimeout(r, 1500));
+    expect(row("design/empty")).toBeTruthy();
+    expect($(".ws-tray").textContent).toContain("No artisign project in this branch yet");
+    expect(document.activeElement).toBe($("#ws-create-dir"));
+  });
+
+  it("10: with an unusable workspace folder, an added folder's project opens directly", async () => {
+    daemon.fail.list_repos = { status: 500, code: "io_error", reason: "workspace_root_invalid", message: "workspaceRoot is a file" };
+    await show();
+    await view.showFolder("/home/me/notes/design");
+    await flush();
+    expect(opened).toEqual(["/home/me/notes/design"]);
+    expect(view.isShown()).toBe(false);
+  });
+});
+
+describe("review: keyboard, focus, menu", () => {
+  it("12: Enter on a sidebar row keeps the focus on it", async () => {
+    await show();
+    const repo = $("#ws-repo-library-app");
+    repo.focus();
+    repo.click();
+    await flush();
+    expect(document.activeElement).toBe($("#ws-repo-library-app"));
+  });
+
+  it("12: a row leaving a group keeps the focus on a later row and in the folder field", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches[0].age = 3 * DAY;
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    row("design/login").querySelector(".ws-name").click();
+    const field = $("#ws-create-dir");
+    expect(document.activeElement).toBe(field);
+    daemon.lib.branches[1].age = 30 * DAY;
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(document.activeElement).toBe($("#ws-create-dir"));
+  });
+
+  it("13: the … button closes its own menu", async () => {
+    await show();
+    const more = row("feature/loan").querySelector(".ws-row-more");
+    const press = () => {
+      more.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      more.click();
+    };
+    press();
+    expect(view.isMenuOpen()).toBe(true);
+    press();
+    expect(view.isMenuOpen()).toBe(false);
+    press();
+    expect(view.isMenuOpen()).toBe(true);
+  });
+
+  it("14: rows are not rebuilt under an open menu; they are when it closes", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    openMenu("feature/loan");
+    const before = row("feature/loan");
+    daemon.lib.branches[1].changed = { screens: ["sign-in"], screen_count: 1 };
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(row("feature/loan")).toBe(before);
+    keydown(document.activeElement, "Escape");
+    expect(row("feature/loan").textContent).toContain("sign-in");
+    expect(document.activeElement).toBe(row("feature/loan").querySelector(".ws-row-more"));
+  });
+
+  it("15: in Review code the first Esc leaves it, also with a search and a tray behind it", async () => {
+    await show();
+    await type("loan");
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await flush();
+    keydown(document.body, "Escape");
+    expect($("#ws-col-changes").hidden).toBe(true);
+    expect($("#ws-search").value).toBe("loan");
+  });
+
+  it("15: Esc works with the focus in the top bar", async () => {
+    await show();
+    $("#project-button").focus();
+    keydown($("#project-button"), "Escape");
+    expect(view.isShown()).toBe(false);
+  });
+});
+
+describe("review: the tray of several projects", () => {
+  const item = (dir, name, status, age, kind = "screen") => ({ project: dir, kind, name, status, changed_at: age === null ? null : new Date(Date.now() - age).toISOString() });
+  const setup = (items) => {
+    daemon.lib.branches[1].projects = [project(wt("feature/loan"), "design"), project(wt("feature/loan"), "site"), project(wt("feature/loan"), "kiosk")];
+    daemon.lib.branches[1].items = items;
+  };
+  const open = async () => {
+    await show();
+    row("feature/loan").querySelector(".ws-projects-chip").click();
+    await flush();
+    return $$(".ws-tray-project").map((b) => b.textContent);
+  };
+
+  it("17: says what changed in each project and which changed last, with one call", async () => {
+    setup([item("design", "loan", "modified", 60 * 60_000), item("site", "home", "added", 60_000), item("site", "about", "deleted", 2 * 60_000), item("site", "faq", "modified", 3 * 60_000), item("site", "card", "added", 60_000, "component")]);
+    const texts = await open();
+    expect(callsOf("get_branch_diff")).toEqual([{ repo: "library-app", branch: "feature/loan", compare: "default" }]);
+    expect(texts[0]).toBe("designloan edited");
+    expect(texts[1]).toBe("sitehome, about, 1 more screen, 1 componentChanged last");
+    expect(texts[2]).toBe("kioskNothing changed");
+  });
+
+  it("17: with an unknown time the change is named, but no project as changed last", async () => {
+    setup([item("design", "loan", "modified", 60_000), item("site", "home", "added", null)]);
+    expect(await open()).toEqual(["designloan edited", "sitehome new", "kioskNothing changed"]);
+  });
+
+  it("17: a failed call says the changes are unknown, and the projects still open", async () => {
+    setup([item("design", "loan", "modified", 60_000)]);
+    daemon.fail.get_branch_diff = { status: 500, code: "io_error", message: "boom" };
+    expect(await open()).toEqual(["designChanged files unknown", "siteChanged files unknown", "kioskChanged files unknown"]);
+    $$(".ws-tray-project")[1].click();
+    await flush();
+    expect(opened).toEqual([`${wt("feature/loan")}/site`]);
+  });
+
+  it.each([
+    ["other files", { other_files: 2 }, ["designloan editedChanged last", "siteChanged files unknown", "kioskChanged files unknown"]],
+    ["a cut answer", { truncated: true }, ["designChanged files unknown", "siteChanged files unknown", "kioskChanged files unknown"]],
+    ["no base", { base: null }, ["designChanged files unknown", "siteChanged files unknown", "kioskChanged files unknown"]],
+  ])("17: never says Nothing changed with %s", async (_, over, expected) => {
+    setup([item("design", "loan", "modified", 60_000)]);
+    Object.assign(daemon.lib.branches[1], { diff: over });
+    expect(await open()).toEqual(expected);
+  });
+
+  it("17: says that it is reading, keeps the focus when the answer arrives, and drops it for a closed tray", async () => {
+    setup([item("design", "loan", "modified", 60_000)]);
+    let release;
+    const answer = daemon.handlers.get_branch_diff;
+    daemon.handlers.get_branch_diff = async (input) => {
+      await new Promise((r) => (release = r));
+      return answer(input);
+    };
+    await open();
+    expect($(".ws-tray").textContent).toContain("Reading changed screens…");
+    $$(".ws-tray-project")[1].focus();
+    release();
+    await flush();
+    expect($(".ws-tray").textContent).toContain("loan edited");
+    expect(document.activeElement).toBe($$(".ws-tray-project")[1]);
+    row("feature/loan").querySelector(".ws-projects-chip").click();
+    expect($(".ws-tray")).toBeNull();
+  });
+});
+
+describe("review: pending names, texts, states", () => {
+  it("18: expanding Older or searching asks for pending names at once", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches.push(branch("old/one", { age: 40 * DAY, changed: null, changed_pending: true }));
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    $("#ws-repo-library-app").click();
+    await vi.advanceTimersByTimeAsync(10);
+    const before = callsOf("list_repos").length;
+    $(".ws-older-toggle").click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(callsOf("list_repos").length).toBeGreaterThan(before);
+  });
+
+  it("19: the empty state has a copy button for the prompt, the invalid root its icon", async () => {
+    mount({ repos: [] });
+    await show();
+    expect($("#ws-blank .code-field-copy")).toBeTruthy();
+    mount();
+    daemon.fail.list_repos = { status: 500, code: "io_error", reason: "workspace_root_invalid", message: "bad" };
+    await show();
+    expect($("#ws-blank .ws-blank-icon").textContent).toBe("folder_off");
+  });
+
+  it("20: says why branches older than 14 days stay listed", async () => {
+    daemon.lib.branches.forEach((b) => (b.age = 30 * DAY));
+    await show();
+    expect($("#ws-content").textContent).toContain("These branches and folders changed last. Work from another computer shows up after you fetch its repository.");
+  });
+});
+
+// The daemon's errors have to stay visible at every way into a write, and the dialogs explain them.
+describe("review: the dialogs of a branch", () => {
+  const act = async (name, item) => {
+    await show();
+    openMenu(name);
+    menuItem(item).click();
+    await flush();
+  };
+
+  it("22: clone shows repo_exists on the name field and a failed clone as a notice", async () => {
+    mount({ repos: [] });
+    await show();
+    byText("#ws-blank button", "Clone repository…").click();
+    const dialog = $("#ws-clone-dialog");
     const [url, name] = dialog.querySelectorAll("input");
-    daemon.fail.clone_repo = { code: "conflict", reason: "repo_exists", message: "x" };
-    type(url, "https://github.com/acme/library-app");
+    daemon.fail.clone_repo = { status: 409, code: "conflict", reason: "repo_exists", message: "x" };
+    url.value = "https://github.com/acme/library-app";
+    url.dispatchEvent(new Event("input", { bubbles: true }));
     byText("#ws-clone-dialog button", "Clone").click();
     await flush();
     expect(name.getAttribute("aria-invalid")).toBe("true");
-    daemon.fail.clone_repo = { code: "git_error", reason: "git_failed", message: "fatal: repository not found\ndetails" };
+    daemon.fail.clone_repo = { status: 500, code: "git_error", reason: "git_failed", message: "fatal: repository not found\ndetails" };
     byText("#ws-clone-dialog button", "Clone").click();
     await flush();
     expect(dialog.querySelector(".ws-notice--error").textContent).toContain("Could not clone the repository.");
     expect(dialog.querySelector(".ws-notice-code, .ws-dialog-slot code").textContent).toBe("fatal: repository not found");
   });
 
-  it("Escape closes the dialog and keeps the view open", async () => {
-    const dialog = await openClone();
-    pressEscape(dialog);
-    expect(dialog.open).toBe(false);
-    expect($("#workspace-view").hidden).toBe(false);
-  });
-});
-
-describe("use case open-branch", () => {
-  const select = async (branch) => {
-    view.show();
-    await flush();
-    byText("#ws-branch-list .ws-branch-row", branch).click();
-  };
-
-  it("selecting a branch that is not open never opens it; Open branch does", async () => {
-    await select("fix/search");
-    expect($("#ws-col-detail").textContent).toContain("Not open in the workspace yet");
-    expect(callsOf("open_branch")).toEqual([]);
-    $("#ws-open-branch").click();
-    await flush();
-    expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "fix/search" }]);
-    expect(byText("#ws-group-open", "").closest("ul").textContent).toContain("fix/search");
-  });
-
-  it("branch_not_found says so and reloads the list", async () => {
-    await select("fix/search");
-    daemon.fail.open_branch = { code: "not_found", reason: "branch_not_found", message: "x", status: 404 };
-    $("#ws-open-branch").click();
-    await flush();
-    expect($("#ws-col-detail .ws-notice--error").textContent).toContain("no longer on origin");
-  });
-});
-
-describe("use case create-branch", () => {
-  const openDialog = async () => {
-    view.show();
-    await flush();
-    $("#ws-new-branch").click();
-    return $("#ws-branch-dialog");
-  };
-  const type = (input, value) => {
-    input.value = value;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  };
-
-  it("offers the repository's branches to start from, defaulting to the default branch, and shows the folder", async () => {
-    const dialog = await openDialog();
-    const select = dialog.querySelector("select");
-    expect([...select.options].map((o) => o.textContent)).toEqual(["main (default branch)", "feature/loan", "design/login", "fix/search"].sort((a, b) => (a.startsWith("main") ? -1 : b.startsWith("main") ? 1 : 0)));
-    expect(select.value).toBe("main");
-    type(dialog.querySelector("input"), "design/filters");
-    expect(dialog.textContent).toContain("library-app/design%2Ffilters");
-  });
-
-  it("creates the branch with create:true, sends base only when it is not the default, and selects it", async () => {
-    const dialog = await openDialog();
-    type(dialog.querySelector("input"), "design/filters");
-    dialog.querySelector("select").value = "feature/loan";
-    byText("#ws-branch-dialog button", "Create branch").click();
-    await flush();
-    expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "design/filters", create: true, base: "feature/loan" }]);
-    expect(dialog.open).toBe(false);
-    expect(byText("#ws-branch-list .ws-branch-row", "design/filters").getAttribute("aria-selected")).toBe("true");
-  });
-
-  it("branch_exists is an error on the Branch name field", async () => {
-    const dialog = await openDialog();
-    type(dialog.querySelector("input"), "main");
-    byText("#ws-branch-dialog button", "Create branch").click();
-    await flush();
-    expect(callsOf("open_branch")[0]).toEqual({ repo: "library-app", branch: "main", create: true });
+  it("22: branch_exists is an error on the Branch name field", async () => {
+    await act("feature/loan", "New branch from here…");
+    daemon.fail.open_branch = { status: 409, code: "conflict", reason: "branch_exists", message: "x" };
+    const dialog = $("#ws-branch-dialog");
+    await submit(dialog, "Create branch", "main");
     expect(dialog.querySelector("input").getAttribute("aria-invalid")).toBe("true");
     expect(dialog.open).toBe(true);
   });
-});
 
-describe("use case open-project-in-branch", () => {
-  it("opens a project of the selected branch and closes the view", async () => {
-    view.show();
-    await flush();
-    byText("#ws-branch-list .ws-branch-row", "feature/loan").click();
-    byText(".ws-project-row button", "Open project").click();
-    await flush();
-    expect(opened).toEqual([`${ROOT}/library-app/feature%2Floan/design`]);
-    expect($("#workspace-view").hidden).toBe(true);
-  });
-
-  it("a branch without a project offers Create project in a folder of the branch", async () => {
-    view.show();
-    await flush();
-    byText("#ws-branch-list .ws-branch-row", "design/login").click();
-    expect($("#ws-col-detail").textContent).toContain("No artisign project in this branch yet");
-    const input = $("#ws-create-dir");
-    input.value = "design";
-    byText("#ws-col-detail button", "Create project").click();
-    await flush();
-    expect(initialised).toEqual([[`${ROOT}/library-app/design%2Flogin`, "design"]]);
-  });
-});
-
-describe("use case commit-branch", () => {
-  const select = async () => {
-    view.show();
-    await flush();
-    byText("#ws-branch-list .ws-branch-row", "feature/loan").click();
-  };
-
-  it("offers Commit only with changes and shows the count as files (a branch with nothing to review has no actions, CHR-1453)", async () => {
-    view.show();
-    await flush();
-    byText("#ws-branch-list .ws-branch-row", "design/login").click();
-    expect($("#ws-btn-commit")).toBeNull();
-    expect($("#ws-col-detail").textContent).toContain("Nothing to review");
-    byText("#ws-branch-list .ws-branch-row", "feature/loan").click();
-    expect($("#ws-btn-commit").disabled).toBe(false);
-    expect($("#ws-col-detail").textContent).toContain("12 files");
-  });
-
-  it("keeps Commit disabled until a message is typed, commits and refreshes the counts", async () => {
-    await select();
-    $("#ws-btn-commit").click();
+  it("22: nothing_to_commit and an unfinished merge are notices", async () => {
+    await act("feature/loan", "Commit 12 files…");
     const dialog = $("#ws-commit-dialog");
-    expect(dialog.open).toBe(true);
-    expect(dialog.textContent).toContain("12 changed files");
-    const commit = byText("#ws-commit-dialog button", "Commit");
-    expect(commit.disabled).toBe(true);
-    const message = dialog.querySelector("textarea");
-    message.value = "Add loan reminders";
-    message.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(commit.disabled).toBe(false);
-    commit.click();
-    await flush();
-    expect(callsOf("commit_branch")).toEqual([{ repo: "library-app", branch: "feature/loan", message: "Add loan reminders" }]);
-    expect(dialog.querySelector(".ws-notice--success").textContent).toContain("Committed abcdef1");
-    await flush();
-    expect($("#ws-btn-commit").disabled).toBe(true);
-    expect($("#ws-btn-push").textContent).toBe("Push 3 commits…");
-  });
-
-  it("tells the top bar that the worktree changed after a commit and after a push", async () => {
-    await select();
-    $("#ws-btn-commit").click();
-    const message = $("#ws-commit-dialog textarea");
-    message.value = "x";
-    message.dispatchEvent(new Event("input", { bubbles: true }));
-    byText("#ws-commit-dialog button", "Commit").click();
-    await flush();
-    expect(worktreeChanges).toBeGreaterThan(0);
-    const before = worktreeChanges;
-    byText("#ws-commit-dialog button", "Push…").click();
-    byText("#ws-push-dialog button", "Push 3 commits").click();
-    await flush();
-    expect(worktreeChanges).toBeGreaterThan(before);
-  });
-
-  it("shows nothing_to_commit and an unfinished merge as notices", async () => {
-    await select();
-    $("#ws-btn-commit").click();
-    const dialog = $("#ws-commit-dialog");
-    const message = dialog.querySelector("textarea");
-    message.value = "x";
-    message.dispatchEvent(new Event("input", { bubbles: true }));
-    daemon.fail.commit_branch = { code: "invalid_state", reason: "operation_in_progress", message: "x" };
-    byText("#ws-commit-dialog button", "Commit").click();
-    await flush();
+    daemon.fail.commit_branch = { status: 409, code: "invalid_state", reason: "operation_in_progress", message: "x" };
+    await submit(dialog, "Commit", "x");
     expect(dialog.querySelector(".ws-notice--error").textContent).toContain("merge or rebase is unfinished");
-  });
-});
-
-describe("use case push-branch", () => {
-  const select = async (branch = "feature/loan") => {
-    view.show();
+    daemon.handlers.commit_branch = async () => new Response(JSON.stringify({ repo: "library-app", branch: "feature/loan", skipped_reason: "nothing_to_commit", files: [], warnings: [] }), { status: 200 });
+    byText("#ws-commit-dialog button", "Commit").click();
     await flush();
-    byText("#ws-branch-list .ws-branch-row", branch).click();
-  };
-
-  it("offers Push only when commits are ahead and names the count", async () => {
-    await select("design/login");
-    expect($("#ws-btn-push")).toBeNull();
-    byText("#ws-branch-list .ws-branch-row", "feature/loan").click();
-    expect($("#ws-btn-push").textContent).toBe("Push 2 commits…");
+    expect(dialog.querySelector(".ws-notice").textContent.toLowerCase()).toContain("nothing to commit");
   });
 
-  it("warns about uncommitted changes with a way to commit first, then pushes and reports", async () => {
-    await select();
-    $("#ws-btn-push").click();
+  it("22: push warns about uncommitted changes, pushes and reports", async () => {
+    await act("feature/loan", "Push 2 commits…");
     const dialog = $("#ws-push-dialog");
-    expect(dialog.textContent).toContain("feature/loan → origin/feature/loan");
-    expect(dialog.querySelector(".ws-notice--warning").textContent).toContain("The folder also has 12 uncommitted changes");
-    expect(byText("#ws-push-dialog button", "Commit changes first…")).toBeTruthy();
+    expect(dialog.querySelector(".ws-notice--warning").textContent).toContain("uncommitted change");
     byText("#ws-push-dialog button", "Push 2 commits").click();
     await flush();
     expect(callsOf("push_branch")).toEqual([{ repo: "library-app", branch: "feature/loan" }]);
     expect(dialog.querySelector(".ws-notice--success").textContent).toContain("Pushed 2 commits");
-    expect(dialog.querySelector(".ws-notice--warning").textContent).toContain("12 uncommitted changes");
+    expect(dialog.querySelector(".ws-notice--warning").textContent).toContain("uncommitted change");
   });
 
-  it("protected_branch is refused with a way to start a new branch", async () => {
-    await select("main");
-    daemon.repo.worktrees[0].ahead = 1;
-    daemon.repo.branches[0].ahead = 1;
-    byText("#ws-branch-list .ws-branch-row", "design/login").click();
-    byText("#ws-branch-list .ws-branch-row", "main").click();
-    await select_reload();
-    $("#ws-btn-push").click();
-    byText("#ws-push-dialog button", "Push 1 commit").click();
-    await flush();
-    const notice = $("#ws-push-dialog .ws-notice--error");
-    expect(notice.textContent).toContain("never pushed from here");
-    byText("#ws-push-dialog button", "New branch…").click();
-    expect($("#ws-branch-dialog").open).toBe(true);
-  });
-
-  it("non_fast_forward and github_changes explain the git step", async () => {
-    await select();
-    $("#ws-btn-push").click();
-    daemon.fail.push_branch = { code: "conflict", reason: "non_fast_forward", message: "x" };
+  it("22: protected_branch offers a new branch, non_fast_forward names the git step", async () => {
+    await act("feature/loan", "Push 2 commits…");
+    daemon.fail.push_branch = { status: 409, code: "conflict", reason: "non_fast_forward", message: "x" };
     byText("#ws-push-dialog button", "Push 2 commits").click();
     await flush();
     expect($("#ws-push-dialog .ws-notice--error").textContent).toContain("pull or rebase");
-    expect(byText("#ws-push-dialog button", "Close")).toBeTruthy();
+    pressEscape($("#ws-push-dialog"));
+    openMenu("feature/loan");
+    menuItem("Push 2 commits…").click();
+    await flush();
+    daemon.fail.push_branch = { status: 409, code: "invalid_state", reason: "protected_branch", message: "x" };
+    byText("#ws-push-dialog button", "Push 2 commits").click();
+    await flush();
+    expect($("#ws-push-dialog .ws-notice--error").textContent).toContain("never pushed from here");
+    byText("#ws-push-dialog button", "New branch…").click();
+    await flush();
+    expect($("#ws-branch-dialog").open).toBe(true);
+  });
+});
+
+describe("review: one click on a branch without a folder", () => {
+  it("opens the project as soon as open_branch has answered, without waiting for the list", async () => {
+    await show();
+    const open = daemon.handlers.open_branch;
+    const list = daemon.handlers.list_repos;
+    daemon.handlers.open_branch = async (input) => {
+      const res = await open(input);
+      daemon.handlers.list_repos = () => new Promise(() => {});
+      const body = await res.json();
+      return new Response(JSON.stringify({ ...body, projects: [project(body.path)] }), { status: 200 });
+    };
+    const before = callsOf("list_repos").length;
+    row("fix/search").querySelector(".ws-name").click();
+    await flush();
+    daemon.handlers.list_repos = list;
+    expect(opened).toEqual([`${wt("fix/search")}/design`]);
+    expect(view.isShown()).toBe(false);
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+});
+
+describe("review: nothing is requested once hidden", () => {
+  it("a repository read under way stops when the workspace closes", async () => {
+    await show();
+    await openRepo();
+    const list = daemon.handlers.list_repos;
+    let release;
+    daemon.handlers.list_repos = async (input) => {
+      await new Promise((r) => (release = r));
+      return list(input);
+    };
+    void view.resync();
+    await flush();
+    view.hide();
+    daemon.handlers.list_repos = list;
+    const before = callsOf("list_repos").length;
+    release();
+    await flush();
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+});
+
+// ---- review round 2 (PR #349) ------------------------------------------------
+
+/** Holds `list_repos` answers back until released; `calls` counts what went out. */
+const holdLists = () => {
+  const list = daemon.handlers.list_repos;
+  const held = [];
+  daemon.handlers.list_repos = async (input) => {
+    await new Promise((r) => held.push(r));
+    return list(input);
+  };
+  return {
+    held,
+    release: () => held.splice(0).forEach((r) => r()),
+    restore: () => {
+      daemon.handlers.list_repos = list;
+      held.splice(0).forEach((r) => r());
+    },
+  };
+};
+
+describe("review 2: requests", () => {
+  it("1: a restored focus does not scroll", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    const spy = vi.spyOn(HTMLElement.prototype, "focus");
+    const scroller = $(".ws-main-scroll");
+    scroller.scrollTop = 120;
+    daemon.lib.branches[1].changed = { screens: ["sign-in"], screen_count: 1 };
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(spy.mock.calls.length).toBeGreaterThan(0);
+    for (const [options] of spy.mock.calls) expect(options).toEqual({ preventScroll: true });
+    expect(scroller.scrollTop).toBe(120);
   });
 
-  async function select_reload() {
-    await view.refresh();
-    byText("#ws-branch-list .ws-branch-row", "main").click();
-  }
+  it("2: an open menu does not make pending names poll without a pause", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches[1].changed = null;
+    daemon.lib.branches[1].changed_pending = true;
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    openMenu("feature/loan");
+    daemon.lib.branches[1].changed_pending = false;
+    await vi.advanceTimersByTimeAsync(500);
+    const before = callsOf("list_repos").length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+
+  it("3: pending names of a selected repository are asked for after a short pause", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    daemon.lib.branches.push(branch("new/pending", { changed: null, changed_pending: true }));
+    $("#ws-repo-library-app").click();
+    await vi.advanceTimersByTimeAsync(10);
+    const before = callsOf("list_repos").length;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(callsOf("list_repos").length).toBeGreaterThan(before);
+  });
+
+  it("4: a queued read is not sent after closing", async () => {
+    await show();
+    const lists = holdLists();
+    void view.resync();
+    await flush();
+    $("#ws-repo-library-app").click();
+    await flush();
+    view.hide();
+    const before = callsOf("list_repos").length;
+    lists.release();
+    await flush();
+    lists.release();
+    await flush();
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+
+  it("4: nothing is sent from the queue while the tab is hidden", async () => {
+    await show();
+    const lists = holdLists();
+    void view.resync();
+    await flush();
+    $("#ws-repo-library-app").click();
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    const before = callsOf("list_repos").length;
+    lists.release();
+    await flush();
+    lists.release();
+    await flush();
+    delete document.visibilityState;
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+});
+
+describe("review 2: a refresh keeps what was typed", () => {
+  it("7: the folder name, the selection and the focus survive a move to another group", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches[2].age = 30 * 60 * 60_000;
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    row("design/login").querySelector(".ws-name").click();
+    const field = $("#ws-create-dir");
+    field.value = "my-folder";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.setSelectionRange(2, 5);
+    field.dispatchEvent(new Event("select", { bubbles: true }));
+    daemon.lib.branches[2].age = 1000;
+    await vi.advanceTimersByTimeAsync(10_100);
+    const moved = $("#ws-create-dir");
+    expect(moved.value).toBe("my-folder");
+    expect(document.activeElement).toBe(moved);
+    expect([moved.selectionStart, moved.selectionEnd]).toEqual([2, 5]);
+  });
+});
+
+describe("review 2: every answer belongs to its click", () => {
+  const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("5: a project that cannot be reached says so", async () => {
+    mount({ extra: { openProject: unreachable } });
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    await flush();
+    expect($(".ws-tray").textContent).toContain("Could not reach artisign. Try again.");
+  });
+
+  it("5: Create project says so and can be pressed again", async () => {
+    mount({ extra: { initProject: unreachable } });
+    await show();
+    row("design/login").querySelector(".ws-name").click();
+    byText(".ws-create button", "Create project").click();
+    await flush();
+    expect($(".ws-tray-error").textContent).toBe("Could not reach artisign. Try again.");
+    expect(byText(".ws-create button", "Create project").disabled).toBe(false);
+  });
+
+  it("6: a late failure of an earlier click leaves the later tray alone and is still shown", async () => {
+    let release;
+    daemon.handlers.open_branch = async () => {
+      await new Promise((r) => (release = r));
+      return new Response(JSON.stringify({ code: "conflict", reason: "folder_exists", message: "in the way" }), { status: 409 });
+    };
+    await show();
+    row("fix/search").querySelector(".ws-name").click();
+    await flush();
+    row("design/login").querySelector(".ws-name").click();
+    const field = $("#ws-create-dir");
+    field.value = "typed";
+    release();
+    await flush();
+    expect($("#ws-create-dir").value).toBe("typed");
+    expect($("#ws-notices").textContent).toContain("fix/search could not be opened");
+    byText("#ws-notices button", "Dismiss").click();
+    expect($("#ws-notices").textContent).not.toContain("could not be opened");
+  });
+});
+
+describe("review 2: unknown is not empty", () => {
+  it("9: no 'Nothing changed' while a repository cannot be read", async () => {
+    mount({ repos: [{ ...libraryApp(), broken: "fatal: bad object" }] });
+    await show();
+    expect($("#ws-notices").textContent).toContain("can't be read");
+    expect($("#ws-content").textContent).not.toContain("Nothing changed");
+  });
+});
+
+describe("review 2: state changes", () => {
+  it("leaving Review code asks for names that are still pending", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches[1].changed = null;
+    daemon.lib.branches[1].changed_pending = true;
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await vi.advanceTimersByTimeAsync(2000);
+    const before = callsOf("list_repos").length;
+    $("#ws-changes-back").click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(callsOf("list_repos").length).toBeGreaterThan(before);
+  });
+});
+
+// ---- before the last re-review (PR #349) -------------------------------------
+
+const hold = (tool) => {
+  const real = daemon.handlers[tool];
+  const held = [];
+  daemon.handlers[tool] = async (input) => {
+    await new Promise((r) => held.push(r));
+    return real(input);
+  };
+  return {
+    release: async () => {
+      daemon.handlers[tool] = real;
+      held.splice(0).forEach((r) => r());
+      await flush();
+    },
+  };
+};
+const cafe = () => ({ ...libraryApp(), repo: "cafe-website", branches: [branch("main", { worktree: `${ROOT}/cafe-website/main`, projects: [project(`${ROOT}/cafe-website/main`)] })] });
+const later = () => {
+  let done;
+  const promise = new Promise((r) => (done = r));
+  return { promise, done };
+};
+
+describe("review 3: what cannot be read", () => {
+  it("R1: an unreadable branch folder is named above the list and at its repository", async () => {
+    daemon.state.warnings = [{ kind: "worktree_unreadable", repo: "library-app", message: "fatal: index file corrupt" }];
+    await show();
+    expect($("#ws-notices").textContent).toContain("Part of library-app can't be read");
+    expect($("#ws-notices").textContent).toContain("fatal: index file corrupt");
+    expect($("#ws-repo-library-app").textContent).toContain("Partly unreadable");
+  });
+
+  it("S: Review code does not claim there is nothing when the commits could not be compared", async () => {
+    daemon.lib.branches[1].changes = 0;
+    daemon.handlers.get_branch_diff = async () => new Response(JSON.stringify({ repo: "library-app", branch: "feature/loan", uncommitted: [], ahead: null, base: null, truncated: false, warnings: [{ kind: "repo_unreadable", message: "fatal: bad ref" }] }), { status: 200 });
+    await show();
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await flush();
+    expect($("#ws-col-changes").textContent).not.toContain("No changed files");
+    expect($("#ws-col-changes").textContent).toContain("Commits can't be compared");
+    expect($("#ws-col-changes").textContent).toContain("fatal: bad ref");
+  });
+});
+
+describe("review 3: an answer only counts while it still applies", () => {
+  it("R2: clicking the row again keeps the create form, and a failure shows in it", async () => {
+    const answer = later();
+    mount({ extra: { initProject: () => answer.promise } });
+    await show();
+    row("design/login").querySelector(".ws-name").click();
+    $("#ws-create-dir").value = "mine";
+    $("#ws-create-dir").dispatchEvent(new Event("input", { bubbles: true }));
+    byText(".ws-create button", "Create project").click();
+    await flush();
+    row("design/login").querySelector(".ws-name").click();
+    answer.done({ ok: false, message: "disk full" });
+    await flush();
+    expect($("#ws-create-dir").value).toBe("mine");
+    expect($(".ws-tray-error").textContent).toBe("disk full");
+    expect(byText(".ws-create button", "Create project").disabled).toBe(false);
+  });
+
+  it("R3: search hits take over the whole new row after a write", async () => {
+    await show();
+    await type("feature/loan");
+    daemon.lib.branches[1].changes = 99;
+    await view.resync();
+    await flush();
+    expect(row("feature/loan").textContent).toContain("99 files");
+  });
+
+  it("R5: a project that opens after Esc does not take the tab", async () => {
+    const answer = later();
+    const applied = [];
+    mount({ extra: { openProject: () => answer.promise } });
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    await flush();
+    view.hide();
+    answer.done({ ok: true, apply: async () => applied.push("tab") });
+    await flush();
+    expect(applied).toEqual([]);
+  });
+
+  it("R5: the latest click applies, once", async () => {
+    const applied = [];
+    mount({ extra: { openProject: async (dir) => ({ ok: true, apply: async () => applied.push(dir) }) } });
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    await flush();
+    expect(applied).toEqual([`${wt("feature/loan")}/design`]);
+  });
+
+  it("R6: the answer for the previous repository does not leave the newly selected one", async () => {
+    mount({ repos: [libraryApp(), cafe()] });
+    await show();
+    $("#ws-repo-library-app").click();
+    await flush();
+    const lists = hold("list_repos");
+    void view.resync();
+    await flush();
+    $("#ws-repo-cafe-website").click();
+    daemon.state.repos = daemon.state.repos.filter((r) => r.repo !== "library-app");
+    await lists.release();
+    await flush();
+    expect($("#ws-repo-cafe-website").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("S: a failed read of the previous repository says nothing about the newly selected one", async () => {
+    mount({ repos: [libraryApp(), cafe()] });
+    await show();
+    const list = daemon.handlers.list_repos;
+    let fail;
+    daemon.handlers.list_repos = async (input) => {
+      if (!input.fetch) return list(input);
+      await new Promise((r) => (fail = r));
+      return new Response(JSON.stringify({ code: "io_error", message: "boom" }), { status: 500 });
+    };
+    $("#ws-repo-library-app").click();
+    await flush();
+    $("#ws-refresh").click();
+    await flush();
+    $("#ws-repo-cafe-website").click();
+    await flush();
+    fail();
+    await flush();
+    expect($("#ws-notices").textContent).not.toContain("boom");
+  });
+
+  it("S: a clone that ends after its dialog was closed does not move the view", async () => {
+    await show();
+    $("#ws-clone").click();
+    const dialog = $("#ws-clone-dialog");
+    const url = dialog.querySelector("input");
+    url.value = "https://github.com/acme/cafe.git";
+    url.dispatchEvent(new Event("input", { bubbles: true }));
+    const clone = hold("clone_repo");
+    byText("#ws-clone-dialog button", "Clone").click();
+    await flush();
+    pressEscape(dialog);
+    await clone.release();
+    expect($("#ws-nav-recent").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("S: a branch created after its dialog was closed does not move or reopen the view", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("New branch from here…").click();
+    await flush();
+    const open = hold("open_branch");
+    await submit($("#ws-branch-dialog"), "Create branch", "design/late");
+    pressEscape($("#ws-branch-dialog"));
+    view.hide();
+    await open.release();
+    expect(view.isShown()).toBe(false);
+  });
+
+  it("S: a commit that ends in a reopened dialog does not write into it, and a failure still shows", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("Commit 12 files…").click();
+    await flush();
+    daemon.handlers.commit_branch = async () => new Response(JSON.stringify({ code: "io_error", message: "hook failed" }), { status: 500 });
+    const commit = hold("commit_branch");
+    await submit($("#ws-commit-dialog"), "Commit", "x");
+    pressEscape($("#ws-commit-dialog"));
+    await commit.release();
+    expect($("#ws-problem-dialog").open).toBe(true);
+    expect($("#ws-problem-dialog").textContent).toContain("hook failed");
+  });
+
+  it("S: a dialog asked for before Esc does not open afterwards", async () => {
+    await show();
+    openMenu("feature/loan");
+    const lists = hold("list_repos");
+    menuItem("Commit 12 files…").click();
+    await flush();
+    view.hide();
+    await lists.release();
+    expect($("#ws-commit-dialog").open).toBe(false);
+  });
+});
+
+describe("review 3: Add folder, fetch and many branches", () => {
+  it("R4: a folder inside a branch shows that branch", async () => {
+    await show();
+    await view.showFolder(`${wt("feature/loan")}/design`);
+    await flush();
+    expect($("#ws-repo-library-app").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(row("feature/loan").querySelector(".ws-name"));
+    expect(opened).toEqual([]);
+  });
+
+  it("R4: a project that no list shows opens", async () => {
+    await show();
+    await view.showFolder("/home/me/elsewhere/design");
+    await flush();
+    expect(opened).toEqual(["/home/me/elsewhere/design"]);
+  });
+
+  it("R7: a running fetch does not hold up the other reads", async () => {
+    await show();
+    await openRepo();
+    const list = daemon.handlers.list_repos;
+    let release;
+    daemon.handlers.list_repos = async (input) => {
+      if (input.fetch) await new Promise((r) => (release = r));
+      return list(input);
+    };
+    $("#ws-refresh").click();
+    await flush();
+    const before = callsOf("list_repos").length;
+    $("#ws-nav-recent").click();
+    await flush();
+    expect(callsOf("list_repos").length).toBeGreaterThan(before);
+    $("#ws-repo-library-app").click();
+    await flush();
+    $("#ws-refresh").click();
+    await flush();
+    expect(callsOf("list_repos").filter((c) => c.fetch)).toHaveLength(1);
+    release();
+    await flush();
+  });
+
+  it("R8: the shared prefix is computed once per repository, not once per row", async () => {
+    for (let i = 0; i < 200; i++) daemon.lib.branches.push(branch(`lib-${i}-topic`));
+    await show();
+    await type("lib");
+    vi.mocked(sharedPrefix).mockClear();
+    await type("lib-1");
+    expect(vi.mocked(sharedPrefix).mock.calls.length).toBeLessThan(5);
+  });
+});
+
+describe("review 3: the search is read once (ADR-017 §6)", () => {
+  const searches = () => callsOf("list_repos").filter((c) => !c.repo && c.recent === 5000).length;
+
+  it("stays at one call over several rounds, and the hits still follow the overview", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    $("#ws-search").value = "feature/loan";
+    $("#ws-search").dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10);
+    daemon.lib.branches[1].changes = 99;
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(callsOf("list_repos").length).toBeGreaterThan(4);
+    expect(searches()).toBe(1);
+    expect(row("feature/loan").textContent).toContain("99 files");
+  });
+
+  it("is read once more after a push, and the hit is current", async () => {
+    await show();
+    await type("feature/loan");
+    openMenu("feature/loan");
+    menuItem("Push 2 commits…").click();
+    await flush();
+    daemon.handlers.push_branch = async () => {
+      daemon.lib.branches[1].ahead = 0;
+      return new Response(JSON.stringify({ repo: "library-app", branch: "feature/loan", result: "pushed", commits: 2, warnings: [] }), { status: 200 });
+    };
+    const before = searches();
+    byText("#ws-push-dialog button", "Push 2 commits").click();
+    await flush();
+    expect(searches()).toBe(before + 1);
+    openMenu("feature/loan");
+    expect(menuItem("Push…").disabled).toBe(true);
+  });
 });

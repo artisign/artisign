@@ -1,10 +1,10 @@
-// The agent parts of the Open view (CHR-1453, design `workspace-view`, tag note chr-1449): the avatar stack on a row, the Agents
-// section of the sidebar and the tray of the selected branch. The data and the words are workspace-agents.js; the avatar is the
+// The agent parts of the workspace (CHR-1453, design `workspace-view`, tag note chr-1449): the avatar stack on a row and the Agents
+// section of the sidebar. The data and the words are workspace-agents.js; the avatar is the
 // shared one of agent-presence.js. Names and tool names come from agent headers: they go in as text, never as markup.
 
 import { h } from "./usecases-dom.js";
 import { createAvatar } from "./agent-presence.js";
-import { ageText, agentClause, clientLine, describeAgents, placeText, stateWord } from "./workspace-agents.js";
+import { clientLine, describeAgents, placeText, stateWord } from "./workspace-agents.js";
 
 const avatarOf = (agent) => createAvatar({ initial: agent.initial, slot: agent.slot, variant: agent.variant });
 
@@ -50,37 +50,6 @@ export function agentRow(agent, all, { now, names, onPick }) {
         h("span", { class: "ws-agent-name" }, h("b", null, agent.name), client ? h("span", { class: "ws-agent-client" }, client) : null),
         h("span", { class: "ws-agent-status" }, place ? `${stateWord(agent, now)} \u00b7 ${place}` : stateWord(agent, now)),
       ),
-    ),
-  );
-}
-
-/**
- * The tray of the selected branch: who works in it, from the same data. One agent is a sentence; several are a list. Not a live
- * region: it follows the presence without announcing every change.
- * @param {import("./workspace-agents.js").AgentEntry[]} agents the agents of this branch
- * @param {number} now
- */
-export function agentTray(agents, now) {
-  if (agents.length === 0) return null;
-  const line = (agent) => `${agentClause(agent, { withClient: true })} \u00b7 ${agent.tool}, ${ageText(now - agent.last_at)}`;
-  if (agents.length === 1) {
-    const agent = agents[0];
-    const clause = agentClause(agent);
-    return h(
-      "div",
-      { class: "ws-agent-tray", "aria-live": "off", id: "ws-agent-tray" },
-      h("span", { class: "ws-agent-tray-line" }, avatarOf(agent), h("span", null, h("b", null, agent.name), clause.slice(agent.name.length), ` in this branch. Last call: ${agent.tool}, ${ageText(now - agent.last_at)}.`)),
-    );
-  }
-  const ordered = [...agents].sort((a, b) => b.last_at - a.last_at);
-  return h(
-    "div",
-    { class: "ws-agent-tray", "aria-live": "off", id: "ws-agent-tray" },
-    h("strong", { class: "ws-agent-tray-title" }, `${agents.length} agents in this branch`),
-    h(
-      "ul",
-      { class: "ws-agent-tray-list" },
-      ordered.map((agent) => h("li", { class: "ws-agent-tray-line" }, avatarOf(agent), h("span", null, line(agent)))),
     ),
   );
 }

@@ -27,38 +27,28 @@
     <div id="app">
       <header id="topbar">
         <!-- CHR-1267: three floating groups on the dotted workspace — brand + project picker, view tabs, status + settings. -->
-        <div id="topbar-brand" class="float-pill">
-          <span id="app-title">artisign</span>
-          <div id="project-picker">
-            <button type="button" id="project-picker-trigger" class="chrome-dropdown" aria-haspopup="true" aria-expanded="false" data-shortcut-id="project-menu">
-              <span id="project-picker-icon" class="icon" aria-hidden="true">folder_open</span>
-              <span id="project-picker-name">No project open</span>
-              <span id="project-picker-chevron" class="icon" aria-hidden="true">expand_more</span>
+        <div id="topbar-left">
+          <div id="topbar-brand" class="float-pill">
+            <span id="app-title">artisign</span>
+            <button type="button" id="project-button" data-shortcut-id="workspace" data-tooltip="Workspace">
+              <span class="icon" aria-hidden="true">folder_open</span>
+              <span id="project-button-workspace">Workspace</span>
+              <span id="project-button-name">No project</span>
+              <span id="project-button-repo" hidden></span>
             </button>
-            <div id="project-menu" class="chrome-menu" role="menu" aria-label="Projects" hidden>
-              <p id="menu-label-open" class="chrome-menu-label" role="presentation" hidden>Open projects<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="project-menu"></span></p>
-              <div id="menu-open-list" role="group" aria-labelledby="menu-label-open"></div>
-              <div id="menu-divider-1" class="chrome-menu-divider" role="separator" hidden></div>
-              <p id="menu-label-recent" class="chrome-menu-label" role="presentation" hidden>Recent</p>
-              <div id="menu-recent-list" role="group" aria-labelledby="menu-label-recent"></div>
-              <div id="menu-divider-2" class="chrome-menu-divider" role="separator"></div>
-              <button type="button" id="menu-action-open" class="chrome-menu-item" role="menuitem">
-                <span class="icon chrome-menu-icon" aria-hidden="true">folder_open</span>Open…<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="menu-open"></span>
+            <!-- CHR-1412: the branch of the open project when it lives in a workspace worktree (design `app-shell-worktree`, `app-shell-branch-menu`); filled by workspace-branch-picker.js. -->
+            <div id="ws-branch-picker" hidden>
+              <button type="button" id="ws-branch-trigger" data-shortcut-id="branches" class="chrome-dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-branch-menu">
+                <span class="icon" aria-hidden="true">fork_right</span>
+                <span id="ws-branch-label" class="ws-branch-label"></span>
+                <span id="ws-branch-dirty" class="ws-dot" hidden aria-label="Uncommitted changes"></span>
+                <span class="icon" aria-hidden="true">expand_more</span>
               </button>
-              <button type="button" id="menu-action-init" class="chrome-menu-item" role="menuitem">
-                <span class="icon chrome-menu-icon" aria-hidden="true">add</span>New project…<span class="chrome-menu-hint" aria-hidden="true" data-shortcut-id="menu-new"></span>
-              </button>
+              <div id="ws-branch-menu" popover="auto" role="menu" aria-label="Branches"></div>
             </div>
           </div>
-          <!-- CHR-1412: the branch of the open project when it lives in a workspace worktree (design `app-shell-worktree`, `app-shell-branch-menu`); filled by workspace-branch-picker.js. -->
-          <div id="ws-branch-picker" hidden>
-            <button type="button" id="ws-branch-trigger" class="chrome-dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-branch-menu">
-              <span class="icon" aria-hidden="true">fork_right</span>
-              <span id="ws-branch-label" class="ws-branch-label"></span>
-              <span id="ws-branch-dirty" class="ws-dot" hidden aria-label="Uncommitted changes"></span>
-              <span class="icon" aria-hidden="true">expand_more</span>
-            </button>
-            <div id="ws-branch-menu" popover="auto" role="menu" aria-label="Branches"></div>
+          <div id="ws-back-pill" class="float-pill" hidden>
+            <button type="button" id="ws-back" data-tooltip="Back to the open project" aria-keyshortcuts="Escape"><span class="icon" aria-hidden="true">arrow_back</span><span id="ws-back-label"></span></button>
           </div>
         </div>
         <nav id="view-tabs" class="float-pill project-only" aria-label="Views">
@@ -458,38 +448,47 @@
           </div>
         </div>
       </div>
-      <!-- CHR-1412: the Open view (design `workspace-view`): repositories with their branches, and plain folders. Filled by workspace-view.js. -->
-      <main id="workspace-view" class="ws-card" hidden aria-label="Open" data-cols="3">
+      <!-- CHR-1521: the workspace (design `workspace-view`): Projects | the branches that changed last, one repository or one folder. Filled by workspace-view.js. -->
+      <main id="workspace-view" class="ws-card" hidden aria-label="Workspace" data-mode="browse">
+        <div id="ws-blank" hidden></div>
         <section id="ws-col-repos" class="ws-col" aria-labelledby="ws-repos-title">
           <header class="ws-col-head">
-            <h2 id="ws-repos-title" class="ws-col-title">Open</h2>
-            <button type="button" id="ws-add-folder" class="ws-ghost-btn"><span class="icon" aria-hidden="true">create_new_folder</span>Add folder…</button>
-            <button type="button" id="ws-clone" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>Clone…</button>
+            <h2 id="ws-repos-title" class="ws-col-title">Projects</h2>
           </header>
           <div class="ws-scroll">
-            <div id="ws-repo-list" class="ws-list" role="listbox" aria-label="Repositories and folders"></div>
+            <div id="ws-repo-list" class="ws-list" role="listbox" aria-label="Projects"></div>
             <!-- CHR-1453: every agent that called an artisign tool, with where it works (design `workspace-view`, section `agents`). -->
             <section id="ws-agents" class="ws-agents" aria-labelledby="ws-agents-title">
               <h3 id="ws-agents-title" class="ws-group-label ws-agents-head">Agents<span id="ws-agents-count" class="ws-agents-count"></span></h3>
               <ul id="ws-agent-list" class="ws-agent-list"></ul>
-              <p id="ws-agents-empty" class="ws-agents-empty" hidden>Agents show up here once they call an artisign tool, with the repository and branch they work in.</p>
+              <p id="ws-agents-empty" class="ws-agents-empty" hidden>No agent in the last 30 minutes. Agents appear here once they use the artisign tools.</p>
             </section>
           </div>
           <footer class="ws-col-foot"><span class="ws-foot-label">Workspace folder</span><span id="ws-root-path" class="ws-mono"></span></footer>
         </section>
-        <section id="ws-col-branches" class="ws-col" aria-labelledby="ws-branches-title" hidden>
-          <header class="ws-col-head">
-            <div class="ws-col-titles"><h2 id="ws-branches-title" class="ws-col-title"></h2><span id="ws-repo-url" class="ws-mono ws-url"></span></div>
-            <span id="ws-checkout-chip" class="ws-chip" data-tooltip="A git checkout outside the workspace folder. artisign follows the branch you have checked out." hidden>Your checkout</span>
-            <button type="button" id="ws-new-branch" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>New branch…</button>
+        <section id="ws-main" class="ws-col" aria-labelledby="ws-main-title">
+          <header class="ws-col-head ws-main-head">
+            <div class="ws-col-titles">
+              <div class="ws-title-line"><h2 id="ws-main-title" class="ws-col-title">Recently changed</h2><span id="ws-checkout-chip" class="ws-chip" data-tooltip="A git checkout outside the workspace folder. artisign follows the branch you have checked out." hidden>Your checkout</span></div>
+              <span id="ws-main-sub" hidden></span>
+            </div>
+            <div id="ws-find"><span class="icon" aria-hidden="true">search</span><input type="search" id="ws-search" placeholder="Find a branch" aria-label="Find a branch" autocomplete="off" spellcheck="false" /><button type="button" id="ws-search-clear" aria-label="Clear search" hidden><span class="icon" aria-hidden="true">close</span></button></div>
+            <button type="button" id="ws-refresh" class="float-icon-btn" data-tooltip="Fetch from origin" hidden><span class="icon" aria-hidden="true">refresh</span></button>
+            <button type="button" id="ws-new-branch" data-tooltip="New branch" class="ws-ghost-btn" hidden><span class="icon" aria-hidden="true">add</span>New branch…</button>
+            <button type="button" id="ws-folder-new" class="ws-ghost-btn" hidden><span class="icon" aria-hidden="true">add</span>New project…</button>
+            <div id="ws-recent-actions">
+              <button type="button" id="ws-add-folder" data-tooltip="Add folder" class="ws-ghost-btn"><span class="icon" aria-hidden="true">create_new_folder</span>Add folder…</button>
+              <button type="button" id="ws-clone" data-tooltip="Clone" class="ws-ghost-btn"><span class="icon" aria-hidden="true">download</span>Clone…</button>
+              <button type="button" id="ws-new-project" data-tooltip="New project" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>New project…</button>
+            </div>
           </header>
-          <div class="ws-fetch-bar"><span id="ws-fetch-status" aria-live="polite"></span><button type="button" id="ws-refresh" class="float-icon-btn" data-tooltip="Fetch from origin"><span class="icon" aria-hidden="true">refresh</span></button></div>
-          <div id="ws-fetch-notice"></div>
-          <div id="ws-branch-list" class="ws-list" role="listbox" aria-label="Branches"></div>
-          <footer id="ws-branches-foot" class="ws-col-foot ws-legend"><span><span class="ws-rail-node" aria-hidden="true"></span>Open, has its own folder</span><span><span class="ws-rail-node is-remote" aria-hidden="true"></span>Only on origin</span></footer>
-          <footer id="ws-branches-hint" class="ws-col-foot ws-hint-foot" hidden>To work in another branch here, check it out with git. artisign follows the checkout.</footer>
+          <div class="ws-scroll ws-main-scroll">
+            <div id="ws-notices"></div>
+            <p id="ws-status" role="status"></p>
+            <div id="ws-content"></div>
+            <p id="ws-foot-note" hidden></p>
+          </div>
         </section>
-        <section id="ws-col-detail" class="ws-detail" aria-live="polite"></section>
         <!-- CHR-1453: changes mode (design `workspace-view-changes`): Review changes swaps the branch column for the changed files and the detail column for one file's diff. -->
         <section id="ws-col-changes" class="ws-col" aria-labelledby="ws-changes-title" hidden>
           <header class="ws-col-head ws-changes-head">
@@ -500,6 +499,7 @@
           <footer id="ws-changes-foot" class="ws-col-foot ws-changes-foot"></footer>
         </section>
         <section id="ws-col-diff" class="ws-diff-col" aria-labelledby="ws-diff-path" hidden></section>
+        <div id="ws-row-menu" popover="auto" role="menu"></div>
       </main>
       <!-- CHR-1272: no project open (design `no-project-empty-state`). Only the brand with the "No project" picker and the settings button stay in the top bar (the rest is project-only); this card sits on the dotted workspace. -->
       <main id="no-project-state" hidden>
@@ -510,7 +510,7 @@
             <p id="empty-copy">artisign is running, but no project is open yet. Open or create one here, or ask your AI tool to do it.</p>
           </div>
           <div id="empty-actions">
-            <button type="button" id="empty-btn-open" class="dialog-btn dialog-btn--confirm" autofocus>Open…</button>
+            <button type="button" id="empty-btn-open" class="dialog-btn dialog-btn--confirm" autofocus>Open workspace</button>
             <button type="button" id="empty-btn-init" class="dialog-btn">New project…</button>
           </div>
           <p id="empty-error" class="dialog-error" role="alert" hidden></p>
@@ -615,7 +615,7 @@
         <button type="button" id="whats-new-done" class="dialog-btn dialog-btn--confirm" autofocus>Close</button>
       </footer>
     </dialog>
-    <!-- CHR-1272: Open project and New project (also opened from the project menu inside a project): one folder browser each, built by project-dialogs.js. -->
+    <!-- CHR-1272: Open project and New project (also opened from the workspace): one folder browser each, built by project-dialogs.js. -->
     <dialog id="open-project-dialog" class="float-dialog project-dialog" aria-labelledby="open-project-title" aria-describedby="open-project-sub" closedby="any">
         <header class="float-dialog-head">
           <div class="float-dialog-titles">

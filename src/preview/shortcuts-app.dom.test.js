@@ -115,8 +115,7 @@ describe("hints", () => {
     expect($('#zoom-menu .zoom-button[data-zoom="fit"] .zoom-preset-hint').textContent).toBe("Shift+1");
     expect($("#zoom-out").dataset.shortcut).toBe("−");
     expect($("#zoom-in").dataset.shortcut).toBe("+");
-    expect($("#menu-action-open .chrome-menu-hint").textContent).toBe("O");
-    expect($("#menu-label-open .chrome-menu-hint").textContent).toBe("P");
+    expect($("#project-button").dataset.shortcut).toBe("P");
   });
 });
 
@@ -339,22 +338,28 @@ describe("zoom", () => {
   });
 });
 
-describe("project menu", () => {
-  it("P opens the menu, O / N are its own keys, Esc closes it", async () => {
+describe("workspace", () => {
+  it("P opens the workspace directly; the other tool keys do not act behind it, and Esc goes back", async () => {
     await boot();
     key("p");
-    expect($("#project-menu").hidden).toBe(false);
-    key("f"); // not a menu key
+    expect($("#workspace-view").hidden).toBe(false);
+    expect($("#project-button").getAttribute("aria-current")).toBe("page");
+    key("f");
     expect(pressed("flow-mode-toggle")).toBe("false");
     key("Escape");
-    expect($("#project-menu").hidden).toBe(true);
-    key("o"); // outside the menu O is nothing
-    expect(modalOpen("open-project-dialog")).toBe(false);
+    expect($("#workspace-view").hidden).toBe(true);
+    expect($("#project-button").hasAttribute("aria-current")).toBe(false);
+    expect(document.activeElement).toBe($("#project-button")); // the keyboard keeps its place
+  });
+
+  it("B opens no menu behind the workspace", async () => {
+    await boot();
     key("p");
-    key("n");
-    expect($("#project-menu").hidden).toBe(true);
-    expect(modalOpen("init-project-dialog")).toBe(true);
-    expect(modalOpen("open-project-dialog")).toBe(false);
+    $("#ws-branch-picker").hidden = false; // the project lies in a worktree: its picker shows
+    const clicked = vi.fn();
+    $("#ws-branch-trigger").addEventListener("click", clicked);
+    key("b");
+    expect(clicked).not.toHaveBeenCalled();
   });
 });
 
@@ -375,9 +380,11 @@ describe("reference dialog", () => {
     expect(rows).toContainEqual(["Zoom in, out", "+ + −".replace(/ /g, "")]); // the two zoom keys are one row, as designed
     expect(rows).toContainEqual(["Find a screen", "/"]);
     // The groups are in the design's order, General spanning two columns.
-    expect([...document.querySelectorAll("#shortcuts-dialog .shortcuts-group-title")].map((t) => t.textContent)).toEqual(["Canvas tools", "Panel tools", "Zoom", "Views", "Agent", "Fold cards", "Project", "General"]); // CHR-1288: canvas tools first, then panel tools
+    expect([...document.querySelectorAll("#shortcuts-dialog .shortcuts-group-title")].map((t) => t.textContent)).toEqual(["Canvas tools", "Panel tools", "Zoom", "Views", "Agent", "Fold cards", "Workspace", "General"]); // CHR-1288: canvas tools first, then panel tools
     expect(document.querySelector("#shortcuts-dialog .shortcuts-group--wide .shortcuts-group-title").textContent).toBe("General");
-    expect(rows).toContainEqual(["Open, in the menu", "O"]);
+    expect(rows).toContainEqual(["Open the workspace", "P"]);
+    expect(rows).toContainEqual(["Branches", "B"]);
+    expect(rows).toContainEqual(["Back to the project", "Esc"]);
     expect(rows).toContainEqual(["Flow arrows · Board", "E"]);
     expect(rows).toContainEqual(["Show resolved comments", "Shift+M"]);
     expect(rows).toContainEqual(["Close, leave a tool", "Esc"]);
@@ -392,16 +399,13 @@ describe("reference dialog", () => {
 });
 
 describe("Escape consumed by an overlay does not also leave the mode", () => {
-  it("closing the project menu keeps the active mode", async () => {
+  it("leaving the workspace with Escape keeps the active mode", async () => {
     await boot();
     key("f");
     key("p");
-    expect($("#project-menu").hidden).toBe(false);
     key("Escape");
-    expect($("#project-menu").hidden).toBe(true);
+    expect($("#workspace-view").hidden).toBe(true);
     expect(pressed("flow-mode-toggle")).toBe("true");
-    key("Escape"); // nothing open any more: this one leaves
-    expect(pressed("flow-mode-toggle")).toBe("false");
   });
 
   it("closing a project dialog keeps the active mode", async () => {
@@ -584,14 +588,9 @@ describe("IME in a text field", () => {
 });
 
 describe("a top-document overlay and the screen frame", () => {
-  it("a click inside the frame closes an open project menu and zoom menu like an outside click", async () => {
+  it("a click inside the frame closes an open zoom menu like an outside click", async () => {
     await boot();
     const doc = frameDoc();
-    key("p");
-    expect($("#project-menu").hidden).toBe(false);
-    doc.getElementById("child").dispatchEvent(new doc.defaultView.Event("pointerdown", { bubbles: true }));
-    doc.getElementById("child").click();
-    expect($("#project-menu").hidden).toBe(true);
     $("#zoom-trigger").click();
     expect(zoomOpen()).toBe(true);
     doc.getElementById("child").dispatchEvent(new doc.defaultView.Event("pointerdown", { bubbles: true }));
@@ -625,24 +624,11 @@ describe("a top-document overlay and the screen frame", () => {
     await boot();
     const doc = frameDoc();
     key("f");
-    key("p");
-    frameKey(doc, "Escape");
-    expect($("#project-menu").hidden).toBe(true);
-    expect(pressed("flow-mode-toggle")).toBe("true");
     $("#zoom-trigger").click();
     frameKey(doc, "Escape");
     expect(zoomOpen()).toBe(false);
     expect(pressed("flow-mode-toggle")).toBe("true");
     frameKey(doc, "Escape"); // nothing open: leaves the mode
     expect(pressed("flow-mode-toggle")).toBe("false");
-  });
-
-  it("O / N from the frame still act while the project menu is open (the menu's own keys)", async () => {
-    await boot();
-    const doc = frameDoc();
-    key("p");
-    frameKey(doc, "n");
-    expect($("#project-menu").hidden).toBe(true);
-    expect(modalOpen("init-project-dialog")).toBe(true);
   });
 });

@@ -50,6 +50,14 @@ describe("branch picker", () => {
     expect($("#ws-branch-dirty").hidden).toBe(true);
   });
 
+  it("names the repository for the project button, a checkout outside the workspace by its folder name", async () => {
+    const owners = [];
+    const own = createBranchPicker({ rootEl: $("#ws-branch-picker"), triggerEl: $("#ws-branch-trigger"), labelEl: $("#ws-branch-label"), dirtyEl: $("#ws-branch-dirty"), menuEl: $("#ws-branch-menu"), switchProject: async () => {}, view, onOwner: (name) => owners.push(name) });
+    vi.stubGlobal("fetch", async () => json({ workspace_root: "/srv/ws", repos: [{ ...repo, repo: "/home/me/code/cafe-website", kind: "external", name: "cafe-website", worktrees: [{ ...wt("main"), path: "/home/me/code/cafe-website" }] }] }));
+    await own.sync("/home/me/code/cafe-website/design");
+    expect(owners.at(-1)).toBe("cafe-website");
+  });
+
   it("lists the open branches, switches to another branch's project and keeps no-project branches for the workspace", async () => {
     await picker.sync("/srv/ws/app/feature%2Fx/design");
     $("#ws-branch-trigger").click();

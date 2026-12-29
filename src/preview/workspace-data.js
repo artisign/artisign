@@ -1,22 +1,4 @@
-// The pure rules of the Open view (CHR-1412, design `workspace-view`, tag note chr-1410): what the lists show and which state each backend reason leads to. No DOM, no fetch.
-
-const MINUTE = 60_000;
-const HOUR = 3_600_000;
-const DAY = 86_400_000;
-
-/**
- * @param {string | null} iso `last_fetched_at`
- * @param {number} [now]
- */
-export function relativeTime(iso, now = Date.now()) {
-  if (iso === null || iso === undefined) return "never fetched";
-  const diff = Math.max(0, now - Date.parse(iso));
-  if (diff < MINUTE) return "just now";
-  if (diff < HOUR) return `${Math.floor(diff / MINUTE)} min ago`;
-  if (diff < DAY) return `${Math.floor(diff / HOUR)} h ago`;
-  if (diff < 2 * DAY) return "yesterday";
-  return `${Math.floor(diff / DAY)} days ago`;
-}
+// The pure rules of the workspace's calls (CHR-1412): paths, names, the branch picker's status and which state each backend reason leads to (the rows' rules are workspace-list.js). No DOM, no fetch.
 
 /** @param {number} n @param {string} one @param {string} many */
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -25,17 +7,6 @@ export const isExternal = (repo) => repo.kind === "external";
 
 /** What a repository is called: an external one is its folder name (its `repo` is the absolute path), a workspace one its `repo`. */
 export const repoName = (repo) => repo.name ?? repo.repo;
-
-/** The meta line of a repository row: `main · 3 open · fetched 2 min ago`; for a checkout outside the workspace `design/menu-page · ~/code/cafe-website`. */
-export function repoMeta(repo, now = Date.now(), home = "") {
-  if (isExternal(repo)) return [repo.worktrees[0]?.branch, shortenHome(repo.repo, home)].filter(Boolean).join(" · ");
-  const parts = [];
-  if (repo.default_branch) parts.push(repo.default_branch);
-  parts.push(`${repo.worktrees.length} open`);
-  const when = relativeTime(repo.last_fetched_at ?? null, now);
-  parts.push(when === "never fetched" ? when : `fetched ${when}`);
-  return parts.join(" · ");
-}
 
 /**
  * Status text of a branch: the change count (orange) and the sync state.
@@ -50,14 +21,6 @@ export function branchStatus(entry, changes) {
     else sync = "Up to date";
   }
   return { changes: changes > 0 ? count(changes, "change", "changes") : null, sync };
-}
-
-/** The status of a local branch that is not checked out: "2 ahead · 1 behind", "Up to date", "Local only". */
-export function closedBranchStatus(entry) {
-  const ahead = entry.ahead ?? 0;
-  if (entry.behind === null || entry.behind === undefined) return ahead > 0 ? `${ahead} ahead` : "Local only";
-  if (ahead === 0 && entry.behind === 0) return "Up to date";
-  return [ahead > 0 ? `${ahead} ahead` : null, entry.behind > 0 ? `${entry.behind} behind` : null].filter(Boolean).join(" · ");
 }
 
 /** The default branch first, then by name. */
@@ -92,29 +55,6 @@ export const inside = (path, dir) => {
   const d = fold(slashed(dir));
   return p === d || p.startsWith(d.endsWith("/") ? d : `${d}/`);
 };
-
-/**
- * Folders: the projects the preview knows (open, then recent) whose root lies outside the workspace root and in no worktree of a listed repository (a checkout outside the workspace is listed under Repositories instead), grouped by their parent folder, newest first.
- * @param {{ open: { root: string, name: string }[], recent: string[] }} state
- * @param {string | null} workspaceRoot
- * @param {string} [home]
- * @param {{ repo: string, worktrees: { path: string, branch: string }[] }[]} [repos] the repositories of `list_repos`
- */
-export function groupFolders(state, workspaceRoot, home = "", repos = []) {
-  const seen = new Set();
-  const projects = [];
-  for (const p of state.open ?? []) projects.push({ root: p.root, name: p.name || baseOf(p.root) });
-  for (const root of state.recent ?? []) projects.push({ root, name: baseOf(root) });
-  const groups = new Map();
-  for (const p of projects) {
-    if (seen.has(p.root) || (workspaceRoot && inside(p.root, workspaceRoot)) || ownerOfProject(p.root, repos)) continue;
-    seen.add(p.root);
-    const path = parentOf(p.root);
-    if (!groups.has(path)) groups.set(path, { name: baseOf(path) || path, path, projects: [] });
-    groups.get(path).projects.push({ name: p.name, root: p.root });
-  }
-  return [...groups.values()].map((g) => ({ ...g, meta: `${shortenHome(g.path, home)} · ${count(g.projects.length, "project", "projects")}` }));
-}
 
 /**
  * Which repository and branch a project belongs to: its root lies in a worktree of `list_repos`.

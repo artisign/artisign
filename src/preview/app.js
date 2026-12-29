@@ -1110,6 +1110,7 @@ const workspaceView = createWorkspaceView({
   onLeft: () => document.getElementById("project-button")?.focus(),
   onOpened: () => {
     workspaceView.hide();
+    branchUi.showChanged();
     document.getElementById("project-button")?.focus();
   },
   onWorktreeChanged: () => branchUi.reload(),

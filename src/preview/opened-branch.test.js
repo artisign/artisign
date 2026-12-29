@@ -223,4 +223,42 @@ describe("opened branch", () => {
     await flush();
     expect(last().owner.branch).toBe("design/login");
   });
+
+  const listReads = () => names().filter((n) => n === "repo").length;
+  const GONE = { status: 404, code: "not_found", reason: "worktree_not_found", message: 'branch "feature/loan" is not checked out in a worktree' };
+
+  it("review 2: follows a checkout that another branch was switched into", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    const [, was, other] = daemon.lib.branches;
+    other.worktree = was.worktree;
+    delete was.worktree;
+    daemon.fail.get_branch_diff = { ...GONE };
+    opened.changed();
+    await new Promise((r) => setTimeout(r, 450));
+    await flush();
+    expect(last().owner.branch).toBe(other.branch);
+    expect(last().compare.status).toBe("ready");
+  });
+
+  it("review 2: reads the branch list once, without a loop, when the branch did not move", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    const held = daemon.fetchStub;
+    let compares = 0;
+    vi.stubGlobal("fetch", async (url, init) => {
+      if (String(url).endsWith("get_branch_diff")) {
+        if (++compares > 5) return new Promise(() => {});
+        daemon.fail.get_branch_diff = { ...GONE };
+      }
+      return held(url, init);
+    });
+    const before = listReads();
+    opened.changed();
+    await new Promise((r) => setTimeout(r, 450));
+    await flush();
+    expect(listReads() - before).toBe(1);
+    expect(compares).toBe(1);
+    expect(last().compare.status).toBe("error");
+  });
 });

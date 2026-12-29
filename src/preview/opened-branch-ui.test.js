@@ -163,4 +163,33 @@ describe("opened branch in the project view", () => {
     expect($("#changed-foot").textContent).not.toContain("Everything pushed");
     expect($("#changed-foot").textContent).toContain("can’t be read");
   });
+
+  it("review 3: shows no count when there is nothing to compare with", async () => {
+    vi.stubGlobal("fetch", async (url, init) => {
+      const res = await daemon.fetchStub(url, init);
+      if (!String(url).endsWith("get_branch_diff") || !JSON.parse(init.body).compare) return res;
+      const body = { ...(await res.json()), base: null, ahead: null };
+      return { ok: true, status: 200, json: async () => body };
+    });
+    await show(at("feature/loan"));
+    expect($("#changed-panel").textContent).toContain("can’t find origin/main");
+    expect($("#nav-count-changed").textContent).toBe("");
+  });
+
+  it("review: a click on the workspace row of the open branch leads back to Changed", async () => {
+    await show(at("feature/loan"));
+    tab = "screens";
+    ui.humanPicked();
+    ui.showChanged();
+    expect(tab).toBe("changed");
+    await show(at("main"));
+    ui.showChanged();
+    expect(tab).toBe("screens");
+  });
+
+  it("review: ends git's message with a full stop before the next sentence", async () => {
+    daemon.fail.get_branch_diff = { status: 500, code: "git_error", message: "fatal: bad config line 28 in file ./config" };
+    await show(at("feature/loan"));
+    expect($("#changed-panel").textContent).toContain("in file ./config. Screens and mockups keep working.");
+  });
 });

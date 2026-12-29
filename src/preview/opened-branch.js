@@ -104,7 +104,8 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     const reason = data.warnings?.find((w) => (w.kind === "repo_unreadable" || w.kind === "external_unreadable") && w.repo === owner.repo);
     if (moved) wanted.compare = true;
     // Readable again: a comparison that failed, or that is from before, is asked for again.
-    else if (!reason && (state.compare.status === "error" || state.unreadable || state.failed)) wanted.compare = true;
+    // Not after `worktree_not_found`: that failure is what asked for this read, and asking again would not end.
+    else if (!reason && ((state.compare.status === "error" && state.compare.error?.reason !== "worktree_not_found") || state.unreadable || state.failed)) wanted.compare = true;
     const row = rows.find((r) => r.branch === owner.branch) ?? null;
     // The list knows something the comparison on display does not: compare again (a compare asks for rows only when its own answer changed, so this ends).
     const known = state.compare.data;
@@ -140,6 +141,8 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     const res = await callTool("get_branch_diff", { repo: owner.repo, branch: owner.branch, compare: "default" });
     if (!same()) return;
     if (!res.ok) {
+      // Another branch may be checked out there now (`git switch` in a checkout of the person): the branch list says which.
+      if (res.error.reason === "worktree_not_found") wanted.rows = true;
       emit({ compare: { status: "error", data: null, error: res.error, uncommitted: new Set() } });
       return;
     }

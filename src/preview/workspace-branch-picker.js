@@ -105,7 +105,7 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
       branches,
       external
         ? item("show", "Show in workspace", { iconName: "account_tree", onClick: () => view.showBranch(owner.repo, owner.branch) })
-        : item("find", total === 1 ? "Find a branch…" : `Find one of ${total} branches…`, {
+        : item("find", !repo || total === 1 ? "Find a branch…" : `Find one of ${total} branches…`, {
             iconName: "search",
             onClick: () => view.findBranch(owner.repo),
           }),

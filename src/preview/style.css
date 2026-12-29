@@ -7612,6 +7612,10 @@ body.is-panel-resizing {
   cursor: pointer;
 }
 
+.seg-tab[hidden] {
+  display: none;
+}
+
 .seg-tab[aria-selected="true"] {
   background: var(--chrome-raised);
   box-shadow: var(--chrome-shadow-raised);

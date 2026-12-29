@@ -103,7 +103,9 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
     else if (!onBranch && app.tab() === "changed") app.setTab("screens");
 
     const model = onBranch ? changedOf(state) : null;
-    changedCountEl.textContent = model ? String(model.count) : "";
+    // Without a comparison (an origin whose default branch git cannot find) the number is unknown, not zero.
+    const unknown = state.compare.data?.base === null && !!state.repo?.url;
+    changedCountEl.textContent = model && !unknown ? String(model.count) : "";
     start(model);
 
     const onChanged = app.tab() === "changed";
@@ -152,6 +154,10 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
     /** The person chose a screen, mockup or tab themselves. */
     humanPicked() {
       picked = true;
+    },
+    /** The person asked for the branch that is already open: it shows what changed. */
+    showChanged() {
+      if (onBranch) app.setTab("changed");
     },
     /** The view changed: from the boot on that is a choice, which the first selection must not override. */
     viewChanged() {

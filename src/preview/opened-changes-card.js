@@ -66,6 +66,9 @@ export function createChangesCard({ panelEl, footEl, onSelect, onReview, onCommi
   const emptyState = (title, text, screenCount) =>
     h("div", { class: "opened-state" }, h("p", { class: "opened-state-title" }, title), h("p", { class: "opened-state-text" }, text), h("button", { type: "button", class: "dialog-btn", onClick: () => onShowAll() }, `Show all ${plural(screenCount, "screen")}`));
 
+  /** git's messages often end without a full stop, and another sentence follows. */
+  const sentence = (text) => (/[.!?\u2026]$/.test(text) ? text : `${text}.`);
+
   const fetchNote = (reason) => (reason ? `Fetching failed: ${reason}` : null);
 
   const errorState = (text, fetchError) => h("div", { class: "opened-state", role: "alert" }, notice("error", "The changes can\u2019t be read", text), fetchError ? h("p", { class: "opened-state-text" }, fetchNote(fetchError)) : null, h("button", { type: "button", class: "dialog-btn", onClick: () => onRetry({ fetch: true }) }, "Fetch and try again"));
@@ -97,7 +100,7 @@ export function createChangesCard({ panelEl, footEl, onSelect, onReview, onCommi
   function panelParts(state, selected, screenCount) {
     const { compare, repo, owner } = state;
     const main = repo?.default_branch ?? "main";
-    if (compare.status === "error") return errorState(`${firstLine(compare.error?.message) || "git couldn\u2019t read the changes."} Screens and mockups keep working.`, state.fetchError);
+    if (compare.status === "error") return errorState(`${sentence(firstLine(compare.error?.message) || "git couldn\u2019t read the changes")} Screens and mockups keep working.`, state.fetchError);
     if (compare.status !== "ready") {
       return h("div", { class: "opened-state" }, h("p", { class: "opened-state-title" }, `Comparing with ${main}\u2026`), h("progress", { class: "ws-progress", "aria-label": `Comparing with ${main}` }), h("p", { class: "opened-state-text" }, "Screens and mockups are ready to use already."));
     }

@@ -217,4 +217,12 @@ describe("with the native Popover API", () => {
     expect(pop.isOpen()).toBe(false);
     expect($("#ws-branch-trigger").getAttribute("aria-expanded")).toBe("false");
   });
+
+  it("review 4: offers Find without a number when the repository cannot be read", async () => {
+    repo.broken = "fatal: bad config";
+    await show(at("feature/loan"));
+    await openMenu();
+    expect($("#ws-branch-menu").textContent).toContain("Find a branch…");
+    expect($("#ws-branch-menu").textContent).not.toContain("0 branches");
+  });
 });

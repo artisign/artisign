@@ -513,6 +513,38 @@ describe("ProjectRegistry", () => {
         expect(checked.filter((path) => path === dead)).toHaveLength(1);
       });
 
+      it("still recognises folders deleted afterwards, also for projects opened at the same time", async () => {
+        const [dead] = deleted(1);
+        const e = await folders(9);
+        await writeGlobalConfig({ recentProjects: [...e.slice(0, 5), dead!, ...e.slice(5)] });
+        hanging([dead!]);
+        const [one, two, three] = await Promise.all([makeProject(), makeProject(), makeProject()]);
+        await registry.open(one!);
+        expect(await recent()).toEqual([one, ...e.slice(0, 5), dead, ...e.slice(5, 8)]);
+
+        await Promise.all([rm(e[1]!, { recursive: true }), rm(e[2]!, { recursive: true })]);
+        await Promise.all([registry.open(two!), registry.open(three!)]);
+
+        const list = (await recent())!;
+        expect(list.slice(0, 2).sort()).toEqual([two, three].sort());
+        expect(list.slice(2)).toEqual([one, e[0], e[3], e[4], dead, e[5], e[6], e[7]]);
+      });
+
+      it("still recognises deleted folders once the hanging one has left the list", async () => {
+        const [dead] = deleted(1);
+        const e = await folders(9);
+        await writeGlobalConfig({ recentProjects: [...e, dead!] });
+        hanging([dead!]);
+        const [one, two] = await Promise.all([makeProject(), makeProject()]);
+        await registry.open(one!);
+        expect(await recent()).toEqual([one, ...e]);
+
+        await Promise.all([rm(e[1]!, { recursive: true }), rm(e[2]!, { recursive: true })]);
+        await registry.open(two!);
+
+        expect(await recent()).toEqual([two, one, e[0], ...e.slice(3)]);
+      });
+
       it("never has more than two checks waiting, so file system threads stay free", async () => {
         const dead = deleted(10);
         await writeGlobalConfig({ recentProjects: dead });

@@ -217,7 +217,9 @@ export class ProjectRegistry {
   private async capRecent(roots: string[]): Promise<string[]> {
     if (roots.length <= RECENT_PROJECTS_CAP) return roots;
     const deleted = new Set<string>();
-    const queue = roots.slice(1);
+    // A check left from an earlier call still holds its place: its folder counts as present, and only the free
+    // places get a worker, so none runs through the queue without checking.
+    const queue = roots.slice(1).filter((path) => !this.folderChecks.has(path));
     let expired = false;
     const worker = async (): Promise<void> => {
       for (let path = queue.shift(); path !== undefined && !expired; path = queue.shift()) {
@@ -226,7 +228,7 @@ export class ProjectRegistry {
     };
     let timer: NodeJS.Timeout | undefined;
     await Promise.race([
-      Promise.all(Array.from({ length: MAX_FOLDER_CHECKS }, worker)),
+      Promise.all(Array.from({ length: MAX_FOLDER_CHECKS - this.folderChecks.size }, worker)),
       new Promise<void>((done) => (timer = setTimeout(done, FOLDER_CHECK_TIMEOUT_MS))),
     ]);
     expired = true;
@@ -235,13 +237,11 @@ export class ProjectRegistry {
   }
 
   /**
-   * Only a path that is certainly not there. One that cannot be checked counts as present: no permission, or no free
-   * check because earlier ones still wait.
+   * Only a path that is certainly not there; one that cannot be checked (no permission) counts as present.
    */
   private isDeleted(path: string): Promise<boolean> {
     const running = this.folderChecks.get(path);
     if (running) return running;
-    if (this.folderChecks.size >= MAX_FOLDER_CHECKS) return Promise.resolve(false);
     const check = this.statFolder(path)
       .then(
         () => false,

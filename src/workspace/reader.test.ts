@@ -175,6 +175,30 @@ describe("the list_repos reader (ADR-017 §5)", () => {
       expect(listProjects).toHaveBeenCalledTimes(1);
     });
 
+    it("locates the external candidates side by side, each once per call", async () => {
+      const roots: string[] = [];
+      for (let i = 0; i < 4; i++) {
+        const dir = join(fx.scripts, `external-${i}`);
+        git(fx.scripts, "clone", "-q", remote.url, dir);
+        roots.push(dir);
+      }
+      const log = join(fx.scripts, "locating");
+      const real = execFileSync("which", ["git"], { encoding: "utf-8" }).trim();
+      // `--show-toplevel` is the first call of locating a candidate.
+      const gitBinary = await fakeGit(fx, "locating", '*" --show-toplevel "*', `echo start >> '${log}'; sleep 0.3; ${real} "$@"; code=$?; echo end >> '${log}'; exit $code`);
+      const spied = await newWorkspace({ gitBinary });
+      const ctx: WorkspaceCallContext = { listFolderRoots: async () => roots };
+
+      // An absolute `repo` detects too, to check that the repository is one of them.
+      for (const input of [{}, { repo: roots[2]! }]) {
+        await writeFile(log, "");
+        await spied.listRepos(input, ctx);
+        const lines = (await readFile(log, "utf-8")).split("\n").filter(Boolean);
+        expect(lines.filter((l) => l === "start")).toHaveLength(roots.length);
+        expect(lines.slice(0, 2)).toEqual(["start", "start"]);
+      }
+    });
+
     it("runs at most 8 git processes at once across repositories, external ones included", async () => {
       await large();
       const second = await createRemote(fx, "cafe-finder", { "design/artisign.json": "{}\n" });

@@ -1,0 +1,11 @@
+{
+  "notes": "New project in a folder, the way without git. Preselected when a folder is selected in the sidebar; the picker then starts next to that folder, with it selected. Picker and New folder work as in `init-project-dialog`. The hint below the name states the full path and where the project will be listed.\n\n**Create project** → `POST /api/projects/init {dir}` → `shell-empty-project`; the folder appears under Folders. A folder that already holds a project → the wording of `workspace-project-dialog-exists` on the name.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-project-dialog",
+  "variant_kind": "state"
+}

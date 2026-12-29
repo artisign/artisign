@@ -4,7 +4,8 @@
   "group": "workspace",
   "tags": [
     "chr-1409",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535"
   ],
   "status": "ready",
   "personas": [
@@ -58,22 +59,22 @@
         "screen": "workspace-view-repo",
         "node": "btn-new-branch"
       },
-      "note": "Also in the … menu of every branch row (menu-new-branch) and in the branch menu of an opened branch (branch-new)."
+      "note": "New branch stands in the header of every selection. Also in the … menu of every branch row (menu-new-branch) and in the branch menu of an opened branch (branch-new). The dialog opens with the repository preselected; without a selected repository Fin chooses one first (create-branch-external-repository)."
     },
     {
       "id": "enter-name",
       "actor": "founder-fin",
-      "action": "Enters the branch name and keeps main as the base",
+      "action": "Enters the branch name and picks the base",
       "target": {
         "screen": "workspace-branch-dialog",
         "node": "branch-name"
       },
-      "note": "Any local or remote branch can be the base; the default branch is preselected."
+      "note": "Any local or remote branch can be the base; the default branch main is preselected and kept here."
     },
     {
       "id": "check-name",
       "actor": "system",
-      "action": "Checks that git allows the name and that no local or remote branch has it",
+      "action": "Checks that git allows the name, that no local or remote branch has it, and that the base still exists",
       "target": {
         "screen": "workspace-branch-dialog",
         "node": "branch-confirm"
@@ -82,7 +83,7 @@
     {
       "id": "create",
       "actor": "system",
-      "action": "Creates the branch from the latest fetched main in its own worktree",
+      "action": "Creates the branch from the latest fetched base in its own worktree",
       "data": [
         {
           "object": "branch",
@@ -102,7 +103,7 @@
         "screen": "app-shell-worktree-no-changes",
         "node": "changed-empty"
       },
-      "note": "Drawn with design/onboarding. If main holds no Artisign project, the workspace offers to create one (open-project-in-branch)."
+      "note": "Drawn with design/onboarding. If the base holds no Artisign project, the workspace offers to create one (open-project-in-branch)."
     }
   ],
   "branches": [
@@ -151,6 +152,30 @@
             "node": "branch-open-existing"
           },
           "note": "Taking the offer opens the existing branch like a click on its row (workspace-view-opening when it has no folder yet, see open-branch)."
+        }
+      ],
+      "rejoin": "enter-name"
+    },
+    {
+      "id": "base-missing",
+      "title": "Base branch no longer exists",
+      "from": "check-name",
+      "when": [
+        {
+          "subject": "system",
+          "property": "base_branch_exists",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "base-refused",
+          "actor": "system",
+          "action": "Says which branch is gone and asks for another one to start from; the name stays",
+          "target": {
+            "screen": "workspace-branch-dialog-base-missing",
+            "node": "branch-base"
+          }
         }
       ],
       "rejoin": "enter-name"

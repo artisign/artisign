@@ -1,0 +1,11 @@
+{
+  "notes": "`POST /api/projects/init` refused with 409: the folder already holds an `artisign.json`. Error on Folder plus the offer **Open design/**, which closes the dialog and opens that project (`POST /api/projects/open`). Nothing is overwritten.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-project-dialog",
+  "variant_kind": "state"
+}

@@ -1,10 +1,12 @@
 {
-  "notes": "Any workspace call returned `invalid_state` / `workspace_root_invalid` (root not absolute, inside artisign's data folder, or not a usable directory). The error card shows the backend `message` in mono inside an `inline-notice#error` (title = the reason), how to change it (`workspaceRoot` in config.json or `ARTISIGN_WORKSPACE`, then restart; names as given by ADR-015 §1 — the builder checks them against the shipped config keys) and **Add folder…** → `open-project-dialog` so the user is not stuck. Folders on this computer keep working; only repositories and branches are unavailable.",
+  "notes": "Any workspace call returned `invalid_state` / `workspace_root_invalid` (root not absolute, inside artisign's data folder, or not a usable directory). The error card shows the backend `message` in mono inside an `inline-notice#error` (title = the reason), how to change it (`workspaceRoot` in config.json or `ARTISIGN_WORKSPACE`, then restart; names as given by ADR-015 §1 — the builder checks them against the shipped config keys) and **Add folder…** → `open-project-dialog` so the user is not stuck. Folders on this computer keep working; only repositories and branches are unavailable.\n\nException (CHR-1535, ADR-018): the same reason from `open_branch` on an external repository means only that the workspace folder lies inside that repository. It stays in the dialog → `workspace-branch-dialog-root-inside`.",
   "tags": [
     "chr-1410",
     "workspace",
     "empty-state",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

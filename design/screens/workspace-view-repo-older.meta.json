@@ -2,7 +2,9 @@
   "notes": "Older branches expanded (`aria-expanded=true`), last changed first, in the quieter `older` row. The list scrolls inside the card. Most of these branches have no worktree; their rows name the changed screens all the same, read from the commits only (ADR-017 §9, decided by Christian 2026-12-29). The texts for every other answer are in the tag note `chr-1514`, section \"Branches without a worktree\".\n\n**Names still being read** (`changed_pending: true`): the cell says \"Reading changed screens…\", as in `workspace-view-loading`, until a following refresh brings the names. Only that text changes then; rows and order stay. Never \"nothing changed\" or \"No screens changed\".\n\n`lib-172-reservation-queue-position` shows **No longer on origin**: its branch was deleted on origin (`gone: true`, ADR-017). It has a worktree, so its changed screens stay and a click opens it as usual. Neutral, not an error, and never a claim that the branch was merged. A branch without a worktree that is gone from origin or cannot be read (`changed: null` without `changed_pending`) says **Not opened yet** instead of names (not drawn).",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

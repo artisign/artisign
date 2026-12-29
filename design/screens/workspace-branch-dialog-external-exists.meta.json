@@ -1,0 +1,11 @@
+{
+  "notes": "`conflict` / `branch_exists` in an external repository. The name counts as taken when it exists locally or on origin, also when it is checked out somewhere. \"already exists on origin\" when the branch is remote-only in the last list, \"already exists\" otherwise.\n\n**No offer to open the branch**, unlike `workspace-branch-dialog-exists`: whether an existing branch of an external repository that is not checked out can be opened is not decided yet (tag note `chr-1535`, open points).",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

@@ -1,10 +1,12 @@
 {
-  "notes": "An external repository (`kind: external`): a git checkout outside the workspace that holds an open or recent artisign project, detected automatically. Listed under Repositories after the workspace repositories with the `source` icon; its project folders no longer appear under Folders. Identity in every call is the absolute `path`, shown in the header, because folder names may repeat. Chip \"Your checkout\".\n\n**Groups:** Checked out (the one checked-out branch and linked worktrees; a click opens its project) and Not checked out (a click explains how to check it out, `workspace-view-external-branch`). The heading alone says that they are not checked out; the rows name their changed screens like every branch without a worktree (ADR-017 §9, tag note `chr-1514`). No New branch, because `open_branch` refuses `external_repo`.\n\n**\"…\" menu of the checked-out branch:** Open, Review code, Commit… (→ `workspace-commit-dialog-external`, only the project folders), Push… (refusals as in the workspace, plus `workspace-push-dialog-origin`).\n\n**Fetch:** `list_repos {repo: path, fetch: true}`. Never here: Clone, removing the checkout.",
+  "notes": "An external repository (`kind: external`): a git checkout outside the workspace that holds an artisign project artisign knows, detected automatically. Listed under Repositories with the `source` icon; its project folders do not appear under Folders. Identity in every call is the absolute `path`, shown in the header, because folder names may repeat. Chip \"Your checkout\".\n\n**Groups:** Checked out (the branch of the human's checkout, its linked worktrees, and the branches artisign created in the workspace; a click opens the project) and Not checked out (a click explains how to check it out, `workspace-view-external-branch`). The heading alone says that they are not checked out; the rows name their changed screens like every branch without a worktree (ADR-017 §9, tag note `chr-1514`).\n\n**New branch… (CHR-1535, ADR-018)** → `workspace-branch-dialog-external`. The branch gets its own folder in the workspace, and the checkout stays on its branch with its files untouched. The line below the list says so before anybody clicks, the dialog says it again. **New project…** → `workspace-project-dialog` with this repository preselected.\n\n**\"…\" menu of the checked-out branch:** Open, Review code, Commit… (→ `workspace-commit-dialog-external`, only the project folders), Push… (refusals as in the workspace, plus `workspace-push-dialog-origin`), New branch from here… .\n\n**Fetch:** `list_repos {repo: path, fetch: true}`. artisign never switches the branch of the checkout and never removes it.",
   "tags": [
     "chr-1446",
     "chr-1449",
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

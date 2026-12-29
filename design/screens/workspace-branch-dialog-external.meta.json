@@ -1,0 +1,11 @@
+{
+  "notes": "New branch in an external repository (`kind: external`). Repository names it \"cafe-website (your checkout)\" as plain option text.\n\n- **No folder path**, neither in the hint nor in the sub line. The dialog only says that the branch opens in its own folder in the workspace.\n- **Notice `branch-checkout-note`** (information, not a warning): the title names the branch the checkout stays on. The body depends on `uncommitted` of the checked-out branch: with files \"The 8 files you have not committed there stay as they are. They are not part of the new branch.\", without \"Your files there are not touched.\"; one file: \"The file you have not committed there stays as it is. It is not part of the new branch.\"; detached HEAD: title \"Your checkout stays as it is\".\n- **Create branch** → `open_branch {repo: <absolute path>, branch, create: true, base?}`. artisign fetches first only if the repository has an origin. A failed fetch does not stop it: the warning shows as in `workspace-view-fetch-failed`.\n- Success: the branch opens like every new branch (`app-shell-worktree-no-changes`, without a project `workspace-view-no-project`). It is listed under the same repository, in the group Checked out.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

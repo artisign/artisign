@@ -1,0 +1,11 @@
+{
+  "notes": "`invalid_state` / `workspace_root_invalid` from `open_branch` on an external repository: the workspace folder lies inside this repository. Nothing was created. An error notice (`role=alert`) above the actions says why and what to change; Create branch does not help here and is disabled. Other repositories keep working, so the workspace does **not** switch to `workspace-view-root-invalid`; that state is for a workspace folder that no call can use.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

@@ -1,10 +1,12 @@
 {
-  "notes": "A branch of an external repository that is not checked out was clicked. It does not open (`open_branch` → `external_repo`). A tray below the row says that artisign creates no branches or worktrees outside the workspace and shows the `git switch` command to copy. Agents never appear on these rows, because an agent always works in the checked-out branch.",
+  "notes": "A branch of an external repository that is not checked out was clicked. It does not open. A tray below the row says that artisign does not switch branches in the human's own checkout and shows the `git switch` command to copy. Agents never appear on these rows, because an agent always works in a checked-out branch.\n\n**Open (CHR-1535):** since ADR-018 artisign could open such a branch in a folder in the workspace. Whether the click does that is not decided by Christian; until then this hint stays as it is.",
   "tags": [
     "chr-1446",
     "chr-1449",
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

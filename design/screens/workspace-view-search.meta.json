@@ -2,7 +2,9 @@
   "notes": "Search from Recently changed: covers every branch of every repository and the folders, not only the recent ones. Each hit names its repository. Match marked with `<mark>`, count as `role=status`, order by last change.",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

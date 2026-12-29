@@ -1,0 +1,11 @@
+{
+  "notes": "New project… from the header of every selection. Two places, as tabs: **In a branch** (this screen) and **In a folder** (`workspace-project-dialog-folder`).\n\n**In a branch.** Repository and Branch are native selects, Folder is relative to the branch (default `design`, `.` for the top level). With a repository selected it is preselected, and the branch is the one changed last that has no artisign project. Branches with a worktree only: a project needs files on disk. For an external repository these are the checked-out branch and its worktrees; the project is then created in the human's own checkout, as they asked.\n\n**Create project** → `POST /api/projects/init {dir}` with worktree path + folder → `shell-empty-project`. An existing `.gitignore` is kept and gets the line `.artisign/`. The project is not committed.\n\n**Reason → state:** folder with an `artisign.json` (409) → `workspace-project-dialog-exists`. Other init errors reuse the messages of `init-project-dialog` on Folder.\n\nThe form in the row (`workspace-view-no-project`) stays: it answers a click on a branch without a project. Both create the same thing.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "overlay"
+}

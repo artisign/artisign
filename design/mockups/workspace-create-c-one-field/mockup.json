@@ -1,0 +1,20 @@
+{
+  "variants": [
+    {
+      "id": "1-name-typed",
+      "title": "1 Your checkout selected, a name typed",
+      "description": "One field on top of the left column finds what exists and creates what does not. Typed here: menu."
+    },
+    {
+      "id": "2-narrow-window-field-empty",
+      "title": "2 Narrow window, field open and empty",
+      "description": "900 by 640. Before anything is typed, the open field lists all five actions."
+    }
+  ],
+  "tags": [
+    "chr-1535",
+    "workspace"
+  ],
+  "title": "Open and create C: one field",
+  "description": "A field on top of the left column finds folders, repositories and branches, and offers to create what it does not find. A pasted address clones, a path adds a folder."
+}

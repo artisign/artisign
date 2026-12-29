@@ -1,0 +1,11 @@
+{
+  "notes": "New branch… started without a repository selected, from Recently changed or from a folder. **Repository** is empty and has the focus; nothing is guessed. Its options are all repositories in the order of the sidebar, external ones with \"(your checkout)\".\n\nStart from is disabled until a repository is chosen, then it lists that repository's branches (`list_repos {repo}`). Create branch stays disabled until repository, name and base are there. Choosing an external repository adds the notice of `workspace-branch-dialog-external`; one without a known default branch leads to `workspace-branch-dialog-no-default`.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

@@ -1,8 +1,10 @@
 {
-  "notes": "`open_branch` failed. The message opens below the branch's row (`role=alert`) and the list stays. Drawn: the branch is checked out in another folder, with its path. Other reasons use the same place: `branch_not_found` (\"This branch is no longer on origin\", list reloads), `folder_exists` (\"A folder that is not this branch is in the way\", with the path), `git_error` (git's first line). **Try again** repeats the call. A `fetch_failed` warning does not stop opening.",
+  "notes": "`open_branch` failed. The message opens below the branch's row (`role=alert`) and the list stays. Drawn: the branch is checked out in another folder, with its path. Other reasons use the same place: `branch_not_found` (\"This branch is no longer on origin\", list reloads), `folder_exists` (\"A folder that is not this branch is in the way\", with the path), `git_failed` (git's first line). **Try again** repeats the call. A `fetch_failed` warning does not stop opening.\n\n**`conflict` / `branch_checked_out` (CHR-1535, ADR-018):** the branch is checked out in a folder that no longer exists. Title \"This branch is checked out in a folder that is gone\". Text: \"git still lists it in /home/fin/code/library-app, but that folder no longer exists. Run `git worktree prune` in the repository, then try again.\" artisign never prunes by itself. The command stands in the code style of `workspace-view-external-branch`. Not drawn.",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

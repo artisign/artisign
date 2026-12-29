@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initProject } from "./init-project.js";
+import { initProject, ProjectExistsError } from "./init-project.js";
 
 describe("initProject", () => {
   let dir: string;
@@ -68,5 +68,62 @@ describe("initProject", () => {
 
     const cacheGitignore = await readFile(join(dir, ".artisign", ".gitignore"), "utf-8");
     expect(cacheGitignore).toBe("*\n");
+  });
+
+  it("refuses a folder that already holds an artisign.json and changes no file", async () => {
+    await writeFile(join(dir, "artisign.json"), '{"name":"keep"}\n');
+    await writeFile(join(dir, "flows.json"), "keep\n");
+    await writeFile(join(dir, ".gitignore"), "keep\n");
+
+    await expect(initProject(dir)).rejects.toBeInstanceOf(ProjectExistsError);
+
+    expect((await readdir(dir)).sort()).toEqual([".gitignore", "artisign.json", "flows.json"]);
+    expect(await readFile(join(dir, "artisign.json"), "utf-8")).toBe('{"name":"keep"}\n');
+    expect(await readFile(join(dir, "flows.json"), "utf-8")).toBe("keep\n");
+    expect(await readFile(join(dir, ".gitignore"), "utf-8")).toBe("keep\n");
+  });
+
+  it.each([
+    ["node_modules/\n.env\n", "node_modules/\n.env\n.artisign/\n"],
+    ["node_modules/", "node_modules/\n.artisign/\n"],
+    ["node_modules/\r\n", "node_modules/\r\n.artisign/\r\n"],
+    ["", ".artisign/\n"],
+    ["# .artisign/\n!.artisign/\n", "# .artisign/\n!.artisign/\n.artisign/\n"],
+  ])("keeps an existing .gitignore %j and adds the cache line", async (before, after) => {
+    await writeFile(join(dir, ".gitignore"), before);
+
+    await initProject(dir);
+
+    expect(await readFile(join(dir, ".gitignore"), "utf-8")).toBe(after);
+  });
+
+  it.each([".artisign/\n", "dist/\r\n.artisign\r\n", "/.artisign/"])(
+    "leaves a .gitignore %j that already ignores the cache untouched",
+    async (before) => {
+      await writeFile(join(dir, ".gitignore"), before);
+
+      await initProject(dir);
+
+      expect(await readFile(join(dir, ".gitignore"), "utf-8")).toBe(before);
+    },
+  );
+
+  it("leaves no artisign.json when .gitignore cannot be written, so the retry succeeds", async () => {
+    // A directory in its place fails on every platform, unlike a read-only file.
+    await mkdir(join(dir, ".gitignore"));
+
+    await expect(initProject(dir)).rejects.toThrow();
+    await expect(stat(join(dir, "artisign.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    await rm(join(dir, ".gitignore"), { recursive: true });
+    await initProject(dir);
+
+    expect((await stat(join(dir, "artisign.json"))).isFile()).toBe(true);
+  });
+
+  it("writes the same .gitignore as before when there is none", async () => {
+    await initProject(dir);
+
+    expect(await readFile(join(dir, ".gitignore"), "utf-8")).toBe("# derived cache, rebuildable from source\n.artisign/\n");
   });
 });

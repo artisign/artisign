@@ -99,6 +99,8 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
     const entered = next && !onBranch;
     onBranch = next;
     placeTabs(state);
+    // The top bar first: it must not keep naming a branch whatever happens in the card below.
+    picker?.update(state);
     if (entered && !picked) app.setTab("changed");
     else if (!onBranch && app.tab() === "changed") app.setTab("screens");
 
@@ -114,7 +116,6 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
     // The default branch has no Changed tab: its footer stands under the screens.
     footEl.hidden = footEl.childElementCount === 0 || !owner || (onBranch ? !onChanged : !isDefaultBranch(state));
     renderChip(state);
-    picker?.update(state);
     const name = state.repo ? (state.repo.name ?? state.repo.repo) : null;
     if (name !== ownerName) onOwner((ownerName = name));
 

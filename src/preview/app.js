@@ -2621,7 +2621,10 @@ async function refreshViewports() {
 async function loadScreens() {
   // A failed flows read only leaves the variant UI without "also reached from".
   const project = activeProjectRoot;
-  [screens, screenFlows] = await Promise.all([fetchScreens(project), fetchFlows(project).catch(() => [])]);
+  const [list, flows] = await Promise.all([fetchScreens(project), fetchFlows(project).catch(() => [])]);
+  // A project that is gone (its folder, or another branch switched in) answers with an error body: an empty list, and whatever follows still runs.
+  screens = list ?? [];
+  screenFlows = flows;
   compare.reconcile(); // a deleted member leaves the selection, a deleted reference ends compare
   refreshSidebar();
   void refreshViewports(); // the tree's desktop / mobile icons follow a moment later, never holding the list back

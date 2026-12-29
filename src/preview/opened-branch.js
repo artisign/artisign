@@ -63,6 +63,8 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
   const wanted = { rows: false, compare: false };
   /** A fetch takes up to two minutes: it runs beside the queue, so that nothing else waits for it. */
   let fetching = false;
+  /** The project had a branch and has none now (a detached HEAD, for one): file changes keep looking for it. */
+  let lost = false;
   /** @type {(() => void)[]} waiting for the next read of the branch list */ let waiters = [];
   let running = false;
   /** @type {ReturnType<typeof setTimeout> | null} */ let debounce = null;
@@ -71,6 +73,12 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     state = { ...state, ...patch };
     onState(state);
   };
+
+  /** No branch is checked out where the project is: nothing names one any more. */
+  function drop() {
+    lost ||= !!state.owner;
+    emit(empty(state.root));
+  }
 
   async function readRows() {
     const gen = generation;
@@ -81,7 +89,7 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     const res = await callTool("list_repos", input);
     if (gen !== generation) return done();
     if (!res.ok) {
-      if (res.error.reason === "repo_not_found" || res.error.reason === "workspace_root_invalid") emit(empty(state.root));
+      if (res.error.reason === "repo_not_found" || res.error.reason === "workspace_root_invalid") drop();
       else emit({ failed: firstLine(res.error.message) });
       return done();
     }
@@ -96,12 +104,13 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     }
     const owner = findOwner(state.root, data);
     if (!owner) {
-      emit(empty(state.root));
+      drop();
       return done();
     }
     const moved = !current || current.repo !== owner.repo || current.branch !== owner.branch;
     const rows = (data.recent ?? []).filter((r) => r.repo === owner.repo);
     const reason = data.warnings?.find((w) => (w.kind === "repo_unreadable" || w.kind === "external_unreadable") && w.repo === owner.repo);
+    lost = false;
     if (moved) wanted.compare = true;
     // Readable again: a comparison that failed, or that is from before, is asked for again.
     // Not after `worktree_not_found`: that failure is what asked for this read, and asking again would not end.
@@ -141,8 +150,8 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     const res = await callTool("get_branch_diff", { repo: owner.repo, branch: owner.branch, compare: "default" });
     if (!same()) return;
     if (!res.ok) {
-      // Another branch may be checked out there now (`git switch` in a checkout of the person): the branch list says which.
-      if (res.error.reason === "worktree_not_found") wanted.rows = true;
+      // Another branch, or none (a detached HEAD), may be checked out there now, by `git switch` in a checkout of the person: the branch list says which.
+      if (res.error.reason === "worktree_not_found" || res.error.reason === "repo_not_found") wanted.rows = true;
       emit({ compare: { status: "error", data: null, error: res.error, uncommitted: new Set() } });
       return;
     }
@@ -203,6 +212,7 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
       if (debounce !== null) clearTimeout(debounce);
       wanted.rows = wanted.compare = false;
       fetching = false;
+      lost = false;
       waiters.forEach((fn) => fn());
       waiters = [];
       emit(empty(root));
@@ -210,9 +220,9 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     },
     /** A file of the open project changed: compare again, once for a burst of events. The default branch is compared with nothing: its row says what is new. */
     changed() {
-      if (!state.owner) return;
+      if (!state.owner && !lost) return;
       if (debounce !== null) clearTimeout(debounce);
-      debounce = setTimeout(() => ask(isDefaultBranch(state) ? { rows: true } : { compare: true }), DEBOUNCE);
+      debounce = setTimeout(() => ask(!state.owner || isDefaultBranch(state) ? { rows: true } : { compare: true }), DEBOUNCE);
     },
     /** After a commit, push or fetch, an agent's write or a reconnect. */
     reload: () => ask({ rows: true, compare: !!state.owner }),

@@ -192,4 +192,41 @@ describe("opened branch in the project view", () => {
     await show(at("feature/loan"));
     expect($("#changed-panel").textContent).toContain("in file ./config. Screens and mockups keep working.");
   });
+
+  it("review 3: takes the branch off the top bar even when switching the tab back throws", async () => {
+    const seen = [];
+    let broken = false;
+    const other = createOpenedBranchUi({
+      titleEl: $("#nav-card-title"),
+      headEl: $("#sidebar-screens .float-card-head"),
+      tabsRowEl: $("#nav-tabs-row"),
+      tabsEl: $("#nav-tabs"),
+      changedTabEl: $("#nav-tab-changed"),
+      changedCountEl: $("#nav-count-changed"),
+      panelEl: $("#changed-panel"),
+      footEl: $("#changed-foot"),
+      app: {
+        tab: () => tab,
+        setTab: (next) => {
+          tab = next;
+          if (broken) throw new Error("no screens");
+        },
+        selected: () => null,
+        screenCount: () => 0,
+        open: vi.fn(),
+        select: vi.fn(),
+        review: vi.fn(),
+        commit: vi.fn(),
+        push: vi.fn(),
+      },
+      picker: { update: (state) => seen.push(state.owner?.branch ?? null) },
+    });
+    other.setProject(at("feature/loan"));
+    other.booted();
+    await flush();
+    expect(seen.at(-1)).toBe("feature/loan");
+    broken = true;
+    expect(() => other.setProject("/home/me/notes/design")).toThrow();
+    expect(seen.at(-1)).toBeNull();
+  });
 });

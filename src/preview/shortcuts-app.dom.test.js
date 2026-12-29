@@ -26,6 +26,8 @@ const storageStub = {
 let settings;
 /** CHR-1526: whether the open project is a branch of a repository. */
 let onBranch = false;
+/** The project's folder is gone: its reads answer with an error body. */
+let vanished = false;
 
 function stubDaemon() {
   settings = fakeSettings();
@@ -43,7 +45,7 @@ function stubDaemon() {
     if (onBranch && path === "/api/tools/list_repos") return json({ workspace_root: "/", repos: [{ repo: "app", default_branch: "main" }], recent: [{ repo: "app", branch: "feature/loan", worktree: "/p", uncommitted: 0, ahead: 0, remote: true, local: true }] });
     if (onBranch && path === "/api/tools/get_branch_diff") return json({ repo: "app", branch: "feature/loan", head: "h1", base: "b1", items: [], other_files: 0, uncommitted_files: 0, ahead: 0, behind: 0, truncated: false });
     if (path === "/api/projects") return json({ active: "/p", open: [{ root: "/p", name: "p" }], recent: [] });
-    if (path === "/api/screens") return json({ screens: SCREENS });
+    if (path === "/api/screens") return json(vanished ? { code: "not_found", message: "no such project" } : { screens: SCREENS });
     if (path === "/api/board-state") return json({ filter: null, pinned: [], expanded: [] });
     if (path === "/api/mockups") return json({ mockups: [] });
     if (path === "/api/tags") return json({ tags: [] });
@@ -91,6 +93,7 @@ const nativeAddEventListener = document.addEventListener.bind(document);
 
 beforeEach(() => {
   onBranch = false;
+  vanished = false;
   installDialogStubs();
   memoryStorage.clear();
   vi.resetModules();
@@ -645,5 +648,13 @@ describe("a top-document overlay and the screen frame", () => {
     expect(pressed("flow-mode-toggle")).toBe("true");
     frameKey(doc, "Escape"); // nothing open: leaves the mode
     expect(pressed("flow-mode-toggle")).toBe("false");
+  });
+
+  it("CHR-1526: a project whose screens cannot be read shows an empty list, not an exception", async () => {
+    vanished = true;
+    memoryStorage.set("artisign.last-screen:/p", "one");
+    await import("./app.js");
+    await flush();
+    expect($("#empty-guide").hidden).toBe(false);
   });
 });

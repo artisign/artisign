@@ -261,4 +261,58 @@ describe("opened branch", () => {
     expect(compares).toBe(1);
     expect(last().compare.status).toBe("error");
   });
+
+  const settle = async () => {
+    await new Promise((r) => setTimeout(r, 450));
+    await flush();
+  };
+  const DETACHED = { status: 404, code: "not_found", reason: "repo_not_found", message: 'no repository "library-app" in the workspace — call list_repos' };
+  /** What the daemon answers for a checkout outside the workspace whose HEAD is detached: it is not listed at all. */
+  function detach() {
+    const lib = daemon.lib;
+    let gone = true;
+    const base = daemon.fetchStub;
+    vi.stubGlobal("fetch", async (url, init) => {
+      const name = String(url).split("/").pop();
+      if (gone && (name === "get_branch_diff" || (name === "list_repos" && JSON.parse(init.body).repo))) daemon.fail[name] = { ...DETACHED };
+      if (gone && name === "list_repos" && !JSON.parse(init.body).repo) daemon.state.repos = [];
+      return base(url, init);
+    });
+    return () => {
+      gone = false;
+      daemon.state.repos = [lib];
+    };
+  }
+
+  it("review 3: names no branch once the checkout is detached, after one read of the list", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    detach();
+    const before = daemon.calls.length;
+    opened.changed();
+    await settle();
+    expect(last().owner).toBeNull();
+    expect(names().slice(before)).toEqual(["compare", "repo"]);
+  });
+
+  it("review 3: finds the branch again with the next change after it is checked out again", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    const attach = detach();
+    opened.changed();
+    await settle();
+    attach();
+    opened.changed();
+    await settle();
+    expect(last().owner?.branch).toBe("feature/loan");
+    expect(last().compare.status).toBe("ready");
+  });
+
+  it("review 3: reads nothing on a change for a project that never had a branch", async () => {
+    await opened.setProject("/home/me/notes/design");
+    await flush();
+    opened.changed();
+    await settle();
+    expect(names()).toEqual(["all"]);
+  });
 });

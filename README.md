@@ -159,7 +159,7 @@ Every tool except `list_projects`, `init_project`, `get_guide` and the six works
 | Workspace | `clone_repo` | Clones an https or ssh repository into the workspace and opens its default branch in a worktree. |
 | Workspace | `open_branch` | Opens a branch in its own worktree; `create: true` starts a new branch from `base` (default: the remote's default branch). |
 | Workspace | `commit_branch` | Commits every change in a branch's worktree with the given message. |
-| Workspace | `get_branch_diff` | A branch's changed files — uncommitted (incl. untracked) and ahead of origin — with status, old path and line counts; `path` adds that file's unified diff (64 KiB cap, binary flagged). Read-only; works on external repositories. |
+| Workspace | `get_branch_diff` | A branch's changed files — uncommitted (incl. untracked) and ahead of origin — with status, old path and line counts; `path` adds that file's unified diff (64 KiB cap, binary flagged); `compare: "default"` lists the net changes against the default branch as screens, components, patterns, tokens, mockups and use cases. Read-only; works on external repositories. |
 | Workspace | `push_branch` | Pushes one branch fast-forward to `origin`; refuses the default branch, `main`, `master` and commits touching `.github/`. |
 | Comments | `reply_comment`, `create_comment` | Answer, resolve, reopen or re-anchor a thread; start a thread on a screen, mockup or use-case card node. |
 | Visual review | `get_screenshot` | Screenshots a rendered screen (or one node), or one mockup variant, as a PNG — the write → screenshot → adjust loop. |

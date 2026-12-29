@@ -29,5 +29,7 @@ export async function pushBranch(input: Input, ctx?: ToolHandlerContext): Promis
 }
 
 export async function getBranchDiff(input: Input, ctx?: ToolHandlerContext): Promise<unknown> {
-  return (await workspaceOf(ctx)).branchDiff(input as { repo: string; branch: string; path?: string }, ctx);
+  const workspace = await workspaceOf(ctx);
+  const { compare, ...rest } = input as { repo: string; branch: string; path?: string; compare?: "origin" | "default" };
+  return compare === "default" ? workspace.compareBranch(rest, ctx) : workspace.branchDiff(rest, ctx);
 }

@@ -225,6 +225,17 @@ describe("use case changes against the default branch (ADR-017 §2, §3)", () =>
     expect(await refusal(broken.compareBranch({ repo: "library-app", branch }))).toMatchObject({ code: "git_error" });
   });
 
+  it.each([
+    ["empty", ""],
+    ["garbage", "nonsense\n"],
+    ["pointing to a missing commit", `${"1".repeat(40)}\n`],
+  ])("fails when origin/<default> is %s, instead of comparing with nothing", async (_name, content) => {
+    await put("design/screens/search.html", "<p></p>\n");
+    await commit();
+    await writeFile(join(fx.root, "library-app", ".bare", "refs", "remotes", "origin", "main"), content);
+    expect(await refusal(compare())).toMatchObject({ code: "git_error" });
+  });
+
   it("lists uncommitted work only when the default branch is unknown or shares no history", async () => {
     await put("design/screens/search.html", "<p></p>\n");
     await commit();

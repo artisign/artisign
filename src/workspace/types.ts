@@ -27,6 +27,8 @@ export type WorkspaceTestSeam = {
   timeoutMs?: number;
   /** Replaces the 5 s between SIGTERM and SIGKILL. */
   killGraceMs?: number;
+  /** Replaces the clock of the remembered failures of `list_repos {recent}`. */
+  now?: () => number;
 };
 
 export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" | "external_unreadable" | "repo_unreadable" | "worktree_unreadable"; repo?: string };
@@ -52,7 +54,7 @@ export type RepoEntry = {
 
 export type ListReposResult = { workspace_root: string; repos: RepoEntry[]; agents: AgentPresence[]; warnings: WorkspaceWarning[] };
 
-/** What a row's worktree changes against the default branch (ADR-017 §3); counts of 0 are left out. */
+/** What a row's branch changes against the default branch (ADR-017 §3); counts of 0 are left out. */
 export type ChangeSummary = {
   /** At most 3 names: uncommitted ones first (newest first), then by name. */
   screens: string[];
@@ -79,9 +81,12 @@ export type BranchChange = {
   uncommitted: number | null;
   ahead: number | null;
   behind: number | null;
-  /** Projects with changes first; `[]` without a worktree. */
+  /** Projects with changes first; `[]` without a worktree, also when `changed` is filled. */
   projects: WorkspaceProject[];
+  /** `null` is "not known", never "nothing changed"; without a worktree read from commits only. */
   changed: ChangeSummary | null;
+  /** Only with `changed: null`: not computed yet, a later call fills it. */
+  changed_pending?: true;
 };
 
 export type RecentRepo = Pick<RepoEntry, "repo" | "kind" | "name" | "url" | "default_branch" | "last_fetched_at"> & { changed_at: string | null; branch_count: number };

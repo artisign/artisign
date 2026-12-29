@@ -188,7 +188,7 @@ async function openExternal(env: Env, repo: Repo, branch: string, create: boolea
   }
 
   const path = await assertFolderFree(await ensureExternalDir(env, repo.name), basename(target), repo.name);
-  // No hooks: they are written for the human's checkout, and a failing post-checkout would look like a failed call.
+  // Hooks of the hooks folder and core.hooksPath are off: they are written for the human's checkout, and a failing post-checkout would look like a failed call.
   await git(net, [...transportFlags(env), "-c", "core.hooksPath=/dev/null", "worktree", "add", ...(force ? ["--force"] : []), ...args(path)], { cwd: repo.bare });
   // Written by hand: `--track` fails in a bare repository without a fetch refspec of its own.
   if (!create && local === null) {

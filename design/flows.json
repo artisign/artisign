@@ -4458,594 +4458,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "workspace-view-repo-older.back-button",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.nav-recent",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.repo-library-app",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.repo-cafe-website",
-    "event": "tap",
-    "to": "workspace-view-external",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.repo-marketing-site",
-    "event": "tap",
-    "to": "workspace-view-several-projects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.folder-notes-app",
-    "event": "tap",
-    "to": "workspace-view-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.folder-portfolio",
-    "event": "tap",
-    "to": "workspace-view-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.agent-dex",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.agent-coda",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.agent-unnamed",
-    "event": "tap",
-    "to": "workspace-view-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.find-branch",
-    "event": "tap",
-    "to": "workspace-view-repo-search",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.btn-refresh",
-    "event": "tap",
-    "to": "workspace-view-fetching",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.btn-new-branch",
-    "event": "tap",
-    "to": "workspace-branch-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-loan-reminders",
-    "event": "tap",
-    "to": "app-shell-worktree",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-loan-reminders--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-room-booking",
-    "event": "tap",
-    "to": "app-shell-worktree-pushed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-room-booking--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-design-login",
-    "event": "tap",
-    "to": "workspace-view-no-project",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-design-login--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-overdue-fines",
-    "event": "tap",
-    "to": "app-shell-worktree-committed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-overdue-fines--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-search-paging",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-search-paging--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-main",
-    "event": "tap",
-    "to": "app-shell-worktree-default-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-main--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.group-older-toggle",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-renew-loan",
-    "event": "tap",
-    "to": "app-shell-worktree-pushed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-renew-loan--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-card-lost",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-card-lost--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-opening-hours",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-opening-hours--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-sleep-timer",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-sleep-timer--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-queue-position",
-    "event": "tap",
-    "to": "app-shell-worktree-pushed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-queue-position--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-family-account",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-family-account--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-branch-map",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-branch-map--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-list-sharing",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-list-sharing--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-availability",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-availability--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-card-sign-in",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-card-sign-in--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-new-arrivals",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older.branch-new-arrivals--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.back-button",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.nav-recent",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.repo-library-app",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.repo-cafe-website",
-    "event": "tap",
-    "to": "workspace-view-external",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.repo-marketing-site",
-    "event": "tap",
-    "to": "workspace-view-several-projects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.folder-notes-app",
-    "event": "tap",
-    "to": "workspace-view-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.folder-portfolio",
-    "event": "tap",
-    "to": "workspace-view-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.agent-dex",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.agent-coda",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.agent-unnamed",
-    "event": "tap",
-    "to": "workspace-view-folder",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.find-branch",
-    "event": "tap",
-    "to": "workspace-view-repo-search",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.btn-refresh",
-    "event": "tap",
-    "to": "workspace-view-fetching",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.btn-new-branch",
-    "event": "tap",
-    "to": "workspace-branch-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-loan-reminders",
-    "event": "tap",
-    "to": "app-shell-worktree",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-loan-reminders--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-room-booking",
-    "event": "tap",
-    "to": "app-shell-worktree-pushed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-room-booking--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-design-login",
-    "event": "tap",
-    "to": "workspace-view-no-project",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-design-login--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-overdue-fines",
-    "event": "tap",
-    "to": "app-shell-worktree-committed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-overdue-fines--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-search-paging",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-search-paging--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-main",
-    "event": "tap",
-    "to": "app-shell-worktree-default-branch",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-main--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.group-older-toggle",
-    "event": "tap",
-    "to": "workspace-view-repo",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-renew-loan",
-    "event": "tap",
-    "to": "app-shell-worktree-pushed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-renew-loan--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-card-lost",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-card-lost--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-opening-hours",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-opening-hours--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-sleep-timer",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-sleep-timer--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-queue-position",
-    "event": "tap",
-    "to": "app-shell-worktree-pushed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-queue-position--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-family-account",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-family-account--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-branch-map",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-branch-map--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-list-sharing",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-list-sharing--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-availability",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-availability--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-card-sign-in",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-card-sign-in--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-new-arrivals",
-    "event": "tap",
-    "to": "workspace-view-opening",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-view-repo-older-names.branch-new-arrivals--cr-menu",
-    "event": "tap",
-    "to": "workspace-view-row-menu",
-    "to_kind": "screen"
-  },
-  {
     "from": "workspace-view-repo-search.back-button",
     "event": "tap",
     "to": "app-shell",
@@ -14091,6 +13503,594 @@
     "from": "chrome-c-shell-shortcuts.shortcuts-close",
     "event": "tap",
     "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.back-button",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.nav-recent",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.repo-library-app",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.repo-cafe-website",
+    "event": "tap",
+    "to": "workspace-view-external",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-several-projects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.agent-dex",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.agent-coda",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.agent-unnamed",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.find-branch",
+    "event": "tap",
+    "to": "workspace-view-repo-search",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.btn-refresh",
+    "event": "tap",
+    "to": "workspace-view-fetching",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.btn-new-branch",
+    "event": "tap",
+    "to": "workspace-branch-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-loan-reminders",
+    "event": "tap",
+    "to": "app-shell-worktree",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-loan-reminders--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-room-booking",
+    "event": "tap",
+    "to": "app-shell-worktree-pushed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-room-booking--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-design-login",
+    "event": "tap",
+    "to": "workspace-view-no-project",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-design-login--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-overdue-fines",
+    "event": "tap",
+    "to": "app-shell-worktree-committed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-overdue-fines--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-search-paging",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-search-paging--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-main",
+    "event": "tap",
+    "to": "app-shell-worktree-default-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-main--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.group-older-toggle",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-renew-loan",
+    "event": "tap",
+    "to": "app-shell-worktree-pushed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-renew-loan--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-card-lost",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-card-lost--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-opening-hours",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-opening-hours--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-sleep-timer",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-sleep-timer--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-queue-position",
+    "event": "tap",
+    "to": "app-shell-worktree-pushed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-queue-position--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-family-account",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-family-account--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-branch-map",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-branch-map--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-list-sharing",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-list-sharing--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-availability",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-availability--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-card-sign-in",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-card-sign-in--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-new-arrivals",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older.branch-new-arrivals--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.back-button",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.nav-recent",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.repo-library-app",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.repo-cafe-website",
+    "event": "tap",
+    "to": "workspace-view-external",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.repo-marketing-site",
+    "event": "tap",
+    "to": "workspace-view-several-projects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.folder-notes-app",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.folder-portfolio",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.agent-dex",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.agent-coda",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.agent-unnamed",
+    "event": "tap",
+    "to": "workspace-view-folder",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.find-branch",
+    "event": "tap",
+    "to": "workspace-view-repo-search",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.btn-refresh",
+    "event": "tap",
+    "to": "workspace-view-fetching",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.btn-new-branch",
+    "event": "tap",
+    "to": "workspace-branch-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-loan-reminders",
+    "event": "tap",
+    "to": "app-shell-worktree",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-loan-reminders--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-room-booking",
+    "event": "tap",
+    "to": "app-shell-worktree-pushed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-room-booking--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-design-login",
+    "event": "tap",
+    "to": "workspace-view-no-project",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-design-login--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-overdue-fines",
+    "event": "tap",
+    "to": "app-shell-worktree-committed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-overdue-fines--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-search-paging",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-search-paging--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-main",
+    "event": "tap",
+    "to": "app-shell-worktree-default-branch",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-main--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.group-older-toggle",
+    "event": "tap",
+    "to": "workspace-view-repo",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-renew-loan",
+    "event": "tap",
+    "to": "app-shell-worktree-pushed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-renew-loan--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-card-lost",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-card-lost--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-opening-hours",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-opening-hours--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-sleep-timer",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-sleep-timer--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-queue-position",
+    "event": "tap",
+    "to": "app-shell-worktree-pushed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-queue-position--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-family-account",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-family-account--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-branch-map",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-branch-map--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-list-sharing",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-list-sharing--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-availability",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-availability--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-card-sign-in",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-card-sign-in--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-new-arrivals",
+    "event": "tap",
+    "to": "workspace-view-opening",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-view-repo-older-names.branch-new-arrivals--cr-menu",
+    "event": "tap",
+    "to": "workspace-view-row-menu",
     "to_kind": "screen"
   }
 ]

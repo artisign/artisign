@@ -149,6 +149,32 @@
         }
       ],
       "outcome": "The work is in main; there is nothing left to look at in this branch."
+    },
+    {
+      "id": "deleted-on-origin",
+      "title": "The branch was deleted on origin in the meantime",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "branch-room-booking",
+          "property": "gone",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "listed-as-gone",
+          "actor": "system",
+          "action": "Still lists the branch at the time of its last commit, with its changed screens and the state No longer on origin; does not claim that it was merged and offers no commits to push",
+          "target": {
+            "screen": "workspace-view-repo-older",
+            "node": "branch-queue-position"
+          },
+          "note": "Drawn with lib-172-reservation-queue-position."
+        }
+      ],
+      "rejoin": "open-finished",
+      "outcome": "Fin sees that the branch is gone from origin and can still open the local copy with its changed screens."
     }
   ]
 }

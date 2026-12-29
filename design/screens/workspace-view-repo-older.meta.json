@@ -1,5 +1,5 @@
 {
-  "notes": "Older branches expanded (`aria-expanded=true`), last changed first, in the quieter `older` row. The list scrolls inside the card. Most of these branches have no worktree, so the row says **Not opened yet** instead of screen names. This is what ADR-016 allows today. `workspace-view-repo-older-names` shows the same list with names; Christian decides which one is built.",
+  "notes": "Older branches expanded (`aria-expanded=true`), last changed first, in the quieter `older` row. The list scrolls inside the card. Most of these branches have no worktree, so the row says **Not opened yet** instead of screen names. This is what ADR-016 allows today. `workspace-view-repo-older-names` shows the same list with names; Christian decides which one is built.\n\n`lib-172-reservation-queue-position` shows **No longer on origin**: its branch was deleted on origin (`gone: true`, ADR-017). It has a worktree, so its changed screens stay and a click opens it as usual. Neutral, not an error, and never a claim that the branch was merged.",
   "tags": [
     "workspace",
     "chr-1514"

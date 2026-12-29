@@ -719,6 +719,12 @@
           "example": "origin/feature/loan-reminders"
         },
         {
+          "name": "gone",
+          "type": "boolean",
+          "description": "The branch was deleted on origin, as of the last fetch. Does not say whether it was merged",
+          "example": false
+        },
+        {
           "name": "ahead",
           "type": "number",
           "example": 2

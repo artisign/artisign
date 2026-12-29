@@ -100,6 +100,15 @@ describe("reading a repository that does not hold every object (ADR-017 §5)", (
     expect(res.uncommitted).toEqual([{ path: "design/design-system/tokens.json", status: "modified", binary: null, additions: null, deletions: null }]);
   });
 
+  it("treats a worktree whose status needs missing objects like any unreadable repository", async () => {
+    clone("tree:0");
+    git(checkout, "update-ref", "refs/heads/mine", "refs/remotes/origin/work~1");
+    const all = await ws.listRepos({}, ctx);
+    expect(all.repos).toEqual([]);
+    expect(all.warnings).toEqual([expect.objectContaining({ kind: "external_unreadable", repo: checkout })]);
+    expect(await refusal(ws.listRepos({ repo: checkout }, ctx))).toMatchObject({ code: "git_error" });
+  });
+
   it.each(["blob:none", "tree:0"])("opens a branch in a partial clone of the workspace (%s)", async (filter) => {
     const bare = join(fx.root, "library-app", ".bare");
     await mkdir(dirname(bare), { recursive: true });

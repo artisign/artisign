@@ -62,7 +62,7 @@
         "screen": "workspace-view-row-menu",
         "node": "menu-push"
       },
-      "note": "In an opened branch the same action sits below the changed screens (app-shell-worktree-committed, btn-push) and in the branch menu (branch-push)."
+      "note": "In an opened branch the same action sits below the changed screens (app-shell-worktree-committed, btn-push) and in the branch menu (branch-push). For a branch that was deleted on origin all three read Push to origin again… and name no number of commits."
     },
     {
       "id": "check-push",

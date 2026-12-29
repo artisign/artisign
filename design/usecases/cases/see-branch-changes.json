@@ -53,7 +53,7 @@
     {
       "id": "list-changed",
       "actor": "system",
-      "action": "Opens it on the Changed tab: screens, design system, use cases and removed items that differ from main, each marked New or Edited, with the commit and push state below",
+      "action": "Opens it on the Changed tab: screens, design system, use cases and removed items that differ from main, each marked New or Edited, then the number of other changed files, with the commit and push state below",
       "target": {
         "screen": "app-shell-worktree",
         "node": "changed-list"
@@ -68,7 +68,7 @@
           }
         }
       ],
-      "note": "While the comparison runs the tab shows its progress (app-shell-worktree-changes-loading). Drawn with feature/loan-reminders; a changed pattern and a changed use case are drawn in app-shell-worktree-committed."
+      "note": "While the comparison runs the tab shows its progress (app-shell-worktree-changes-loading). Drawn with feature/loan-reminders; a changed pattern is drawn in app-shell-worktree-committed. The line of other files (row-other-files) opens Review code."
     },
     {
       "id": "pick-changed",

@@ -71,7 +71,8 @@
       "target": {
         "screen": "workspace-view-repo",
         "node": "branch-list"
-      }
+      },
+      "note": "A branch with files not committed, commits to push or an agent in it is never collapsed. The default branch stands at the end of the upper group."
     },
     {
       "id": "type-part",

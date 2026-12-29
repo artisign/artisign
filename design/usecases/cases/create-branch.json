@@ -149,7 +149,8 @@
           "target": {
             "screen": "workspace-branch-dialog-exists",
             "node": "branch-open-existing"
-          }
+          },
+          "note": "Taking the offer opens the existing branch like a click on its row (workspace-view-opening when it has no folder yet, see open-branch)."
         }
       ],
       "rejoin": "enter-name"

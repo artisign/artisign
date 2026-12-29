@@ -727,6 +727,7 @@
         {
           "name": "ahead",
           "type": "number",
+          "description": "Commits to push. Empty when it cannot be compared; that never counts as pushed",
           "example": 2
         },
         {
@@ -765,7 +766,8 @@
             "screen_count": 8,
             "components": 1,
             "tokens": 2,
-            "other_files": 4
+            "use_cases": 1,
+            "other_files": 3
           }
         },
         {

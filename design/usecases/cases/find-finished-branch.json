@@ -237,7 +237,7 @@
             "screen": "workspace-view-repo-older",
             "node": "branch-queue-position"
           },
-          "note": "Drawn with lib-172-reservation-queue-position. The row menu still offers the push, as Push to origin again…"
+          "note": "Drawn with lib-172-reservation-queue-position. The row menu still offers the push, as Push to origin again…; the opened branch says No longer on origin below its changed screens and offers the same push there and in the branch menu."
         }
       ],
       "rejoin": "open-finished",

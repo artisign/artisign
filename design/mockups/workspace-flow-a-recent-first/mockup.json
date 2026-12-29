@@ -1,0 +1,30 @@
+{
+  "variants": [
+    {
+      "id": "1-project-open",
+      "title": "1 Project open",
+      "description": "Start: the marketing site is open. The project button leads straight to the workspace."
+    },
+    {
+      "id": "2-workspace",
+      "title": "2 Workspace, one click later",
+      "description": "All projects on the left, the branches changed last across all of them on the right. One click on a row opens the branch."
+    },
+    {
+      "id": "3-workspace-60-branches",
+      "title": "3 One repository with 60 branches",
+      "description": "library-app picked on the left. The five branches with recent work stay on top, the other 55 are one compact list below."
+    },
+    {
+      "id": "4-branch-open",
+      "title": "4 Branch open, list shows what changed",
+      "description": "The branch opens in the Screens view with the list narrowed to what changed in it. The first changed screen is on the canvas."
+    }
+  ],
+  "tags": [
+    "chr-1514",
+    "workspace"
+  ],
+  "title": "Workspace flow A: recent changes first",
+  "description": "The project button opens a full workspace view that leads with the branches changed last, across all repositories. One click on a row opens the branch with its list narrowed to what changed."
+}

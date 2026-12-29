@@ -1,0 +1,25 @@
+{
+  "variants": [
+    {
+      "id": "1-project-open",
+      "title": "1 Project open",
+      "description": "Start: project and branch are one button in the top bar, because both open the same layer."
+    },
+    {
+      "id": "2-layer",
+      "title": "2 Workspace layer over the project",
+      "description": "The layer lists every project with its recent branches. The highlighted branch shows its changed screens before you open it."
+    },
+    {
+      "id": "3-branch-open",
+      "title": "3 Branch open on the Board, changes lit",
+      "description": "The branch opens on the Board. Changed screens stand out at full strength, everything else steps back."
+    }
+  ],
+  "tags": [
+    "chr-1514",
+    "workspace"
+  ],
+  "title": "Workspace flow B: layer with a peek",
+  "description": "Project and branch are one button. It opens a layer over the current project that previews a branch's changed screens before you open it. The branch opens on the Board with its changes lit."
+}

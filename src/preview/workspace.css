@@ -250,7 +250,21 @@
 }
 
 .ws-sub .icon {
+  flex: none;
   font-size: var(--size-icon-xs);
+}
+
+/* One line that never reaches into the next column: the two texts give way and are cut. */
+.ws-sub-source,
+.ws-presence {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The presence text gives way first, the repository name stays readable. */
+.ws-presence {
+  flex-shrink: 1000;
 }
 
 .ws-name {

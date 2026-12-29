@@ -68,7 +68,7 @@ export function rowEl(model, on) {
       "span",
       { class: "ws-sub" },
       icon(type === "folder" ? "folder" : repo?.kind === "external" ? "source" : "folder_open"),
-      h("span", null, marked(source, type === "folder" ? undefined : query)),
+      h("span", { class: "ws-sub-source" }, marked(source, type === "folder" ? undefined : query)),
       presence ? [createAvatar({ initial: agents[0].initial, slot: agents[0].slot, variant: agents[0].variant }), h("span", { class: "ws-presence" }, timed ? `${presence}, last change ${time === "Just now" ? "just now" : time}` : presence)] : null,
       time && !timed ? h("span", { class: "ws-sub-time", "aria-hidden": "true" }, time) : null,
     );

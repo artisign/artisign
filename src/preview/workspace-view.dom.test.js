@@ -1038,3 +1038,186 @@ describe("review: nothing is requested once hidden", () => {
     expect(callsOf("list_repos").length).toBe(before);
   });
 });
+
+// ---- review round 2 (PR #349) ------------------------------------------------
+
+/** Holds `list_repos` answers back until released; `calls` counts what went out. */
+const holdLists = () => {
+  const list = daemon.handlers.list_repos;
+  const held = [];
+  daemon.handlers.list_repos = async (input) => {
+    await new Promise((r) => held.push(r));
+    return list(input);
+  };
+  return {
+    held,
+    release: () => held.splice(0).forEach((r) => r()),
+    restore: () => {
+      daemon.handlers.list_repos = list;
+      held.splice(0).forEach((r) => r());
+    },
+  };
+};
+
+describe("review 2: requests", () => {
+  it("1: a restored focus does not scroll", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    const spy = vi.spyOn(HTMLElement.prototype, "focus");
+    const scroller = $(".ws-main-scroll");
+    scroller.scrollTop = 120;
+    daemon.lib.branches[1].changed = { screens: ["sign-in"], screen_count: 1 };
+    await vi.advanceTimersByTimeAsync(10_100);
+    expect(spy.mock.calls.length).toBeGreaterThan(0);
+    for (const [options] of spy.mock.calls) expect(options).toEqual({ preventScroll: true });
+    expect(scroller.scrollTop).toBe(120);
+  });
+
+  it("2: an open menu does not make pending names poll without a pause", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches[1].changed = null;
+    daemon.lib.branches[1].changed_pending = true;
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    openMenu("feature/loan");
+    daemon.lib.branches[1].changed_pending = false;
+    await vi.advanceTimersByTimeAsync(500);
+    const before = callsOf("list_repos").length;
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+
+  it("3: pending names of a selected repository are asked for after a short pause", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    daemon.lib.branches.push(branch("new/pending", { changed: null, changed_pending: true }));
+    $("#ws-repo-library-app").click();
+    await vi.advanceTimersByTimeAsync(10);
+    const before = callsOf("list_repos").length;
+    await vi.advanceTimersByTimeAsync(500);
+    expect(callsOf("list_repos").length).toBeGreaterThan(before);
+  });
+
+  it("4: a queued read is not sent after closing", async () => {
+    await show();
+    const lists = holdLists();
+    void view.resync();
+    await flush();
+    $("#ws-repo-library-app").click();
+    await flush();
+    view.hide();
+    const before = callsOf("list_repos").length;
+    lists.release();
+    await flush();
+    lists.release();
+    await flush();
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+
+  it("4: nothing is sent from the queue while the tab is hidden", async () => {
+    await show();
+    const lists = holdLists();
+    void view.resync();
+    await flush();
+    $("#ws-repo-library-app").click();
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+    const before = callsOf("list_repos").length;
+    lists.release();
+    await flush();
+    lists.release();
+    await flush();
+    delete document.visibilityState;
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+});
+
+describe("review 2: a refresh keeps what was typed", () => {
+  it("7: the folder name, the selection and the focus survive a move to another group", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches[2].age = 30 * 60 * 60_000;
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    row("design/login").querySelector(".ws-name").click();
+    const field = $("#ws-create-dir");
+    field.value = "my-folder";
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+    field.setSelectionRange(2, 5);
+    field.dispatchEvent(new Event("select", { bubbles: true }));
+    daemon.lib.branches[2].age = 1000;
+    await vi.advanceTimersByTimeAsync(10_100);
+    const moved = $("#ws-create-dir");
+    expect(moved.value).toBe("my-folder");
+    expect(document.activeElement).toBe(moved);
+    expect([moved.selectionStart, moved.selectionEnd]).toEqual([2, 5]);
+  });
+});
+
+describe("review 2: every answer belongs to its click", () => {
+  const unreachable = () => Promise.reject(new TypeError("Failed to fetch"));
+
+  it("5: a project that cannot be reached says so", async () => {
+    mount({ extra: { openProject: unreachable } });
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    await flush();
+    expect($(".ws-tray").textContent).toContain("Could not reach artisign. Try again.");
+  });
+
+  it("5: Create project says so and can be pressed again", async () => {
+    mount({ extra: { initProject: unreachable } });
+    await show();
+    row("design/login").querySelector(".ws-name").click();
+    byText(".ws-create button", "Create project").click();
+    await flush();
+    expect($(".ws-tray-error").textContent).toBe("Could not reach artisign. Try again.");
+    expect(byText(".ws-create button", "Create project").disabled).toBe(false);
+  });
+
+  it("6: a late failure of an earlier click leaves the later tray alone and is still shown", async () => {
+    let release;
+    daemon.handlers.open_branch = async () => {
+      await new Promise((r) => (release = r));
+      return new Response(JSON.stringify({ code: "conflict", reason: "folder_exists", message: "in the way" }), { status: 409 });
+    };
+    await show();
+    row("fix/search").querySelector(".ws-name").click();
+    await flush();
+    row("design/login").querySelector(".ws-name").click();
+    const field = $("#ws-create-dir");
+    field.value = "typed";
+    release();
+    await flush();
+    expect($("#ws-create-dir").value).toBe("typed");
+    expect($("#ws-notices").textContent).toContain("fix/search could not be opened");
+    byText("#ws-notices button", "Dismiss").click();
+    expect($("#ws-notices").textContent).not.toContain("could not be opened");
+  });
+});
+
+describe("review 2: unknown is not empty", () => {
+  it("9: no 'Nothing changed' while a repository cannot be read", async () => {
+    mount({ repos: [{ ...libraryApp(), broken: "fatal: bad object" }] });
+    await show();
+    expect($("#ws-notices").textContent).toContain("can't be read");
+    expect($("#ws-content").textContent).not.toContain("Nothing changed");
+  });
+});
+
+describe("review 2: state changes", () => {
+  it("leaving Review code asks for names that are still pending", async () => {
+    vi.useFakeTimers();
+    daemon.lib.branches[1].changed = null;
+    daemon.lib.branches[1].changed_pending = true;
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await vi.advanceTimersByTimeAsync(2000);
+    const before = callsOf("list_repos").length;
+    $("#ws-changes-back").click();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(callsOf("list_repos").length).toBeGreaterThan(before);
+  });
+});

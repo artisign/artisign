@@ -108,7 +108,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
     }
     const focused = document.activeElement instanceof HTMLElement && listEl.contains(document.activeElement) ? document.activeElement.id : "";
     reconcile(listEl, items);
-    if (focused && document.activeElement?.id !== focused) /** @type {HTMLElement | undefined} */ ([...listEl.querySelectorAll(".ws-repo-row")].find((r) => r.id === focused))?.focus();
+    if (focused && document.activeElement?.id !== focused) /** @type {HTMLElement | undefined} */ ([...listEl.querySelectorAll(".ws-repo-row")].find((r) => r.id === focused))?.focus({ preventScroll: true });
     const rows = /** @type {HTMLElement[]} */ ([...listEl.querySelectorAll(".ws-repo-row")]);
     setRovingTabindex(rows, rows.find((r) => r.getAttribute("aria-selected") === "true") ?? rows[0]);
   }
@@ -125,7 +125,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
     agentSig = sig;
     const focused = document.activeElement instanceof HTMLElement && agentListEl.contains(document.activeElement) ? document.activeElement.closest("[data-agent]")?.getAttribute("data-agent") : null;
     fill(agentListEl, agents.map((a) => agentRow(a, agents, { now, names, onPick: target(a) })));
-    if (focused) /** @type {HTMLElement | undefined} */ ([...agentListEl.querySelectorAll("[data-agent]")].find((el) => el.getAttribute("data-agent") === focused))?.focus();
+    if (focused) /** @type {HTMLElement | undefined} */ ([...agentListEl.querySelectorAll("[data-agent]")].find((el) => el.getAttribute("data-agent") === focused))?.focus({ preventScroll: true });
   }
 
   return { renderList, renderAgents };

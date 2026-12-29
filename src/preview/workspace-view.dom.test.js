@@ -18,8 +18,9 @@ vi.mock("./workspace-list.js", async (original) => {
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
 const $ = (sel) => document.querySelector(sel);
 const $$ = (sel) => [...document.querySelectorAll(sel)];
+// The whole file runs on fake timers: no timer of a view can fire because the machine was slow.
 const flush = async () => {
-  for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
+  for (let i = 0; i < 30; i++) await vi.advanceTimersByTimeAsync(1);
 };
 const byText = (sel, text) => $$(sel).find((el) => el.textContent.includes(text));
 const DAY = 24 * 60 * 60_000;
@@ -34,6 +35,8 @@ let addFolderClicks;
 let newProjectDirs;
 
 function mount({ extra = {}, ...options } = {}) {
+  // A view left shown keeps asking: it would call into the daemon of this test, or of a later one.
+  view?.hide();
   document.body.innerHTML = bodyHtml;
   installDialogStubs();
   daemon = fakeDaemon(options);
@@ -64,7 +67,10 @@ function mount({ extra = {}, ...options } = {}) {
   });
 }
 
-beforeEach(() => mount());
+beforeEach(() => {
+  vi.useFakeTimers({ now: new Date(2026, 5, 15, 12) });
+  mount();
+});
 afterEach(() => {
   view.hide();
   vi.useRealTimers();
@@ -155,7 +161,7 @@ describe("use case open-last-changed-branch", () => {
     };
     row("fix/search").querySelector(".ws-name").click();
     expect(row("fix/search").textContent).not.toContain("Opening");
-    await new Promise((r) => setTimeout(r, 350));
+    await vi.advanceTimersByTimeAsync(350);
     expect(row("fix/search").querySelector("[role=status]").textContent).toContain("Opening, creating its folder");
     expect(document.body.textContent).not.toContain("%2F");
     release();
@@ -532,7 +538,6 @@ describe("staying current (ADR-017 §6)", () => {
   const writes = () => daemon.calls.filter((c) => c.name === "list_repos").length;
 
   it("asks again 10 s after the answer, not while hidden", async () => {
-    vi.useFakeTimers();
     view.show();
     await vi.advanceTimersByTimeAsync(10);
     expect(writes()).toBe(1);
@@ -544,7 +549,6 @@ describe("staying current (ADR-017 §6)", () => {
   });
 
   it("shows a change made while it is open without a manual refresh, keeping the focus on the row", async () => {
-    vi.useFakeTimers();
     view.show();
     await vi.advanceTimersByTimeAsync(10);
     row("feature/loan").querySelector(".ws-name").focus();
@@ -564,7 +568,6 @@ describe("staying current (ADR-017 §6)", () => {
   });
 
   it("fills in pending names without moving rows", async () => {
-    vi.useFakeTimers();
     Object.assign(daemon.lib.branches[3], { changed: null, changed_pending: true });
     view.show();
     await vi.advanceTimersByTimeAsync(10);
@@ -739,7 +742,7 @@ describe("review: opening and creating", () => {
       return list(input);
     };
     await submit($("#ws-branch-dialog"), "Create branch", "design/empty");
-    await new Promise((r) => setTimeout(r, 1500));
+    await vi.advanceTimersByTimeAsync(1500);
     expect(row("design/empty")).toBeTruthy();
     expect($(".ws-tray").textContent).toContain("No artisign project in this branch yet");
     expect(document.activeElement).toBe($("#ws-create-dir"));
@@ -766,7 +769,6 @@ describe("review: keyboard, focus, menu", () => {
   });
 
   it("12: a row leaving a group keeps the focus on a later row and in the folder field", async () => {
-    vi.useFakeTimers();
     daemon.lib.branches[0].age = 3 * DAY;
     view.show();
     await vi.advanceTimersByTimeAsync(10);
@@ -794,7 +796,6 @@ describe("review: keyboard, focus, menu", () => {
   });
 
   it("14: rows are not rebuilt under an open menu; they are when it closes", async () => {
-    vi.useFakeTimers();
     view.show();
     await vi.advanceTimersByTimeAsync(10);
     openMenu("feature/loan");
@@ -894,7 +895,6 @@ describe("review: the tray of several projects", () => {
 
 describe("review: pending names, texts, states", () => {
   it("18: expanding Older or searching asks for pending names at once", async () => {
-    vi.useFakeTimers();
     daemon.lib.branches.push(branch("old/one", { age: 40 * DAY, changed: null, changed_pending: true }));
     view.show();
     await vi.advanceTimersByTimeAsync(10);
@@ -1067,7 +1067,6 @@ const holdLists = () => {
 
 describe("review 2: requests", () => {
   it("1: a restored focus does not scroll", async () => {
-    vi.useFakeTimers();
     view.show();
     await vi.advanceTimersByTimeAsync(10);
     const spy = vi.spyOn(HTMLElement.prototype, "focus");
@@ -1081,7 +1080,6 @@ describe("review 2: requests", () => {
   });
 
   it("2: an open menu does not make pending names poll without a pause", async () => {
-    vi.useFakeTimers();
     daemon.lib.branches[1].changed = null;
     daemon.lib.branches[1].changed_pending = true;
     view.show();
@@ -1095,7 +1093,6 @@ describe("review 2: requests", () => {
   });
 
   it("3: pending names of a selected repository are asked for after a short pause", async () => {
-    vi.useFakeTimers();
     view.show();
     await vi.advanceTimersByTimeAsync(10);
     daemon.lib.branches.push(branch("new/pending", { changed: null, changed_pending: true }));
@@ -1141,7 +1138,6 @@ describe("review 2: requests", () => {
 
 describe("review 2: a refresh keeps what was typed", () => {
   it("7: the folder name, the selection and the focus survive a move to another group", async () => {
-    vi.useFakeTimers();
     daemon.lib.branches[2].age = 30 * 60 * 60_000;
     view.show();
     await vi.advanceTimersByTimeAsync(10);
@@ -1213,7 +1209,6 @@ describe("review 2: unknown is not empty", () => {
 
 describe("review 2: state changes", () => {
   it("leaving Review code asks for names that are still pending", async () => {
-    vi.useFakeTimers();
     daemon.lib.branches[1].changed = null;
     daemon.lib.branches[1].changed_pending = true;
     view.show();
@@ -1468,7 +1463,6 @@ describe("review 3: the search is read once (ADR-017 §6)", () => {
   const searches = () => callsOf("list_repos").filter((c) => !c.repo && c.recent === 5000).length;
 
   it("stays at one call over several rounds, and the hits still follow the overview", async () => {
-    vi.useFakeTimers();
     view.show();
     await vi.advanceTimersByTimeAsync(10);
     $("#ws-search").value = "feature/loan";

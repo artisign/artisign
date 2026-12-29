@@ -3,17 +3,21 @@
  * `for-each-ref`, one `log` of the commits not on the default branch (`ahead` is computed from it in memory) and
  * the origin URL; `status` once per worktree. Independent of the response shape.
  */
-import { stat } from "node:fs/promises";
-import { join } from "node:path";
+import { readFile, stat } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { ToolError } from "../tools/types.js";
 import { defaultBranch, exists, git, gitRaw, listWorktrees, redactedUrl, type Env, type Repo } from "./core.js";
 
 const LOCAL = "refs/heads/";
 const REMOTE = "refs/remotes/origin/";
 
+/** An `initializing` lock older than this was left by a killed `git worktree add`. */
+const INITIALIZING_MAX_AGE_MS = 10 * 60_000;
+
 export type Counts = { ahead: number; behind: number | null };
 
 export type RepoSnapshot = {
-  /** Worktrees with a branch whose folder exists; one git is still creating is left out. */
+  /** Worktrees with a branch whose folder exists; one git is still creating (locked `initializing` for under 10 minutes) is left out. */
   worktrees: { branch: string; path: string }[];
   /** Branch name to tip commit: `refs/heads` and `refs/remotes/origin`. */
   locals: Map<string, string>;
@@ -70,6 +74,14 @@ function reachable(graph: Map<string, string[]>, tips: Iterable<string>, stop: S
   return seen;
 }
 
+/** Whether git is still filling the worktree. Without a readable lock file its age is unknown and it counts as young. */
+async function stillCreating(worktree: string): Promise<boolean> {
+  const link = await readFile(join(worktree, ".git"), "utf-8").catch(() => "");
+  const gitDir = link.startsWith("gitdir: ") ? resolve(worktree, link.slice("gitdir: ".length).trim()) : null;
+  const lock = gitDir === null ? null : await stat(join(gitDir, "locked")).catch(() => null);
+  return lock === null || Date.now() - lock.mtimeMs < INITIALIZING_MAX_AGE_MS;
+}
+
 export async function readRepo(env: Env, repo: Repo): Promise<RepoSnapshot> {
   const [listed, refs, url, fetchedAt] = await Promise.all([
     listWorktrees(env, repo.bare),
@@ -83,15 +95,21 @@ export async function readRepo(env: Env, repo: Repo): Promise<RepoSnapshot> {
 
   const worktrees: RepoSnapshot["worktrees"] = [];
   for (const wt of listed) {
-    if (wt.branch !== null && !wt.initializing && (await exists(wt.path))) worktrees.push({ branch: wt.branch, path: wt.path });
+    if (wt.branch === null || !(await exists(wt.path))) continue;
+    if (wt.initializing && (await stillCreating(wt.path))) continue;
+    worktrees.push({ branch: wt.branch, path: wt.path });
   }
 
-  // Read once, on the first count; without the default branch on origin every branch is counted by git.
+  // Read once, on the first count; without the default branch on origin, or when the log fails, git counts every branch.
   let offOrigin: Promise<{ graph: Map<string, string[]>; onOrigin: Set<string> } | null> | undefined;
   const readOffOrigin = async (): Promise<{ graph: Map<string, string[]>; onOrigin: Set<string> } | null> => {
     if (head === null || !remotes.has(head)) return null;
-    const graph = await readGraph(env, repo.bare, head);
-    return { graph, onOrigin: reachable(graph, remotes.values()) };
+    // One branch pointing to a missing commit fails the log of all of them; the others can still be counted.
+    const graph = await readGraph(env, repo.bare, head).catch((err: unknown) => {
+      if (err instanceof ToolError && err.reason !== "timeout") return null;
+      throw err;
+    });
+    return graph && { graph, onOrigin: reachable(graph, remotes.values()) };
   };
 
   const count = async (branch: string): Promise<Counts> => {

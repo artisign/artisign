@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Workspace, WorkspaceCallContext } from "./index.js";
 import { isReadCommand, settleAll, withReadSlot } from "./limit.js";
@@ -111,6 +111,18 @@ describe("the list_repos reader (ADR-017 §5)", () => {
     await expectPreviousCounts();
   });
 
+  it("lists every repository when one has a local branch pointing to a missing commit", async () => {
+    const second = await createRemote(fx, "cafe-finder");
+    await ws.cloneRepo({ url: second.url });
+    await commit(folder("main"), "local-work");
+    await writeFile(join(bare, "refs", "heads", "broken"), `${"1".repeat(40)}\n`);
+
+    const res = await ws.listRepos({});
+    expect(res.repos.map((r) => r.repo)).toEqual(["cafe-finder", "library-app"]);
+    expect(res.repos[1]!.worktrees).toEqual([expect.objectContaining({ branch: "main", ahead: 1, behind: 0 })]);
+    expect(res.warnings).toEqual([]);
+  });
+
   it("counts files in changes: a new folder with 5 files counts 5, a rename 1", async () => {
     const main = folder("main");
     await mkdir(join(main, "new-folder"));
@@ -127,12 +139,43 @@ describe("the list_repos reader (ADR-017 §5)", () => {
     const [repo] = (await ws.listRepos({ repo: "library-app" })).repos;
     expect(repo!.worktrees.map((w) => w.branch)).toEqual(["main"]);
     expect(repo!.branches!.find((b) => b.branch === "half")).toMatchObject({ worktree: null });
+    // A killed `worktree add` leaves the lock behind: after 10 minutes the worktree is listed again.
+    const age = async (minutes: number): Promise<void> => {
+      const at = new Date(Date.now() - minutes * 60_000);
+      await utimes(join(bare, "worktrees", "half", "locked"), at, at);
+    };
+    const listed = async (): Promise<string[]> => (await ws.listRepos({})).repos[0]!.worktrees.map((w) => w.branch);
+    await age(9);
+    expect(await listed()).toEqual(["main"]);
+    await age(11);
+    expect(await listed()).toEqual(["half", "main"]);
+
     git(bare, "worktree", "unlock", folder("half"));
     git(bare, "worktree", "lock", "--reason", "kept", folder("half"));
     expect((await ws.listRepos({})).repos[0]!.worktrees.map((w) => w.branch)).toEqual(["half", "main"]);
   });
 
   describe.skipIf(WINDOWS)("git calls", () => {
+    it("puts every git call of get_branch_diff {compare} through the read limiter", async () => {
+      const main = folder("main");
+      await mkdir(join(main, "design", "design-system"), { recursive: true });
+      await writeFile(join(main, "design", "artisign.json"), "{}\n");
+      await writeFile(join(main, "design", "design-system", "tokens.json"), `{"color":{"ink":"#000"}}\n`);
+      await commit(main, "design/notes.txt");
+      git(main, "push", "-q", "origin", "main");
+      await writeFile(join(main, "design", "design-system", "tokens.json"), `{"color":{"ink":"#111"}}\n`);
+      await writeFile(join(main, "new.txt"), "x");
+
+      const log = join(fx.scripts, "compare.log");
+      const spied = await newWorkspace({ gitBinary: await fakeGit(fx, "compare", "*", `printf '%s\\n' "$*" >> '${log}'`) });
+      for (const path of [undefined, "new.txt", "design/design-system/tokens.json"]) {
+        await spied.compareBranch({ repo: "library-app", branch: "main", ...(path ? { path } : {}) });
+      }
+      const calls = (await readFile(log, "utf-8")).split("\n").filter(Boolean);
+      expect(calls.some((c) => c.includes(" cat-file "))).toBe(true);
+      expect(calls.filter((c) => !isReadCommand(c.split(" ")))).toEqual([]);
+    });
+
     /** 20 worktrees and 40 local branches; 3 of the branches differ from their origin branch. */
     async function large(): Promise<void> {
       for (let i = 1; i < 20; i++) addWorktree(`wt-${i}`, "main");

@@ -19,6 +19,18 @@ import { detectExternals, externalName } from "./locate.js";
 import { countChanges, readRepo } from "./reader.js";
 import type { BranchEntry, ListReposResult, RepoEntry, WorkspaceCallContext, WorkspaceWarning, WorktreeSummary } from "./types.js";
 
+/** `fetch: true` of a listing: a failed fetch is a warning and the last known state is listed. */
+export async function fetchForListing(env: Env, repo: Repo, warnings: WorkspaceWarning[]): Promise<void> {
+  await assertOriginSupported(env, repo);
+  try {
+    await fetchRemote(env, repo.bare, false, repo.external);
+  } catch (err) {
+    const failure = toToolError(err);
+    if (!(failure instanceof ToolError) || failure.code !== "git_error") throw failure;
+    warnings.push({ kind: "fetch_failed", message: failure.message });
+  }
+}
+
 /** One repository's entry; with `detail` (the single-repository form) it carries projects and every branch. */
 async function entryFor(env: Env, repo: Repo, detail?: { ctx?: WorkspaceCallContext; openRoots: Set<string> }): Promise<RepoEntry> {
   const snapshot = await readRepo(env, repo);
@@ -56,16 +68,7 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
   if (input.repo !== undefined) {
     const repo = await resolveRepo(env, input.repo, ctx);
     const entry = await serialise(repo.key, async () => {
-      if (input.fetch === true) {
-        await assertOriginSupported(env, repo);
-        try {
-          await fetchRemote(env, repo.bare, false, repo.external);
-        } catch (err) {
-          const failure = toToolError(err);
-          if (!(failure instanceof ToolError) || failure.code !== "git_error") throw failure;
-          warnings.push({ kind: "fetch_failed", message: failure.message });
-        }
-      }
+      if (input.fetch === true) await fetchForListing(env, repo, warnings);
       return entryFor(env, repo, { ctx, openRoots: await openProjectRoots(ctx) });
     });
     return { workspace_root: env.root.path, repos: [entry], agents: ctx?.listAgents?.() ?? [], warnings };

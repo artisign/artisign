@@ -25,6 +25,8 @@ export type RepoSnapshot = {
   /** Branch name to tip commit: `refs/heads` and `refs/remotes/origin`. */
   locals: Map<string, string>;
   remotes: Map<string, string>;
+  /** Local branch to its configured upstream ref, only for branches that have one. */
+  upstreams: Map<string, string>;
   defaultBranch: string | null;
   url: string | null;
   /** The mtime of `FETCH_HEAD`, `null` if the repository was never fetched. */
@@ -33,12 +35,19 @@ export type RepoSnapshot = {
   counts: (branch: string) => Promise<Counts>;
   /** The same, with `null` instead of a git error (a damaged branch); a timeout still throws. */
   readableCounts: (branch: string) => Promise<ReadableCounts>;
+  /** The commits off the default branch; `null` when it is unknown or the log fails. Read once. */
+  graph: () => Promise<Graph | null>;
+  /** The author date (seconds) of a tip commit, `null` when git cannot read it. Only with `dates`. */
+  tipDate: (commit: string) => Promise<number | null>;
 };
+
+export type Commit = { at: number; parents: string[] };
+export type Graph = Map<string, Commit>;
 
 /** A git call that failed, as opposed to one that ran out of time. */
 const isGitError = (err: unknown): boolean => err instanceof ToolError && err.reason !== "timeout";
 
-async function nullOnGitError<T>(read: Promise<T>): Promise<T | null> {
+export async function nullOnGitError<T>(read: Promise<T>): Promise<T | null> {
   return read.catch((err: unknown) => {
     if (isGitError(err)) return null;
     throw err;
@@ -60,38 +69,55 @@ async function lastFetchedAt(gitDir: string): Promise<string | null> {
   return info ? info.mtime.toISOString() : null;
 }
 
-async function readRefs(env: Env, bare: string): Promise<{ locals: Map<string, string>; remotes: Map<string, string>; head: string | null }> {
-  const out = await git(env, ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "refs/heads", "refs/remotes/origin"], { cwd: bare });
-  const locals = new Map<string, string>();
-  const remotes = new Map<string, string>();
-  let head: string | null = null;
+type Refs = { locals: Map<string, string>; remotes: Map<string, string>; upstreams: Map<string, string>; dates: Map<string, number>; head: string | null };
+
+async function readRefs(env: Env, bare: string, dated: boolean): Promise<Refs> {
+  const format = `%(refname)%00%(objectname)%00%(symref)%00%(upstream)${dated ? "%00%(authordate:unix)" : ""}`;
+  const out = await git(env, ["for-each-ref", `--format=${format}`, "refs/heads", "refs/remotes/origin"], { cwd: bare });
+  const refs: Refs = { locals: new Map(), remotes: new Map(), upstreams: new Map(), dates: new Map(), head: null };
   for (const line of out.split("\n")) {
-    const [ref = "", commit = "", symref = ""] = line.split("\0");
-    if (ref === `${REMOTE}HEAD`) head = symref.startsWith(REMOTE) ? symref.slice(REMOTE.length) : null;
-    else if (ref.startsWith(LOCAL)) locals.set(ref.slice(LOCAL.length), commit);
-    else if (ref.startsWith(REMOTE)) remotes.set(ref.slice(REMOTE.length), commit);
+    const [ref = "", commit = "", symref = "", upstream = "", date = ""] = line.split("\0");
+    if (date !== "") refs.dates.set(commit, Number(date));
+    if (ref === `${REMOTE}HEAD`) refs.head = symref.startsWith(REMOTE) ? symref.slice(REMOTE.length) : null;
+    else if (ref.startsWith(LOCAL)) {
+      refs.locals.set(ref.slice(LOCAL.length), commit);
+      if (upstream !== "") refs.upstreams.set(ref.slice(LOCAL.length), upstream);
+    } else if (ref.startsWith(REMOTE)) refs.remotes.set(ref.slice(REMOTE.length), commit);
   }
-  return { locals, remotes, head };
+  return refs;
 }
 
-/** The commits not on the default branch, each with its parents. */
-async function readGraph(env: Env, bare: string, fallback: string): Promise<Map<string, string[]>> {
-  const out = await git(env, ["log", "--no-show-signature", "--format=%H %P", "--branches", "--remotes=origin", "--not", `${REMOTE}${fallback}`, "--"], { cwd: bare });
-  const graph = new Map<string, string[]>();
+/**
+ * The refs with the author date of every tip. git reads the commits for the dates and fails on one that is missing;
+ * then the refs are read without them. A damaged ref under `refs/remotes/origin/` fails the repository (ADR-017 §5).
+ */
+async function readDatedRefs(env: Env, bare: string): Promise<Refs> {
+  const dated = await nullOnGitError(readRefs(env, bare, true));
+  if (dated) return dated;
+  const refs = await readRefs(env, bare, false);
+  // Without a matching ref `log` would fall back to HEAD.
+  if (refs.remotes.size > 0) await git(env, ["log", "--no-walk", "--no-show-signature", "--format=%H", "--remotes=origin", "--"], { cwd: bare });
+  return refs;
+}
+
+/** The commits not on the default branch, each with its author date and parents. */
+async function readGraph(env: Env, bare: string, fallback: string): Promise<Graph> {
+  const out = await git(env, ["log", "--no-show-signature", "--format=%H %at %P", "--branches", "--remotes=origin", "--not", `${REMOTE}${fallback}`, "--"], { cwd: bare });
+  const graph: Graph = new Map();
   for (const line of out.split("\n").filter(Boolean)) {
-    const [commit = "", ...parents] = line.split(" ").filter(Boolean);
-    graph.set(commit, parents);
+    const [commit = "", at = "", ...parents] = line.split(" ").filter(Boolean);
+    graph.set(commit, { at: Number(at), parents });
   }
   return graph;
 }
 
 /** The commits of `graph` reachable from `tips`, not walking into `stop`. A commit outside the graph is on the default branch. */
-function reachable(graph: Map<string, string[]>, tips: Iterable<string>, stop: Set<string> = new Set()): Set<string> {
+export function reachable(graph: Graph, tips: Iterable<string>, stop: Set<string> = new Set()): Set<string> {
   const seen = new Set<string>();
   const next = [...tips];
   while (next.length > 0) {
     const commit = next.pop()!;
-    const parents = graph.get(commit);
+    const parents = graph.get(commit)?.parents;
     if (parents === undefined || seen.has(commit) || stop.has(commit)) continue;
     seen.add(commit);
     next.push(...parents);
@@ -107,14 +133,15 @@ async function stillCreating(worktree: string): Promise<boolean> {
   return lock === null || Date.now() - lock.mtimeMs < INITIALIZING_MAX_AGE_MS;
 }
 
-export async function readRepo(env: Env, repo: Repo): Promise<RepoSnapshot> {
+/** With `dates` the tips carry their author date, at the price of reading each tip commit. */
+export async function readRepo(env: Env, repo: Repo, options: { dates?: boolean } = {}): Promise<RepoSnapshot> {
   const [listed, refs, url, fetchedAt] = await Promise.all([
     listWorktrees(env, repo.bare),
-    readRefs(env, repo.bare),
+    options.dates ? readDatedRefs(env, repo.bare) : readRefs(env, repo.bare, false),
     redactedUrl(env, repo.bare),
     lastFetchedAt(repo.gitDir),
   ]);
-  const { locals, remotes } = refs;
+  const { locals, remotes, upstreams } = refs;
   // for-each-ref skips a dangling origin/HEAD; git still names the default branch then.
   const head = refs.head ?? (await defaultBranch(env, repo.bare));
 
@@ -126,8 +153,8 @@ export async function readRepo(env: Env, repo: Repo): Promise<RepoSnapshot> {
   }
 
   // Read once, on the first count; without the default branch on origin, or when the log fails, git counts every branch.
-  let offOrigin: Promise<{ graph: Map<string, string[]>; onOrigin: Set<string> } | null> | undefined;
-  const readOffOrigin = async (): Promise<{ graph: Map<string, string[]>; onOrigin: Set<string> } | null> => {
+  let offOrigin: Promise<{ graph: Graph; onOrigin: Set<string> } | null> | undefined;
+  const readOffOrigin = async (): Promise<{ graph: Graph; onOrigin: Set<string> } | null> => {
     if (head === null || !remotes.has(head)) return null;
     // One branch pointing to a missing commit fails the log of all of them; the others can still be counted.
     const graph = await nullOnGitError(readGraph(env, repo.bare, head));
@@ -154,20 +181,36 @@ export async function readRepo(env: Env, repo: Repo): Promise<RepoSnapshot> {
     return { ahead: a!, behind: b! };
   };
 
-  return { worktrees, locals, remotes, defaultBranch: head, url, lastFetchedAt: fetchedAt, counts, readableCounts };
+  const graph = async (): Promise<Graph | null> => (await (offOrigin ??= readOffOrigin()))?.graph ?? null;
+  const tipDate = async (commit: string): Promise<number | null> => {
+    const known = refs.dates.get(commit);
+    if (known !== undefined) return known;
+    const read = await nullOnGitError(git(env, ["log", "-1", "--no-show-signature", "--format=%at", commit, "--"], { cwd: repo.bare }));
+    return read ? Number(read) : null;
+  };
+
+  return { worktrees, locals, remotes, upstreams, graph, tipDate, defaultBranch: head, url, lastFetchedAt: fetchedAt, counts, readableCounts };
 }
 
-/** The number of files `git status` reports for a worktree; every file of a new folder counts. */
-export async function countChanges(env: Env, worktree: string): Promise<number> {
+/** One entry of `git status`: the two status letters, the path and, for a rename or copy, the old path. */
+export type StatusEntry = { code: string; path: string; oldPath?: string };
+
+/** `git status` of a worktree; every file of a new folder is an entry of its own. */
+export async function readStatus(env: Env, worktree: string): Promise<StatusEntry[]> {
   const out = await gitRaw(env, ["status", "--porcelain", "-z", "--untracked-files=all"], { cwd: worktree });
   const fields = out.split("\0");
-  let changes = 0;
+  const entries: StatusEntry[] = [];
   for (let i = 0; i < fields.length; i++) {
     const field = fields[i]!;
     if (field === "") continue;
-    changes++;
+    const code = field.slice(0, 2);
     // A rename or copy is followed by its old path as a field of its own.
-    if (/^(?:[RC].|.[RC]) /.test(field)) i++;
+    entries.push({ code, path: field.slice(3), ...(/[RC]/.test(code) ? { oldPath: fields[++i]! } : {}) });
   }
-  return changes;
+  return entries;
+}
+
+/** The number of files `git status` reports for a worktree. */
+export async function countChanges(env: Env, worktree: string): Promise<number> {
+  return (await readStatus(env, worktree)).length;
 }

@@ -20,22 +20,26 @@ export type ChangedFile = {
 
 const STATUS: Record<string, ChangedFile["status"]> = { A: "added", D: "deleted" };
 
+/** The files of `git diff <range>`, renames as a deletion and an addition. */
+export async function diffFiles(env: Env, worktree: string, ...range: string[]): Promise<ChangedFile[]> {
+  const out = await gitRaw(env, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", ...range, "--"], { cwd: worktree });
+  const tokens = out.split("\0");
+  const files: ChangedFile[] = [];
+  for (let i = 0; i + 1 < tokens.length; i += 2) files.push({ path: tokens[i + 1]!, status: STATUS[tokens[i]!] ?? "modified" });
+  return files;
+}
+
 /**
  * The net difference between commit `from` and the current state of the worktree, plus untracked files. Renames are
  * a deletion and an addition. A path deleted against `from` that exists as an untracked file is `modified`.
+ * `knownUntracked` saves reading them again when a `git status` of the worktree has just listed them.
  */
-export async function changedFiles(env: Env, worktree: string, from: string): Promise<ChangedFile[]> {
+export async function changedFiles(env: Env, worktree: string, from: string, knownUntracked?: string[]): Promise<ChangedFile[]> {
   // One after the other, untracked first: both read the index and nothing queues this behind a commit, so a file
   // staged in between must end up in both lists, never in neither.
-  const untracked = await gitRaw(env, ["ls-files", "--others", "--exclude-standard", "-z"], { cwd: worktree });
-  const tracked = await gitRaw(env, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", from, "--"], { cwd: worktree });
-  const files = new Map<string, ChangedFile>();
-  const tokens = tracked.split("\0");
-  for (let i = 0; i + 1 < tokens.length; i += 2) {
-    const path = tokens[i + 1]!;
-    files.set(path, { path, status: STATUS[tokens[i]!] ?? "modified" });
-  }
-  for (const path of untracked.split("\0").filter(Boolean)) {
+  const untracked = knownUntracked ?? (await gitRaw(env, ["ls-files", "--others", "--exclude-standard", "-z"], { cwd: worktree })).split("\0").filter(Boolean);
+  const files = new Map((await diffFiles(env, worktree, from)).map((file) => [file.path, file]));
+  for (const path of untracked) {
     const diffed = files.get(path)?.status;
     // In both lists without being deleted: staged between the two reads, so the diff's answer stands.
     if (diffed !== undefined && diffed !== "deleted") continue;
@@ -131,9 +135,15 @@ async function tokenChanges(env: Env, worktree: string, from: string, file: Chan
  * Maps the changed files of a worktree (as `changedFiles` against `from` returns them) to design objects. A project is
  * the nearest folder with an `artisign.json`, a removed one included; every file without an item counts in `other_files`.
  */
-export async function designChanges(env: Env, worktree: string, from: string, files: ChangedFile[]): Promise<{ items: DesignItem[]; other_files: number }> {
+export async function designChanges(
+  env: Env,
+  worktree: string,
+  from: string,
+  files: ChangedFile[],
+  options: { projectDirs?: string[]; onScreenFile?: (project: string, name: string, path: string) => void } = {},
+): Promise<{ items: DesignItem[]; other_files: number }> {
   if (files.length === 0) return { items: [], other_files: 0 };
-  const dirs = new Set((await discoverProjects(env, worktree)).map((p) => p.dir));
+  const dirs = new Set(options.projectDirs ?? (await discoverProjects(env, worktree)).map((p) => p.dir));
   for (const { path } of files) if (path === CONFIG_FILENAME || path.endsWith(`/${CONFIG_FILENAME}`)) dirs.add(folderOf(path));
 
   const items = new Map<string, DesignItem>();
@@ -153,6 +163,7 @@ export async function designChanges(env: Env, worktree: string, from: string, fi
       other++;
       continue;
     }
+    if (object.kind === "screen") options.onScreenFile?.(found!.dir, object.name, file.path);
     const key = `${found!.dir}\0${object.kind}\0${object.name}`;
     // Only the main file says added or deleted; side files alone mean modified.
     if (object.main || !items.has(key)) items.set(key, { project: found!.dir, kind: object.kind, name: object.name, status: object.main ? file.status : "modified" });

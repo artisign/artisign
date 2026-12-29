@@ -37,7 +37,7 @@ describe("workspace tools in the palette (ADR-015 §12)", () => {
     expect(Object.keys(TOOLS.find((t) => t.name === "push_branch")!.inputShape).sort()).toEqual(["branch", "repo"]);
     expect(Object.keys(TOOLS.find((t) => t.name === "open_branch")!.inputShape).sort()).toEqual(["base", "branch", "create", "repo"]);
     expect(Object.keys(TOOLS.find((t) => t.name === "commit_branch")!.inputShape).sort()).toEqual(["branch", "message", "repo"]);
-    expect(Object.keys(TOOLS.find((t) => t.name === "list_repos")!.inputShape).sort()).toEqual(["fetch", "repo"]);
+    expect(Object.keys(TOOLS.find((t) => t.name === "list_repos")!.inputShape).sort()).toEqual(["fetch", "recent", "repo"]);
   });
 
   it("carries a WORKSPACE line in the MCP server instructions", () => {
@@ -110,6 +110,13 @@ describe("workspace tools over MCP and /api/tools", () => {
 
     expect((await api("open_branch", { repo: "nope", branch: "x" })).json).toMatchObject({ code: "not_found", reason: "repo_not_found" });
     expect((await api("open_branch", { repo: "nope", branch: "x" })).status).toBe(404);
+  });
+
+  it("list_repos takes recent from 1 to 5000 and answers in its own shape", async () => {
+    for (const recent of [1, 5000]) {
+      expect((await api("list_repos", { recent })).json).toMatchObject({ workspace_root: fx.root, repos: [], recent: [], folders: [] });
+    }
+    for (const recent of [0, 5001, 1.5]) expect((await api("list_repos", { recent })).status).toBe(400);
   });
 
   it("get_branch_diff takes compare: the default form stays, \"default\" answers in its own shape", async () => {

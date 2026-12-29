@@ -1,7 +1,7 @@
 import { ToolError } from "../tools/types.js";
 import { changedFiles, designChanges, type ChangedFile } from "./changes.js";
 import { redactUserinfo } from "./redact.js";
-import { defaultBranch, gitCapped, gitProbe, gitRaw, listWorktrees, resolveRepo, serialise, validateBranch, type Env, type Repo } from "./core.js";
+import { defaultBranch, git, gitCapped, gitProbe, gitRaw, listWorktrees, mergeBase, resolveRepo, serialise, validateBranch, type Env, type Repo } from "./core.js";
 import type { BranchCompareResult, BranchDiffResult, DiffEntry, WorkspaceCallContext } from "./types.js";
 
 /** Entries per section; beyond it the section is cut and `truncated` is set (ADR-016 §4). */
@@ -198,8 +198,9 @@ export async function compareBranch(env: Env, input: { repo: string; branch: str
 
   const fallback = await defaultBranch(env, repo.bare);
   const ref = fallback === null ? null : `refs/remotes/origin/${fallback}`;
-  // `null` without the ref or without a common history; no guess at main or master.
-  const base = ref === null ? null : await gitProbe(env, ["merge-base", head, ref], { cwd });
+  // `null` without the ref or without a common history; no guess at main or master. Exit 1 is git's "no such ref".
+  const known = ref !== null && (await git(env, ["rev-parse", "--verify", "--quiet", ref], { cwd, okCodes: [1] })) !== "";
+  const base = known ? await mergeBase(env, head, ref!, cwd) : null;
   const from = base ?? head;
 
   const revCount = async (...args: string[]): Promise<number> => Number(await gitRaw(env, ["rev-list", "--count", ...args], { cwd }));

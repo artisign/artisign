@@ -454,8 +454,8 @@ export const TOOLS: ToolDefinition[] = [
   // Workspace (ADR-015) -----------------------------------------------------
   tool(
     "list_repos",
-    "Lists the workspace's repositories (kind workspace) and external ones (kind external: git checkouts outside the workspace that hold an open or recent project; their repo is an absolute path) with last_fetched_at and their open worktrees (changes = uncommitted files); repo adds every local and remote branch and each worktree's Artisign projects (pass a project's path as the project input of other tools), fetch: true fetches first. agents lists who called artisign recently and where.",
-    { repo: z.string().optional(), fetch: z.boolean().optional() },
+    "Lists the workspace's repositories and external ones (kind external: checkouts outside it holding an open or recent project; repo is an absolute path) with last_fetched_at and open worktrees (changes = uncommitted files); repo adds all branches and worktree projects (pass a project path as project input), fetch: true fetches first. recent: N instead lists the N branches changed last with what they change. agents: who called artisign lately.",
+    { repo: z.string().optional(), fetch: z.boolean().optional(), recent: z.number().int().min(1).max(5000).optional() },
     (_store, input, ctx) => listRepos(input, ctx),
     { requiresProject: false },
   ),

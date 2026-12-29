@@ -3,6 +3,7 @@ import { openBranch } from "./branch.js";
 import { commitBranch } from "./commit.js";
 import { branchDiff, compareBranch } from "./diff.js";
 import { listRepos } from "./list.js";
+import { recentRepos } from "./recent.js";
 import { locate } from "./locate.js";
 import { pushBranch } from "./push.js";
 import { resolveWorkspaceRoot } from "./root.js";
@@ -17,6 +18,7 @@ export async function createWorkspace(options: { testSeam?: WorkspaceTestSeam } 
   return {
     root: env.root,
     listRepos: (input, ctx) => listRepos(env, input, ctx),
+    recentRepos: (input, ctx) => recentRepos(env, input, ctx),
     cloneRepo: (input, ctx) => cloneRepo(env, input, ctx),
     openBranch: (input, ctx) => openBranch(env, input, ctx),
     commitBranch: (input, ctx) => commitBranch(env, input, ctx),

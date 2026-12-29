@@ -9,7 +9,9 @@ async function workspaceOf(ctx: ToolHandlerContext | undefined): Promise<Workspa
 type Input = Record<string, unknown>;
 
 export async function listRepos(input: Input, ctx?: ToolHandlerContext): Promise<unknown> {
-  return (await workspaceOf(ctx)).listRepos(input as { repo?: string; fetch?: boolean }, ctx);
+  const workspace = await workspaceOf(ctx);
+  const { recent, ...rest } = input as { repo?: string; fetch?: boolean; recent?: number };
+  return recent === undefined ? workspace.listRepos(rest, ctx) : workspace.recentRepos({ ...rest, recent }, ctx);
 }
 
 export async function cloneRepo(input: Input, ctx?: ToolHandlerContext): Promise<unknown> {

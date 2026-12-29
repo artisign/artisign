@@ -41,26 +41,38 @@ export function externalName(id: string): string {
 
 export type ExternalRepo = { id: string; name: string; roots: string[] };
 
-/**
- * The external repositories holding a folder of the Folders set (ADR-016 §2): open projects plus recent ones.
- * One entry per identity path, however many folders lie inside it; roots inside the workspace root are skipped.
- */
-export async function detectExternals(env: Env, ctx?: WorkspaceCallContext, onError?: (candidate: string, err: unknown) => void): Promise<ExternalRepo[]> {
+export type LocatedFolder = { candidate: string; found: LocatedRepo | null };
+
+/** Where each folder of the Folders set lies in git. A folder that cannot be located is reported and left out. */
+export async function locateFolders(env: Env, ctx?: WorkspaceCallContext, onError?: (candidate: string, err: unknown) => void): Promise<LocatedFolder[]> {
   const candidates = (await ctx?.listFolderRoots?.().catch(() => [])) ?? [];
-  const byId = new Map<string, ExternalRepo>();
   // Side by side (the read limiter bounds the processes), then taken in the order of the candidates.
   const located = await Promise.allSettled(candidates.map((candidate) => locate(env, candidate)));
+  const folders: LocatedFolder[] = [];
   for (const [i, result] of located.entries()) {
     const candidate = candidates[i]!;
-    if (result.status === "rejected") {
-      onError?.(candidate, result.reason);
-      continue;
-    }
-    const found = result.value;
+    if (result.status === "rejected") onError?.(candidate, result.reason);
+    else folders.push({ candidate, found: result.value });
+  }
+  return folders;
+}
+
+/**
+ * The external repositories among located folders (ADR-016 §2): one entry per identity path, however many folders
+ * lie inside it; roots inside the workspace root are skipped.
+ */
+export function externalsOf(folders: LocatedFolder[]): ExternalRepo[] {
+  const byId = new Map<string, ExternalRepo>();
+  for (const { candidate, found } of folders) {
     if (found?.kind !== "external") continue;
     const entry = byId.get(found.repo) ?? { id: found.repo, name: externalName(found.repo), roots: [] };
     entry.roots.push(candidate);
     byId.set(found.repo, entry);
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+}
+
+/** The external repositories holding a folder of the Folders set: open projects plus recent ones. */
+export async function detectExternals(env: Env, ctx?: WorkspaceCallContext, onError?: (candidate: string, err: unknown) => void): Promise<ExternalRepo[]> {
+  return externalsOf(await locateFolders(env, ctx, onError));
 }

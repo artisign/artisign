@@ -29,7 +29,7 @@ export type WorkspaceTestSeam = {
   killGraceMs?: number;
 };
 
-export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" | "external_unreadable"; repo?: string };
+export type WorkspaceWarning = Warning & { kind: "fetch_failed" | "uncommitted_changes" | "external_unreadable" | "repo_unreadable" | "worktree_unreadable"; repo?: string };
 
 export type WorkspaceProject = { dir: string; project: string; open: boolean };
 
@@ -51,6 +51,51 @@ export type RepoEntry = {
 };
 
 export type ListReposResult = { workspace_root: string; repos: RepoEntry[]; agents: AgentPresence[]; warnings: WorkspaceWarning[] };
+
+/** What a row's worktree changes against the default branch (ADR-017 §3); counts of 0 are left out. */
+export type ChangeSummary = {
+  /** At most 3 names: uncommitted ones first (newest first), then by name. */
+  screens: string[];
+  screen_count: number;
+  components?: number;
+  patterns?: number;
+  tokens?: number;
+  mockups?: number;
+  use_cases?: number;
+  other_files?: number;
+};
+
+export type BranchChange = {
+  repo: string;
+  branch: string;
+  default?: true;
+  changed_at: string | null;
+  local: boolean;
+  remote: boolean;
+  /** The configured upstream is on origin and that ref no longer exists. */
+  gone?: true;
+  worktree: string | null;
+  /** Files; `null` without a worktree or when it cannot be read. */
+  uncommitted: number | null;
+  ahead: number | null;
+  behind: number | null;
+  /** Projects with changes first; `[]` without a worktree. */
+  projects: WorkspaceProject[];
+  changed: ChangeSummary | null;
+};
+
+export type RecentRepo = Pick<RepoEntry, "repo" | "kind" | "name" | "url" | "default_branch" | "last_fetched_at"> & { changed_at: string | null; branch_count: number };
+
+/** `list_repos {recent}` (ADR-017 §4). */
+export type RecentReposResult = {
+  workspace_root: string;
+  repos: RecentRepo[];
+  recent: BranchChange[];
+  /** Project folders that belong to no listed repository; only without `repo`. */
+  folders?: { project: string; changed_at: string | null }[];
+  agents: AgentPresence[];
+  warnings: WorkspaceWarning[];
+};
 
 export type CloneRepoResult = {
   repo: string;
@@ -142,6 +187,8 @@ export type Workspace = {
   /** Resolved once when the service is created; a changed setting needs a restart. */
   readonly root: import("./root.js").WorkspaceRoot;
   listRepos(input: { repo?: string; fetch?: boolean }, ctx?: WorkspaceCallContext): Promise<ListReposResult>;
+  /** The branches changed last across repositories (ADR-017 §4). Read-only apart from `fetch`; does not queue. */
+  recentRepos(input: { repo?: string; fetch?: boolean; recent: number }, ctx?: WorkspaceCallContext): Promise<RecentReposResult>;
   cloneRepo(input: { url: string; name?: string }, ctx?: WorkspaceCallContext): Promise<CloneRepoResult>;
   openBranch(input: { repo: string; branch: string; create?: boolean; base?: string }, ctx?: WorkspaceCallContext): Promise<OpenBranchResult>;
   commitBranch(input: { repo: string; branch: string; message: string }, ctx?: WorkspaceCallContext): Promise<CommitBranchResult>;

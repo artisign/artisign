@@ -249,7 +249,7 @@ async function plainFolders(located: LocatedFolder[], listed: Set<string>): Prom
 export async function recentRepos(env: Env, input: { repo?: string; fetch?: boolean; recent: number }, ctx?: WorkspaceCallContext): Promise<RecentReposResult> {
   if (input.fetch === true && input.repo === undefined) throw new ToolError("validation_failed", "fetch needs a repo — it fetches one repository");
   const root = await usableRoot(env);
-  const call: Call = { env: { root: env.root, seam: { ...env.seam, timeoutMs: env.seam.timeoutMs ?? TIMEOUT_MS } }, ctx, openRoots: await openProjectRoots(ctx), warnings: [] };
+  const call: Call = { env: { root: env.root, seam: { ...env.seam, timeoutMs: env.seam.timeoutMs ?? TIMEOUT_MS }, localOnly: true }, ctx, openRoots: await openProjectRoots(ctx), warnings: [] };
 
   let located: LocatedFolder[] = [];
   let repos: Repo[];

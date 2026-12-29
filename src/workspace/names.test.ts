@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
 import type { BranchChange, ChangeSummary, RecentReposResult, Workspace, WorkspaceCallContext } from "./index.js";
 import { createRemote, fakeGit, git, LOCAL_REMOTES, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
 
@@ -164,6 +165,65 @@ describe("list_repos {recent}: names for branches without a folder (ADR-017 §9)
     expect(await state()).toEqual(before);
     expect(await refusal(ws.branchDiff({ repo: "library-app", branch: "second" }))).toMatchObject({ reason: "worktree_not_found" });
     expect(await refusal(ws.compareBranch({ repo: "library-app", branch: "second" }))).toMatchObject({ reason: "worktree_not_found" });
+  });
+
+  describe("a clone that does not hold every object", () => {
+    /** An external checkout of the remote, cloned over the `file` transport so that the clone options apply. */
+    const checkoutWith = (...options: string[]): { checkout: string; ctx: WorkspaceCallContext } => {
+      const checkout = join(fx.scripts, "checkout");
+      git(fx.scripts, "clone", "-q", ...options, pathToFileURL(remote.bare).href, checkout);
+      return { checkout, ctx: { listFolderRoots: async () => [join(checkout, "design")] } };
+    };
+    /** `work` and `other` fork before `main` changes the tokens again, so their base values are on no tip. */
+    const forkThenMoveOn = async (): Promise<void> => {
+      git(remote.bare, "config", "uploadpack.allowFilter", "true");
+      await pushToRemote(remote, "work", { "design/design-system/tokens.json": tokens("#111") }, "work");
+      await pushToRemote(remote, "other", { "design/design-system/tokens.json": tokens("#222") }, "other");
+      await pushToRemote(remote, "main", { "design/design-system/tokens.json": tokens("#333") }, "main moves on", "main");
+    };
+    const packs = async (checkout: string): Promise<string[]> => (await readdir(join(checkout, ".git", "objects", "pack"))).sort();
+
+    it.each(["blob:none", "tree:0"])("listing never contacts the remote, also in a partial clone (%s)", async (filter) => {
+      await forkThenMoveOn();
+      const { checkout, ctx } = checkoutWith(`--filter=${filter}`);
+      // The worktree has the files of its tip, not those of the merge-base.
+      git(checkout, "worktree", "add", "-q", join(fx.scripts, "work"), "work");
+      const before = await packs(checkout);
+
+      const res = await recent({ repo: checkout }, ws, ctx);
+      expect(await packs(checkout)).toEqual(before);
+      const other = find(res, "other");
+      expect(other.changed).toBeNull();
+      expect(other).not.toHaveProperty("changed_pending");
+      expect(find(res, "work").changed).toBeNull();
+      expect(res.warnings.map((w) => w.kind)).toEqual(["worktree_unreadable"]);
+    });
+
+    it("asks again after 10 minutes about a history that was cut short", async () => {
+      await forkThenMoveOn();
+      const { checkout, ctx } = checkoutWith("--depth=1", "--no-single-branch");
+      let time = Date.parse("2030-01-01T00:00:00Z");
+      const clocked = await newWorkspace({ ...LOCAL_REMOTES, now: () => time });
+      const other = async (): Promise<ChangeSummary | null> => find(await recent({ repo: checkout }, clocked, ctx), "other").changed;
+      expect(await other()).toBeNull();
+      git(checkout, "fetch", "-q", "--unshallow");
+      time += 10 * MINUTE;
+      expect(await other()).toEqual({ screens: [], screen_count: 0, tokens: 1 });
+    });
+
+    it.skipIf(WINDOWS)("turns transfers off for every git call of the listing, not for a fetch", async () => {
+      const log = join(fx.scripts, "env.log");
+      const gitBinary = await fakeGit(fx, "env", "*", `printf '%s|%s|%s\\n' "\${GIT_NO_LAZY_FETCH-unset}" "\${GIT_ALLOW_PROTOCOL-unset}" "$*" >> '${log}'`);
+      const spied = await newWorkspace({ ...LOCAL_REMOTES, gitBinary });
+      await branchWith("closed", screen("closed"));
+      await recent({ repo: "library-app", recent: 100 }, spied);
+      const lines = async (): Promise<string[]> => (await readFile(log, "utf-8")).split("\n").filter(Boolean);
+      const listing = await lines();
+      expect(listing.filter((line) => !line.startsWith("1||"))).toEqual([]);
+      await writeFile(log, "");
+      await spied.recentRepos({ repo: "library-app", recent: 1, fetch: true });
+      expect((await lines()).find((line) => / fetch /.test(line))).not.toMatch(/^1\|\|/);
+    });
   });
 
   describe.skipIf(WINDOWS)("git calls", () => {

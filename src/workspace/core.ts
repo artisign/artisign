@@ -10,7 +10,8 @@ import { detectExternals } from "./locate.js";
 import { validateCloneUrl, validateRepoName } from "./url.js";
 
 /** What one workspace service holds: the root resolved at creation and the test seam (empty in production). */
-export type Env = { root: WorkspaceRoot; seam: WorkspaceTestSeam };
+/** `localOnly`: no git call made with it may contact a remote. */
+export type Env = { root: WorkspaceRoot; seam: WorkspaceTestSeam; localOnly?: boolean };
 
 const TIMEOUT_MS = 120_000;
 const CLONE_TIMEOUT_MS = 600_000;
@@ -44,6 +45,7 @@ function run(env: Env, args: string[], options: CallOptions): Promise<{ stdout: 
     killGraceMs: seam.killGraceMs ?? KILL_GRACE_MS,
     maxStdoutBytes: options.maxStdoutBytes,
     okCodes: options.okCodes,
+    localOnly: env.localOnly,
   });
   // The time limit starts when git does, not while the call waits for a slot.
   return isReadCommand(args) ? withReadSlot(spawn) : spawn();

@@ -10,9 +10,12 @@ import type { BranchChange, ChangeSummary } from "./types.js";
 const ROWS_PER_CALL = 60;
 /** As many as one call can return, so a repeated call never recomputes what the previous one computed. */
 const CACHE_LIMIT = 5000;
-const FAILURE_HOLDS_MS = 10 * 60_000;
+const NULL_HOLDS_MS = 10 * 60_000;
 
-/** A summary, or `null` for no common history, holds as long as the commits are the key; a failure ends after a while. */
+/**
+ * A summary holds as long as the commits are the key. `null` ends after a while: a failure may pass, and a history that
+ * was cut short may be complete later.
+ */
 type Known = { changed: ChangeSummary | null; until?: number };
 const cache = new Map<string, Known>();
 
@@ -42,7 +45,7 @@ async function summarise(env: Env, repo: Repo, tip: string, onDefault: string): 
 /**
  * The names of one branch without a worktree. `ownCommits` is `false` when the tip holds nothing the default branch
  * lacks. Takes its place in the budget before it first waits, so calls in row order spend it on the newest rows.
- * Never fails: what git cannot answer is `null`, without a warning, and asked again after 10 minutes.
+ * Never fails: what git cannot answer is `null`, without a warning. Every `null` is asked again after 10 minutes.
  */
 export async function branchNames(env: Env, repo: Repo, budget: NameBudget, branch: { tip: string; onDefault: string; ownCommits: boolean }): Promise<Names> {
   const { tip, onDefault, ownCommits } = branch;
@@ -58,10 +61,10 @@ export async function branchNames(env: Env, repo: Repo, budget: NameBudget, bran
   budget.left--;
   try {
     const changed = await summarise(env, repo, tip, onDefault);
-    remember(key, { changed });
+    remember(key, { changed, ...(changed === null ? { until: now() + NULL_HOLDS_MS } : {}) });
     return { changed };
   } catch {
-    remember(key, { changed: null, until: now() + FAILURE_HOLDS_MS });
+    remember(key, { changed: null, until: now() + NULL_HOLDS_MS });
     return { changed: null };
   }
 }

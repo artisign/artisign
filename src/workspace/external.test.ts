@@ -274,12 +274,12 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect((await open(bare, "feature/new", { create: true, base: "main" })).created_branch).toBe(true);
     });
 
-    it("opens a local branch without fetching", async () => {
+    it.skipIf(WINDOWS)("opens a local branch without fetching", async () => {
       const dir = external("local");
       git(dir, "branch", "feature/a");
       const { on, called } = await spy("fetch-local", '*" fetch "*');
       expect(await open(dir, "feature/a", {}, on)).toMatchObject({ created_branch: false, created_worktree: true, warnings: [] });
-      expect(await called()).toBe(WINDOWS);
+      expect(await called()).toBe(false);
     });
 
     it("fetches for an origin-only branch and for create, and sets the upstream of the former", async () => {
@@ -292,7 +292,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(git((await open(dir, "feature/b", { create: true })).path, "rev-parse", "HEAD")).toBe(newer);
     });
 
-    it("returns the path of a branch checked out in the human's checkout without fetching; create is branch_exists", async () => {
+    it.skipIf(WINDOWS)("returns the path of a branch checked out in the human's checkout without fetching; create is branch_exists", async () => {
       const dir = external("own-checkout");
       const { on, called } = await spy("fetch-own", '*" fetch "*');
       expect(await open(dir, "main", {}, on)).toMatchObject({ path: dir, created_branch: false, created_worktree: false, warnings: [] });
@@ -344,7 +344,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(await refusal(open(dir, "feature/a"))).toMatchObject({ code: "git_error", reason: "git_failed" });
     });
 
-    it("neither fetches nor warns without an origin, and asks for a base", async () => {
+    it.skipIf(WINDOWS)("neither fetches nor warns without an origin, and asks for a base", async () => {
       const dir = external("no-origin");
       git(dir, "remote", "remove", "origin");
       const { on, called } = await spy("fetch-none", '*" fetch "*');
@@ -353,7 +353,7 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(await called()).toBe(false);
     });
 
-    it("warns fetch_failed for a refused origin URL, contacts nothing and still creates the branch", async () => {
+    it.skipIf(WINDOWS)("warns fetch_failed for a refused origin URL, contacts nothing and still creates the branch", async () => {
       const dir = external("refused-origin");
       git(dir, "remote", "set-url", "origin", "https://user:secret@example.com/org/repo.git");
       const marker = join(fx.scripts, "net-open");

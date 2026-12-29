@@ -480,6 +480,54 @@ describe("ProjectRegistry", () => {
       expect(list.slice(5)).toEqual(existing);
     });
 
+    describe("with a folder check that never answers, as on a dead network drive", () => {
+      /** A registry whose check of a `hung` path never settles; `checked` records every check it starts. */
+      const hanging = (hung: string[]): { checked: string[] } => {
+        const checked: string[] = [];
+        registry = new ProjectRegistry((path) => {
+          checked.push(path);
+          return hung.includes(path) ? new Promise(() => {}) : stat(path);
+        });
+        return { checked };
+      };
+
+      it("lets every open return, keeps the folder and the cap, and checks it only once", async () => {
+        const [dead] = deleted(1);
+        const [gone] = deleted(2).slice(1);
+        const existing = await folders(8);
+        await writeGlobalConfig({ recentProjects: [dead!, gone!, ...existing] });
+        const { checked } = hanging([dead!]);
+        const [one, two, three] = await Promise.all([makeProject(), makeProject(), makeProject()]);
+
+        await registry.open(one!);
+        expect(await recent()).toEqual([one, dead, ...existing]);
+        await Promise.all([registry.open(two!), registry.open(three!)]);
+        await registry.open(one!);
+
+        const list = (await recent())!;
+        expect(list).toHaveLength(10);
+        // `two` and `three` were opened at the same time, in either order.
+        expect(list[0]).toBe(one);
+        expect(list.slice(1, 3).sort()).toEqual([two, three].sort());
+        expect(list[3]).toBe(dead);
+        expect(checked.filter((path) => path === dead)).toHaveLength(1);
+      });
+
+      it("never has more than two checks waiting, so file system threads stay free", async () => {
+        const dead = deleted(10);
+        await writeGlobalConfig({ recentProjects: dead });
+        const { checked } = hanging(dead);
+        const first = await makeProject();
+        const second = await makeProject();
+
+        await registry.open(first);
+        await registry.open(second);
+
+        expect(checked.filter((path) => dead.includes(path))).toHaveLength(2);
+        expect(await recent()).toEqual([second, first, ...dead.slice(0, 8)]);
+      });
+    });
+
     it("write nothing when the front project of a full list is opened again", async () => {
       const [gone] = deleted(1);
       const existing = await folders(8);

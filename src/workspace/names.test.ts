@@ -102,6 +102,11 @@ describe("list_repos {recent}: names for branches without a folder (ADR-017 §9)
     expect((await row("shared")).changed).toEqual({ screens: ["mine"], screen_count: 1 });
   });
 
+  it("counts a fixture project of a branch without a worktree as other files", async () => {
+    await branchWith("fixtures", { "artisign.json": "{}\n", "src/__fixtures__/notes-app/artisign.json": "{}\n", "src/__fixtures__/notes-app/screens/note.html": "<p></p>\n" });
+    expect((await row("fixtures")).changed).toEqual({ screens: [], screen_count: 0, other_files: 3 });
+  });
+
   it("counts a branch of code only as other files", async () => {
     await branchWith("code", { "code.ts": "export {};\n" });
     expect((await row("code")).changed).toEqual({ screens: [], screen_count: 0, other_files: 1 });

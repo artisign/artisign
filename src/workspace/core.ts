@@ -1,5 +1,6 @@
 import { access, lstat, mkdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
+import { CONFIG_FILENAME } from "../init/artisign-config.js";
 import { ToolError } from "../tools/types.js";
 import { GitFailure, runGit } from "./git-run.js";
 import { isReadCommand, withReadSlot } from "./limit.js";
@@ -283,10 +284,16 @@ export async function openProjectRoots(ctx?: WorkspaceCallContext): Promise<Set<
   return open;
 }
 
-/** Artisign projects of a worktree: the folders of every non-ignored `artisign.json`. */
+/** Below a folder named exactly `__fixtures__` (path relative to the repository root): never part of a design project. */
+export const isTestData = (path: string): boolean => path.split("/").slice(0, -1).includes("__fixtures__");
+
+/** An `artisign.json` that makes its folder a project; `path` is relative to the repository root. */
+export const isProjectFile = (path: string): boolean => (path === CONFIG_FILENAME || path.endsWith(`/${CONFIG_FILENAME}`)) && !isTestData(path);
+
+/** Artisign projects of a worktree: the folders of every non-ignored `artisign.json` outside test data. */
 export async function discoverProjects(env: Env, worktree: string, ctx?: WorkspaceCallContext, openRoots?: Set<string>): Promise<WorkspaceProject[]> {
   const out = await gitRaw(env, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ":(glob)**/artisign.json"], { cwd: worktree });
-  const dirs = [...new Set(out.split("\0").filter(Boolean).map((file) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".")))].sort();
+  const dirs = [...new Set(out.split("\0").filter(isProjectFile).map((file) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".")))].sort();
   const open = openRoots ?? (await openProjectRoots(ctx));
   const projects: WorkspaceProject[] = [];
   for (const dir of dirs) {

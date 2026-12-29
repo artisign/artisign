@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Bugfixes
 
+- **Test fixtures are no longer listed as design projects:** an `artisign.json` below a folder named `__fixtures__` is not a project of a branch, and changed files there count as other files. Such a folder can still be opened by path, but the workspace does not list, compare or commit it as a project.
 - **Deleted folders no longer push projects out of the recent list:** when a project is opened and the 10 recent places are full, folders that no longer exist give up theirs before the oldest existing project falls out. A folder that cannot be checked, or does not answer within a second, stays.
 
 ## [2.4.1] - 2026-12-05

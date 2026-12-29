@@ -2,8 +2,8 @@
  * Names and counts of what a branch without a worktree changes against the default branch (ADR-017 §9), read from
  * commits only: no checkout, no worktree, no index, no fetch.
  */
-import { designChanges, diffFiles, folderOf, isProjectFile, summaryOf } from "./changes.js";
-import { gitRaw, mergeBase, type Env, type Repo } from "./core.js";
+import { designChanges, diffFiles, folderOf, summaryOf } from "./changes.js";
+import { gitRaw, isProjectFile, mergeBase, type Env, type Repo } from "./core.js";
 import type { BranchChange, ChangeSummary } from "./types.js";
 
 /** Rows one call computes at most; the rest are pending and filled by later calls. */

@@ -113,6 +113,14 @@ describe("use case browse-workspace (ADR-015 §10)", () => {
     expect(res.repos[0]!.worktrees[0]!.projects).toEqual([{ dir: "design", project: join(fx.root, "with-project", "main", "design"), open: true }]);
   });
 
+  it("leaves out every artisign.json below a folder named exactly __fixtures__", async () => {
+    const files = Object.fromEntries(["artisign.json", "__fixtures__/artisign.json", "src/__fixtures__/notes-app/artisign.json", "__fixtures__x/artisign.json", "fixtures/artisign.json"].map((path) => [path, "{}\n"]));
+    const remote = await createRemote(fx, "with-fixtures", files);
+    await ws.cloneRepo({ url: remote.url });
+    const res = await ws.listRepos({ repo: "with-fixtures" });
+    expect(res.repos[0]!.worktrees[0]!.projects!.map((p) => p.dir)).toEqual([".", "__fixtures__x", "fixtures"]);
+  });
+
   it("keeps the last known list and warns fetch_failed when the remote cannot be reached (fetch-fails branch)", async () => {
     await ws.cloneRepo({ url: remote.url });
     await rename(remote.bare, `${remote.bare}.moved`);

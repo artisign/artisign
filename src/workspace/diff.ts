@@ -3,7 +3,7 @@ import { changedFiles, commitTimes, committedFor, committedKey, designChanges, d
 import { redactUserinfo } from "./redact.js";
 import { git, gitCapped, gitProbe, gitRaw, listWorktrees, mergeBase, resolveRepo, serialise, validateBranch, type Env, type Repo } from "./core.js";
 import { readStatus } from "./reader.js";
-import type { BranchCompareResult, BranchDiffResult, DesignItem, DiffEntry, WorkspaceCallContext } from "./types.js";
+import type { BranchCompareResult, BranchDiffResult, DesignItem, DiffEntry, WorkspaceCallContext, WorkspaceWarning } from "./types.js";
 
 /** Entries per section; beyond it the section is cut and `truncated` is set (ADR-016 §4). */
 const ENTRY_CAP = 1000;
@@ -159,13 +159,17 @@ async function withPatch(env: Env, cwd: string, entry: DiffEntry, range: string[
   return { ...entry, ...capPatch(stdout, truncated) };
 }
 
-/** The branch's worktree and its `HEAD` commit. */
-async function checkedOut(env: Env, repo: Repo, branch: string): Promise<{ cwd: string; head: string }> {
+/** The folder of the branch's worktree. */
+async function worktreeOf(env: Env, repo: Repo, branch: string): Promise<string> {
   const worktree = (await listWorktrees(env, repo.bare)).find((w) => w.branch === branch);
   if (!worktree) {
     throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" is not checked out in a worktree${repo.external ? " — check it out with git" : " — call open_branch"}`, "worktree_not_found");
   }
-  const cwd = worktree.path;
+  return worktree.path;
+}
+
+/** A worktree and its `HEAD` commit. */
+async function checkedOut(env: Env, cwd: string): Promise<{ cwd: string; head: string }> {
   const head = await gitProbe(env, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { cwd });
   if (head === null) throw new ToolError("invalid_state", "the repository has no commits yet", "empty_repository");
   return { cwd, head };
@@ -180,13 +184,23 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
   const repo = await resolveRepo(env, input.repo, ctx);
   await validateBranch(env, input.branch);
   return serialise(repo.key, async () => {
-    const { cwd, head } = await checkedOut(env, repo, input.branch);
+    const { cwd, head } = await checkedOut(env, await worktreeOf(env, repo, input.branch));
 
     const uncommitted = [...(await trackedEntries(env, cwd, ["HEAD"])), ...(await untrackedEntries(env, cwd))];
     let named: Promise<string | null> | undefined;
     const defaultName = (): Promise<string | null> => (named ??= namedDefault(env, cwd));
-    const base = await aheadBase(env, cwd, head, input.branch, defaultName);
-    const ahead = base === null ? null : base === head ? [] : await trackedEntries(env, cwd, [base, "HEAD"]);
+    const warnings: WorkspaceWarning[] = [];
+    // Without `pushed`, a base git cannot determine costs only the sections that need it: `uncommitted` does not.
+    let unreadable: ToolError | undefined;
+    const base = await aheadBase(env, cwd, head, input.branch, defaultName).catch((err: unknown) => {
+      if (input.pushed === true || !(err instanceof ToolError) || err.code !== "git_error" || err.reason === "timeout") throw err;
+      unreadable = err;
+      warnings.push({ kind: "repo_unreadable", repo: redactUserinfo(repo.name), message: err.message });
+      return null;
+    });
+    // `head` is from before the uncommitted files were read; a commit made since then must show as ahead.
+    const nothingAhead = base === head && (await gitProbe(env, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { cwd })) === head;
+    const ahead = base === null ? null : nothingAhead ? [] : await trackedEntries(env, cwd, [base, "HEAD"]);
     const result = { repo: repo.name, branch: input.branch, head, base };
     const pushed = input.pushed === true ? await pushedSection(env, cwd, base, defaultName) : undefined;
     const pushedFields = (entries: DiffEntry[] | null): Pick<BranchDiffResult, "pushed" | "pushed_commits"> =>
@@ -199,7 +213,8 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
       const inAhead = (ahead ?? []).filter(matches);
       const inPushed = (pushed?.entries ?? []).filter(matches);
       if (inUncommitted.length === 0 && inAhead.length === 0 && inPushed.length === 0) {
-        throw notChanged(wanted, input.branch);
+        // Without a base the file may well be changed; that cannot be told.
+        throw unreadable ?? notChanged(wanted, input.branch);
       }
       return {
         ...result,
@@ -207,7 +222,7 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
         ahead: ahead === null ? null : await Promise.all(inAhead.map((e) => withPatch(env, cwd, e, [base!, "HEAD"]))),
         ...pushedFields(pushed ? await Promise.all(inPushed.map((e) => withPatch(env, cwd, e, [pushed.from, base!]))) : null),
         truncated: false,
-        warnings: [],
+        warnings,
       };
     }
     return {
@@ -216,7 +231,7 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
       ahead: ahead === null ? null : ahead.slice(0, ENTRY_CAP),
       ...pushedFields(pushed ? pushed.entries.slice(0, ENTRY_CAP) : null),
       truncated: [uncommitted, ahead, pushed?.entries].some((section) => (section?.length ?? 0) > ENTRY_CAP),
-      warnings: [],
+      warnings,
     };
   });
 }
@@ -243,10 +258,15 @@ async function netPatch(env: Env, cwd: string, from: string, file: ChangedFile):
 export async function compareBranch(env: Env, input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchCompareResult> {
   const repo = await resolveRepo(env, input.repo, ctx);
   await validateBranch(env, input.branch);
-  const { cwd, head } = await checkedOut(env, repo, input.branch);
-
-  const fallback = await namedDefault(env, cwd);
-  const onDefault = fallback === null ? null : await refCommit(env, cwd, `${ORIGIN}${fallback}`);
+  const worktree = await worktreeOf(env, repo, input.branch);
+  const readDefault = async (): Promise<{ fallback: string | null; onDefault: string | null }> => {
+    const fallback = await namedDefault(env, worktree);
+    return { fallback, onDefault: fallback === null ? null : await refCommit(env, worktree, `${ORIGIN}${fallback}`) };
+  };
+  // The status is read before `HEAD`: nothing queues this behind a commit, and only a `HEAD` read after a clean
+  // status is sure to hold everything the status no longer lists (ADR-017 §2).
+  const [status, { fallback, onDefault }] = await Promise.all([readStatus(env, worktree), readDefault()]);
+  const { cwd, head } = await checkedOut(env, worktree);
   const key = onDefault === null ? null : committedKey(repo.gitDir, onDefault, head);
   let committed = key === null ? undefined : committedFor(key);
   if (!committed && onDefault !== null) {
@@ -258,8 +278,7 @@ export async function compareBranch(env: Env, input: { repo: string; branch: str
   const from = base ?? head;
 
   const revCount = async (...args: string[]): Promise<number> => Number(await gitRaw(env, ["rev-list", "--count", ...args], { cwd }));
-  const [status, ahead, behind] = await Promise.all([
-    readStatus(env, cwd),
+  const [ahead, behind] = await Promise.all([
     // As list_repos counts them (ADR-015 §10).
     revCount(head, "--not", "--remotes=origin"),
     refCommit(env, cwd, `${ORIGIN}${input.branch}`).then((remote) => (remote === null ? null : revCount(`${head}..${remote}`))),

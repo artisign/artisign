@@ -84,6 +84,28 @@ describe("use case time per changed object (ADR-017 §4 items[].changed_at)", ()
     expect(await times()).toEqual({ "screen returns": JAN, "token color.ink": FEB, "token color.paper": FEB });
   });
 
+  // The comparison does not queue: a commit can land at any point of the call.
+  it.skipIf(WINDOWS)("keeps what is committed right before git status, with its patch and time", async () => {
+    await put("design/screens/catalog.html", "<p>landing</p>\n");
+    const gitBinary = await fakeGit(fx, "committing", '*" status --porcelain "*', `git commit -q -a --date=${JAN} -m landed >/dev/null 2>&1`);
+    const racing = await newWorkspace({ ...LOCAL_REMOTES, gitBinary });
+    expect(await times(racing)).toEqual({ "screen catalog": JAN });
+    await put("design/screens/loans.html", "<p>landing too</p>\n");
+    const file = await racing.compareBranch({ repo: "library-app", branch, path: "design/screens/loans.html" });
+    expect(file.files![0]!.patch).toContain("+<p>landing too</p>");
+  });
+
+  it("takes a file's own time when it was renamed in the index and created again under its old name", async () => {
+    git(wt, "mv", "design/screens/catalog.html", "design/screens/archive.html");
+    await put("design/screens/catalog.html", "<main>another page</main>\n");
+    await touch("design/screens/archive.html", FEB);
+    await touch("design/screens/catalog.html", APR);
+    await touch("design/screens", JAN);
+    expect((await times())["screen catalog"]).toBe(APR);
+    const recent = await ws.recentRepos({ repo: "library-app", recent: 5 });
+    expect(recent.recent.find((row) => row.branch === branch)!.changed_at).toBe(APR);
+  });
+
   it("never is later than now", async () => {
     await put("design/screens/catalog.html", "<p>future</p>\n");
     commit("2090-01-01T00:00:00Z");
@@ -115,7 +137,7 @@ describe("use case time per changed object (ADR-017 §4 items[].changed_at)", ()
     expect(await times()).toEqual({ "screen catalog": MAR });
   });
 
-  it("leaves a commit without a readable date out", async () => {
+  it.skipIf(WINDOWS)("leaves a commit without a readable date out", async () => {
     await put("design/screens/catalog.html", "<p>x</p>\n");
     commit(JAN);
     const binary = await fakeGit(fx, "undated", '*" --name-only "*', `printf '\\001\\000\\ndesign/screens/catalog.html\\000'; exit 0`);

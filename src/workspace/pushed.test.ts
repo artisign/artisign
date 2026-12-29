@@ -155,9 +155,17 @@ describe("use case pushed but not in the default branch (ADR-017 §4)", () => {
       expect(await refusal(diff(undefined, branch, broken))).toMatchObject({ code: "git_error", reason: "git_failed" });
     });
 
-    it("in merge-base is an error in the default answer too", async () => {
+    it("in merge-base leaves the default answer with its uncommitted files and a warning", async () => {
+      await put("a.txt", "one\nloose\n");
       const broken = await failing("broken", '*" merge-base "*');
-      expect(await refusal(broken.branchDiff({ repo: "library-app", branch }))).toMatchObject({ code: "git_error" });
+      const res = await broken.branchDiff({ repo: "library-app", branch });
+      expect(res).toMatchObject({ base: null, ahead: null, uncommitted: [{ path: "a.txt" }], warnings: [{ kind: "repo_unreadable", repo: "library-app", message: "fatal: broken" }] });
+    });
+
+    it("by a timeout is an error in the default answer too", async () => {
+      const gitBinary = await fakeGit(fx, "slow", '*" merge-base "*', "sleep 5");
+      const slow = await newWorkspace({ ...LOCAL_REMOTES, gitBinary, timeoutMs: 1000, killGraceMs: 100 });
+      expect(await refusal(slow.branchDiff({ repo: "library-app", branch }))).toMatchObject({ code: "git_error", reason: "timeout" });
     });
 
     it("by a damaged own origin ref or a missing commit is an error, not another range", async () => {
@@ -174,6 +182,48 @@ describe("use case pushed but not in the default branch (ADR-017 §4)", () => {
       const slow = await newWorkspace({ ...LOCAL_REMOTES, gitBinary, timeoutMs: 1000, killGraceMs: 100 });
       expect(await refusal(diff(undefined, branch, slow))).toMatchObject({ code: "git_error", reason: "timeout" });
     });
+  });
+
+  // Damaged refs: the default form keeps what needs no origin ref (CHR-1524 review).
+  const damaged: [string, () => Promise<void>][] = [
+    ["an unreadable own origin ref", () => damage(`refs/remotes/origin/${branch}`, "garbage")],
+    ["an own origin ref to a missing commit", () => damage(`refs/remotes/origin/${branch}`, "1".repeat(40))],
+    ["an unreadable origin/HEAD without an own origin ref", () => damage("refs/remotes/origin/HEAD", "garbage")],
+    [
+      "a default ref to a missing commit without an own origin ref",
+      () => damage("refs/remotes/origin/main", "1".repeat(40)),
+    ],
+  ];
+  const damage = async (ref: string, content: string): Promise<void> => {
+    const file = join(bare, ...ref.split("/"));
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, `${content}\n`);
+  };
+  for (const [name, break_] of damaged) {
+    it(`keeps uncommitted and its patch with ${name}`, async () => {
+      await put("c.txt", "c\n");
+      await commit();
+      if (name.includes("own origin ref") && !name.includes("without")) await push();
+      await put("a.txt", "one\nloose\n");
+      await break_();
+      const plain = await ws.branchDiff({ repo: "library-app", branch });
+      expect(plain).toMatchObject({ base: null, ahead: null, truncated: false, uncommitted: [{ path: "a.txt", status: "modified" }], warnings: [{ kind: "repo_unreadable", repo: "library-app" }] });
+      expect(plain).not.toHaveProperty("pushed");
+      const file = await ws.branchDiff({ repo: "library-app", branch, path: "a.txt" });
+      expect(file.uncommitted[0]!.patch).toContain("+loose");
+      expect(file).toMatchObject({ ahead: null, warnings: [{ kind: "repo_unreadable" }] });
+      expect(await refusal(ws.branchDiff({ repo: "library-app", branch, path: "c.txt" }))).toMatchObject({ code: "git_error" });
+      expect(await refusal(diff())).toMatchObject({ code: "git_error" });
+    });
+  }
+
+  // The human commits in a shell while the call runs.
+  it.skipIf(WINDOWS)("keeps a commit that lands before the uncommitted files are read", async () => {
+    await put("a.txt", "one\nlanding\n");
+    const gitBinary = await fakeGit(fx, "committing", '*" --name-status -z HEAD "*', "git commit -q -a -m landed >/dev/null 2>&1");
+    const res = await diff(undefined, branch, await newWorkspace({ ...LOCAL_REMOTES, gitBinary }));
+    expect(res.uncommitted).toEqual([]);
+    expect(paths(res.ahead)).toEqual(["a.txt"]);
   });
 
   it.skipIf(WINDOWS)("adds at most five git calls, six with path", async () => {

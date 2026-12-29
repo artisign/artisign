@@ -106,7 +106,8 @@ export async function fileTimes(worktree: string, entries: StatusEntry[]): Promi
   await Promise.all(
     entries.slice(0, TIMED_ENTRIES).map(async ({ path, oldPath }) => {
       note(path, (await mtime(join(worktree, path))) ?? (await folderTime(worktree, path)));
-      if (oldPath !== undefined) note(oldPath, await folderTime(worktree, oldPath));
+      // A file may exist again under the old name of a rename; its own time counts then, as for its own status entry.
+      if (oldPath !== undefined) note(oldPath, (await mtime(join(worktree, oldPath))) ?? (await folderTime(worktree, oldPath)));
     }),
   );
   return times;

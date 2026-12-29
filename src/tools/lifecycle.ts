@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Store, FlowRecord } from "../store/index.js";
 import { FsStore } from "../store/index.js";
-import { initProject } from "../init/init-project.js";
+import { initProject, ProjectExistsError } from "../init/init-project.js";
 import { CONFIG_FILENAME } from "../init/artisign-config.js";
 import {
   loadRegistry,
@@ -113,14 +113,20 @@ export type InitProjectInput = {
 };
 
 export async function initProjectTool(input: InitProjectInput, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> {
-  await initProject(input.dir);
+  // Before the first write: a scaffold left behind by a rejected seed would refuse the corrected call.
+  if (input.seed.kind !== "empty") assertValidEntityName("screen", input.seed.screen);
+
+  const { gitignoreCreated } = await initProject(input.dir).catch((err: unknown) => {
+    if (err instanceof ProjectExistsError) throw new ToolError("conflict", err.message);
+    throw err;
+  });
   const store = new FsStore(input.dir);
   const filesCreated = [
     CONFIG_FILENAME,
     "design-system/tokens.json",
     "flows.json",
     "comments.jsonl",
-    ".gitignore",
+    ...(gitignoreCreated ? [".gitignore"] : []),
   ];
 
   if (input.name) {
@@ -138,7 +144,6 @@ export async function initProjectTool(input: InitProjectInput, ctx?: ToolHandler
   if (input.seed.kind !== "empty") {
     const html_aug = input.seed.html_aug;
     const screenName = input.seed.screen;
-    assertValidEntityName("screen", screenName);
     const registry = await loadRegistry(store);
     const { doc } = parseScreen(html_aug, screenName, registry);
     await store.writeScreen(screenName, serializeScreen(doc));

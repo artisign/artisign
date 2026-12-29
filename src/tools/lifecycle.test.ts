@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -46,8 +46,38 @@ describe("init_project", () => {
     const res = await initProjectTool({ dir, name: "design", seed: { kind: "empty" } }, { listProjects: async () => taken });
     expect(res.project).toBe(dir);
 
+    await rm(join(dir, "artisign.json"));
     const unique = await initProjectTool({ dir, name: "design", seed: { kind: "empty" } }, { listProjects: async () => [taken[1]!] });
     expect(unique.project).toBe("design");
+  });
+
+  it("answers conflict for a folder that already holds a project and changes nothing", async () => {
+    await initProjectTool({ dir, name: "First", seed: { kind: "empty" } });
+    const before = await readFile(join(dir, "artisign.json"), "utf-8");
+
+    await expect(
+      initProjectTool({ dir, name: "Second", git: false, seed: { kind: "html", html_aug: `<div id="n1">Hi</div>`, screen: "welcome" } }),
+    ).rejects.toMatchObject({ code: "conflict" });
+
+    expect(await readFile(join(dir, "artisign.json"), "utf-8")).toBe(before);
+    await expect(stat(join(dir, "screens", "welcome.html"))).rejects.toThrow();
+  });
+
+  it("writes nothing for a rejected seed screen name, so the corrected call succeeds", async () => {
+    const call = (screen: string) => initProjectTool({ dir, seed: { kind: "html", html_aug: `<div id="n1">Hi</div>`, screen } });
+
+    await expect(call("home.html")).rejects.toMatchObject({ code: "validation_failed" });
+    expect(await readdir(dir)).toEqual([]);
+
+    expect((await call("home")).screens).toEqual(["home"]);
+  });
+
+  it("does not list an existing .gitignore as created", async () => {
+    await writeFile(join(dir, ".gitignore"), "dist/\n");
+
+    const res = await initProjectTool({ dir, seed: { kind: "empty" } });
+
+    expect(res.files_created).not.toContain(".gitignore");
   });
 
   it("seeds a screen from html_aug", async () => {

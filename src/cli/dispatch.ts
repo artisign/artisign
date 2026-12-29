@@ -1,4 +1,4 @@
-import { initProject } from "../init/init-project.js";
+import { initProject, ProjectExistsError } from "../init/init-project.js";
 import { runServe } from "./serve.js";
 import { runMcp } from "./mcp.js";
 import { runDaemonForeground } from "./daemon-foreground.js";
@@ -225,6 +225,10 @@ export async function dispatch(argv: string[], cliEntry: string, deps: CliDeps =
     if (err instanceof Error && err.message.startsWith("Unknown option:")) {
       deps.error(err.message);
       deps.error(HINT);
+      return 1;
+    }
+    if (err instanceof ProjectExistsError) {
+      deps.error(err.message);
       return 1;
     }
     throw err;

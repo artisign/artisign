@@ -5,7 +5,7 @@
   "tags": [
     "chr-1514"
   ],
-  "status": "draft",
+  "status": "ready",
   "personas": [
     "founder-fin"
   ],
@@ -159,12 +159,12 @@
         {
           "id": "list-older",
           "actor": "system",
-          "action": "Lists them, last changed first; a branch the workspace has not opened says Not opened yet instead of its changed screens",
+          "action": "Lists them, last changed first, each with its changed screens, also when the workspace has not opened the branch",
           "target": {
             "screen": "workspace-view-repo-older",
             "node": "list-older"
           },
-          "note": "workspace-view-repo-older-names shows the same list with screen names. That needs a decision, because ADR-016 rules out reading branches without a worktree."
+          "note": "Names that are still being read say so and follow with a later refresh. A branch that was deleted on origin and has no folder says Not opened yet instead."
         }
       ],
       "outcome": "The branch is found by its place in time."

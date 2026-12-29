@@ -755,7 +755,7 @@
         {
           "name": "changed",
           "type": "object",
-          "description": "Summary of what differs from the default branch, so it stays after a push: up to three screen names (uncommitted ones first, newest first, then by name), the number of changed screens, and counts of components, patterns, tokens, mockups, use cases and other files. For a branch without a worktree it comes from the commits only. Empty for a branch without a worktree that is gone from origin, and while changed_pending is true",
+          "description": "Summary of what differs from the default branch, so it stays after a push: up to three screen names (uncommitted ones first, newest first, then by name), the number of changed screens, and counts of components, patterns, tokens, mockups, use cases and other files. For a branch without a worktree it comes from the commits only. null when it cannot be read, for a branch without a worktree that is gone from origin, and while changed_pending is true",
           "example": {
             "screens": [
               "loan-reminder",

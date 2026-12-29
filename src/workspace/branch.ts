@@ -1,9 +1,9 @@
 import { redactUserinfo } from "./redact.js";
-import { readdir } from "node:fs/promises";
-import { join } from "node:path";
-import { isAbsolute } from "node:path";
+import { lstat, mkdir, readdir, realpath } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { ToolError } from "../tools/types.js";
 import {
+  assertOriginSupported,
   discoverProjects,
   exists,
   fetchRemote,
@@ -13,19 +13,23 @@ import {
   resolveRepo,
   serialise,
   toToolError,
+  transportFlags,
+  usableRoot,
   validateBranch,
   type Env,
   type Repo,
 } from "./core.js";
 import { encodeBranch } from "./encode.js";
+import { externalDir } from "./locate.js";
+import { isWithin, pathIdentity } from "../store/paths.js";
 import type { OpenBranchResult, WorkspaceCallContext, WorkspaceWarning } from "./types.js";
 
 type Ensured = { path: string; created_branch: boolean; created_worktree: boolean };
 
-async function assertFolderFree(repo: Repo, folder: string): Promise<string> {
-  const taken = (await readdir(repo.dir)).some((entry) => entry.toLowerCase() === folder.toLowerCase());
-  if (taken) throw new ToolError("conflict", `the folder ${folder} already exists in ${repo.name} and is not that branch's worktree`, "folder_exists");
-  return join(repo.dir, folder);
+async function assertFolderFree(parent: string, folder: string, owner: string): Promise<string> {
+  const taken = (await readdir(parent)).some((entry) => entry.toLowerCase() === folder.toLowerCase());
+  if (taken) throw new ToolError("conflict", `the folder ${folder} already exists in ${owner} and is not that branch's worktree`, "folder_exists");
+  return join(parent, folder);
 }
 
 async function resolveBase(env: Env, repo: Repo, base: string | undefined): Promise<string> {
@@ -34,7 +38,7 @@ async function resolveBase(env: Env, repo: Repo, base: string | undefined): Prom
       ? await hasRef(env, repo.bare, "refs/remotes/origin/HEAD")
       : ((await hasRef(env, repo.bare, `refs/heads/${base}`)) ?? (await hasRef(env, repo.bare, `refs/remotes/origin/${base}`)));
   if (sha === null) {
-    throw new ToolError("not_found", base === undefined ? "the remote's default branch is unknown — nothing to start from" : `base "${redactUserinfo(base ?? "")}" is neither a local nor a remote branch`, "base_not_found");
+    throw new ToolError("not_found", base === undefined ? "the remote's default branch is unknown — nothing to start from, pass a base" : `base "${redactUserinfo(base ?? "")}" is neither a local nor a remote branch`, "base_not_found");
   }
   return sha;
 }
@@ -54,21 +58,144 @@ export async function ensureWorktree(env: Env, repo: Repo, branch: string, creat
   if (create) {
     if (local !== null || remote !== null) throw new ToolError("conflict", `branch "${redactUserinfo(branch)}" already exists`, "branch_exists");
     const start = await resolveBase(env, repo, base);
-    const path = await assertFolderFree(repo, folder);
+    const path = await assertFolderFree(repo.dir, folder, repo.name);
     await git(env, ["worktree", "add", "--no-track", "-b", branch, path, start], { cwd: repo.bare });
     return { path, created_branch: true, created_worktree: true };
   }
   if (local !== null) {
-    const path = await assertFolderFree(repo, folder);
+    const path = await assertFolderFree(repo.dir, folder, repo.name);
     await git(env, ["worktree", "add", path, branch], { cwd: repo.bare });
     return { path, created_branch: false, created_worktree: true };
   }
   if (remote !== null) {
-    const path = await assertFolderFree(repo, folder);
+    const path = await assertFolderFree(repo.dir, folder, repo.name);
     await git(env, ["worktree", "add", "--track", "-b", branch, path, `origin/${branch}`], { cwd: repo.bare });
     return { path, created_branch: false, created_worktree: true };
   }
   throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" exists neither locally nor on origin`, "branch_not_found");
+}
+
+/** The real path of a path that need not exist: that of its nearest existing ancestor, plus the rest. */
+async function realPathOf(path: string): Promise<string> {
+  try {
+    return await realpath(path);
+  } catch {
+    const parent = dirname(path);
+    return parent === path ? path : join(await realPathOf(parent), basename(path));
+  }
+}
+
+/** Creates `path` unless it is there; anything but a real directory in its place (a symlink too) is a conflict. */
+async function ensureRealDir(path: string): Promise<void> {
+  await mkdir(path).catch((err: NodeJS.ErrnoException) => {
+    if (err.code !== "EEXIST") throw err;
+  });
+  if (!(await lstat(path)).isDirectory()) {
+    throw new ToolError("conflict", `${path} is not a folder, so no worktree can be created below it`, "folder_exists");
+  }
+}
+
+/** `_external/<name>-<hash>/` below the workspace root, both created on demand (ADR-018 §1). */
+async function ensureExternalDir(env: Env, id: string): Promise<string> {
+  try {
+    await mkdir(env.root.path, { recursive: true });
+  } catch {
+    throw new ToolError("invalid_state", `workspace root ${env.root.path} is not usable: it cannot be created`, "workspace_root_invalid");
+  }
+  const root = await realpath(env.root.path);
+  const dir = externalDir(root, id);
+  await ensureRealDir(dirname(dir));
+  await ensureRealDir(dir);
+  if (!isWithin(root, await realpath(dir))) throw new ToolError("conflict", `${dir} lies outside the workspace root`, "folder_exists");
+  return dir;
+}
+
+/** What artisign may ask of an external repository's origin (ADR-018 §2): `refused` carries the reason. */
+async function originState(env: Env, repo: Repo): Promise<{ state: "none" | "ok" } | { state: "refused"; message: string }> {
+  if (!(await git(env, ["remote"], { cwd: repo.bare })).split("\n").includes("origin")) return { state: "none" };
+  try {
+    await assertOriginSupported(env, repo);
+    return { state: "ok" };
+  } catch (err) {
+    if (!(err instanceof ToolError) || err.reason !== "origin_unsupported") throw err;
+    return { state: "refused", message: err.message };
+  }
+}
+
+/**
+ * `open_branch` on an external repository (ADR-018 §2): the worktree goes below the workspace root, and the human's
+ * checkout is never switched, pruned or written to. The caller holds the repository's queue.
+ */
+async function openExternal(env: Env, repo: Repo, branch: string, create: boolean, base: string | undefined, warnings: WorkspaceWarning[]): Promise<Ensured & { env: Env }> {
+  const origin = await originState(env, repo);
+  // Without a checked origin, no git call may contact a remote, not even to fetch a missing object.
+  const net: Env = origin.state === "ok" ? env : { ...env, localOnly: true };
+  const root = await realPathOf(await usableRoot(env));
+  const target = join(externalDir(root, repo.name), encodeBranch(branch));
+
+  const worktrees = await listWorktrees(net, repo.bare);
+  const holding = worktrees.filter((w) => w.branch === branch);
+  let force = false;
+  for (const worktree of holding) {
+    if (await exists(worktree.path)) {
+      if (create) break;
+      return { path: worktree.path, created_branch: false, created_worktree: false, env: net };
+    }
+  }
+  for (const worktree of holding) {
+    if (await exists(worktree.path)) continue;
+    if (pathIdentity(await realPathOf(worktree.path)) !== pathIdentity(target)) {
+      throw new ToolError("conflict", `branch "${redactUserinfo(branch)}" is checked out at ${worktree.path}, whose folder is missing`, "branch_checked_out");
+    }
+  }
+  // Only the target itself may be registered and missing; git then needs --force to fill it again.
+  for (const worktree of worktrees) {
+    if (!(await exists(worktree.path)) && pathIdentity(await realPathOf(worktree.path)) === pathIdentity(target)) force = true;
+  }
+  for (const worktree of worktrees) {
+    if (isWithin(await realPathOf(worktree.path), root)) {
+      throw new ToolError("invalid_state", `workspace root ${root} lies inside the repository's worktree ${worktree.path}`, "workspace_root_invalid");
+    }
+  }
+
+  let local = await hasRef(net, repo.bare, `refs/heads/${branch}`);
+  if (create || local === null) {
+    if (origin.state === "refused") warnings.push({ kind: "fetch_failed", message: origin.message });
+    if (origin.state === "ok") {
+      try {
+        await fetchRemote(env, repo.bare, false, true);
+      } catch (err) {
+        const failure = toToolError(err);
+        if (!(failure instanceof ToolError) || failure.code !== "git_error") throw failure;
+        warnings.push({ kind: "fetch_failed", message: failure.message });
+      }
+      local = await hasRef(net, repo.bare, `refs/heads/${branch}`);
+    }
+  }
+  const remote = await hasRef(net, repo.bare, `refs/remotes/origin/${branch}`);
+
+  let args: (path: string) => string[];
+  if (create) {
+    if (local !== null || remote !== null || holding.length > 0) throw new ToolError("conflict", `branch "${redactUserinfo(branch)}" already exists`, "branch_exists");
+    const start = await resolveBase(net, repo, base);
+    args = (path) => ["--no-track", "-b", branch, path, start];
+  } else if (local !== null) {
+    args = (path) => [path, branch];
+  } else if (remote !== null) {
+    args = (path) => ["--no-track", "-b", branch, path, `origin/${branch}`];
+  } else {
+    throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" exists neither locally nor on origin`, "branch_not_found");
+  }
+
+  const path = await assertFolderFree(await ensureExternalDir(env, repo.name), basename(target), repo.name);
+  // No hooks: they are written for the human's checkout, and a failing post-checkout would look like a failed call.
+  await git(net, [...transportFlags(env), "-c", "core.hooksPath=/dev/null", "worktree", "add", ...(force ? ["--force"] : []), ...args(path)], { cwd: repo.bare });
+  // Written by hand: `--track` fails in a bare repository without a fetch refspec of its own.
+  if (!create && local === null) {
+    await git(net, ["config", `branch.${branch}.remote`, "origin"], { cwd: repo.bare });
+    await git(net, ["config", `branch.${branch}.merge`, `refs/heads/${branch}`], { cwd: repo.bare });
+  }
+  return { path, created_branch: create, created_worktree: true, env: net };
 }
 
 export async function openBranch(
@@ -76,34 +203,37 @@ export async function openBranch(
   input: { repo: string; branch: string; create?: boolean; base?: string },
   ctx?: WorkspaceCallContext,
 ): Promise<OpenBranchResult> {
-  // An absolute repo is an external repository id; it can never name a workspace repository (ADR-016 §3). Refused before any git call.
-  if (isAbsolute(input.repo)) {
-    throw new ToolError("validation_failed", "artisign does not create branches or worktrees in an external repository — check the branch out with git", "external_repo");
-  }
-  const repo = await resolveRepo(env, input.repo);
+  const repo = await resolveRepo(env, input.repo, ctx);
   await validateBranch(env, input.branch);
   if (input.base !== undefined && input.create !== true) {
     throw new ToolError("validation_failed", "base is only allowed together with create: true");
   }
   return serialise(repo.key, async () => {
     const warnings: WorkspaceWarning[] = [];
-    try {
-      await fetchRemote(env, repo.bare);
-    } catch (err) {
-      const failure = toToolError(err);
-      if (!(failure instanceof ToolError) || failure.code !== "git_error") throw failure;
-      warnings.push({ kind: "fetch_failed", message: failure.message });
+    let ensured: Ensured;
+    let readEnv = env;
+    if (repo.external) {
+      const opened = await openExternal(env, repo, input.branch, input.create === true, input.base, warnings);
+      ensured = opened;
+      readEnv = opened.env;
+    } else {
+      try {
+        await fetchRemote(env, repo.bare);
+      } catch (err) {
+        const failure = toToolError(err);
+        if (!(failure instanceof ToolError) || failure.code !== "git_error") throw failure;
+        warnings.push({ kind: "fetch_failed", message: failure.message });
+      }
+      ensured = await ensureWorktree(env, repo, input.branch, input.create === true, input.base);
     }
-    const ensured = await ensureWorktree(env, repo, input.branch, input.create === true, input.base);
     return {
       repo: repo.name,
       branch: input.branch,
       path: ensured.path,
       created_branch: ensured.created_branch,
       created_worktree: ensured.created_worktree,
-      projects: await discoverProjects(env, ensured.path, ctx),
+      projects: await discoverProjects(readEnv, ensured.path, ctx),
       warnings,
     };
   });
 }
-

@@ -198,7 +198,7 @@ async function withPatch(env: Env, cwd: string, entry: DiffEntry, range: string[
 async function worktreeOf(env: Env, repo: Repo, branch: string): Promise<string> {
   const worktree = (await listWorktrees(env, repo.bare)).find((w) => w.branch === branch);
   if (!worktree) {
-    throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" is not checked out in a worktree${repo.external ? " — check it out with git" : " — call open_branch"}`, "worktree_not_found");
+    throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" is not checked out in a worktree — call open_branch`, "worktree_not_found");
   }
   return worktree.path;
 }

@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { startDaemon, type DaemonHandle } from "../daemon/start.js";
@@ -102,6 +102,16 @@ describe("agent presence over the daemon (ADR-016 §6)", () => {
       await new Promise((r) => setTimeout(r, 50));
     }
   }
+
+  it("puts an agent that opens a branch of an external repository at its id and branch", async () => {
+    const checkout = join(fx.remotes, "..", "checkout");
+    git(fx.remotes, "clone", "-q", remoteUrl, checkout);
+    const id = await realpath(checkout);
+    await daemon.registry.open(join(id, "design"));
+    const opened = await mcp("open_branch", { repo: id, branch: "feature-x", create: true }, as("external-opener"));
+    expect(opened.created_worktree, JSON.stringify(opened)).toBe(true);
+    expect(await agentOf("external-opener")).toMatchObject({ tool: "open_branch", repo: id, branch: "feature-x", project: null });
+  });
 
   it("puts an agent where the workspace tools say (ADR-016 §6 location table)", async () => {
     const cloned = await mcp("clone_repo", { url: remoteUrl }, as("cloner"));

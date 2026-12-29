@@ -26,7 +26,7 @@ export async function commitBranch(env: Env, input: { repo: string; branch: stri
   if (input.message.trim() === "") throw new ToolError("validation_failed", "the commit message must not be empty");
   return serialise(repo.key, async () => {
     const worktree = (await listWorktrees(env, repo.bare)).find((w) => w.branch === input.branch);
-    if (!worktree) throw new ToolError("not_found", `branch "${redactUserinfo(input.branch)}" is not checked out in a worktree${repo.external ? " — check it out with git" : " — call open_branch"}`, "worktree_not_found");
+    if (!worktree) throw new ToolError("not_found", `branch "${redactUserinfo(input.branch)}" is not checked out in a worktree — call open_branch`, "worktree_not_found");
     if (await operationInProgress(worktree.path)) {
       throw new ToolError("invalid_state", "a merge, cherry-pick, revert, rebase or am is unfinished in this worktree", "operation_in_progress");
     }

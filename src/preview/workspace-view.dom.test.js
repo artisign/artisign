@@ -1463,3 +1463,39 @@ describe("review 3: Add folder, fetch and many branches", () => {
     expect(vi.mocked(sharedPrefix).mock.calls.length).toBeLessThan(5);
   });
 });
+
+describe("review 3: the search is read once (ADR-017 §6)", () => {
+  const searches = () => callsOf("list_repos").filter((c) => !c.repo && c.recent === 5000).length;
+
+  it("stays at one call over several rounds, and the hits still follow the overview", async () => {
+    vi.useFakeTimers();
+    view.show();
+    await vi.advanceTimersByTimeAsync(10);
+    $("#ws-search").value = "feature/loan";
+    $("#ws-search").dispatchEvent(new Event("input", { bubbles: true }));
+    await vi.advanceTimersByTimeAsync(10);
+    daemon.lib.branches[1].changes = 99;
+    await vi.advanceTimersByTimeAsync(35_000);
+    expect(callsOf("list_repos").length).toBeGreaterThan(4);
+    expect(searches()).toBe(1);
+    expect(row("feature/loan").textContent).toContain("99 files");
+  });
+
+  it("is read once more after a push, and the hit is current", async () => {
+    await show();
+    await type("feature/loan");
+    openMenu("feature/loan");
+    menuItem("Push 2 commits…").click();
+    await flush();
+    daemon.handlers.push_branch = async () => {
+      daemon.lib.branches[1].ahead = 0;
+      return new Response(JSON.stringify({ repo: "library-app", branch: "feature/loan", result: "pushed", commits: 2, warnings: [] }), { status: 200 });
+    };
+    const before = searches();
+    byText("#ws-push-dialog button", "Push 2 commits").click();
+    await flush();
+    expect(searches()).toBe(before + 1);
+    openMenu("feature/loan");
+    expect(menuItem("Push…").disabled).toBe(true);
+  });
+});

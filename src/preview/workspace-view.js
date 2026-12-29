@@ -86,6 +86,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   /** Counts the searches: an answer of an earlier one is dropped. */
   let searchRun = 0;
   let searching = false;
+  /** Something was written, fetched or opened since the search was read: it is read once more. */
+  let searchStale = false;
   let countsStale = false;
   /** Opens that failed after something else was clicked or the view was left: named above the list, until dismissed. */
   /** @type {Map<string, { title: string, message: string }>} */ const openFailures = new Map();
@@ -123,6 +125,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     },
     onBranchCreated: (data, repo, watched) => {
       if (data.warnings?.some((w) => w.kind === "fetch_failed")) fetchFailures.set(repo, data.warnings.find((w) => w.kind === "fetch_failed").message);
+      searchStale = true;
       // The dialog was closed before the answer: the branch exists, but nothing moves.
       if (!watched) return void refresh().then(render);
       // A new branch opens at once; without a project its row offers to create one.
@@ -197,19 +200,22 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       takeMeta(res.data);
       recentRows = res.data.recent ?? [];
       freshenRepoCache();
+      if (searchRows) searchRows = freshen(searchRows, recentRows);
     } else if (!res.skipped) failed(res.error);
   }
 
-  /** A repository read earlier takes over what the newer overview says about its branches. */
+  /** Rows read earlier take over whole what a newer answer says about them; their order stays, and names already known stay until new ones arrive. */
+  function freshen(rows, newer) {
+    const byKey = new Map(newer.map((r) => [branchKey(r.repo, r.branch), r]));
+    return rows.map((row) => {
+      const next = byKey.get(branchKey(row.repo, row.branch));
+      if (!next) return row;
+      return next.changed_pending && row.changed ? { ...next, changed: row.changed, changed_pending: undefined } : next;
+    });
+  }
+
   function freshenRepoCache() {
-    for (const [name, entry] of repoCache) {
-      const newer = new Map(recentRows.filter((r) => r.repo === name).map((r) => [r.branch, r]));
-      entry.rows = entry.rows.map((row) => {
-        const next = newer.get(row.branch);
-        if (!next) return row;
-        return next.changed_pending && row.changed ? { ...next, changed: row.changed, changed_pending: undefined } : next;
-      });
-    }
+    for (const entry of repoCache.values()) entry.rows = freshen(entry.rows, recentRows);
   }
 
   async function readRepo(name, { fetch = false } = {}) {
@@ -231,6 +237,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       return;
     }
     repoCache.set(name, { rows: res.data.recent ?? [], warnings: res.data.warnings ?? [] });
+    if (searchRows) searchRows = freshen(searchRows, res.data.recent ?? []);
     const failure = res.data.warnings?.find((w) => w.kind === "fetch_failed");
     if (failure) fetchFailures.set(name, failure.message);
     else if (fetch) fetchFailures.delete(name);
@@ -245,29 +252,31 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   async function readSearch() {
     const run = searchRun;
     searching = true;
+    searchStale = false;
     const res = await list({ recent: ALL_COUNT });
     if (run !== searchRun || res.skipped) {
-      if (run === searchRun) searching = false;
+      if (run === searchRun) {
+        searching = false;
+        searchStale = true;
+      }
       return;
     }
     searching = false;
     if (!res.ok) {
       if (res.error.reason === "workspace_root_invalid") failed(res.error);
       else searchError = res.error.message;
+      searchStale = true;
       return;
     }
     searchError = null;
     if (searchRows === null) searchRows = res.data.recent ?? [];
     else {
-      // A later answer brings every row up to date; only their order stays, and names already known stay until new ones arrive.
-      const byKey = new Map((res.data.recent ?? []).map((r) => [branchKey(r.repo, r.branch), r]));
-      const kept = searchRows.flatMap((row) => {
-        const next = byKey.get(branchKey(row.repo, row.branch));
-        if (!next) return [];
-        byKey.delete(branchKey(row.repo, row.branch));
-        return [next.changed_pending && row.changed ? { ...next, changed: row.changed, changed_pending: undefined } : next];
-      });
-      searchRows = [...kept, ...byKey.values()];
+      // A later answer brings every row up to date; only their order stays.
+      const answer = res.data.recent ?? [];
+      const known = new Set(searchRows.map((r) => branchKey(r.repo, r.branch)));
+      const there = new Set(answer.map((r) => branchKey(r.repo, r.branch)));
+      const kept = freshen(searchRows.filter((r) => there.has(branchKey(r.repo, r.branch))), answer);
+      searchRows = [...kept, ...answer.filter((r) => !known.has(branchKey(r.repo, r.branch)))];
     }
   }
 
@@ -285,8 +294,9 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       if (res.ok && meta.repos.some((r) => r.repo === name)) await readRepo(name);
       else if (res.ok && selected.type === "repo" && selected.repo === name) selected = { type: "recent" };
     } else await readRecent();
-    // The hits follow every round, as the rows of the other lists do.
-    if (query && selected.type === "recent" && !searching) await readSearch();
+    // The hits follow the rows read above. The search itself is only read again after a change of its own making, or while
+    // names are pending (ADR-017 §6).
+    if (query && selected.type === "recent" && !searching && (searchRows === null || searchStale || searchRows.some((r) => r.changed_pending))) await readSearch();
     render();
     return { pending: pendingShown() };
   }
@@ -303,6 +313,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const review = changesFor;
     // A write that ends while the tab is hidden reads nothing: the counts of the code review follow when it is back.
     countsStale = document.visibilityState === "hidden";
+    searchStale = true;
     await refresh();
     if (!inChanges || !changesFor) return;
     await readRepo(changesFor.repo);
@@ -1009,6 +1020,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     }
     const failure = res.data.warnings?.find((w) => w.kind === "fetch_failed");
     if (failure) fetchFailures.set(data.repo, failure.message);
+    searchStale = true;
     // The answer says enough to open: the list is read afterwards, and only if the workspace stays.
     // Another row was clicked in the meantime: that one opens; this one only got its worktree.
     if (latestOpen === key && shown) await decide(key, res.data.projects ?? [], res.data.path, data);
@@ -1021,6 +1033,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     render();
     await readRepo(name, { fetch: true });
     fetching.delete(name);
+    searchStale = true;
     render();
     loop.trigger();
   }

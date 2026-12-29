@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { execFileSync } from "node:child_process";
 import { mkdir, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { BranchChange, RecentReposResult, Workspace, WorkspaceCallContext } from "./index.js";
-import { createRemote, fakeGit, git, newWorkspace, pushToRemote, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
+import { createRemote, fakeGit, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -288,6 +289,69 @@ describe("list_repos {recent} (ADR-017 §1, §4, §5)", () => {
       expect(res.warnings).toEqual([expect.objectContaining({ kind: "worktree_unreadable" })]);
     });
 
+    it.each([
+      ["an empty", ""],
+      ["a garbage", "nonsense\n"],
+    ])("leaves out a repository with %s origin ref file, which git only warns about; the other forms behave as before", async (_name, content) => {
+      const second = await createRemote(fx, "cafe-finder", { "design/artisign.json": "{}\n" });
+      await ws.cloneRepo({ url: second.url });
+      const checkout = join(fx.scripts, "checkout");
+      git(fx.scripts, "clone", "-q", second.url, checkout);
+      const ctx: WorkspaceCallContext = { listFolderRoots: async () => [join(checkout, "design")] };
+      const dir = addWorktree("work");
+      await commit(dir, "a.txt", JAN);
+      git(dir, "push", "-q", "-u", "origin", "work");
+      await commit(dir, "b.txt", FEB);
+
+      await writeFile(join(bare, "refs", "remotes", "origin", "work"), content);
+      await mkdir(join(checkout, ".git", "refs", "remotes", "origin"), { recursive: true });
+      await writeFile(join(checkout, ".git", "refs", "remotes", "origin", "work"), content);
+      const res = await recent({}, ctx);
+      expect(res.repos.map((r) => r.repo)).toEqual(["cafe-finder"]);
+      expect(res.warnings.map((w) => [w.kind, w.repo]).sort()).toEqual([["external_unreadable", checkout], ["repo_unreadable", "library-app"]]);
+      expect(res.warnings.every((w) => w.message.includes("refs/remotes/origin/work"))).toBe(true);
+
+      // As before ADR-017: counting fails, and with it the listing of a workspace repository.
+      for (const input of [{}, { repo: "library-app" }]) expect(await refusal(ws.listRepos(input, ctx))).toMatchObject({ code: "git_error" });
+    });
+
+    it("counts through a commit without an author date, in every form", async () => {
+      const dir = addWorktree("work");
+      await commit(dir, "a.txt", JAN);
+      await commit(dir, "b.txt", FEB);
+      const raw = `tree ${git(dir, "rev-parse", "HEAD^{tree}")}\nparent ${git(dir, "rev-parse", "HEAD")}\nauthor T <t@example.com>\ncommitter T <t@example.com> 1600000000 +0000\n\nno date\n`;
+      const sha = execFileSync("git", ["hash-object", "-t", "commit", "-w", "--stdin", "--literally"], { cwd: dir, input: raw, encoding: "utf-8" }).trim();
+      git(dir, "update-ref", "refs/heads/work", sha);
+      expect(git(bare, "rev-list", "--count", "refs/heads/work", "--not", "--remotes=origin")).toBe("3");
+
+      const ahead = async (): Promise<void> => {
+        expect((await ws.listRepos({})).repos[0]!.worktrees.find((w) => w.branch === "work")).toMatchObject({ ahead: 3 });
+        expect((await ws.listRepos({ repo: "library-app" })).repos[0]!.branches!.find((b) => b.branch === "work")).toMatchObject({ ahead: 3 });
+        expect(await row("work")).toMatchObject({ ahead: 3, changed_at: FEB });
+        expect((await recent()).warnings).toEqual([]);
+      };
+      await ahead();
+      // With a damaged branch the dates are read branch by branch.
+      await writeFile(join(bare, "refs", "heads", "broken"), `${MISSING}\n`);
+      await ahead();
+      // Without a known default branch only the tip's date counts, and this tip has none.
+      git(bare, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD");
+      expect(await row("work")).toMatchObject({ changed_at: null, uncommitted: 0 });
+    });
+
+    it("warns about an unreadable worktree also when its row is cut, once for each", async () => {
+      for (const branch of ["work", "other"]) await commit(addWorktree(branch), `${branch}.txt`, JAN);
+      await commit(addWorktree("newest"), "n.txt", APR);
+      git(folder("main"), "commit", "-q", "--amend", `--date=${JAN}`, "--no-edit");
+      for (const branch of ["work", "other"]) await writeFile(join(bare, "worktrees", branch, "index"), "not an index");
+      for (const recentCount of [1, 100]) {
+        const res = await recent({ recent: recentCount });
+        expect(res.recent[0]!.branch).toBe("newest");
+        expect(res.warnings.map((w) => w.kind)).toEqual(["worktree_unreadable", "worktree_unreadable"]);
+        expect(res.warnings.map((w) => /branch "(\w+)"/.exec(w.message)?.[1]).sort()).toEqual(["other", "work"]);
+      }
+    });
+
     it("leaves out a repository with a damaged origin ref, workspace or external, and lists the others", async () => {
       const second = await createRemote(fx, "cafe-finder", { "design/artisign.json": "{}\n" });
       await ws.cloneRepo({ url: second.url });
@@ -352,6 +416,45 @@ describe("list_repos {recent} (ADR-017 §1, §4, §5)", () => {
       // Rows that are not returned cost nothing beyond the worktree's status.
       await recent({ recent: 1 }, {}, spied);
       expect((await calls()).length).toBeLessThanOrEqual(8 + 20 + 4);
+    });
+
+    it("answers with every other row when a single git call of one branch times out", async () => {
+      const main = folder("main");
+      await commit(main, "design/artisign.json", JAN, "{}\n");
+      await commit(main, "design/design-system/tokens.json", JAN, `{"color":{"ink":"#000"}}\n`);
+      git(main, "push", "-q", "origin", "main");
+      const dir = addWorktree("work", "origin/main");
+      await commit(dir, "design/design-system/tokens.json", FEB, `{"color":{"ink":"#111"}}\n`);
+      git(dir, "push", "-q", "-u", "origin", "work");
+      await commit(dir, "a.txt", FEB);
+      git(bare, "branch", "--no-track", "idle", "work");
+      // A damaged branch makes git read the dates and the commits branch by branch.
+      await writeFile(join(bare, "refs", "heads", "broken"), `${MISSING}\n`);
+      const tip = git(bare, "rev-parse", "refs/heads/work");
+      const inWork = `case "$(pwd)" in */work) exec sleep 30 ;; esac`;
+      const hanging: [string, string][] = [
+        ["the tip's date", `case " $* " in *" log -1 "*" ${tip} "*) exec sleep 30 ;; esac`],
+        ["the branch's commits", `case " $* " in *" --no-merges "*" ${tip} "*) exec sleep 30 ;; esac`],
+        ["the counts", `case " $* " in *" rev-list "*"refs/heads/work"*) exec sleep 30 ;; esac`],
+        ["status", `case " $* " in *" status "*) ${inWork} ;; esac`],
+        ["ls-files", `case " $* " in *" ls-files "*) ${inWork} ;; esac`],
+        ["merge-base", `case " $* " in *" merge-base "*) ${inWork} ;; esac`],
+        ["diff", `case " $* " in *" diff "*) ${inWork} ;; esac`],
+        ["cat-file", `case " $* " in *" cat-file "*) ${inWork} ;; esac`],
+      ];
+      // The cache would answer what the earlier cases computed, so each case moves the default branch first.
+      let n = 0;
+      for (const [name, script] of hanging) {
+        await commit(main, `case-${n++}.txt`, JAN);
+        git(main, "push", "-q", "origin", "main");
+        const { spied } = await counted(script, { timeoutMs: 2000 });
+        for (const input of [{}, { repo: "library-app" }]) {
+          const res = await recent(input, {}, spied);
+          expect(res.recent.map((r) => r.branch).sort(), name).toEqual(["idle", "main", "work"].concat("broken").sort());
+          expect(res.recent.find((r) => r.branch === "main")!.changed, name).not.toBeNull();
+          expect(res.warnings.length, name).toBeGreaterThan(0);
+        }
+      }
     });
 
     it("leaves a repository out when the log times out, without reading branch by branch", async () => {

@@ -4,7 +4,7 @@
  * repository's queue and nothing is stored but what immutable commits decide.
  */
 import { lstat, readdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { FsStore } from "../store/fs-store.js";
 import { ToolError } from "../tools/types.js";
 import { changedFiles, designChanges, diffFiles, type ChangedFile } from "./changes.js";
@@ -12,7 +12,7 @@ import { discoverProjects, externalRepo, git, gitProbe, openProjectRoots, resolv
 import { settleAll } from "./limit.js";
 import { fetchForListing } from "./list.js";
 import { externalName, externalsOf, locateFolders, type LocatedFolder } from "./locate.js";
-import { nullOnGitError, reachable, readRepo, readStatus, type RepoSnapshot, type StatusEntry } from "./reader.js";
+import { reachable, readRepo, readStatus, seconds, type RepoSnapshot, type StatusEntry } from "./reader.js";
 import { redactUserinfo } from "./redact.js";
 import type { BranchChange, ChangeSummary, DesignItem, RecentRepo, RecentReposResult, WorkspaceCallContext, WorkspaceProject, WorkspaceWarning } from "./types.js";
 
@@ -53,13 +53,17 @@ const newest = (times: (number | null | undefined)[]): number | null => {
 /** Never later than now: a wrong clock must not pin a row to the top. */
 const notAfterNow = (ms: number | null): number | null => (ms === null ? null : Math.min(ms, Date.now()));
 
-function warn(call: Call, kind: WorkspaceWarning["kind"], repo: string, err: unknown): void {
+/** One warning per kind, repository and message; `branch` names the branch or worktree it is about. */
+function warn(call: Call, kind: WorkspaceWarning["kind"], repo: string, err: unknown, branch?: string): void {
   const failure = toToolError(err);
-  const message = redactUserinfo(failure instanceof Error ? failure.message : String(failure));
+  const reason = redactUserinfo(failure instanceof Error ? failure.message : String(failure));
+  const message = branch === undefined ? reason : `branch "${branch}": ${reason}`;
   if (!call.warnings.some((w) => w.kind === kind && w.repo === redactUserinfo(repo) && w.message === message)) {
     call.warnings.push({ kind, repo: redactUserinfo(repo), message });
   }
 }
+
+const isTimeout = (err: unknown): boolean => err instanceof ToolError && err.reason === "timeout";
 
 const unreadableKind = (repo: Repo): WorkspaceWarning["kind"] => (repo.external ? "external_unreadable" : "repo_unreadable");
 
@@ -103,18 +107,35 @@ async function ownCommitTime(call: Call, repo: Repo, snapshot: RepoSnapshot, bra
   const remote = snapshot.remotes.get(branch);
   const head = snapshot.defaultBranch;
   const known = head !== null && snapshot.remotes.has(head);
-  const seconds = async (): Promise<number | null> => {
+  const own = async (): Promise<number | null> => {
     const tips = [local, remote].filter((tip): tip is string => tip !== undefined);
     // The default branch, and every branch without a known default: the tip's own date.
     if (!known || branch === head) return tips[0] === undefined ? null : snapshot.tipDate(tips[0]);
     const graph = await snapshot.graph();
     if (graph) return newest([...reachable(graph, tips)].map((commit) => graph.get(commit)!).filter((c) => c.parents.length < 2).map((c) => c.at));
     // The log of all branches failed: ask for this one.
-    const out = await nullOnGitError(git(call.env, ["log", "--no-show-signature", "--no-merges", "--format=%at", ...tips, "--not", `refs/remotes/origin/${head}`, "--"], { cwd: repo.bare }));
-    return out ? newest(out.split("\n").map(Number)) : null;
+    const out = await git(call.env, ["log", "--no-show-signature", "--no-merges", "--format=%at", ...tips, "--not", `refs/remotes/origin/${head}`, "--"], { cwd: repo.bare });
+    return newest(out.split("\n").map(seconds));
   };
-  const found = await seconds();
+  const found = await own().catch((err: unknown) => {
+    // A commit git cannot read has no date (a damaged branch); running out of time is worth a warning.
+    if (isTimeout(err)) warn(call, unreadableKind(repo), repo.name, err, branch);
+    else if (!(err instanceof ToolError)) throw err;
+    return null;
+  });
   return found === null ? null : found * 1000;
+}
+
+/** Why the details of a worktree's row cannot be read, or `undefined` (ADR-017 §5). */
+async function problemOf(snapshot: RepoSnapshot, branch: string, worktree: Worktree): Promise<unknown> {
+  const tip = snapshot.locals.get(branch);
+  try {
+    // git status still answers for a branch whose commit is missing in some states.
+    if (tip !== undefined) await snapshot.tipDate(tip);
+  } catch (err) {
+    return err;
+  }
+  return worktree.entries === null ? worktree.error : undefined;
 }
 
 /** The merge-base with the default branch and, for a clean worktree, the files between it and the tip. */
@@ -175,15 +196,27 @@ async function describeWorktree(call: Call, repo: Repo, snapshot: RepoSnapshot, 
 /** Every branch of one repository with its time; a failure here leaves the repository out. */
 async function scan(call: Call, repo: Repo): Promise<{ entry: RecentRepo; candidates: Candidate[] }> {
   const snapshot = await readRepo(call.env, repo, { dates: true });
+  // Read here, so that a log that runs out of time fails the repository instead of every branch in turn.
+  await snapshot.graph();
   const paths = new Map(snapshot.worktrees.map((w) => [w.branch, w.path]));
   const worktrees = new Map(await settleAll([...paths].map(async ([branch, path]) => [branch, await readWorktree(call.env, path)] as const)));
+  // Reported here and not with the row: an unreadable worktree sinks without its file times and may be cut.
+  const unreadable = new Set<string>();
+  await settleAll(
+    [...worktrees].map(async ([branch, worktree]) => {
+      const problem = await problemOf(snapshot, branch, worktree);
+      if (problem === undefined) return;
+      unreadable.add(branch);
+      warn(call, "worktree_unreadable", repo.name, problem, branch);
+    }),
+  );
   const branches = [...new Set([...snapshot.locals.keys(), ...snapshot.remotes.keys(), ...paths.keys()])];
 
   const candidates = await settleAll(
     branches.map(async (branch): Promise<Candidate> => {
       const worktree = worktrees.get(branch);
       const at = notAfterNow(newest([await ownCommitTime(call, repo, snapshot, branch), ...(worktree?.times.values() ?? [])]));
-      return { repo: repo.name, branch, at, row: () => rowOf(call, repo, snapshot, branch, worktree, at) };
+      return { repo: repo.name, branch, at, row: () => rowOf(call, repo, snapshot, { branch, at, worktree, unreadable: unreadable.has(branch) }) };
     }),
   );
   const entry: RecentRepo = {
@@ -199,7 +232,9 @@ async function scan(call: Call, repo: Repo): Promise<{ entry: RecentRepo; candid
   return { entry, candidates };
 }
 
-async function rowOf(call: Call, repo: Repo, snapshot: RepoSnapshot, branch: string, worktree: Worktree | undefined, at: number | null): Promise<BranchChange> {
+/** One returned row. It never fails: what cannot be read stays `null`, with a warning. */
+async function rowOf(call: Call, repo: Repo, snapshot: RepoSnapshot, scanned: { branch: string; at: number | null; worktree?: Worktree; unreadable: boolean }): Promise<BranchChange> {
+  const { branch, at, worktree } = scanned;
   const local = snapshot.locals.has(branch);
   const upstream = snapshot.upstreams.get(branch);
   const originRef = "refs/remotes/origin/";
@@ -209,7 +244,7 @@ async function rowOf(call: Call, repo: Repo, snapshot: RepoSnapshot, branch: str
     try {
       counts = await snapshot.readableCounts(branch);
     } catch (err) {
-      warn(call, unreadableKind(repo), repo.name, err);
+      warn(call, unreadableKind(repo), repo.name, err, branch);
     }
   }
   const row: BranchChange = {
@@ -226,21 +261,13 @@ async function rowOf(call: Call, repo: Repo, snapshot: RepoSnapshot, branch: str
     projects: [],
     changed: null,
   };
-  if (!worktree) return row;
-
-  const unreadable = (err: unknown): BranchChange => {
-    warn(call, "worktree_unreadable", repo.name, err);
-    return row;
-  };
-  const tip = snapshot.locals.get(branch);
-  // git status still answers for a branch whose commit is missing in some states; its row stays without details.
-  if (tip !== undefined && (await snapshot.tipDate(tip)) === null) return unreadable(new ToolError("git_error", `the commit of branch "${branch}" cannot be read`, "git_failed"));
-  if (worktree.entries === null) return unreadable(worktree.error);
+  if (!worktree || scanned.unreadable) return row;
   try {
     const described = await describeWorktree(call, repo, snapshot, branch, worktree);
-    return { ...row, uncommitted: worktree.entries.length, ...described };
+    return { ...row, uncommitted: worktree.entries!.length, ...described };
   } catch (err) {
-    return unreadable(err);
+    warn(call, "worktree_unreadable", repo.name, err, branch);
+    return row;
   }
 }
 
@@ -263,10 +290,22 @@ export async function recentRepos(env: Env, input: { repo?: string; fetch?: bool
   let located: LocatedFolder[] = [];
   let repos: Repo[];
   if (input.repo !== undefined) {
-    const repo = await resolveRepo(call.env, input.repo, ctx);
+    const named = input.repo;
+    // A repository that cannot be read is a warning here too; an unknown one is still refused.
+    const gitFailure = (err: unknown): null => {
+      if (!(err instanceof ToolError) || err.code !== "git_error") throw err;
+      warn(call, isAbsolute(named) ? "external_unreadable" : "repo_unreadable", named, err);
+      return null;
+    };
+    const repo = await resolveRepo(call.env, named, ctx).catch(gitFailure);
     // The fetch waits its turn in the repository's queue; the read after it does not.
-    if (input.fetch === true) await serialise(repo.key, () => fetchForListing(env, repo, call.warnings));
-    repos = [repo];
+    if (repo && input.fetch === true) {
+      await serialise(repo.key, () => fetchForListing(env, repo, call.warnings)).catch((err: unknown) => {
+        if (!(err instanceof ToolError) || err.code !== "git_error") throw err;
+        call.warnings.push({ kind: "fetch_failed", message: err.message });
+      });
+    }
+    repos = repo ? [repo] : [];
   } else {
     const workspace = async (): Promise<(Repo | null)[]> => {
       const names = (await readdir(root).catch(() => [])).sort();

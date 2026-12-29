@@ -6,7 +6,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { ToolError } from "../tools/types.js";
-import { defaultBranch, exists, git, gitRaw, listWorktrees, redactedUrl, type Env, type Repo } from "./core.js";
+import { defaultBranch, exists, git, gitCapped, gitRaw, listWorktrees, redactedUrl, type Env, type Repo } from "./core.js";
 import { settleAll } from "./limit.js";
 
 const LOCAL = "refs/heads/";
@@ -37,11 +37,12 @@ export type RepoSnapshot = {
   readableCounts: (branch: string) => Promise<ReadableCounts>;
   /** The commits off the default branch; `null` when it is unknown or the log fails. Read once. */
   graph: () => Promise<Graph | null>;
-  /** The author date (seconds) of a tip commit, `null` when git cannot read it. Only with `dates`. */
+  /** The author date (seconds) of a tip commit, `null` when it has none; fails when git cannot read the commit. */
   tipDate: (commit: string) => Promise<number | null>;
 };
 
-export type Commit = { at: number; parents: string[] };
+/** `at` is the author date in seconds, `null` for a commit without one. */
+export type Commit = { at: number | null; parents: string[] };
 export type Graph = Map<string, Commit>;
 
 /** A git call that failed, as opposed to one that ran out of time. */
@@ -64,20 +65,32 @@ function oncePerBranch<T>(read: (branch: string) => Promise<T>): (branch: string
   };
 }
 
+/** A date as git prints it (`%at`, `%(authordate:unix)`); `null` when the commit has none. */
+export function seconds(text: string): number | null {
+  const value = Number(text);
+  return text.trim() === "" || !Number.isFinite(value) ? null : value;
+}
+
 async function lastFetchedAt(gitDir: string): Promise<string | null> {
   const info = await stat(join(gitDir, "FETCH_HEAD")).catch(() => null);
   return info ? info.mtime.toISOString() : null;
 }
 
-type Refs = { locals: Map<string, string>; remotes: Map<string, string>; upstreams: Map<string, string>; dates: Map<string, number>; head: string | null };
+/** `broken` holds the full names of the refs git left out with a warning. */
+type Refs = { locals: Map<string, string>; remotes: Map<string, string>; upstreams: Map<string, string>; dates: Map<string, number | null>; head: string | null; broken: string[] };
+
+/** Far above any ref listing; the output is read whole. */
+const REFS_BYTES = 256 * 1024 * 1024;
 
 async function readRefs(env: Env, bare: string, dated: boolean): Promise<Refs> {
   const format = `%(refname)%00%(objectname)%00%(symref)%00%(upstream)${dated ? "%00%(authordate:unix)" : ""}`;
-  const out = await git(env, ["for-each-ref", `--format=${format}`, "refs/heads", "refs/remotes/origin"], { cwd: bare });
-  const refs: Refs = { locals: new Map(), remotes: new Map(), upstreams: new Map(), dates: new Map(), head: null };
+  // An empty or garbage ref file does not fail git: the ref is left out and only stderr says so.
+  const { stdout: out, stderr } = await gitCapped(env, ["for-each-ref", `--format=${format}`, "refs/heads", "refs/remotes/origin"], { cwd: bare, maxStdoutBytes: REFS_BYTES });
+  const broken = [...stderr.matchAll(/^warning: ignoring broken ref (.+)$/gm)].map((match) => match[1]!);
+  const refs: Refs = { locals: new Map(), remotes: new Map(), upstreams: new Map(), dates: new Map(), head: null, broken };
   for (const line of out.split("\n")) {
     const [ref = "", commit = "", symref = "", upstream = "", date = ""] = line.split("\0");
-    if (date !== "") refs.dates.set(commit, Number(date));
+    if (dated && commit !== "") refs.dates.set(commit, seconds(date));
     if (ref === `${REMOTE}HEAD`) refs.head = symref.startsWith(REMOTE) ? symref.slice(REMOTE.length) : null;
     else if (ref.startsWith(LOCAL)) {
       refs.locals.set(ref.slice(LOCAL.length), commit);
@@ -89,14 +102,16 @@ async function readRefs(env: Env, bare: string, dated: boolean): Promise<Refs> {
 
 /**
  * The refs with the author date of every tip. git reads the commits for the dates and fails on one that is missing;
- * then the refs are read without them. A damaged ref under `refs/remotes/origin/` fails the repository (ADR-017 §5).
+ * then the refs are read without them. A damaged ref under `refs/remotes/origin/` fails the repository (ADR-017 §5),
+ * whether git stumbles over its commit or only warns about its file.
  */
 async function readDatedRefs(env: Env, bare: string): Promise<Refs> {
   const dated = await nullOnGitError(readRefs(env, bare, true));
-  if (dated) return dated;
-  const refs = await readRefs(env, bare, false);
+  const refs = dated ?? (await readRefs(env, bare, false));
+  const origin = refs.broken.find((ref) => ref.startsWith(REMOTE) && ref !== `${REMOTE}HEAD`);
+  if (origin !== undefined) throw new ToolError("git_error", `the ref ${origin} cannot be read`, "git_failed");
   // Without a matching ref `log` would fall back to HEAD.
-  if (refs.remotes.size > 0) await git(env, ["log", "--no-walk", "--no-show-signature", "--format=%H", "--remotes=origin", "--"], { cwd: bare });
+  if (!dated && refs.remotes.size > 0) await git(env, ["log", "--no-walk", "--no-show-signature", "--format=%H", "--remotes=origin", "--"], { cwd: bare });
   return refs;
 }
 
@@ -105,8 +120,9 @@ async function readGraph(env: Env, bare: string, fallback: string): Promise<Grap
   const out = await git(env, ["log", "--no-show-signature", "--format=%H %at %P", "--branches", "--remotes=origin", "--not", `${REMOTE}${fallback}`, "--"], { cwd: bare });
   const graph: Graph = new Map();
   for (const line of out.split("\n").filter(Boolean)) {
-    const [commit = "", at = "", ...parents] = line.split(" ").filter(Boolean);
-    graph.set(commit, { at: Number(at), parents });
+    // Empty fields stay: a commit without a date has an empty one before its parents.
+    const [commit = "", at = "", ...parents] = line.split(" ");
+    graph.set(commit, { at: seconds(at), parents: parents.filter(Boolean) });
   }
   return graph;
 }
@@ -185,8 +201,7 @@ export async function readRepo(env: Env, repo: Repo, options: { dates?: boolean 
   const tipDate = async (commit: string): Promise<number | null> => {
     const known = refs.dates.get(commit);
     if (known !== undefined) return known;
-    const read = await nullOnGitError(git(env, ["log", "-1", "--no-show-signature", "--format=%at", commit, "--"], { cwd: repo.bare }));
-    return read ? Number(read) : null;
+    return seconds(await git(env, ["log", "-1", "--no-show-signature", "--format=%at", commit, "--"], { cwd: repo.bare }));
   };
 
   return { worktrees, locals, remotes, upstreams, graph, tipDate, defaultBranch: head, url, lastFetchedAt: fetchedAt, counts, readableCounts };

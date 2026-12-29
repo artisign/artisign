@@ -125,7 +125,7 @@ describe("list_repos {recent} (ADR-017 §1, §4, §5)", () => {
       git(remote.seed, "push", "-q", "origin", "late");
       git(remote.seed, "checkout", "-q", "main");
       await recent({ repo: "library-app", fetch: true });
-      expect(await row("late")).toMatchObject({ changed_at: FEB, local: false, remote: true, worktree: null, uncommitted: null, ahead: null, behind: null, projects: [], changed: null });
+      expect(await row("late")).toMatchObject({ changed_at: FEB, local: false, remote: true, worktree: null, uncommitted: null, ahead: null, behind: null, projects: [], changed: { screens: [], screen_count: 0, other_files: 1 } });
 
       const dir = addWorktree("future");
       await commit(dir, "f.txt", "2090-01-01T00:00:00Z");

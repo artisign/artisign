@@ -79,7 +79,10 @@ export function fakeDaemon({ repos = [libraryApp()], folders = [], now = () => D
 
   const handlers = {
     list_repos: (input) => {
-      if (input.repo && !find(input)) return json(404, { code: "not_found", reason: "repo_not_found", message: "no such repository" });
+      const known = !input.repo || state.repos.some((r) => r.repo === input.repo);
+      if (!known) return json(404, { code: "not_found", reason: "repo_not_found", message: "no such repository" });
+      // As the daemon (ADR-017 §5): a repository that cannot be read fails `{repo}`, and is only warned about with `recent`.
+      if (input.repo && !find(input)) return input.recent ? json(200, recent(input)) : json(500, { code: "git_error", message: state.repos.find((r) => r.repo === input.repo).broken });
       if (input.fetch && state.originRefused) return json(409, { code: "invalid_state", reason: "origin_unsupported", message: "origin address /mnt/backup/cafe-website.git is not an ssh://, https:// or git@host:path address" });
       if (input.fetch && !state.fetchFails) find(input).fetchedAge = 0;
       const warnings = input.fetch && state.fetchFails ? [{ kind: "fetch_failed", message: "fatal: unable to access origin\nmore" }] : allWarnings();
@@ -89,8 +92,9 @@ export function fakeDaemon({ repos = [libraryApp()], folders = [], now = () => D
     },
     get_branch_diff: (input) => {
       const b = find(input).branches.find((x) => x.branch === input.branch);
-      if (input.compare !== "default") return json(200, { repo: input.repo, branch: input.branch, uncommitted: [], ahead: [], truncated: false, warnings: [] });
-      return json(200, { repo: input.repo, branch: input.branch, base: "abc", items: b.items ?? [], other_files: 0, truncated: false, warnings: [], ...b.diff });
+      const head = { repo: input.repo, branch: input.branch, head: b.head ?? "h1" };
+      if (input.compare !== "default") return json(200, { ...head, base: "abc", uncommitted: b.uncommittedFiles ?? [], ahead: [], ...(input.pushed ? { pushed: [], pushed_commits: 0 } : {}), truncated: false, warnings: [] });
+      return json(200, { ...head, base: "abc", compared_to: "origin/main", uncommitted_files: b.changes, ahead: b.ahead ?? 0, behind: b.behind, items: b.items ?? [], other_files: 0, truncated: false, warnings: [], ...b.diff });
     },
     clone_repo: (input) => {
       const name = input.name ?? input.url.split("/").pop().replace(/\.git$/, "");

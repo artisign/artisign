@@ -2,10 +2,12 @@
 // `get_branch_diff` answer becomes rows, how a unified diff becomes lines, and which reason leads to which state. No DOM, no fetch.
 // File content is untrusted: nothing here builds markup; the DOM layer puts every string in as text.
 
-export const SECTIONS = /** @type {const} */ (["uncommitted", "ahead"]);
-export const SECTION_LABEL = { uncommitted: "Not committed", ahead: "Committed, not on origin" };
+export const SECTIONS = /** @type {const} */ (["uncommitted", "ahead", "pushed"]);
 
-/** @typedef {"uncommitted" | "ahead"} Section */
+/** The heading of a section; the pushed one names the default branch it is not in yet. */
+export const sectionLabel = (section, defaultBranch = "main") => ({ uncommitted: "Not committed", ahead: "Committed, not on origin", pushed: `Pushed, not in ${defaultBranch}` })[section];
+
+/** @typedef {"uncommitted" | "ahead" | "pushed"} Section */
 /** @typedef {{ path: string, old_path?: string, status: "added" | "modified" | "deleted" | "renamed", untracked?: true, directory?: true, binary: boolean | null, additions: number | null, deletions: number | null, patch?: string | null, patch_truncated?: boolean }} DiffEntry */
 
 export const STATUS_LETTER = { added: "A", modified: "M", deleted: "D", renamed: "R" };
@@ -32,6 +34,9 @@ export function pathParts(entry) {
   return { dir, name, from: dirOf(entry.old_path) === dir ? baseOf(entry.old_path) : entry.old_path };
 }
 
+/** @param {DiffEntry} entry */
+export const countsUnknown = (entry) => entry.binary !== true && !entry.untracked && !entry.directory && entry.additions === null && entry.deletions === null;
+
 /**
  * What a row shows on its right: "+14 −3", "new, untracked", "binary", "folder". Zero parts are left out.
  * @param {DiffEntry} entry
@@ -41,6 +46,8 @@ export function countsOf(entry) {
   if (entry.directory) return { kind: "text", text: "folder" };
   if (entry.binary === true) return { kind: "text", text: "binary" };
   if (entry.untracked) return { kind: "text", text: "new, untracked" };
+  // Unknown is not zero: in a partial clone git cannot count what it does not have.
+  if (countsUnknown(entry)) return { kind: "text", text: "line counts unknown" };
   const added = entry.additions ?? 0;
   const removed = entry.deletions ?? 0;
   if (added === 0 && removed === 0) return { kind: "text", text: "no line changes" };
@@ -51,8 +58,8 @@ export function countsOf(entry) {
 export const rowKey = (section, path) => `${section}:${path}`;
 
 /**
- * The rows of both sections in the order they are shown, flat (previous / next walk this list).
- * @param {{ uncommitted: DiffEntry[], ahead: DiffEntry[] | null }} result
+ * The rows of all sections in the order they are shown, flat (previous / next walk this list).
+ * @param {{ uncommitted: DiffEntry[], ahead: DiffEntry[] | null, pushed?: DiffEntry[] | null }} result
  * @returns {{ section: Section, entry: DiffEntry, key: string }[]}
  */
 export function flatRows(result) {
@@ -64,9 +71,9 @@ export function flatRows(result) {
  * @param {DiffEntry[]} entries
  * @param {number | null} commits
  */
-export function sectionCount(entries, commits = null) {
+export function sectionCount(entries, commits = null, joint = " \u00b7 ") {
   const files = `${entries.length.toLocaleString("en-US")} ${entries.length === 1 ? "file" : "files"}`;
-  return commits === null ? files : `${commits} ${commits === 1 ? "commit" : "commits"} \u00b7 ${files}`;
+  return commits === null ? files : `${commits} ${commits === 1 ? "commit" : "commits"}${joint}${files}`;
 }
 
 // ---- unified diff -----------------------------------------------------------------------------
@@ -121,9 +128,9 @@ export function diffProblem(err, ctx) {
     case "worktree_not_found":
       return { state: "gone", title: `The changes of ${ctx.branch} can't be read`, text: "The branch folder is gone. Open the branch again to get a fresh folder." };
     case "empty_repository":
-      return { state: "empty", title: "No commits yet", text: `${ctx.branch} has no commits yet, so there is nothing to compare.` };
+      return { state: "empty", title: "No commits yet", text: "This repository has no commits yet, so there is nothing to compare." };
     default:
-      return { state: "failed", title: `The changes of ${ctx.branch} can't be read`, text: firstLine(err.message) || "Try again in a moment." };
+      return { state: "failed", title: "git couldn\u2019t read the changes", text: firstLine(err.message) || "Try again in a moment." };
   }
 }
 
@@ -146,7 +153,7 @@ export function binaryNote(entry, section, branch) {
 export function truncatedNote(entry, section) {
   const { name } = splitPath(entry.path);
   const lines = (entry.additions ?? 0) + (entry.deletions ?? 0);
-  const where = section === "ahead" ? "in these commits" : "since the last commit";
+  const where = section !== "uncommitted" ? "in these commits" : "since the last commit";
   const size = lines > 0 ? `${name} changed by ${lines.toLocaleString("en-US")} lines ${where}.` : `${name} has more changes than fit here.`;
   return `${size} The rest is cut at a line end. To read all of it, use git diff in the branch folder.`;
 }

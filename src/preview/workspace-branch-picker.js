@@ -1,22 +1,27 @@
-// The branch of the open project in the top bar (CHR-1412, design `app-shell-worktree` and `app-shell-branch-menu`). It shows only when the open project lies in a worktree of the workspace (its root under a path of `list_repos`); the menu switches to another open branch of the same repository, starts a branch, commits, pushes, or jumps to the Open view.
+// The branch of the open project in the top bar (CHR-1412, CHR-1526; design `app-shell-worktree` and `app-shell-branch-menu`).
+// It shows only when the open project lies in a branch of the workspace. The menu lists the branches that changed last and
+// the default branch, finds any other in the workspace, starts a branch, commits and pushes. What it shows comes from the
+// opened branch's state (opened-branch.js): it asks nothing itself.
 
 import { h, icon, fill } from "./usecases-dom.js";
-import { callTool } from "./workspace-api.js";
-import { branchStatus, ownerOfProject, repoName, sortBranches } from "./workspace-data.js";
+import { isExternal, repoName } from "./workspace-data.js";
+import { branchNow, isUnknown, menuRows } from "./opened-branch-model.js";
 
 /**
  * @param {{
  *   rootEl: HTMLElement, triggerEl: HTMLElement, labelEl: HTMLElement, dirtyEl: HTMLElement, menuEl: HTMLElement,
  *   switchProject: (dir: string) => Promise<unknown>,
- *   view: { showBranch: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string) => void },
+ *   refresh: () => Promise<unknown>,
+ *   view: { showBranch: (repo: string, branch: string) => void, findBranch: (repo: string) => void, openFromMenu: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string, gone?: boolean) => void },
+ *   now?: () => number,
  * }} options
  */
-export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl, switchProject, view, onOwner = () => {} }) {
-  /** @type {{ repo: string, branch: string, dir: string } | null} */ let owner = null;
-  let projectRoot = null;
-  let seq = 0;
+export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl, switchProject, refresh, view, now = () => Date.now() }) {
+  /** @type {any} the opened branch's state */ let state = null;
+  let key = "";
+  let drawn = "";
 
-  // Native `popover="auto"` where the browser has the API (top layer, light dismiss, Escape, focus back to the trigger), a plain toggled box with the same outside-click and Escape behaviour where it does not — like the settings menu. The items are loaded when the menu opens, so it opens from script with `showPopover({ source })`, which also anchors it to the trigger.
+  // Native `popover="auto"` where the browser has the API (top layer, light dismiss, Escape, focus back to the trigger), a plain toggled box with the same outside-click and Escape behaviour where it does not — like the settings menu. It opens from script with `showPopover({ source })`, which also anchors it to the trigger.
   const native = typeof menuEl.showPopover === "function";
   const isOpen = () => (native ? menuEl.matches(":popover-open") : !menuEl.hidden);
   if (!native) menuEl.hidden = true;
@@ -30,83 +35,125 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
     if (focus) triggerEl.focus();
   }
 
-  let syncSeq = 0; // overlapping lookups for one project: the latest answer wins
+  const item = (id, label, { iconName, hint, checked, disabled, title, onClick }) =>
+    h(
+      "button",
+      {
+        type: "button",
+        role: checked === undefined ? "menuitem" : "menuitemradio",
+        "aria-checked": checked === undefined ? null : String(checked),
+        class: "ws-menu-item",
+        disabled,
+        dataset: title ? { id, full: title } : { id },
+        "aria-label": title ? [title, hint].filter(Boolean).join(", ") : undefined,
+        onClick: () => {
+          close();
+          onClick?.();
+        },
+      },
+      icon(iconName, "ws-menu-icon"),
+      h("span", { class: "ws-menu-text" }, label),
+      hint ? h("span", { class: "ws-menu-note" }, hint) : null,
+      checked ? icon("check", "ws-menu-check") : null,
+    );
 
-  /**
-   * Looks the open project up in the workspace; hides the picker when it is not in a worktree (or the workspace is unavailable).
-   * A lookup for the project that is already shown only refreshes the label and the dot: an open menu stays open and a pending open continues (an agent writing into the project must not close the menu under the user). Only another project closes the menu and cancels a pending open.
-   */
-  async function sync(root) {
-    const rootChanged = root !== projectRoot;
-    projectRoot = root;
-    if (rootChanged) {
-      seq++;
-      owner = null;
-      onOwner(null);
-      close();
-    }
-    const gen = seq;
-    const mine = ++syncSeq;
-    if (!root) {
-      rootEl.hidden = true;
-      return;
-    }
-    const res = await callTool("list_repos", {});
-    if (gen !== seq || mine !== syncSeq) return;
-    if (!res.ok && !rootChanged && owner) return; // a lookup that failed for the project already shown keeps what is shown
-    owner = res.ok ? ownerOfProject(root, res.data.repos ?? []) : null;
-    rootEl.hidden = owner === null;
-    const entry = owner && res.data.repos.find((r) => r.repo === owner.repo);
-    onOwner(entry ? repoName(entry) : null); // a checkout outside the workspace is known by its folder name, not its path
-    if (!owner) {
-      close();
-      return;
-    }
-    labelEl.textContent = owner.branch;
-    labelEl.dataset.tooltip = owner.branch; // two lines at most: the whole name is one hover away
-    triggerEl.setAttribute("aria-label", `Branch ${owner.branch} of ${owner.repo}`);
-    const wt = res.data.repos.find((r) => r.repo === owner.repo)?.worktrees.find((w) => w.branch === owner.branch);
-    dirtyEl.hidden = !(wt?.dirty ?? false);
+  const separator = () => h("div", { class: "ws-menu-sep", role: "separator" });
+
+  function branchItem(entry) {
+    const { owner, repo } = state;
+    const projects = entry.row.projects ?? [];
+    const project = projects.find((p) => p.dir === owner.dir) ?? projects[0];
+    return item(`branch:${entry.full}`, entry.name, {
+      iconName: entry.icon,
+      hint: entry.hint,
+      checked: entry.current,
+      title: entry.full,
+      onClick: () => {
+        if (entry.current) return;
+        if (entry.row.worktree && project) void switchProject(project.project);
+        else view.openFromMenu(repo.repo, entry.full);
+      },
+    });
   }
 
-  const item = (label, { iconName, note, checked, disabled, onClick }) =>
-    h("button", { type: "button", role: checked === undefined ? "menuitem" : "menuitemradio", "aria-checked": checked === undefined ? null : String(checked), class: "ws-menu-item", disabled, onClick: () => {
-      close();
-      onClick();
-    } }, icon(iconName, "ws-menu-icon"), h("span", null, label), note ? h("span", { class: "ws-menu-note" }, note) : null);
+  function unreadableNotice(name) {
+    return [
+      h("div", { class: "ws-menu-problem", role: "alert" }, h("strong", null, `${name} can’t be read right now`), state.unreadable ?? state.failed),
+      item("retry", "Try again", { iconName: "refresh", onClick: () => void open({ read: true }) }),
+    ];
+  }
 
-  async function open() {
-    if (!owner) return;
-    const gen = seq;
-    const res = await callTool("list_repos", { repo: owner.repo });
-    if (gen !== seq || !owner || !res.ok || !res.data.repos?.[0]) return;
-    const repo = res.data.repos[0];
-    const wts = sortBranches(repo.worktrees, repo.default_branch);
-    const current = wts.find((w) => w.branch === owner.branch);
-    const rows = wts.map((wt) => {
-      const project = wt.projects?.find((p) => p.dir === owner.dir) ?? wt.projects?.[0];
-      const st = branchStatus(wt, wt.changes ?? 0);
-      const note = wt.branch === repo.default_branch ? ["default", st.sync].filter(Boolean).join(" · ") : project ? (st.sync ?? "") : "no project";
-      return item(wt.branch, { iconName: "fork_right", checked: wt.branch === owner.branch, note, onClick: () => (project ? void switchProject(project.project) : view.showBranch(repo.repo, wt.branch)) });
-    });
-    const changes = current?.changes ?? 0;
+  function items() {
+    const { owner, repo, rows } = state;
+    const name = repo ? repoName(repo) : owner.repo;
+    const problem = state.unreadable || state.failed ? unreadableNotice(name) : null;
+    const external = repo ? isExternal(repo) : false;
+    const current = branchNow(state.row, state.compare.data);
+    const uncommitted = current?.uncommitted ?? 0;
     const ahead = current?.ahead ?? 0;
-    fill(
-      menuEl,
-      h("div", { class: "ws-menu-label", role: "presentation" }, `Open in ${repo.repo}`),
-      rows,
-      h("div", { class: "ws-menu-sep", role: "separator" }),
-      item("New branch…", { iconName: "add", onClick: () => void view.openNewBranchFor(repo.repo) }),
-      item("Commit changes…", { iconName: "commit", disabled: changes === 0, note: changes > 0 ? `${changes} ${changes === 1 ? "change" : "changes"}` : null, onClick: () => view.openCommit(repo.repo, owner.branch) }),
-      item(ahead > 0 ? `Push ${ahead} ${ahead === 1 ? "commit" : "commits"}…` : "Push…", { iconName: "upload", disabled: ahead === 0, onClick: () => view.openPush(repo.repo, owner.branch) }),
-      h("div", { class: "ws-menu-sep", role: "separator" }),
-      item("Show in workspace", { iconName: "account_tree", onClick: () => view.showBranch(repo.repo, owner.branch) }),
-    );
+    const gone = !!state.row?.gone && !!repo?.url;
+    const isDefault = !!state.row?.default || repo?.default_branch === owner.branch;
+    const shown = external ? rows.filter((r) => r.branch === owner.branch) : rows;
+    const branches = menuRows(shown, owner.branch, now()).map(branchItem);
+    const total = repo?.branch_count ?? rows.length;
+    const push = gone
+      ? item("push", "Push to origin again…", { iconName: "upload", onClick: () => view.openPush(owner.repo, owner.branch, true) })
+      : item("push", ahead > 0 ? `Push ${ahead} ${ahead === 1 ? "commit" : "commits"}…` : "Push…", { iconName: "upload", disabled: ahead === 0 || isDefault, onClick: () => view.openPush(owner.repo, owner.branch, false) });
+    return [
+      problem,
+      h("div", { class: "ws-menu-label", role: "presentation" }, h("span", null, `Changed last in ${name}`), h("kbd", { "aria-hidden": "true" }, "B")),
+      branches,
+      external
+        ? item("show", "Show in workspace", { iconName: "account_tree", onClick: () => view.showBranch(owner.repo, owner.branch) })
+        : item("find", !repo || total === 1 ? "Find a branch…" : `Find one of ${total} branches…`, {
+            iconName: "search",
+            onClick: () => view.findBranch(owner.repo),
+          }),
+      separator(),
+      external ? null : item("new", "New branch…", { iconName: "add", onClick: () => void view.openNewBranchFor(owner.repo) }),
+      item("commit", uncommitted > 0 ? `Commit ${uncommitted} ${uncommitted === 1 ? "file" : "files"}…` : "Commit…", { iconName: "commit", disabled: uncommitted === 0, onClick: () => view.openCommit(owner.repo, owner.branch) }),
+      push,
+    ];
+  }
+
+  /** The whole name as a tooltip only where the menu does not show it: shortened by its prefix, or cut at the end. */
+  function markCut() {
+    for (const el of /** @type {NodeListOf<HTMLElement>} */ (menuEl.querySelectorAll("[data-full]"))) {
+      const text = /** @type {HTMLElement} */ (el.querySelector(".ws-menu-text"));
+      if (text.textContent !== el.dataset.full || text.scrollWidth > text.clientWidth) el.dataset.tooltip = el.dataset.full;
+    }
+  }
+
+  const focusable = () => /** @type {HTMLElement[]} */ ([...menuEl.querySelectorAll(".ws-menu-item:not(:disabled)")]);
+
+  /** Fills the menu, again only when what it shows differs; the focused entry stays focused. */
+  function draw() {
+    const signature = JSON.stringify([state.owner, state.repo, state.rows, state.row, state.compare.data, state.unreadable, state.failed, Math.floor(now() / 60_000)]);
+    if (signature === drawn) return;
+    drawn = signature;
+    const id = menuEl.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset.id : null;
+    fill(menuEl, items());
+    if (isOpen()) markCut();
+    if (id) (focusable().find((el) => el.dataset.id === id) ?? focusable()[0])?.focus();
+  }
+
+  let opening = 0;
+
+  async function open({ read = true } = {}) {
+    if (!state?.owner) return;
+    const mine = ++opening;
+    const wanted = key;
+    if (read) await refresh();
+    // Closed again, asked again or another branch in the meantime: that decides.
+    if (mine !== opening || wanted !== key || !state.owner) return;
+    drawn = "";
+    draw();
     if (native) {
       if (!isOpen()) menuEl.showPopover({ source: triggerEl });
     } else menuEl.hidden = false;
     triggerEl.setAttribute("aria-expanded", "true");
-    /** @type {HTMLElement | null} */ (menuEl.querySelector('[aria-checked="true"], .ws-menu-item'))?.focus();
+    markCut();
+    (focusable().find((el) => el.getAttribute("aria-checked") === "true") ?? focusable()[0])?.focus();
   }
 
   // Light dismiss closes an open menu on the press that precedes the click; that click must not reopen it.
@@ -127,23 +174,39 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
       close({ focus: true });
       return;
     }
-    if (evt.key !== "ArrowDown" && evt.key !== "ArrowUp") return;
-    const items = [...menuEl.querySelectorAll(".ws-menu-item:not(:disabled)")];
-    const at = items.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+    const all = focusable();
+    const at = all.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+    const next = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: all.length - 1 }[evt.key];
+    if (next === undefined) return;
     evt.preventDefault();
-    items[(at + (evt.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+    all[(next + all.length) % all.length]?.focus();
   });
   document.addEventListener("click", (evt) => {
     if (!native && !menuEl.hidden && !rootEl.contains(/** @type {Node} */ (evt.target))) close();
   });
 
-  let timer = null;
-  /** A file of the open project changed (SSE): look the worktree up again, once for a burst of events. */
-  function scheduleResync(delay = 400) {
-    if (!owner) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => void sync(projectRoot), delay);
-  }
-
-  return { sync, scheduleResync, /** The open project's root changed or its worktree did. */ resync: () => sync(projectRoot) };
+  return {
+    /** The opened branch changed (opened-branch.js). */
+    update(next) {
+      state = next;
+      const { owner, repo } = state;
+      const nextKey = owner ? `${owner.repo}\n${owner.branch}` : "";
+      if (nextKey !== key) {
+        key = nextKey;
+        opening++;
+        close();
+      }
+      rootEl.hidden = !owner;
+      if (!owner) return;
+      labelEl.textContent = owner.branch;
+      // Unknown shows no dot, as the footer then names no state.
+      const uncommitted = isUnknown(state) ? 0 : (branchNow(state.row, state.compare.data)?.uncommitted ?? 0);
+      const files = uncommitted > 0 ? `${uncommitted} ${uncommitted === 1 ? "file" : "files"} not committed` : "";
+      dirtyEl.hidden = !files;
+      // On the label, not the button: closing the menu focuses the button, and a tooltip of its own would open inside that close.
+      labelEl.dataset.tooltip = [owner.branch, files].filter(Boolean).join(", ");
+      triggerEl.setAttribute("aria-label", [`Branch ${owner.branch} of ${repo ? repoName(repo) : owner.repo}`, files].filter(Boolean).join(", "));
+      if (isOpen()) draw();
+    },
+  };
 }

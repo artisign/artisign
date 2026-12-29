@@ -29,6 +29,7 @@ import {
   fetchFsDirs,
 } from "./api.js";
 import { createWorkspaceView } from "./workspace-view.js";
+import { createOpenedBranchUi } from "./opened-branch-ui.js";
 import { createBranchPicker } from "./workspace-branch-picker.js";
 import { createWhatsNewDialog, whatsNewAction, WHATS_NEW_SEEN_KEY } from "./whats-new.js";
 import { THEME_PREFS, THEME_PREF_KEY, DEFAULT_THEME_PREF, applyTheme, nextThemePref, prefersDarkQuery, watchSystemTheme } from "./theme.js";
@@ -150,6 +151,9 @@ const screenFilterClear = document.getElementById("screen-filter-clear");
 const navTabScreens = document.getElementById("nav-tab-screens");
 const navTabMockups = document.getElementById("nav-tab-mockups");
 const navScrollEl = document.getElementById("nav-scroll");
+const navTabChanged = document.getElementById("nav-tab-changed");
+/** The branch of the open project (CHR-1526); null until it is created further down. */
+let branchUi = null;
 const navCountScreens = document.getElementById("nav-count-screens");
 const navCountMockups = document.getElementById("nav-count-mockups");
 const screenFrame = document.getElementById("screen-frame");
@@ -1106,9 +1110,11 @@ const workspaceView = createWorkspaceView({
   onLeft: () => document.getElementById("project-button")?.focus(),
   onOpened: () => {
     workspaceView.hide();
+    branchUi.showChanged();
     document.getElementById("project-button")?.focus();
   },
-  onWorktreeChanged: () => void branchPicker.resync(),
+  onWorktreeChanged: () => branchUi.reload(),
+  onReviewLeft: () => document.querySelector('#changed-foot [data-action="review"]')?.focus(),
 });
 const branchPicker = createBranchPicker({
   rootEl: document.getElementById("ws-branch-picker"),
@@ -1122,8 +1128,46 @@ const branchPicker = createBranchPicker({
     return result;
   },
   view: workspaceView,
-  onOwner: (name) => projectUI.setRepo(name),
+  refresh: () => branchUi.opened.refreshRows(),
 });
+branchUi = createOpenedBranchUi({
+  titleEl: document.getElementById("nav-card-title"),
+  headEl: document.querySelector("#sidebar-screens .float-card-head"),
+  tabsRowEl: document.getElementById("nav-tabs-row"),
+  tabsEl: document.getElementById("nav-tabs"),
+  changedTabEl: navTabChanged,
+  changedCountEl: document.getElementById("nav-count-changed"),
+  panelEl: document.getElementById("changed-panel"),
+  footEl: document.getElementById("changed-foot"),
+  picker: branchPicker,
+  onOwner: (name) => projectUI.setRepo(name),
+  app: {
+    tab: () => navTab,
+    setTab: (tab) => setNavTab(tab),
+    selected: () => (currentScreen ? `screen:${currentScreen}` : currentMockup ? `mockup:${currentMockup}` : null),
+    screenCount: () => screens.length,
+    open: openChanged,
+    select: ({ kind, name }) => void (kind === "mockup" ? selectMockup(name) : selectScreen(name)),
+    review: (owner, counts) => workspaceView.reviewBranch(owner.repo, owner.branch, counts),
+    commit: (owner) => void workspaceView.openCommit(owner.repo, owner.branch),
+    push: (owner, gone) => void workspaceView.openPush(owner.repo, owner.branch, gone),
+  },
+});
+
+/** A row of the Changed tab: a screen or mockup shows in the frame, everything else opens its own view. */
+function openChanged({ kind, name }) {
+  pauseFollow();
+  if (kind === "screen" || kind === "mockup") {
+    if (currentView !== "screens" && currentView !== "board") setView("screens");
+    if (kind === "mockup") return void selectMockup(name);
+    if (currentView === "board") board.focusScreen(name);
+    return void selectScreen(name);
+  }
+  if (kind === "use_case") {
+    setView("usecases");
+    useCases.showCase(name);
+  } else setView("design-system");
+}
 
 /** The home folder, shortened to ~ in the folders list; read once, when the view first opens. */
 function loadHomeFolder() {
@@ -1142,7 +1186,7 @@ function loadHomeFolder() {
 function renderProjects(state, active = activeProjectRoot) {
   projectUI.render({ ...state, active });
   workspaceView.renderFolders();
-  void branchPicker.sync(active);
+  branchUi.setProject(active);
   syncGuidePrompt();
 }
 
@@ -1269,6 +1313,7 @@ async function switchToProject(root) {
   if (root) {
     await bootScreens();
     restoreCompare();
+    branchUi.booted();
     if (currentView === "usecases") void loadUseCaseComments(); // the tab stays on its view across the switch: the new project's card threads
   }
 }
@@ -1393,6 +1438,7 @@ function restoreCompare() {
 
 /** Re-fetches everything the current view depends on — used after an SSE reconnect, where the gap while disconnected is invisible to us. */
 async function resyncCurrentProject() {
+  branchUi.reload();
   loadScreensSelectingFirst(); // the first screen may have arrived while disconnected
   loadBoardState(); // CHR-624 — the daemon's board state is empty after a restart; a reconnect must resync it same as everything else
   loadTags();
@@ -1438,7 +1484,7 @@ async function loadScreensSelectingFirst() {
 }
 
 async function handleChangeEvent(event) {
-  branchPicker.scheduleResync(); // the open project's files changed: the branch picker's uncommitted-changes dot may be stale (CHR-1412)
+  branchUi.changed(); // the open project's files changed: the comparison with the default branch is read again (CHR-1526)
   if (event.kind === "screen") {
     const previousScreens = screens;
     await loadScreensSelectingFirst();
@@ -2184,7 +2230,10 @@ function reconnectSse(project) {
     onLifecycle: handleLifecycleEvent,
     onBoardState: handleBoardStateEvent,
     onActivity: handleActivityEvent,
-    onAgents: (event) => workspaceView.setAgents(event.agents),
+    onAgents: (event) => {
+      workspaceView.setAgents(event.agents);
+      branchUi.setAgents(event.agents);
+    },
     onOpen: (isReconnect) => {
       renderConnectionStatus(true);
       // The `agents` event only carries changes: the workspace reads the presence again on every (re)connect (`list_repos.agents`).
@@ -2217,6 +2266,7 @@ let mockupRequestId = 0;
 
 /** Pause precedence rule 1 (ADR-005) — a manual sidebar screen pick is human navigation, so it pauses follow before selecting, unlike navigateToActivity's own (unwrapped) calls to selectScreen. */
 function selectScreenHuman(screen) {
+  branchUi?.humanPicked();
   pauseFollow();
   if (currentView === "board") board.focusScreen(screen); // CHR-1364 — on the Board a pick in the side pane brings the tile into view and selects it
   return selectScreen(screen);
@@ -2224,6 +2274,7 @@ function selectScreenHuman(screen) {
 
 /** Same as selectScreenHuman, for a manual sidebar mockup pick. */
 function selectMockupHuman(name) {
+  branchUi?.humanPicked();
   pauseFollow();
   if (currentView === "board") board.setSelected(null); // the Board shows screens only: a mockup pick clears the selected tile
   return selectMockup(name);
@@ -2370,24 +2421,34 @@ function setSidebarTags(on) {
 screenTagsToggle.addEventListener("click", () => setSidebarTags(!showSidebarTags));
 
 // Which list the left card shows — a mockup selection switches it to Mockups, a screen selection back to Screens (selectScreen / selectMockup); the tabs set it by hand.
-/** @type {"screens" | "mockups"} */
+/** @type {"changed" | "screens" | "mockups"} */
 let navTab = "screens";
+const navTabOf = () => ({ changed: navTabChanged, screens: navTabScreens, mockups: navTabMockups });
 
-/** Switches the card's Screens | Mockups tab and re-renders; `focus` moves keyboard focus onto the chosen tab. */
+/** Switches the card's tab (Changed, Screens, Mockups) and re-renders; `focus` moves keyboard focus onto the chosen tab. */
 function setNavTab(tab, focus = false) {
   navTab = tab;
   refreshSidebar();
-  if (focus) (tab === "screens" ? navTabScreens : navTabMockups).focus();
+  if (focus) navTabOf()[tab].focus();
 }
 
-navTabScreens.addEventListener("click", () => setNavTab("screens"));
-navTabMockups.addEventListener("click", () => setNavTab("mockups"));
-// Roving tabs: arrows and Home/End move between the two tabs.
+/** A tab picked by hand: from then on an opened branch moves nothing by itself. */
+function pickNavTab(tab, focus = false) {
+  branchUi?.humanPicked();
+  setNavTab(tab, focus);
+}
+
+navTabChanged.addEventListener("click", () => pickNavTab("changed"));
+navTabScreens.addEventListener("click", () => pickNavTab("screens"));
+navTabMockups.addEventListener("click", () => pickNavTab("mockups"));
+// Roving tabs: arrows and Home/End move between the tabs there are.
 document.getElementById("nav-tabs").addEventListener("keydown", (evt) => {
-  const next = { ArrowLeft: "screens", ArrowRight: "mockups", Home: "screens", End: "mockups" }[evt.key];
+  const tabs = Object.keys(navTabOf()).filter((tab) => !navTabOf()[tab].hidden);
+  const at = tabs.indexOf(navTab);
+  const next = { ArrowLeft: tabs[Math.max(0, at - 1)], ArrowRight: tabs[Math.min(tabs.length - 1, at + 1)], Home: tabs[0], End: tabs.at(-1) }[evt.key];
   if (!next) return;
   evt.preventDefault();
-  setNavTab(next, true);
+  pickNavTab(next, true);
 });
 
 /** The card's find-field hint under the field: what the filter matched, empty while there is no filter. */
@@ -2401,15 +2462,18 @@ function filterHintText(filteredMockupCount) {
 /** Re-renders the card (tabs with counts, the screen tree or the mockup tree — both filtered by the same find field), plus everything derived from them/the current selection: the breadcrumb, and the board toolbar's status text/Clear pins (CHR-624 — cheap and pure, so it's simplest to always keep in sync here rather than gate it on the Board tab actually showing). */
 function refreshSidebar() {
   const showScreens = navTab === "screens";
-  navTabScreens.setAttribute("aria-selected", String(showScreens));
-  navTabMockups.setAttribute("aria-selected", String(!showScreens));
-  navTabScreens.tabIndex = showScreens ? 0 : -1;
-  navTabMockups.tabIndex = showScreens ? -1 : 0;
+  for (const [tab, el] of Object.entries(navTabOf())) {
+    el.setAttribute("aria-selected", String(tab === navTab));
+    el.tabIndex = tab === navTab ? 0 : -1;
+  }
   navScrollEl.setAttribute("aria-labelledby", showScreens ? "nav-tab-screens" : "nav-tab-mockups");
+  // The Changed tab has its own list and no find field.
+  navScrollEl.hidden = navTab === "changed";
+  document.getElementById("screen-filter").hidden = navTab === "changed";
   navCountScreens.textContent = String(screens.length);
   navCountMockups.textContent = String(mockups.length);
   screenListEl.hidden = !showScreens;
-  mockupListEl.hidden = showScreens;
+  mockupListEl.hidden = navTab !== "mockups";
   // The Board's card groups the same rows under Matches / Pinned (or Pinned / All screens) and always shows the pin toggles.
   (currentView === "board" ? renderBoardScreenList : renderScreenList)(screenListEl, screens, currentScreen, selectScreenHuman, screenFilter, {
     pinned: new Set(pinnedScreens),
@@ -2438,6 +2502,7 @@ function refreshSidebar() {
   updateNotesPanel();
   syncPanelContext();
   renderBoardStatus();
+  branchUi?.render();
   renderAgentBar(); // a feed row's target may have appeared or gone, and the Board's screen count moves with the list
   syncAgentPresence(); // the rows are new: their avatars hang on them again
   revealPendingTreeGroup();
@@ -2556,7 +2621,10 @@ async function refreshViewports() {
 async function loadScreens() {
   // A failed flows read only leaves the variant UI without "also reached from".
   const project = activeProjectRoot;
-  [screens, screenFlows] = await Promise.all([fetchScreens(project), fetchFlows(project).catch(() => [])]);
+  const [list, flows] = await Promise.all([fetchScreens(project), fetchFlows(project).catch(() => [])]);
+  // A project that is gone (its folder, or another branch switched in) answers with an error body: an empty list, and whatever follows still runs.
+  screens = list ?? [];
+  screenFlows = flows;
   compare.reconcile(); // a deleted member leaves the selection, a deleted reference ends compare
   refreshSidebar();
   void refreshViewports(); // the tree's desktop / mobile icons follow a moment later, never holding the list back
@@ -2598,7 +2666,7 @@ async function selectScreen(screen) {
   currentScreen = screen;
   currentMockup = null; // screens and mockups are never selected at the same time
   currentMockupVariant = null;
-  navTab = "screens";
+  if (navTab !== "changed") navTab = "screens";
   if (activeProjectRoot) writeStringPref(prefsStorage, lastScreenKey(activeProjectRoot), screen);
   revealScreenInSidebar(screen);
   refreshSidebar();
@@ -2640,7 +2708,7 @@ async function selectMockup(name, variantId) {
   const wanted = variantId ?? (name === currentMockup ? currentMockupVariant : null);
   currentMockupVariant = variants.some((v) => v.id === wanted) ? wanted : (variants[0]?.id ?? null);
   currentMockup = name;
-  navTab = "mockups";
+  if (navTab !== "changed") navTab = "mockups";
   revealMockupInSidebar(name);
   commentCanvas.setHost(mockupHost);
   commentCanvas.setData({ scope: `mockup:${name}`, comments: [], threads: [] });
@@ -3243,7 +3311,7 @@ function renderFrameLabel(width, height) {
   const detailEl = document.createElement("span");
   detailEl.className = "frame-label-detail";
   detailEl.textContent = `${detail ? `${detail} · ` : ""}${width} × ${height}`;
-  frameCaptionEl.replaceChildren(icon(viewportIconName(screenViewports.get(name) ?? { width }), "frame-label-icon"), nameEl, detailEl);
+  frameCaptionEl.replaceChildren(icon(viewportIconName(screenViewports.get(name) ?? { width }), "frame-label-icon"), nameEl, detailEl, ...(branchUi ? [branchUi.chipEl] : []));
 }
 
 /** The gap kept between a card and the content (`--space-xl`). */
@@ -3938,6 +4006,7 @@ function applyMainVisibility() {
 function setView(view) {
   if (view !== currentView) zoomPill?.close(); // the menu belongs to the zoom it was opened for
   const wasBoard = currentView === "board";
+  if (view !== currentView) branchUi?.viewChanged();
   currentView = view;
   writeStringPref(prefsStorage, "artisign.view", view);
   for (const tab of viewTabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
@@ -4207,6 +4276,7 @@ function runShortcut(id) {
       if (workspaceView.isShown()) return workspaceView.focusSearch(); // the same key finds a branch
       if (topbarEl.classList.contains("is-empty")) return false;
       if (currentView === "usecases") return useCases.focusSearch(); // the same key searches the use cases
+      if (navTab === "changed") pickNavTab("screens"); // the find field is with the screens
       if (sidebarScreensEl.dataset.collapsed === "true") pressControl(sidebarScreensCollapseBtn);
       screenFilterInput.focus();
       screenFilterInput.select();
@@ -4283,6 +4353,7 @@ async function boot() {
     const persistedView = routed !== null ? "usecases" : parseEnumPref(readStringPref(prefsStorage, "artisign.view", null), allowedViews, currentView);
     if (persistedView !== currentView) setView(persistedView);
     restoreCompare();
+    branchUi.booted();
   }
 }
 

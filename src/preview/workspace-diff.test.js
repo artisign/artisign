@@ -1,7 +1,7 @@
 // CHR-1453 — the rules of the changes mode, from the use cases review-branch-changes and commit-external-repository
 // (ADR-016 §4, design tag note chr-1449).
 import { describe, it, expect } from "vitest";
-import { binaryNote, countsOf, diffProblem, flatRows, insideProjects, parsePatch, pathParts, projectFoldersText, rowKey, sectionCount, splitForCommit, truncatedNote } from "./workspace-diff.js";
+import { binaryNote, countsOf, diffProblem, flatRows, insideProjects, parsePatch, pathParts, projectFoldersText, rowKey, sectionCount, sectionLabel, splitForCommit, truncatedNote } from "./workspace-diff.js";
 
 const entry = (over = {}) => ({ path: "design/screens/loan-reminder.html", status: "modified", binary: false, additions: 14, deletions: 3, ...over });
 
@@ -120,5 +120,17 @@ describe("use case commit-external-repository: what goes into the commit", () =>
   it("names the project folders", () => {
     expect(projectFoldersText(["design", "docs/ux/"])).toBe("design/, docs/ux/");
     expect(projectFoldersText(["."])).toBe("the whole checkout");
+  });
+});
+
+describe("CHR-1526: what an opened branch's review needs", () => {
+  it("says that line counts are unknown instead of no line changes", () => {
+    expect(countsOf(entry({ additions: null, deletions: null, binary: null }))).toEqual({ kind: "text", text: "line counts unknown" });
+  });
+
+  it("walks the pushed files after the ones not pushed, and names the section by the default branch", () => {
+    const rows = flatRows({ uncommitted: [entry({ path: "a" })], ahead: [], pushed: [entry({ path: "a" })] });
+    expect(rows.map((r) => r.key)).toEqual(["uncommitted:a", "pushed:a"]);
+    expect(sectionLabel("pushed", "trunk")).toBe("Pushed, not in trunk");
   });
 });

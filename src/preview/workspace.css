@@ -995,7 +995,7 @@
 }
 
 /* The one entry above Repositories needs no heading; the group keeps its name for assistive technology. */
-.ws-group:first-child > .ws-group-label {
+#ws-repo-list > .ws-group:first-child > .ws-group-label {
   display: none;
 }
 
@@ -1818,4 +1818,293 @@ button.ws-file-row:hover {
 
 #ws-root-path {
   overflow-wrap: anywhere;
+}
+
+/* ============================================================================================================
+   CHR-1526 — an opened branch in the project view: the Changed tab of the left card with its footer, the chip beside
+   the frame's name and the branch menu (design `app-shell-worktree*`, `app-shell-branch-menu`, tag chr-1514).
+   ============================================================================================================ */
+
+#nav-card-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--ui-base);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#nav-card-title[hidden],
+#nav-tabs-row[hidden],
+#changed-panel[hidden],
+#changed-foot[hidden],
+.frame-changed[hidden] {
+  display: none;
+}
+
+#nav-tabs-row {
+  display: flex;
+  flex: none;
+  margin: 0 var(--space-md) var(--space-xs);
+}
+
+/* Three tabs in a 240px card: each takes what its word needs. */
+#nav-tabs-row .seg-tab {
+  flex: 1 1 auto;
+  padding: 0 var(--space-sm);
+  white-space: nowrap;
+}
+
+#changed-panel {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--space-md) var(--space-md);
+}
+
+#changed-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.opened-group-label {
+  padding: var(--space-lg) var(--space-pad) var(--space-xs);
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+  color: var(--chrome-text-secondary);
+}
+
+.opened-group:first-child .opened-group-label {
+  padding-top: var(--space-md);
+}
+
+.opened-group--other {
+  padding-top: var(--space-lg);
+}
+
+.opened-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  height: var(--size-row-list);
+  padding: 0 var(--space-pad);
+  border-radius: var(--radius-item);
+  font-size: var(--ui-base);
+  cursor: pointer;
+}
+
+.opened-row:hover {
+  background: var(--chrome-hover);
+}
+
+.opened-row:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: -2px;
+}
+
+.opened-row-icon {
+  flex: none;
+  font-size: var(--size-icon-sm);
+  line-height: 1;
+  color: var(--chrome-text-secondary);
+}
+
+.opened-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.opened-row[aria-selected="true"] {
+  background: var(--chrome-accent-subtle);
+  color: var(--chrome-accent);
+  font-weight: 600;
+}
+
+.opened-row[aria-selected="true"] .opened-row-icon {
+  color: inherit;
+}
+
+.opened-row.is-removed {
+  color: var(--chrome-text-secondary);
+  cursor: default;
+}
+
+.opened-row.is-removed:hover {
+  background: none;
+}
+
+.opened-row.is-removed .opened-row-name {
+  text-decoration: line-through;
+}
+
+.opened-row.is-other {
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+.opened-chip,
+.frame-changed {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: var(--size-tag);
+  padding: 0 var(--space-md);
+  border-radius: var(--radius-pill);
+  font-size: var(--ui-chip);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.opened-chip.is-edited {
+  background: var(--chrome-field);
+  color: var(--chrome-text-secondary);
+}
+
+.opened-chip.is-new {
+  background: var(--chrome-accent-subtle);
+  color: var(--chrome-accent);
+}
+
+/* The selected row has the chip's own tint as its ground: the chip stands out by the card's colour. */
+.opened-row[aria-selected="true"] .opened-chip {
+  background: var(--chrome-raised);
+}
+
+.frame-changed {
+  margin-left: var(--space-sm);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-raised);
+  color: var(--chrome-text-secondary);
+}
+
+.opened-note {
+  margin: 0;
+  padding: var(--space-md) var(--space-pad) 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.opened-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-md);
+  padding: var(--space-md);
+  overflow-wrap: anywhere;
+}
+
+.opened-state-title {
+  margin: 0;
+  font-size: var(--ui-base);
+  font-weight: 600;
+}
+
+.opened-state-text {
+  margin: 0;
+  font-size: var(--ui-sm);
+  line-height: 1.5;
+  color: var(--chrome-text-secondary);
+}
+
+#changed-foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: var(--space-lg);
+  border-top: 1px solid var(--chrome-border);
+}
+
+.opened-foot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.opened-foot-note {
+  margin: 0;
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+/* The branch menu: 400px, long names cut at the end, the whole name in the tooltip and the accessible name. */
+#ws-branch-menu:popover-open,
+#ws-branch-menu:not([popover]):not([hidden]) {
+  width: 400px;
+  max-width: calc(100vw - 2 * var(--space-xl));
+}
+
+#ws-branch-menu .ws-menu-item {
+  flex: none;
+}
+
+#ws-branch-menu .ws-menu-text {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#ws-branch-menu .ws-menu-check {
+  flex: none;
+  font-size: var(--size-icon-sm);
+}
+
+#ws-branch-menu .ws-menu-label {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+#ws-branch-menu kbd {
+  font: inherit;
+}
+
+.ws-menu-problem {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  margin-bottom: var(--space-xs);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-error-subtle);
+  font-size: var(--ui-xs);
+  overflow-wrap: anywhere;
+}
+
+/* The branch button sits in the top bar's pill like the project button beside it (design: a `float-btn` field). */
+#ws-branch-trigger {
+  height: var(--size-float-control);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+}
+
+#ws-branch-trigger:hover {
+  background: var(--chrome-hover);
+}
+
+#ws-branch-menu {
+  font-size: var(--ui-base);
+}
+
+/* The narrower card of a smaller window: the three tabs keep their words and counts apart. */
+@media (max-width: 1100px) {
+  #nav-tabs-row .seg-tab {
+    gap: var(--space-2xs);
+    padding: 0 var(--space-2xs);
+    font-size: var(--ui-xs);
+  }
+}
+
+/* `.ws-dot` is a box of its own, which would win over the `hidden` attribute. */
+#ws-branch-dirty[hidden] {
+  display: none;
 }

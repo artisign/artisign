@@ -1499,3 +1499,45 @@ describe("review 3: the search is read once (ADR-017 §6)", () => {
     expect(menuItem("Push…").disabled).toBe(true);
   });
 });
+
+describe("CHR-1526: entered from the opened branch", () => {
+  it("Review code from the project view goes back to the project with Esc", async () => {
+    let left = 0;
+    mount({ extra: { onReviewLeft: () => left++ } });
+    await view.reviewBranch("library-app", "feature/loan", { uncommitted: 12, ahead: 2 });
+    await flush();
+    expect(view.isShown()).toBe(true);
+    expect($("#ws-changes-back").getAttribute("aria-label")).toBe("Back to the project");
+    pressEscape();
+    expect(view.isShown()).toBe(false);
+    expect(left).toBe(1);
+  });
+
+  it("a branch chosen in the branch menu that shows no project yet opens as a click on its row does", async () => {
+    await view.openFromMenu("library-app", "design/login");
+    await flush();
+    expect($("#ws-create-dir")).not.toBeNull();
+    await view.openFromMenu("library-app", "fix/search");
+    await flush();
+    expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "fix/search" }]);
+  });
+
+  it("4: a later Review code from a row goes back to the branches, not out of the workspace", async () => {
+    await view.reviewBranch("library-app", "feature/loan", { uncommitted: 12, ahead: 2 });
+    await flush();
+    $(".ws-repo-row")?.click();
+    await flush();
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await flush();
+    $("#ws-changes-back").click();
+    expect(view.isShown()).toBe(true);
+    expect($("#ws-col-changes").hidden).toBe(true);
+  });
+
+  it("5: Find a branch keeps the focus in the search field when the rows arrive", async () => {
+    view.findBranch("library-app");
+    await flush();
+    expect(document.activeElement).toBe($("#ws-search"));
+  });
+});

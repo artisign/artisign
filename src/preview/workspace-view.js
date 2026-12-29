@@ -40,7 +40,7 @@ const SLOW_MS = 300;
  *   now?: () => number,
  * }} options `canLeave`: whether there is a project to go back to (Esc)
  */
-export function createWorkspaceView({ rootEl, home = () => "", openProject, initProject, onAddFolder, onNewProject, onOpened, onWorktreeChanged = () => {}, onShownChange = () => {}, canLeave = () => true, onLeft = () => {}, now = () => Date.now() }) {
+export function createWorkspaceView({ rootEl, home = () => "", openProject, initProject, onAddFolder, onNewProject, onOpened, onWorktreeChanged = () => {}, onReviewLeft = () => {}, onShownChange = () => {}, canLeave = () => true, onLeft = () => {}, now = () => Date.now() }) {
   const $ = (id) => /** @type {HTMLElement} */ (rootEl.querySelector(`#${id}`));
   const titleEl = $("ws-main-title");
   const subEl = $("ws-main-sub");
@@ -101,6 +101,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   let inChanges = false;
   /** @type {{ repo: string, branch: string } | null} */ let changesFor = null;
   let focusWanted = false;
+  /** The code review was opened from the project view: Back goes there, not to the branches. */
+  let reviewForProject = false;
   /** @type {{ repo: string, branch: string } | null} a branch another view asked to see */ let revealWanted = null;
   let lastWrite = 0;
 
@@ -112,7 +114,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   const changes = createChangesPanel({
     colEl: changesCol,
     diffEl: diffCol,
-    onBack: () => leaveChanges({ focus: true }),
+    onBack: () => backFromReview(),
     onCommit: () => changesFor && void withBranch(changesFor.repo, changesFor.branch, openCommitDialog),
     onPush: () => changesFor && void withBranch(changesFor.repo, changesFor.branch, openPushDialog),
   });
@@ -319,7 +321,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     await readRepo(changesFor.repo);
     if (changesFor !== review) return; // another review was opened in the meantime
     const row = rowsOfRepo(changesFor.repo).find((r) => r.branch === changesFor.branch);
-    if (row) changes.setCounts({ changes: row.uncommitted ?? 0, ahead: row.ahead ?? 0 });
+    if (row) changes.setCounts({ changes: row.uncommitted ?? 0, ahead: row.ahead ?? 0, gone: !!row.gone });
     void changes.reload();
   }
 
@@ -1125,7 +1127,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     inChanges = true;
     changesFor = { repo: data.repo, branch: data.branch };
     const repo = repoOf(data.repo);
-    changes.open({ repo: data.repo, repoLabel: repo ? repoName(repo) : data.repo, branch: data.branch, changes: data.uncommitted ?? 0, ahead: data.ahead ?? 0 });
+    changes.open({ repo: data.repo, repoLabel: repo ? repoName(repo) : data.repo, branch: data.branch, changes: data.uncommitted ?? 0, ahead: data.ahead ?? 0, gone: !!data.gone, defaultBranch: repo?.default_branch, toProject: !!data.toProject });
     render();
     /** @type {HTMLElement | null} */ (changesCol.querySelector('[role="option"][tabindex="0"], #ws-changes-back'))?.focus();
   }
@@ -1133,9 +1135,50 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   function leaveChanges({ focus = false } = {}) {
     if (!inChanges) return;
     inChanges = false;
+    reviewForProject = false;
     changes.close();
     renderThenAsk();
     if (focus && changesFor) focusRow(branchKey(changesFor.repo, changesFor.branch), "more");
+  }
+
+  function backFromReview() {
+    if (!reviewForProject) return leaveChanges({ focus: true });
+    hide();
+    onReviewLeft();
+  }
+
+  /** Review code from the opened branch: the same code review, and Back returns to the project. */
+  async function reviewBranch(repo, branch, { uncommitted, ahead }) {
+    show();
+    select({ type: "repo", repo });
+    openReview({ repo, branch, uncommitted, ahead, toProject: true });
+    focusWanted = false;
+    reviewForProject = true;
+    // The list behind it names the repository and whether the branch is still on origin.
+    await readRepo(repo);
+    if (!shown || changesFor?.repo !== repo || changesFor.branch !== branch) return;
+    const row = rowsOfRepo(repo).find((r) => r.branch === branch);
+    if (row && inChanges) changes.setCounts({ changes: row.uncommitted ?? 0, ahead: row.ahead ?? 0, gone: !!row.gone, repoLabel: repoOf(repo) ? repoName(repoOf(repo)) : repo, defaultBranch: repoOf(repo)?.default_branch });
+  }
+
+  /** Find a branch of the branch menu: the repository's branches with the caret in the search field. */
+  function findBranch(repo) {
+    show();
+    select({ type: "repo", repo });
+    focusWanted = false;
+    searchInput.focus();
+  }
+
+  /** A branch chosen in the branch menu that shows no project yet: opened as a click on its row does. */
+  async function openFromMenu(repo, branch) {
+    show();
+    goTo(repo, branch);
+    const asked = supersede();
+    await readRepo(repo);
+    if (latestOpen !== asked || !shown) return;
+    render();
+    const row = rowsOfRepo(repo).find((r) => r.branch === branch);
+    if (row) activate(branchModel(row, "single", agentList()));
   }
 
   // ---- agents ------------------------------------------------------------------
@@ -1245,7 +1288,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const inside = target === document.body || rootEl.contains(target) || !!target.closest?.("#topbar");
     if (!inside || target.closest?.("[role=menu]")) return;
     supersede();
-    if (inChanges) leaveChanges({ focus: true });
+    if (inChanges) backFromReview();
     else if (query) clearSearch({ focus: rootEl.contains(target) });
     else if (tray) closeTray();
     else if (canLeave()) {
@@ -1284,6 +1327,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     menu.close();
     leaveChanges();
     inChanges = false;
+    reviewForProject = false;
     changes.close();
     tray = null;
     latestOpen = "";
@@ -1357,6 +1401,9 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       return shown ? refresh() : Promise.resolve();
     },
     openCommit: (repo, branch) => withBranch(repo, branch, openCommitDialog),
-    openPush: (repo, branch) => withBranch(repo, branch, openPushDialog),
+    openPush: (repo, branch, gone) => withBranch(repo, branch, (detail, wt) => openPushDialog(detail, wt, gone)),
+    reviewBranch,
+    openFromMenu,
+    findBranch,
   };
 }

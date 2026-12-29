@@ -1,5 +1,5 @@
 {
-  "notes": "`list_repos` still reads. Rows that are known show at once with their real branch names; the rest are skeleton rows below them (`aria-hidden`), with a `role=status` line naming the repository being read. Rows slide into their place by time when they arrive, but never move the row under the pointer or with the focus. Show skeletons only after about 300 ms. No network is involved.",
+  "notes": "`list_repos` still reads. Rows that are known show at once with their real branch names; the rest are skeleton rows below them (`aria-hidden`), with a `role=status` line naming the repository being read. Rows slide into their place by time when they arrive, but never move the row under the pointer or with the focus. Show skeletons only after about 300 ms. No network is involved.\n\n**\"Reading changed screens…\"** stands only in rows of branches without a worktree whose names are still being read (`changed: null`, `changed_pending: true`), here `fix/search-paging`. A branch with a worktree arrives with its names.",
   "tags": [
     "chr-1410",
     "workspace",

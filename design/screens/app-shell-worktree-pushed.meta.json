@@ -1,5 +1,5 @@
 {
-  "notes": "Everything is pushed, but not in the default branch yet. The Changed list stays, which is the point of this state. Footer: \"Pushed\" and Review code (its section \"Pushed, not in main\"). Also the example for a long branch name: the tabs move right instead of covering it.",
+  "notes": "Everything is pushed, but not in the default branch yet. The Changed list stays, which is the point of this state. Footer: \"Everything pushed\" and Review code (its section \"Pushed, not in main\"). The workspace row of the same branch says \"Pushed\". Also the example for a long branch name: the tabs move right instead of covering it.",
   "tags": [
     "workspace",
     "chr-1514"

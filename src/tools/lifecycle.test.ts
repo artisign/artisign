@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, readFile, writeFile, readdir } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFile } from "node:child_process";
@@ -61,6 +61,15 @@ describe("init_project", () => {
 
     expect(await readFile(join(dir, "artisign.json"), "utf-8")).toBe(before);
     await expect(stat(join(dir, "screens", "welcome.html"))).rejects.toThrow();
+  });
+
+  it("writes nothing for a rejected seed screen name, so the corrected call succeeds", async () => {
+    const call = (screen: string) => initProjectTool({ dir, seed: { kind: "html", html_aug: `<div id="n1">Hi</div>`, screen } });
+
+    await expect(call("home.html")).rejects.toMatchObject({ code: "validation_failed" });
+    expect(await readdir(dir)).toEqual([]);
+
+    expect((await call("home")).screens).toEqual(["home"]);
   });
 
   it("does not list an existing .gitignore as created", async () => {

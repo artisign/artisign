@@ -61,14 +61,13 @@ export async function initProject(dir: string): Promise<{ gitignoreCreated: bool
   await ensureCacheGitignore(projectDir);
 
   await writeFile(
-    configPath,
-    `${JSON.stringify(defaultConfig(name), null, 2)}\n`,
-  );
-  await writeFile(
     join(projectDir, "design-system", "tokens.json"),
     `${JSON.stringify(EMPTY_TOKENS, null, 2)}\n`,
   );
   await writeFile(join(projectDir, "flows.json"), "[]\n");
   await writeFile(join(projectDir, "comments.jsonl"), "");
-  return { gitignoreCreated: await writeGitignore(join(projectDir, ".gitignore")) };
+  const gitignoreCreated = await writeGitignore(join(projectDir, ".gitignore"));
+  // Last: this file marks a project, so a failed scaffold can be retried.
+  await writeFile(configPath, `${JSON.stringify(defaultConfig(name), null, 2)}\n`);
+  return { gitignoreCreated };
 }

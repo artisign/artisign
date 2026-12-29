@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, readFile, readdir, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, readFile, readdir, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject, ProjectExistsError } from "./init-project.js";
@@ -107,6 +107,19 @@ describe("initProject", () => {
       expect(await readFile(join(dir, ".gitignore"), "utf-8")).toBe(before);
     },
   );
+
+  it("leaves no artisign.json when .gitignore cannot be written, so the retry succeeds", async () => {
+    // A directory in its place fails on every platform, unlike a read-only file.
+    await mkdir(join(dir, ".gitignore"));
+
+    await expect(initProject(dir)).rejects.toThrow();
+    await expect(stat(join(dir, "artisign.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    await rm(join(dir, ".gitignore"), { recursive: true });
+    await initProject(dir);
+
+    expect((await stat(join(dir, "artisign.json"))).isFile()).toBe(true);
+  });
 
   it("writes the same .gitignore as before when there is none", async () => {
     await initProject(dir);

@@ -62,13 +62,15 @@ export function rowEl(model, on) {
   if (layout === "recent") {
     const source = type === "folder" ? "Folder without git" : repo ? (repo.name ?? repo.repo) : data.repo;
     const presence = presenceText(agents);
+    // An active agent's line names the time itself: the hover time would say it a second time.
+    const timed = !!time && agents.some((a) => a.active);
     sub = h(
       "span",
       { class: "ws-sub" },
       icon(type === "folder" ? "folder" : repo?.kind === "external" ? "source" : "folder_open"),
       h("span", null, marked(source, type === "folder" ? undefined : query)),
-      presence ? [createAvatar({ initial: agents[0].initial, slot: agents[0].slot, variant: agents[0].variant }), h("span", { class: "ws-presence" }, agents.some((a) => a.active) && time ? `${presence}, last change ${time === "Just now" ? "just now" : time}` : presence)] : null,
-      time ? h("span", { class: "ws-sub-time", "aria-hidden": "true" }, time) : null,
+      presence ? [createAvatar({ initial: agents[0].initial, slot: agents[0].slot, variant: agents[0].variant }), h("span", { class: "ws-presence" }, timed ? `${presence}, last change ${time === "Just now" ? "just now" : time}` : presence)] : null,
+      time && !timed ? h("span", { class: "ws-sub-time", "aria-hidden": "true" }, time) : null,
     );
   }
 

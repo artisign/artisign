@@ -171,6 +171,9 @@ describe("use case see-agent-presence", () => {
     await showView();
     expect(row("feature/loan-reminders").querySelector(".ws-presence").textContent).toBe("Dex is writing, last change 1 min ago");
     expect(row("design/login").querySelector(".ws-presence").textContent).toMatch(/^Coda is reading, last change /);
+    // The line that already names the time does not get the hover time on top ("3 h ago 3 h ago").
+    expect(row("design/login").querySelector(".ws-sub-time")).toBeNull();
+    expect(row("feature/loan-reminders").querySelector(".ws-sub-time")).toBeNull();
     expect(row("main").querySelector(".agent-avatar")).toBeNull();
     expect(row("portfolio").querySelector(".ws-presence").textContent).toBe("Agent is idle");
   });

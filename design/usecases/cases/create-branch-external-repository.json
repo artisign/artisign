@@ -182,11 +182,12 @@
         {
           "id": "name-in-use",
           "actor": "system",
-          "action": "Says that the branch exists already, locally or on origin, and keeps the name for editing",
+          "action": "Says that the branch exists already, locally or on origin, offers to open it instead and keeps the name for editing",
           "target": {
             "screen": "workspace-branch-dialog-external-exists",
-            "node": "branch-name"
-          }
+            "node": "branch-open-existing"
+          },
+          "note": "Drawn with design/gallery. Taking the offer opens the existing branch like a click on its row, in its own folder in the workspace (see-external-repository)."
         }
       ],
       "rejoin": "enter-name"

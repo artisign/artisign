@@ -173,17 +173,40 @@
           }
         },
         {
-          "id": "no-open",
+          "id": "open-in-workspace",
           "actor": "system",
-          "action": "Does not open it: says below the row that artisign does not switch branches in Fin's own checkout, and shows the git command that checks the branch out",
+          "action": "Opens it at once in its own folder in the workspace, without a question first; the checkout stays on design/menu-page with its files untouched",
           "target": {
-            "screen": "workspace-view-external-branch",
-            "node": "ext-branch-hint"
+            "screen": "workspace-view-opening",
+            "node": "opening-status"
           },
-          "note": "Whether the click opens the branch in a folder in the workspace instead is an open decision (CHR-1535)."
+          "data": [
+            {
+              "object": "branch",
+              "before": {
+                "name": "design/gallery",
+                "state": "remote-only"
+              },
+              "after": {
+                "name": "design/gallery",
+                "state": "open"
+              }
+            }
+          ],
+          "note": "The same as for a workspace repository (open-branch); drawn with fix/search-paging. While the folder exists, git refuses to check out design/gallery in Fin's own checkout; the line below the branch list says so (ext-foot)."
+        },
+        {
+          "id": "show-other",
+          "actor": "system",
+          "action": "Opens the design project of design/gallery on its Changed tab",
+          "target": {
+            "screen": "app-shell-worktree",
+            "node": "changed-list"
+          },
+          "note": "Drawn with feature/loan-reminders."
         }
       ],
-      "outcome": "Nothing changes in the checkout."
+      "outcome": "design/gallery is open in its own folder in the workspace and stands under Checked out. The checkout is still on design/menu-page."
     }
   ],
   "variants": [

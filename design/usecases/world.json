@@ -111,7 +111,7 @@
       "id": "repo-cafe-website",
       "name": "cafe-website",
       "type": "Repository",
-      "description": "A git checkout outside the workspace, at /home/fin/code/cafe-website on the host. Fin also edits its code by hand there. Its Artisign project lies in design/ and was opened before, so the folder was listed under Folders. Artisign never switches the branch of the checkout; new branches get their own folder in the workspace.",
+      "description": "A git checkout outside the workspace, at /home/fin/code/cafe-website on the host. Fin also edits its code by hand there. Its Artisign project lies in design/ and was opened before, so the folder was listed under Folders. Artisign never switches the branch of the checkout; its other branches, new or existing, get their own folder in the workspace.",
       "avatar": {
         "emoji": "🧁"
       },

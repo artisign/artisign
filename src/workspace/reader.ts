@@ -7,6 +7,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { ToolError } from "../tools/types.js";
 import { defaultBranch, exists, git, gitRaw, listWorktrees, redactedUrl, type Env, type Repo } from "./core.js";
+import { settleAll } from "./limit.js";
 
 const LOCAL = "refs/heads/";
 const REMOTE = "refs/remotes/origin/";
@@ -15,6 +16,8 @@ const REMOTE = "refs/remotes/origin/";
 const INITIALIZING_MAX_AGE_MS = 10 * 60_000;
 
 export type Counts = { ahead: number; behind: number | null };
+/** `Counts` of a branch git may not be able to read: what it cannot count is `null`. */
+export type ReadableCounts = { ahead: number | null; behind: number | null };
 
 export type RepoSnapshot = {
   /** Worktrees with a branch whose folder exists; one git is still creating (locked `initializing` for under 10 minutes) is left out. */
@@ -28,7 +31,29 @@ export type RepoSnapshot = {
   lastFetchedAt: string | null;
   /** `ahead` and `behind` of a local branch against what origin has. */
   counts: (branch: string) => Promise<Counts>;
+  /** The same, with `null` instead of a git error (a damaged branch); a timeout still throws. */
+  readableCounts: (branch: string) => Promise<ReadableCounts>;
 };
+
+/** A git call that failed, as opposed to one that ran out of time. */
+const isGitError = (err: unknown): boolean => err instanceof ToolError && err.reason !== "timeout";
+
+async function nullOnGitError<T>(read: Promise<T>): Promise<T | null> {
+  return read.catch((err: unknown) => {
+    if (isGitError(err)) return null;
+    throw err;
+  });
+}
+
+/** `read` with one answer per branch, so a branch is counted once however often it is asked for. */
+function oncePerBranch<T>(read: (branch: string) => Promise<T>): (branch: string) => Promise<T> {
+  const answers = new Map<string, Promise<T>>();
+  return (branch) => {
+    let answer = answers.get(branch);
+    if (!answer) answers.set(branch, (answer = read(branch)));
+    return answer;
+  };
+}
 
 async function lastFetchedAt(gitDir: string): Promise<string | null> {
   const info = await stat(join(gitDir, "FETCH_HEAD")).catch(() => null);
@@ -105,32 +130,31 @@ export async function readRepo(env: Env, repo: Repo): Promise<RepoSnapshot> {
   const readOffOrigin = async (): Promise<{ graph: Map<string, string[]>; onOrigin: Set<string> } | null> => {
     if (head === null || !remotes.has(head)) return null;
     // One branch pointing to a missing commit fails the log of all of them; the others can still be counted.
-    const graph = await readGraph(env, repo.bare, head).catch((err: unknown) => {
-      if (err instanceof ToolError && err.reason !== "timeout") return null;
-      throw err;
-    });
+    const graph = await nullOnGitError(readGraph(env, repo.bare, head));
     return graph && { graph, onOrigin: reachable(graph, remotes.values()) };
   };
 
-  const count = async (branch: string): Promise<Counts> => {
+  const revCount = async (...range: string[]): Promise<number> => Number(await git(env, ["rev-list", "--count", ...range], { cwd: repo.bare }));
+  const ahead = oncePerBranch(async (branch) => {
     const local = locals.get(branch);
-    const remote = remotes.get(branch);
     const computed = local === undefined ? null : await (offOrigin ??= readOffOrigin());
-    const ahead = computed
-      ? reachable(computed.graph, [local!], computed.onOrigin).size
-      : Number(await git(env, ["rev-list", "--count", `${LOCAL}${branch}`, "--not", "--remotes=origin"], { cwd: repo.bare }));
-    if (remote === undefined) return { ahead, behind: null };
-    const behind = local === remote ? 0 : Number(await git(env, ["rev-list", "--count", `${LOCAL}${branch}..${REMOTE}${branch}`], { cwd: repo.bare }));
-    return { ahead, behind };
+    return computed ? reachable(computed.graph, [local!], computed.onOrigin).size : revCount(`${LOCAL}${branch}`, "--not", "--remotes=origin");
+  });
+  const behind = oncePerBranch(async (branch) => {
+    const remote = remotes.get(branch);
+    if (remote === undefined) return null;
+    return locals.get(branch) === remote ? 0 : revCount(`${LOCAL}${branch}..${REMOTE}${branch}`);
+  });
+  const counts = async (branch: string): Promise<Counts> => {
+    const [a, b] = await settleAll<number | null>([ahead(branch), behind(branch)]);
+    return { ahead: a!, behind: b! };
   };
-  const counted = new Map<string, Promise<Counts>>();
-  const counts = (branch: string): Promise<Counts> => {
-    let result = counted.get(branch);
-    if (!result) counted.set(branch, (result = count(branch)));
-    return result;
+  const readableCounts = async (branch: string): Promise<ReadableCounts> => {
+    const [a, b] = await settleAll([nullOnGitError(ahead(branch)), nullOnGitError(behind(branch))]);
+    return { ahead: a!, behind: b! };
   };
 
-  return { worktrees, locals, remotes, defaultBranch: head, url, lastFetchedAt: fetchedAt, counts };
+  return { worktrees, locals, remotes, defaultBranch: head, url, lastFetchedAt: fetchedAt, counts, readableCounts };
 }
 
 /** The number of files `git status` reports for a worktree; every file of a new folder counts. */

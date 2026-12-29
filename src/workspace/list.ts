@@ -40,7 +40,8 @@ async function entryFor(env: Env, repo: Repo, detail?: { ctx?: WorkspaceCallCont
   entry.branches = await settleAll(
     [...new Set([...locals.keys(), ...remotes.keys()])].sort().map(async (branch): Promise<BranchEntry> => {
       const local = locals.has(branch);
-      const count = local ? await snapshot.counts(branch) : { ahead: null, behind: null };
+      // A branch without a worktree may be damaged; one with a worktree was counted above.
+      const count = local ? await snapshot.readableCounts(branch) : { ahead: null, behind: null };
       return { branch, local, remote: remotes.has(branch), ahead: count.ahead, behind: count.behind, worktree: paths.get(branch) ?? null };
     }),
   );

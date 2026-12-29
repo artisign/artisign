@@ -4,7 +4,7 @@ import { mkdir, readFile, rename, utimes, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Workspace, WorkspaceCallContext } from "./index.js";
 import { isReadCommand, settleAll, withReadSlot } from "./limit.js";
-import { createRemote, fakeGit, git, newWorkspace, pushToRemote, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
+import { createRemote, fakeGit, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
 
 vi.setConfig({ testTimeout: 60_000 });
 
@@ -111,16 +111,27 @@ describe("the list_repos reader (ADR-017 §5)", () => {
     await expectPreviousCounts();
   });
 
-  it("lists every repository when one has a local branch pointing to a missing commit", async () => {
+  it("lists everything when a repository has a local branch pointing to a missing commit", async () => {
     const second = await createRemote(fx, "cafe-finder");
     await ws.cloneRepo({ url: second.url });
     await commit(folder("main"), "local-work");
+    git(bare, "branch", "idle", "main");
+    const listed = async (): Promise<unknown[]> => (await ws.listRepos({ repo: "library-app" })).repos[0]!.branches!;
+    const intact = await listed();
     await writeFile(join(bare, "refs", "heads", "broken"), `${"1".repeat(40)}\n`);
 
     const res = await ws.listRepos({});
     expect(res.repos.map((r) => r.repo)).toEqual(["cafe-finder", "library-app"]);
     expect(res.repos[1]!.worktrees).toEqual([expect.objectContaining({ branch: "main", ahead: 1, behind: 0 })]);
     expect(res.warnings).toEqual([]);
+
+    expect(intact).toEqual([expect.objectContaining({ branch: "idle", ahead: 1, behind: null }), expect.objectContaining({ branch: "main", ahead: 1, behind: 0 })]);
+    const broken = { branch: "broken", local: true, remote: false, ahead: null, behind: null, worktree: null };
+    expect(await listed()).toEqual([broken, ...intact]);
+
+    // With a branch of the same name on origin, `behind` cannot be counted either.
+    git(bare, "update-ref", "refs/remotes/origin/broken", "main~0");
+    expect((await listed())[0]).toEqual({ ...broken, remote: true });
   });
 
   it("counts files in changes: a new folder with 5 files counts 5, a rename 1", async () => {
@@ -216,6 +227,20 @@ describe("the list_repos reader (ADR-017 §5)", () => {
       expect(tally(detail)).toEqual({ worktree: 1, "for-each-ref": 1, config: 1, log: 1, status: 20, "ls-files": 20, "rev-list": 3 });
       expect(detail.length).toBeLessThanOrEqual(8 + 20 + 20 + 3);
       expect(listProjects).toHaveBeenCalledTimes(1);
+    });
+
+    it("fails as a timeout when the log times out, without counting branch by branch", async () => {
+      git(bare, "branch", "idle", "main");
+      const log = join(fx.scripts, "timeout.log");
+      const gitBinary = await fakeGit(fx, "slow-log", "*", `printf '%s\\n' "$*" >> '${log}'; case " $* " in *" log "*) exec sleep 30 ;; esac`);
+      const slow = await newWorkspace({ gitBinary, timeoutMs: 2000, killGraceMs: 100 });
+      for (const input of [{}, { repo: "library-app" }]) {
+        await writeFile(log, "");
+        expect(await refusal(slow.listRepos(input))).toMatchObject({ code: "git_error", reason: "timeout" });
+        const calls = await readFile(log, "utf-8");
+        expect(calls).toContain(" log ");
+        expect(calls).not.toContain(" rev-list ");
+      }
     });
 
     it("locates the external candidates side by side, each once per call", async () => {

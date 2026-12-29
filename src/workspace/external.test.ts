@@ -331,6 +331,88 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(worktreesOf(dir).startsWith(before)).toBe(true);
     });
 
+    /** Leaves `tree` stopped in a rebase conflict of the branch it has checked out. */
+    const stopInRebase = async (dir: string, tree: string): Promise<void> => {
+      await writeFile(join(tree, "README.md"), "ours\n");
+      git(tree, "commit", "-q", "-am", "ours");
+      const other = join(outside, "conflicting");
+      git(dir, "worktree", "add", "-q", "-b", "theirs", other, "origin/main");
+      await writeFile(join(other, "README.md"), "theirs\n");
+      git(other, "commit", "-q", "-am", "theirs");
+      expect(() => git(tree, "rebase", "theirs")).toThrow();
+    };
+    /** A second known folder on a branch of its own: a detached checkout alone would not be detected. */
+    const keeper = (dir: string): void => {
+      const tree = join(outside, "keeper");
+      git(dir, "worktree", "add", "-q", "-b", "keeper", tree);
+      roots = [...roots, join(tree, "design")];
+    };
+    const humanState = (dir: string): string[] => [git(dir, "rev-parse", "HEAD"), git(dir, "status", "--porcelain"), git(dir, "ls-files", "-s"), ...refsOf(dir), worktreesOf(dir)];
+
+    it.each(["another branch", "a detached HEAD"])("does not force over a stale target entry holding %s while the human rebases the branch", async (held) => {
+      const dir = external("stale-target");
+      keeper(dir);
+      const { path } = await open(dir, "topic", { create: true });
+      if (held === "another branch") git(path, "switch", "-q", "-c", "other");
+      else git(path, "checkout", "-q", "--detach");
+      await rm(path, { recursive: true, force: true });
+      git(dir, "checkout", "-q", "topic");
+      await stopInRebase(dir, dir);
+      const before = humanState(dir);
+      expect(await refusal(open(dir, "topic"))).toMatchObject({ code: "conflict", reason: "branch_checked_out", message: expect.stringContaining("topic") });
+      expect(humanState(dir)).toEqual(before);
+      await expect(access(path)).rejects.toThrow();
+    });
+
+    it.each(["rebase", "bisect"])("does not force when a %s in another worktree holds the branch of the stale target entry", async (operation) => {
+      const dir = external("forced-twice");
+      keeper(dir);
+      const { path } = await open(dir, "topic", { create: true });
+      await rm(path, { recursive: true, force: true });
+      git(dir, "checkout", "-q", "--ignore-other-worktrees", "topic");
+      if (operation === "rebase") await stopInRebase(dir, dir);
+      else {
+        for (const n of ["1", "2", "3"]) {
+          await writeFile(join(dir, "README.md"), `${n}\n`);
+          git(dir, "commit", "-q", "-am", n);
+        }
+        git(dir, "bisect", "start", "HEAD", "HEAD~3");
+      }
+      const before = humanState(dir);
+      expect(await refusal(open(dir, "topic"))).toMatchObject({ code: "conflict", reason: "branch_checked_out" });
+      expect(humanState(dir)).toEqual(before);
+      await expect(access(path)).rejects.toThrow();
+    });
+
+    it("keeps the upstream of an origin-only branch when the first checkout fails", async () => {
+      await pushToRemote(remote, "feature/remote", { ".gitattributes": "r.txt filter=flaky\n", "r.txt": "1\n" }, "r");
+      const dir = external("flaky");
+      git(dir, "config", "filter.flaky.smudge", "false");
+      git(dir, "config", "filter.flaky.required", "true");
+      expect(await refusal(open(dir, "feature/remote"))).toMatchObject({ code: "git_error", reason: "git_failed" });
+      git(dir, "config", "--remove-section", "filter.flaky");
+      const res = await open(dir, "feature/remote");
+      expect(res).toMatchObject({ created_worktree: true, warnings: [] });
+      expect(git(res.path, "rev-parse", "--abbrev-ref", "@{upstream}")).toBe("origin/feature/remote");
+    });
+
+    it("leaves an upstream the human configured under that name", async () => {
+      await pushToRemote(remote, "feature/remote", { "r.txt": "1" }, "r");
+      const dir = external("configured");
+      git(dir, "config", "branch.feature/remote.merge", "refs/heads/main");
+      await open(dir, "feature/remote");
+      expect(git(dir, "config", "--get", "branch.feature/remote.merge")).toBe("refs/heads/main");
+      expect(() => git(dir, "config", "--get", "branch.feature/remote.remote")).toThrow();
+    });
+
+    it("opens an origin-only branch although a local branch and a tag are named origin/<branch>", async () => {
+      const tip = await pushToRemote(remote, "feature/remote", { "r.txt": "1" }, "r");
+      const dir = external("ambiguous");
+      git(dir, "branch", "origin/feature/remote", "main");
+      git(dir, "tag", "origin/feature/remote", "main");
+      expect(git((await open(dir, "feature/remote")).path, "rev-parse", "HEAD")).toBe(tip);
+    });
+
     it("answers git_failed for a branch a rebase holds", async () => {
       const dir = external("rebasing");
       const linked = join(outside, "rebasing-tree");

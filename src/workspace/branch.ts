@@ -1,5 +1,5 @@
 import { redactUserinfo } from "./redact.js";
-import { lstat, mkdir, readdir, realpath } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { ToolError } from "../tools/types.js";
 import {
@@ -8,6 +8,7 @@ import {
   exists,
   fetchRemote,
   git,
+  gitProbe,
   hasRef,
   listWorktrees,
   resolveRepo,
@@ -110,6 +111,50 @@ async function ensureExternalDir(env: Env, id: string): Promise<string> {
   return dir;
 }
 
+/** The lines of a file git may or may not have written; any other failure to read it is an error. */
+async function linesOf(path: string): Promise<string[]> {
+  try {
+    return (await readFile(path, "utf-8")).split("\n").map((line) => line.trim());
+  } catch (err) {
+    const { code } = err as NodeJS.ErrnoException;
+    if (code === "ENOENT" || code === "ENOTDIR") return [];
+    throw err;
+  }
+}
+
+/**
+ * Whether a rebase or bisect of any worktree holds `branch`. The worktree listing shows such a worktree as detached,
+ * and `worktree add --force` would not stop at it.
+ */
+async function heldByOperation(gitDir: string, branch: string): Promise<boolean> {
+  const linked = await readdir(join(gitDir, "worktrees")).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return [];
+    throw err;
+  });
+  const ref = `refs/heads/${branch}`;
+  for (const dir of [gitDir, ...linked.map((name) => join(gitDir, "worktrees", name))]) {
+    for (const file of ["rebase-merge/head-name", "rebase-apply/head-name", "rebase-merge/update-refs"]) {
+      if ((await linesOf(join(dir, file))).includes(ref)) return true;
+    }
+    if ((await linesOf(join(dir, "BISECT_START")))[0] === branch) return true;
+  }
+  return false;
+}
+
+/**
+ * A local branch for an origin-only one, made before its worktree: it keeps its upstream when the checkout fails and
+ * the next call continues from it. An upstream already configured under that name is left as it is.
+ */
+async function createTrackingBranch(env: Env, repo: Repo, branch: string, sha: string): Promise<void> {
+  await git(env, ["-c", "core.hooksPath=/dev/null", "branch", "--no-track", branch, sha], { cwd: repo.bare });
+  for (const key of ["remote", "merge"]) {
+    if ((await gitProbe(env, ["config", "--get", `branch.${branch}.${key}`], { cwd: repo.bare })) !== null) return;
+  }
+  // Written by hand: `--track` fails in a bare repository without a fetch refspec of its own.
+  await git(env, ["config", `branch.${branch}.remote`, "origin"], { cwd: repo.bare });
+  await git(env, ["config", `branch.${branch}.merge`, `refs/heads/${branch}`], { cwd: repo.bare });
+}
+
 /** What artisign may ask of an external repository's origin (ADR-018 §2): `refused` carries the reason. */
 async function originState(env: Env, repo: Repo): Promise<{ state: "none" | "ok" } | { state: "refused"; message: string }> {
   if (!(await git(env, ["remote"], { cwd: repo.bare })).split("\n").includes("origin")) return { state: "none" };
@@ -148,9 +193,18 @@ async function openExternal(env: Env, repo: Repo, branch: string, create: boolea
       throw new ToolError("conflict", `branch "${redactUserinfo(branch)}" is checked out at ${worktree.path}, whose folder is missing`, "branch_checked_out");
     }
   }
-  // Only the target itself may be registered and missing; git then needs --force to fill it again.
+  // `--force` only to fill the target again for the branch its stale entry already holds.
   for (const worktree of worktrees) {
-    if (!(await exists(worktree.path)) && pathIdentity(await realPathOf(worktree.path)) === pathIdentity(target)) force = true;
+    if ((await exists(worktree.path)) || pathIdentity(await realPathOf(worktree.path)) !== pathIdentity(target)) continue;
+    if (worktree.branch !== branch) {
+      const held = worktree.branch === null ? "a detached HEAD" : `branch "${redactUserinfo(worktree.branch)}"`;
+      throw new ToolError("conflict", `the folder ${worktree.path} is missing but still registered in git for ${held} — remove that stale entry with git (git worktree remove)`, "branch_checked_out");
+    }
+    force = true;
+  }
+  // Forced, git no longer refuses a branch that is in use elsewhere.
+  if (force && (await heldByOperation(repo.gitDir, branch))) {
+    throw new ToolError("conflict", `branch "${redactUserinfo(branch)}" is in use by a rebase or bisect in another worktree — finish it first`, "branch_checked_out");
   }
   for (const worktree of worktrees) {
     if (isWithin(await realPathOf(worktree.path), root)) {
@@ -182,19 +236,15 @@ async function openExternal(env: Env, repo: Repo, branch: string, create: boolea
   } else if (local !== null) {
     args = (path) => [path, branch];
   } else if (remote !== null) {
-    args = (path) => ["--no-track", "-b", branch, path, `origin/${branch}`];
+    args = (path) => [path, branch];
   } else {
     throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" exists neither locally nor on origin`, "branch_not_found");
   }
 
   const path = await assertFolderFree(await ensureExternalDir(env, repo.name), basename(target), repo.name);
+  if (!create && local === null && remote !== null) await createTrackingBranch(net, repo, branch, remote);
   // Hooks of the hooks folder and core.hooksPath are off: they are written for the human's checkout, and a failing post-checkout would look like a failed call.
   await git(net, [...transportFlags(env), "-c", "core.hooksPath=/dev/null", "worktree", "add", ...(force ? ["--force"] : []), ...args(path)], { cwd: repo.bare });
-  // Written by hand: `--track` fails in a bare repository without a fetch refspec of its own.
-  if (!create && local === null) {
-    await git(net, ["config", `branch.${branch}.remote`, "origin"], { cwd: repo.bare });
-    await git(net, ["config", `branch.${branch}.merge`, `refs/heads/${branch}`], { cwd: repo.bare });
-  }
   return { path, created_branch: create, created_worktree: true, env: net };
 }
 

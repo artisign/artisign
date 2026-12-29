@@ -3,11 +3,11 @@
  * from the shared reader; only the returned rows are compared with the default branch. Nothing here waits in a
  * repository's queue and nothing is stored but what immutable commits decide.
  */
-import { lstat, readdir } from "node:fs/promises";
-import { dirname, isAbsolute, join } from "node:path";
+import { readdir } from "node:fs/promises";
+import { isAbsolute } from "node:path";
 import { FsStore } from "../store/fs-store.js";
 import { ToolError } from "../tools/types.js";
-import { changedFiles, designChanges, diffFiles, type ChangedFile } from "./changes.js";
+import { changedFiles, committedFor, committedKey, designChanges, diffFiles, fileTimes, remember, type ChangedFile } from "./changes.js";
 import { discoverProjects, externalRepo, git, mergeBase, openProjectRoots, resolveRepo, serialise, toToolError, usableRoot, type Env, type Repo } from "./core.js";
 import { settleAll } from "./limit.js";
 import { fetchForListing } from "./list.js";
@@ -18,21 +18,8 @@ import type { BranchChange, ChangeSummary, DesignItem, RecentRepo, RecentReposRe
 
 /** The time limit of each git call here (ADR-017 §5). */
 const TIMEOUT_MS = 10_000;
-/** Status entries whose file time is looked at (ADR-017 §1). */
-const TIMED_ENTRIES = 1000;
-const CACHE_LIMIT = 500;
 /** Screen names of a summary. */
 const SCREEN_NAMES = 3;
-
-/** `merge-base` and the committed change set of one tip against one default commit; commits never change. */
-type Committed = { base: string; files?: ChangedFile[] };
-const cache = new Map<string, Committed>();
-
-function remember(key: string, value: Committed): void {
-  cache.delete(key);
-  cache.set(key, value);
-  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
-}
 
 /** What `git status` said about a worktree; `entries` is `null` when it cannot be read. */
 type Worktree = { path: string; entries: StatusEntry[] | null; times: Map<string, number>; error?: unknown };
@@ -66,31 +53,6 @@ function warn(call: Call, kind: WorkspaceWarning["kind"], repo: string, err: unk
 const isTimeout = (err: unknown): boolean => err instanceof ToolError && err.reason === "timeout";
 
 const unreadableKind = (repo: Repo): WorkspaceWarning["kind"] => (repo.external ? "external_unreadable" : "repo_unreadable");
-
-const mtime = async (path: string): Promise<number | null> => (await lstat(path).catch(() => null))?.mtimeMs ?? null;
-
-/** The time of the nearest folder above `path` that still exists, the worktree itself at the latest. */
-async function folderTime(worktree: string, path: string): Promise<number | null> {
-  for (let folder = dirname(path); ; folder = dirname(folder)) {
-    const time = await mtime(folder === "." ? worktree : join(worktree, folder));
-    if (time !== null || folder === ".") return time;
-  }
-}
-
-/** The time of each uncommitted path (ADR-017 §1a); a path that is gone takes its folder's. */
-async function fileTimes(worktree: string, entries: StatusEntry[]): Promise<Map<string, number>> {
-  const times = new Map<string, number>();
-  const note = (path: string, time: number | null): void => {
-    if (time !== null) times.set(path, time);
-  };
-  await Promise.all(
-    entries.slice(0, TIMED_ENTRIES).map(async ({ path, oldPath }) => {
-      note(path, (await mtime(join(worktree, path))) ?? (await folderTime(worktree, path)));
-      if (oldPath !== undefined) note(oldPath, await folderTime(worktree, oldPath));
-    }),
-  );
-  return times;
-}
 
 async function readWorktree(env: Env, path: string): Promise<Worktree> {
   try {
@@ -147,8 +109,8 @@ async function changesOf(env: Env, repo: Repo, snapshot: RepoSnapshot, branch: s
   if (tip === undefined) return { from: null, files: entries.map((e) => ({ path: e.path, status: "added" })) };
 
   const onDefault = snapshot.defaultBranch === null ? undefined : snapshot.remotes.get(snapshot.defaultBranch);
-  const key = `${repo.gitDir}\0${onDefault}\0${tip}`;
-  let committed = cache.get(key);
+  const key = committedKey(repo.gitDir, onDefault, tip);
+  let committed = committedFor(key);
   if (!committed) {
     // No common history, like an unknown default branch, leaves only the uncommitted work.
     const base = onDefault === undefined || onDefault === tip ? tip : await mergeBase(env, tip, onDefault, worktree.path);
@@ -182,7 +144,8 @@ async function describeWorktree(call: Call, repo: Repo, snapshot: RepoSnapshot, 
   const screenTimes = new Map<string, number>();
   const changes = await designChanges(call.env, worktree.path, from ?? "", files, {
     projectDirs: projects.map((p) => p.dir),
-    onScreenFile: (project, name, path) => {
+    onFile: ({ kind, project, name }, path) => {
+      if (kind !== "screen") return;
       const key = `${project}\0${name}`;
       const time = newest([screenTimes.get(key), worktree.times.get(path)]);
       if (time !== null) screenTimes.set(key, time);

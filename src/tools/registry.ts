@@ -490,8 +490,8 @@ export const TOOLS: ToolDefinition[] = [
 
   tool(
     "get_branch_diff",
-    "Lists a branch's changed files in its worktree (repo as in list_repos): uncommitted (incl. untracked) and ahead (commits not on origin; null without an origin ref) with status, old_path and line counts. compare \"default\": instead the net changes against origin's default branch plus uncommitted work, as design items and other_files. path (a changed file) adds its unified diff (64 KiB cap; binary: patch null). Read-only.",
-    { repo: z.string(), branch: z.string(), path: z.string().optional(), compare: z.enum(["origin", "default"]).optional() },
+    "Lists a branch's changed files in its worktree (repo as in list_repos): uncommitted (incl. untracked) and ahead (commits not on origin; null without an origin ref) with status, old_path and line counts; pushed: true adds pushed (on origin, not in the default branch). compare \"default\": instead the net changes against origin's default branch plus uncommitted work, as design items and other_files. path (a changed file) adds its unified diff (64 KiB cap; binary: patch null). Read-only.",
+    { repo: z.string(), branch: z.string(), path: z.string().optional(), compare: z.enum(["origin", "default"]).optional(), pushed: z.boolean().optional() },
     (_store, input, ctx) => getBranchDiff(input, ctx),
     { requiresProject: false },
   ),

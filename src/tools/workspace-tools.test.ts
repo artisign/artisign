@@ -128,6 +128,12 @@ describe("workspace tools over MCP and /api/tools", () => {
     const compared = (await api("get_branch_diff", { ...input, compare: "default" })).json;
     expect(compared).toMatchObject({ compared_to: "origin/main", items: [], other_files: 0, ahead: 0 });
     expect((await api("get_branch_diff", { ...input, compare: "main" })).status).toBe(400);
+    expect((await api("get_branch_diff", { ...input, pushed: true })).json).toMatchObject({ pushed: [], pushed_commits: 0 });
+    expect((await api("get_branch_diff", { ...input, pushed: false })).json).toEqual(plain);
+    const both = await api("get_branch_diff", { ...input, compare: "default", pushed: true });
+    expect(both.status).toBe(400);
+    expect(both.json).toMatchObject({ code: "validation_failed" });
+    expect((await api("get_branch_diff", { ...input, compare: "default", pushed: false })).json).toEqual(compared);
   });
 
   it("omits `reason` where a ToolError has none", async () => {

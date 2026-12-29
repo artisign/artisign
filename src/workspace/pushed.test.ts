@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Workspace } from "./index.js";
 import type { BranchDiffResult } from "./types.js";
@@ -216,6 +216,17 @@ describe("use case pushed but not in the default branch (ADR-017 §4)", () => {
       expect(await refusal(diff())).toMatchObject({ code: "git_error" });
     });
   }
+
+  it("names the warning external_unreadable for an external repository", async () => {
+    await mkdir(join(fx.root, "..", "elsewhere"), { recursive: true });
+    const outside = await realpath(join(fx.root, "..", "elsewhere"));
+    const dir = join(outside, "cafe-finder");
+    git(outside, "clone", "-q", (await createRemote(fx, "cafe-finder", { "design/artisign.json": "{}\n", "menu.txt": "one\n" })).url, dir);
+    await writeFile(join(dir, "menu.txt"), "one\nloose\n");
+    await writeFile(join(dir, ".git", "refs", "remotes", "origin", "main"), "garbage\n");
+    const res = await ws.branchDiff({ repo: dir, branch: "main" }, { listFolderRoots: async () => [join(dir, "design")] });
+    expect(res).toMatchObject({ base: null, ahead: null, uncommitted: [{ path: "menu.txt" }], warnings: [{ kind: "external_unreadable", repo: dir }] });
+  });
 
   // The human commits in a shell while the call runs.
   it.skipIf(WINDOWS)("keeps a commit that lands before the uncommitted files are read", async () => {

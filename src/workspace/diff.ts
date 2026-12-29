@@ -195,7 +195,7 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
     const base = await aheadBase(env, cwd, head, input.branch, defaultName).catch((err: unknown) => {
       if (input.pushed === true || !(err instanceof ToolError) || err.code !== "git_error" || err.reason === "timeout") throw err;
       unreadable = err;
-      warnings.push({ kind: "repo_unreadable", repo: redactUserinfo(repo.name), message: err.message });
+      warnings.push({ kind: repo.external ? "external_unreadable" : "repo_unreadable", repo: redactUserinfo(repo.name), message: err.message });
       return null;
     });
     // `head` is from before the uncommitted files were read; a commit made since then must show as ahead.

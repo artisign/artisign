@@ -72,7 +72,24 @@ const button = (label, { confirm = false, ...rest } = {}, onClick) => h("button"
  * @param {{ workspaceRoot: () => string | null, onCloned: (result: any) => void, onBranchCreated: (result: any, repo: string) => void, onCommitted: () => void, onPushed: () => void, onReload: (repo?: string) => void, onRootInvalid: (message: string) => void }} cb
  */
 export function createWorkspaceDialogs(cb) {
-  return { clone: createClone(cb), branch: createBranch(cb), commit: createCommit(cb), push: createPush(cb) };
+  return { clone: createClone(cb), branch: createBranch(cb), commit: createCommit(cb), push: createPush(cb), problem: createProblem() };
+}
+
+/** Why an action could not start. A dialog of its own: it shows in every mode, also while the workspace is hidden. */
+function createProblem() {
+  const s = shell("ws-problem-dialog", "", "");
+  const slot = h("div", { class: "ws-dialog-slot" });
+  s.body.append(slot);
+  s.foot.append(button("Close", { autofocus: true }, () => s.modal.hide()));
+  return {
+    /** @param {string} title @param {string} message */
+    open(title, message) {
+      s.titleEl.textContent = title;
+      fill(slot, notice("error", message.split("\n")[0]));
+      s.modal.show();
+    },
+    element: s.dialog,
+  };
 }
 
 function createClone(cb) {

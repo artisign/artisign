@@ -119,6 +119,7 @@ describe("the project is tab-local (CHR-775)", () => {
     expect(pickerName()).toBe("beta");
     expect($("#workspace-view").hidden).toBe(true);
     expect(calls).toContain("GET /api/screens?project=%2Fq%2Fx");
+    expect(document.activeElement).toBe($("#project-button")); // the row the focus was on is gone with the workspace
   });
 
   it("ignores project-switched: another tab's choice does not move this one", async () => {

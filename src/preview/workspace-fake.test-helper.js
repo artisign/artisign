@@ -58,8 +58,12 @@ export function fakeDaemon({ repos = [libraryApp()], folders = [], now = () => D
     ...(b.changed_pending ? { changed_pending: true } : {}),
   });
 
+  // As the daemon: a repository that cannot be read (`broken: "<message>"`) is missing in `repos` and only named in `warnings`.
+  const readable = () => state.repos.filter((r) => !r.broken);
+  const allWarnings = () => [...state.warnings, ...state.repos.filter((r) => r.broken).map((r) => ({ kind: r.kind === "external" ? "external_unreadable" : "repo_unreadable", repo: r.repo, message: r.broken }))];
+
   function recent(input) {
-    const scope = input.repo ? state.repos.filter((r) => r.repo === input.repo) : state.repos;
+    const scope = input.repo ? readable().filter((r) => r.repo === input.repo) : readable();
     const rows = scope.flatMap((r) => r.branches.map((b) => row(r, b))).sort((a, b) => (b.changed_at ?? "").localeCompare(a.changed_at ?? ""));
     return {
       workspace_root: ROOT,
@@ -67,21 +71,26 @@ export function fakeDaemon({ repos = [libraryApp()], folders = [], now = () => D
       recent: rows.slice(0, input.recent),
       ...(input.repo ? {} : { folders: state.folders.map((f) => ({ project: f.project, changed_at: at(f.age) })) }),
       agents: state.agents,
-      warnings: state.warnings,
+      warnings: allWarnings(),
     };
   }
 
-  const find = (input) => state.repos.find((r) => r.repo === input.repo);
+  const find = (input) => readable().find((r) => r.repo === input.repo);
 
   const handlers = {
     list_repos: (input) => {
       if (input.repo && !find(input)) return json(404, { code: "not_found", reason: "repo_not_found", message: "no such repository" });
       if (input.fetch && state.originRefused) return json(409, { code: "invalid_state", reason: "origin_unsupported", message: "origin address /mnt/backup/cafe-website.git is not an ssh://, https:// or git@host:path address" });
       if (input.fetch && !state.fetchFails) find(input).fetchedAge = 0;
-      const warnings = input.fetch && state.fetchFails ? [{ kind: "fetch_failed", message: "fatal: unable to access origin\nmore" }] : state.warnings;
+      const warnings = input.fetch && state.fetchFails ? [{ kind: "fetch_failed", message: "fatal: unable to access origin\nmore" }] : allWarnings();
       if (input.recent) return json(200, { ...recent(input), warnings });
-      const list = input.repo ? [full(find(input))] : state.repos.map((r) => ({ ...head(r), worktrees: worktrees(r).map(({ projects: _p, ...w }) => w) }));
+      const list = input.repo ? [full(find(input))] : readable().map((r) => ({ ...head(r), worktrees: worktrees(r).map(({ projects: _p, ...w }) => w) }));
       return json(200, { workspace_root: ROOT, repos: list, agents: state.agents, warnings });
+    },
+    get_branch_diff: (input) => {
+      const b = find(input).branches.find((x) => x.branch === input.branch);
+      if (input.compare !== "default") return json(200, { repo: input.repo, branch: input.branch, uncommitted: [], ahead: [], truncated: false, warnings: [] });
+      return json(200, { repo: input.repo, branch: input.branch, base: "abc", items: b.items ?? [], other_files: 0, truncated: false, warnings: [] });
     },
     clone_repo: (input) => {
       const name = input.name ?? input.url.split("/").pop().replace(/\.git$/, "");

@@ -159,3 +159,41 @@ export function presenceText(agents) {
   const lead = writing.length === 1 ? agentClause(writing[0]) : `${writing.length} agents are writing`;
   return rest > 0 ? `${lead}, ${rest} more ${rest === 1 ? "is" : "are"} here` : lead;
 }
+
+const STATUS_WORDS = { added: "new", modified: "edited", deleted: "removed" };
+
+/**
+ * What changed in each project of a branch, from `get_branch_diff {compare: "default"}`, and which one changed last. Unknown
+ * is not empty: a cut or incomplete answer says nothing, a project with an item of unknown time gets no note, and then none
+ * is named as changed last.
+ * @param {{ base: string | null, truncated: boolean, items: { project: string, kind: string, name: string, status: string, changed_at: string | null }[] }} diff
+ * @param {{ dir: string }[]} projects
+ * @returns {Map<string, { text: string, last: boolean }> | null}
+ */
+export function projectNotes(diff, projects) {
+  if (diff.base === null || diff.truncated) return null;
+  const notes = new Map();
+  let newest = null;
+  let complete = true;
+  for (const { dir } of projects) {
+    const items = diff.items.filter((i) => i.project === dir);
+    if (items.length === 0) continue;
+    if (items.some((i) => i.changed_at === null)) {
+      complete = false;
+      continue;
+    }
+    items.sort((a, b) => b.changed_at.localeCompare(a.changed_at) || a.name.localeCompare(b.name));
+    let text = `${items[0].name} ${STATUS_WORDS[items[0].status]}`;
+    if (items.length > 1) {
+      const screens = items.filter((i) => i.kind === "screen");
+      const changed = { screens: screens.slice(0, 3).map((i) => i.name), screen_count: screens.length };
+      for (const [key] of OTHER_KINDS) changed[key] = items.filter((i) => `${i.kind}s` === key).length;
+      const cell = changedCell({ worktree: "-", projects: [{}], changed });
+      text = [cell.screens, cell.more].filter(Boolean).join(", ");
+    }
+    notes.set(dir, { text, last: false });
+    if (!newest || items[0].changed_at > newest.at) newest = { dir, at: items[0].changed_at };
+  }
+  if (newest && complete) notes.get(newest.dir).last = true;
+  return notes;
+}

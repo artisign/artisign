@@ -1105,7 +1105,10 @@ const workspaceView = createWorkspaceView({
   },
   canLeave: () => !topbarEl.classList.contains("is-empty"),
   onLeft: () => document.getElementById("project-button")?.focus(),
-  onOpened: () => workspaceView.hide(),
+  onOpened: () => {
+    workspaceView.hide();
+    document.getElementById("project-button")?.focus();
+  },
   onWorktreeChanged: () => void branchPicker.resync(),
 });
 const branchPicker = createBranchPicker({
@@ -4164,7 +4167,7 @@ function controlFor(id) {
 /** Still available with no project open: the workspace and its search, the theme and the reference. */
 const NO_PROJECT_SHORTCUTS = new Set(["workspace", "filter", "theme", "help"]);
 /** While the workspace covers the project, only these act (Escape is the workspace's own). */
-const WORKSPACE_SHORTCUTS = new Set(["workspace", "branches", "filter", "theme", "help"]);
+const WORKSPACE_SHORTCUTS = new Set(["workspace", "filter", "theme", "help"]);
 
 /** The Agent bar shows in every view but the Design System, which carries Follow and the Live chip in the top bar. */
 function agentBarShown() {

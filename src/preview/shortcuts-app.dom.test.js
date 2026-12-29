@@ -351,6 +351,16 @@ describe("workspace", () => {
     expect($("#project-button").hasAttribute("aria-current")).toBe(false);
     expect(document.activeElement).toBe($("#project-button")); // the keyboard keeps its place
   });
+
+  it("B opens no menu behind the workspace", async () => {
+    await boot();
+    key("p");
+    $("#ws-branch-picker").hidden = false; // the project lies in a worktree: its picker shows
+    const clicked = vi.fn();
+    $("#ws-branch-trigger").addEventListener("click", clicked);
+    key("b");
+    expect(clicked).not.toHaveBeenCalled();
+  });
 });
 
 describe("reference dialog", () => {

@@ -26,8 +26,8 @@
   grid-template-columns: var(--ws-col-repos) minmax(0, 1fr);
   overflow: hidden;
   border-radius: var(--radius-card);
-  background: var(--chrome-float);
-  backdrop-filter: blur(16px);
+  /* The float surface over the workspace colour: the open project behind the card never shines through. */
+  background: linear-gradient(var(--chrome-float), var(--chrome-float)), var(--chrome-workspace);
   box-shadow: var(--chrome-shadow-card);
   color: var(--chrome-text);
   font-size: var(--ui-sm);
@@ -39,6 +39,14 @@
 
 .ws-card[data-mode="blank"] {
   grid-template-columns: minmax(0, 1fr);
+  inset: 0;
+  z-index: 30;
+  border-radius: 0;
+  /* Nothing to list: one card in the middle of the dotted workspace, the open project stays covered. */
+  background-color: var(--chrome-workspace);
+  background-image: radial-gradient(circle, var(--chrome-workspace-dot) 1px, transparent 1.3px);
+  background-size: var(--size-dot-grid) var(--size-dot-grid);
+  box-shadow: none;
 }
 
 .ws-card[hidden],
@@ -196,6 +204,11 @@
   padding: 0 var(--space-md) 0 var(--space-lg);
   box-shadow: 0 1px 0 var(--chrome-border);
   cursor: pointer;
+}
+
+.ws-row--recent,
+.ws-row--single {
+  padding-block: var(--space-md);
 }
 
 .ws-row--recent {
@@ -471,6 +484,32 @@
   cursor: pointer;
 }
 
+.ws-tray-project {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+}
+
+.ws-tray-dir {
+  font-weight: 600;
+}
+
+.ws-tray-note,
+.ws-tray-last,
+.ws-tray-reading {
+  color: var(--chrome-text-secondary);
+}
+
+.ws-tray-note {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ws-tray-last {
+  flex: none;
+}
+
 .ws-tray-project:hover,
 .ws-tray-project.is-first {
   background: var(--chrome-raised);
@@ -547,20 +586,28 @@
 
 #ws-blank {
   display: flex;
-  align-items: center;
-  justify-content: center;
   padding: var(--space-2xl);
   overflow: auto;
 }
 
+/* Design `workspace-view-empty` and `-root-invalid`: a float card with an icon in a circle. */
 .ws-blank-card {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--space-lg);
-  max-width: 440px;
+  width: min(480px, 100%);
+  margin: auto;
+  padding: var(--space-2xl);
+  border-radius: var(--radius-card);
+  background: linear-gradient(var(--chrome-float), var(--chrome-float)), var(--chrome-workspace);
+  box-shadow: var(--chrome-shadow-card);
   text-align: center;
   line-height: 1.45;
+}
+
+.ws-blank-card--wide {
+  width: min(520px, 100%);
 }
 
 .ws-blank-card h2 {
@@ -573,8 +620,41 @@
   color: var(--chrome-text-secondary);
 }
 
+.ws-blank-circle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--chrome-field);
+}
+
+.ws-blank-circle--error {
+  background: var(--chrome-error-subtle);
+}
+
 .ws-blank-icon {
-  font-size: 32px;
+  font-size: 28px;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-blank-circle--error .ws-blank-icon {
+  color: var(--chrome-error);
+}
+
+.ws-blank-card .ws-notice {
+  align-self: stretch;
+  text-align: left;
+}
+
+.ws-blank-card .ws-notice-text {
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: var(--ui-2xs);
+}
+
+.ws-blank-how {
   color: var(--chrome-text-secondary);
 }
 
@@ -583,10 +663,26 @@
   gap: var(--space-md);
 }
 
-.ws-blank-code {
-  padding: var(--space-sm) var(--space-lg);
-  border-radius: var(--radius-item);
-  background: var(--chrome-field);
+.ws-blank-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  align-self: stretch;
+  text-align: left;
+}
+
+.ws-blank-ask-label {
+  padding-inline: var(--space-md);
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+  color: var(--chrome-text-secondary);
+}
+
+.ws-blank-foot {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--ui-2xs);
+  overflow-wrap: anywhere;
 }
 
 .ws-group-rows {
@@ -848,6 +944,11 @@
   background: var(--chrome-hover);
 }
 
+/* Named but not openable: a repository that cannot be read. */
+.ws-repo-row[aria-disabled="true"] {
+  cursor: default;
+}
+
 .ws-repo-row[aria-selected="true"] {
   background: var(--chrome-accent-subtle);
   color: var(--chrome-accent);
@@ -921,56 +1022,6 @@
   }
 }
 
-.ws-project-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-md);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.ws-project-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xl);
-  padding: var(--space-lg);
-  border-radius: var(--radius-item);
-  background: var(--chrome-raised);
-  box-shadow: var(--chrome-shadow-raised);
-}
-
-.ws-project-icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--chrome-accent-subtle);
-  color: var(--chrome-accent);
-}
-
-.ws-project-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.ws-project-dir {
-  font-weight: 600;
-}
-
-.ws-project-path {
-  overflow: hidden;
-  font-size: var(--ui-2xs);
-  color: var(--chrome-text-tertiary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* ---- Inline notice (design `inline-notice`) ---- */
 .ws-notice {
   display: flex;
   gap: var(--space-lg);

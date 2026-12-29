@@ -17,7 +17,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
 
   const slug = (text) => text.replace(/[^A-Za-z0-9_-]/g, "_");
 
-  function rowItem({ id, iconName, name, meta, selected, onPick, stack, warn, busy, title, external }) {
+  function rowItem({ id, iconName, name, meta, selected, onPick, stack, warn, busy, title, external, disabled }) {
     const sig = JSON.stringify([iconName, name, meta, selected, warn, busy, stack?.getAttribute("aria-label"), stack?.innerHTML]);
     return {
       key: id,
@@ -25,7 +25,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
       build: () =>
         h(
           "button",
-          { type: "button", class: "ws-repo-row", role: "option", id, "aria-selected": String(selected), "aria-busy": busy ? "true" : undefined, title, dataset: external ? { external: "true" } : {}, onClick: onPick },
+          { type: "button", class: "ws-repo-row", role: "option", id, "aria-selected": String(selected), "aria-disabled": disabled ? "true" : undefined, "aria-busy": busy ? "true" : undefined, title, dataset: external ? { external: "true" } : {}, onClick: onPick },
           icon(selected && iconName === "folder" ? "folder_open" : iconName, "ws-repo-icon"),
           h("span", { class: "ws-repo-text" }, h("span", { class: "ws-repo-name" }, name), h("span", { class: "ws-repo-meta" }, meta)),
           stack,
@@ -46,24 +46,25 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
    * @param {{
    *   repos: any[], folders: { name: string, path: string, changed_at: string | null, projects: any[], unreadable: boolean }[],
    *   selected: { type: string, repo?: string, path?: string }, agents: import("./workspace-agents.js").AgentEntry[],
-   *   now: number, home: string, loading: boolean, fetching: string | null, failed: Set<string>, unreadable: Set<string>,
+   *   now: number, home: string, loading: boolean, fetching: string | null, failed: Set<string>, partly: Set<string>,
+   *   missing: { repo: string, name: string, external: boolean }[],
    *   onRecent: () => void, onRepo: (id: string) => void, onFolder: (path: string) => void,
    * }} model
    */
   function renderList(model) {
-    const { repos, folders, selected, agents, now, home } = model;
+    const { repos, folders, selected, agents, now, home, missing } = model;
     const meta = (changed_at) => (changed_at ? `Changed ${timeAgo(changed_at, now)}` : "No changes yet");
     const items = [
       group("all", "All projects", [rowItem({ id: "ws-nav-recent", iconName: "schedule", name: "Recently changed", meta: "All repositories and folders", selected: selected.type === "recent", onPick: model.onRecent })]),
     ];
-    if (repos.length > 0) {
+    if (repos.length + missing.length > 0) {
       items.push(
         group(
           "repos",
           "Repositories",
           repos.map((r) => {
             const busy = model.fetching === r.repo;
-            const warn = model.unreadable.has(r.repo) ? "Can't be read" : model.failed.has(r.repo) ? "Last fetch failed" : null;
+            const warn = model.partly.has(r.repo) ? "Partly unreadable" : model.failed.has(r.repo) ? "Last fetch failed" : null;
             return rowItem({
               id: isExternal(r) ? `ws-repo-ext-${slug(r.repo)}` : `ws-repo-${r.repo}`,
               iconName: isExternal(r) ? "source" : "folder",
@@ -77,7 +78,10 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
               title: isExternal(r) ? `Your checkout at ${shortenHome(r.repo, home)}` : undefined,
               external: isExternal(r),
             });
-          }),
+          }).concat(
+            // A repository that cannot be read has no list to show: it is named, not selectable.
+            missing.map((r) => rowItem({ id: r.external ? `ws-repo-ext-${slug(r.repo)}` : `ws-repo-${r.repo}`, iconName: r.external ? "source" : "folder", name: r.name, meta: "Can't be read", selected: false, warn: "Can't be read", external: r.external, disabled: true })),
+          ),
         ),
       );
     }
@@ -102,7 +106,9 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
         ),
       );
     }
+    const focused = document.activeElement instanceof HTMLElement && listEl.contains(document.activeElement) ? document.activeElement.id : "";
     reconcile(listEl, items);
+    if (focused && document.activeElement?.id !== focused) /** @type {HTMLElement | undefined} */ ([...listEl.querySelectorAll(".ws-repo-row")].find((r) => r.id === focused))?.focus();
     const rows = /** @type {HTMLElement[]} */ ([...listEl.querySelectorAll(".ws-repo-row")]);
     setRovingTabindex(rows, rows.find((r) => r.getAttribute("aria-selected") === "true") ?? rows[0]);
   }

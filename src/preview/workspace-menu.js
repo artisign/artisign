@@ -7,19 +7,22 @@ import { handleListArrowKeys } from "./menu-keys.js";
 /**
  * @typedef {{ id: string, icon: string, label: string, hint?: string, disabled?: boolean, run?: () => void } | "separator"} MenuItem
  * @param {HTMLElement} menuEl
+ * @param {{ onClose?: () => void }} [options]
  */
-export function createRowMenu(menuEl) {
+export function createRowMenu(menuEl, { onClose = () => {} } = {}) {
   const native = typeof menuEl.showPopover === "function";
   const isOpen = () => (native ? menuEl.matches(":popover-open") : !menuEl.hidden);
   if (!native) menuEl.hidden = true;
   /** @type {{ key: string, trigger: () => HTMLElement | null } | null} */ let current = null;
 
-  function close({ restore = false } = {}) {
+  function close({ restore = false, silent = false } = {}) {
     if (!isOpen()) return;
+    const trigger = current?.trigger;
+    current = null;
     if (native) menuEl.hidePopover();
     else menuEl.hidden = true;
-    if (restore) current?.trigger()?.focus();
-    current = null;
+    if (!silent) onClose(); // before the focus goes back: what it renders may replace the trigger
+    if (restore) trigger?.()?.focus();
   }
 
   /**
@@ -28,8 +31,8 @@ export function createRowMenu(menuEl) {
   function open({ key, label, items, source, trigger }) {
     if (isOpen()) {
       const same = current?.key === key;
-      close();
-      if (same) return;
+      close({ silent: true });
+      if (same) return onClose();
     }
     current = { key, trigger };
     menuEl.setAttribute("aria-label", label);
@@ -73,6 +76,10 @@ export function createRowMenu(menuEl) {
       return;
     }
     handleListArrowKeys(evt, /** @type {HTMLElement[]} */ ([...menuEl.querySelectorAll("button:not([disabled])")]));
+  });
+  // The browser's own light dismiss closes the menu without asking `close`.
+  menuEl.addEventListener("toggle", (evt) => {
+    if (/** @type {ToggleEvent} */ (evt).newState === "closed" && !isOpen()) onClose();
   });
   if (!native) {
     document.addEventListener("pointerdown", (evt) => {

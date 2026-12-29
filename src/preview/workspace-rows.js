@@ -44,7 +44,7 @@ export function rowSignature(model) {
 /**
  * One row. The name is the button that opens it; "…" opens the menu.
  * @param {RowModel} model
- * @param {{ onOpen: (model: RowModel) => void, onMenu: (model: RowModel, trigger: HTMLElement) => void, onProjects: (model: RowModel) => void }} on
+ * @param {{ onOpen: (model: RowModel) => void, onMenu: (model: RowModel, trigger: HTMLElement) => void, onMenuDown: (model: RowModel) => void, onProjects: (model: RowModel) => void }} on
  */
 export function rowEl(model, on) {
   const { key, type, layout, data, repo, name, fullName, query, now, agents = [] } = model;
@@ -89,7 +89,7 @@ export function rowEl(model, on) {
     h("div", { class: "ws-changes" }, changes),
     h("div", { class: "ws-state-cell" }, stateEl(state)),
     h("div", { class: "ws-time" }, model.opening ? icon("progress_activity", "ws-spin") : [h("span", { class: "ws-time-text" }, time), h("span", { class: "ws-open-pill", "aria-hidden": "true" }, "Open")]),
-    h("button", { type: "button", class: "ws-row-more", dataset: { focus: "more" }, "aria-label": `More actions for ${fullName}`, "aria-haspopup": "menu", title: "More actions", onClick: (evt) => on.onMenu(model, evt.currentTarget) }, icon("more_horiz")),
+    h("button", { type: "button", class: "ws-row-more", dataset: { focus: "more" }, "aria-label": `More actions for ${fullName}`, "aria-haspopup": "menu", title: "More actions", onPointerdown: () => on.onMenuDown(model), onClick: (evt) => on.onMenu(model, evt.currentTarget) }, icon("more_horiz")),
   );
 }
 
@@ -111,6 +111,13 @@ export function trayEl(...content) {
  */
 export function reconcile(parent, items) {
   const old = new Map([...parent.children].map((c) => [/** @type {HTMLElement} */ (c).dataset.rk, /** @type {HTMLElement} */ (c)]));
+  // What is gone goes first: then the nodes that stay are not moved past it, and keep the focus.
+  const wanted = new Set(items.map((item) => item.key));
+  for (const [rk, node] of old) {
+    if (wanted.has(rk)) continue;
+    node.remove();
+    old.delete(rk);
+  }
   let index = 0;
   for (const item of items) {
     let node = old.get(item.key);
@@ -126,6 +133,5 @@ export function reconcile(parent, items) {
     if (parent.children[index] !== node) parent.insertBefore(node, parent.children[index] ?? null);
     index++;
   }
-  for (const node of old.values()) node.remove();
   while (parent.children.length > index) parent.lastElementChild.remove();
 }

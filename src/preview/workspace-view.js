@@ -11,7 +11,8 @@ import { createWorkspaceDialogs, notice } from "./workspace-dialogs.js";
 import { baseOf, fetchRefused, folderUnreadable, isExternal, openBranchProblem, parentOf, repoName, shortenHome } from "./workspace-data.js";
 import { createWorkspaceAgents, inBranch, inFolder } from "./workspace-agents.js";
 import { createChangesPanel } from "./workspace-changes.js";
-import { displayName, groupOf, partitionRepo, sharedPrefix, timeAgo, timeLabel, RECENT_MS } from "./workspace-list.js";
+import { displayName, groupOf, partitionRepo, projectNotes, sharedPrefix, timeAgo, timeLabel, RECENT_MS } from "./workspace-list.js";
+import { createCodeField } from "./clipboard.js";
 import { rowEl, rowSignature, skeletonRow, trayEl, reconcile } from "./workspace-rows.js";
 import { createWorkspaceSidebar } from "./workspace-sidebar.js";
 import { createRowMenu } from "./workspace-menu.js";
@@ -79,6 +80,13 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   /** @type {Set<string>} */ const openingKeys = new Set();
   /** @type {Set<string>} */ const openingShown = new Set();
   let latestOpen = "";
+  /** Opens run one after the other, so that the last click is the one that stays. */
+  let opening = Promise.resolve();
+  /** @type {string | null} */ let searchError = null;
+  /** Counts the searches: an answer of an earlier one is dropped. */
+  let searchRun = 0;
+  /** The row whose menu was open when its "…" was pressed: the light dismiss has closed it before the click. */
+  let menuPressed = "";
   let slow = false;
   /** @type {ReturnType<typeof setTimeout> | null} */ let slowTimer = null;
   let shown = false;
@@ -91,7 +99,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   const agents = createWorkspaceAgents();
   /** @type {ReturnType<typeof setTimeout> | null} */ let agentTimer = null;
   const sidebar = createWorkspaceSidebar({ listEl: $("ws-repo-list"), agentListEl: $("ws-agent-list"), agentCountEl: $("ws-agents-count"), agentEmptyEl: $("ws-agents-empty") });
-  const menu = createRowMenu($("ws-row-menu"));
+  const menu = createRowMenu($("ws-row-menu"), { onClose: () => render() });
 
   const changes = createChangesPanel({
     colEl: changesCol,
@@ -112,8 +120,13 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       // A new branch opens at once; without a project its row offers to create one.
       if (!shown) show();
       select({ type: "repo", repo });
+      const key = branchKey(repo, data.branch);
+      latestOpen = key;
       revealWanted = { repo, branch: data.branch };
-      void refresh().then(() => decide(branchKey(repo, data.branch), data.projects ?? [], data.path));
+      void refresh().then(() => {
+        // Something else was opened or looked at in the meantime: the tab stays with that.
+        if (latestOpen === key && shown) decide(key, data.projects ?? [], data.path, { repo, branch: data.branch });
+      });
     },
     onCommitted: () => {
       void afterWrite();
@@ -168,7 +181,20 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     if (res.ok) {
       takeMeta(res.data);
       recentRows = res.data.recent ?? [];
+      freshenRepoCache();
     } else failed(res.error);
+  }
+
+  /** A repository read earlier takes over what the newer overview says about its branches. */
+  function freshenRepoCache() {
+    for (const [name, entry] of repoCache) {
+      const newer = new Map(recentRows.filter((r) => r.repo === name).map((r) => [r.branch, r]));
+      entry.rows = entry.rows.map((row) => {
+        const next = newer.get(row.branch);
+        if (!next) return row;
+        return next.changed_pending && row.changed ? { ...next, changed: row.changed, changed_pending: undefined } : next;
+      });
+    }
   }
 
   async function readRepo(name, { fetch = false } = {}) {
@@ -198,8 +224,15 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   }
 
   async function readSearch() {
+    const run = searchRun;
     const res = await list({ recent: ALL_COUNT });
-    if (!res.ok) return failed(res.error);
+    if (run !== searchRun) return;
+    if (!res.ok) {
+      if (res.error.reason === "workspace_root_invalid") failed(res.error);
+      else searchError = res.error.message;
+      return;
+    }
+    searchError = null;
     if (searchRows === null) searchRows = res.data.recent ?? [];
     else {
       // A later answer only fills the names in: rows, order, state and time stay.
@@ -223,7 +256,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       if (res.ok && meta.repos.some((r) => r.repo === name)) await readRepo(name);
       else if (res.ok) selected = { type: "recent" };
     } else await readRecent();
-    if (query && selected.type !== "repo" && searchRows?.some((r) => r.changed_pending)) await readSearch();
+    if (query && selected.type === "recent" && (searchError || searchRows?.some((r) => r.changed_pending))) await readSearch();
     render();
     return { pending: pendingShown() };
   }
@@ -237,6 +270,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   async function afterWrite() {
     await refresh();
     if (!inChanges || !changesFor) return;
+    await readRepo(changesFor.repo);
     const row = rowsOfRepo(changesFor.repo).find((r) => r.branch === changesFor.branch);
     if (row) changes.setCounts({ changes: row.uncommitted ?? 0, ahead: row.ahead ?? 0 });
     void changes.reload();
@@ -249,6 +283,18 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   const rowsOfRepo = (id) => repoCache.get(id)?.rows ?? recentRows?.filter((r) => r.repo === id) ?? [];
   const prefixOf = (id) => sharedPrefix(rowsOfRepo(id).map((r) => r.branch), repoOf(id)?.default_branch);
   const warningFor = (repo) => (meta?.warnings ?? []).filter((w) => w.kind === (isExternal(repo) ? "external_unreadable" : "repo_unreadable") && w.repo === repo.repo);
+
+  /** Repositories the answer leaves out because it cannot read them: only its warnings name them. */
+  function missingRepos() {
+    const known = new Set((meta?.repos ?? []).map((r) => r.repo));
+    const missing = new Map();
+    for (const w of meta?.warnings ?? []) {
+      if ((w.kind !== "repo_unreadable" && w.kind !== "external_unreadable") || !w.repo || known.has(w.repo) || missing.has(w.repo)) continue;
+      if (folders().some((f) => folderUnreadable([w], f))) continue; // its folder row says so
+      missing.set(w.repo, { repo: w.repo, name: baseOf(w.repo), external: w.kind === "external_unreadable", message: w.message });
+    }
+    return [...missing.values()];
+  }
 
   /** The folders without git, grouped by the folder they lie in, last changed first. */
   function folders() {
@@ -292,7 +338,12 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     return { key: `f:${folder.path}`, type: "folder", layout: "recent", data: { ...folder, branch: folder.name, projects: undefined, folder }, name: folder.name, fullName: folder.name, query, now: now(), agents: list.filter((a) => inFolder(a, folder)) };
   }
 
-  const rowHandlers = { onOpen: (m) => activate(m), onMenu: (m, trigger) => openMenu(m, trigger), onProjects: (m) => toggleProjects(m) };
+  const rowHandlers = {
+    onOpen: (m) => activate(m),
+    onMenu: (m, trigger) => openMenu(m, trigger),
+    onMenuDown: (m) => (menuPressed = menu.isOpen() && menu.key() === m.key ? m.key : ""),
+    onProjects: (m) => toggleProjects(m),
+  };
 
   const rowItem = (model) => ({ key: model.key, sig: rowSignature(model), build: () => rowEl(model, rowHandlers) });
 
@@ -301,7 +352,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const items = [];
     for (const model of models) {
       items.push(rowItem(model));
-      if (tray?.key === model.key) items.push({ key: `tray:${model.key}`, sig: JSON.stringify(tray), build: () => trayFor(model) });
+      // The notes of the projects arrive later: they are filled into the tray, which keeps its buttons and the focus on them.
+      if (tray?.key === model.key) items.push({ key: `tray:${model.key}`, sig: JSON.stringify([tray.kind, tray.projects, tray.path, tray.title, tray.message]), build: () => trayFor(model), update: fillNotes });
     }
     return items;
   }
@@ -328,6 +380,10 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const q = query.toLowerCase();
     const repoScope = selected.type === "repo" ? selected.repo : null;
     const source = repoScope ? rowsOfRepo(repoScope) : searchRows;
+    if (source === null && searchError) {
+      const again = h("button", { type: "button", class: "dialog-btn", onClick: () => void retrySearch() }, "Try again");
+      return { items: [noteBlock("search-failed", "Could not search all repositories", searchError, again)], status: "" };
+    }
     if (source === null) return { items: slow ? [skeletons("recent")] : [], status: "Searching all repositories…" };
     const hits = source.filter((r) => r.branch.toLowerCase().includes(q)).map((r) => branchModel(r, repoScope ? "single" : "recent", list));
     const folderHits = repoScope ? [] : folders().filter((f) => f.name.toLowerCase().includes(q)).map((f) => folderModel(f, list));
@@ -353,7 +409,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const fresh = all.filter((e) => time - Date.parse(e.at) <= RECENT_MS);
     if (fresh.length === 0) {
       if (all.length === 0) return [noteBlock("nothing", "Nothing changed yet", "Branches and folders show up here as soon as something changes in them.")];
-      return [noteBlock("nothing", "Nothing changed in the last 14 days", "These branches and folders changed last stay listed."), section("before", "Before that", all.slice(0, 10).map((e) => e.model()))];
+      return [noteBlock("nothing", "Nothing changed in the last 14 days", "These branches and folders changed last. Work from another computer shows up after you fetch its repository."), section("before", "Before that", all.slice(0, 10).map((e) => e.model()))];
     }
     const groups = new Map();
     for (const entry of fresh) {
@@ -439,11 +495,12 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
 
   function noticesFor(repo) {
     const items = [];
-    const scope = repo ? [repo] : (meta?.repos ?? []);
-    for (const r of scope) {
-      for (const w of warningFor(r)) {
-        items.push({ key: `un:${r.repo}`, sig: w.message, build: () => notice("warning", `${repoName(r)} can't be read, its branches are missing below`, "Everything else is up to date. Repair or remove the folder, then try again.", [h("code", { class: "ws-notice-code" }, w.message.split("\n")[0]), h("button", { type: "button", class: "dialog-btn", dataset: { focus: "retry" }, onClick: () => void refresh() }, "Try again")]) });
-      }
+    const retry = () => h("button", { type: "button", class: "dialog-btn", dataset: { focus: "retry" }, onClick: () => void refresh() }, "Try again");
+    const unreadable = (key, title, message) => ({ key: `un:${key}`, sig: `${title}|${message}`, build: () => notice("warning", title, "Everything else is up to date. Repair or remove the folder, then try again.", [h("code", { class: "ws-notice-code" }, message.split("\n")[0]), retry()]) });
+    if (!repo) for (const r of missingRepos()) items.push(unreadable(r.repo, `${r.name} can't be read, its branches are missing below`, r.message));
+    for (const r of repo ? [repo] : (meta?.repos ?? [])) {
+      // The repository is listed: only a part of it could not be read, a branch for example.
+      for (const [i, w] of warningFor(r).entries()) items.push(unreadable(`${r.repo}:${i}`, `Part of ${repoName(r)} can't be read`, w.message));
     }
     if (loadError) items.push({ key: "load", sig: loadError, build: () => notice("error", "Could not read the workspace", loadError, [h("button", { type: "button", class: "dialog-btn", onClick: () => void refresh() }, "Try again")]) });
     if (repo && fetchRefusal?.repo === repo.repo) {
@@ -460,24 +517,30 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     reconcile(noticesEl, items);
   }
 
+  const blankCircle = (name, variant) => h("span", { class: `ws-blank-circle${variant ? ` ws-blank-circle--${variant}` : ""}` }, icon(name, "ws-blank-icon"));
+  const addFolderButton = () => h("button", { type: "button", class: "dialog-btn", onClick: () => onAddFolder() }, "Add folder…");
+
   function blankCard() {
     if (rootError) {
       return {
         key: "root",
         sig: rootError,
-        build: () =>
-          h(
+        build: () => {
+          const box = notice("error", "workspace_root_invalid", rootError);
+          box.querySelector(".ws-notice-body").append(h("span", { class: "ws-blank-how" }, "Set ", h("code", null, "workspaceRoot"), " in config.json, or the ", h("code", null, "ARTISIGN_WORKSPACE"), " environment variable, to another absolute path. Then restart artisign."));
+          return h(
             "div",
-            { class: "ws-blank-card" },
+            { class: "ws-blank-card ws-blank-card--wide" },
+            blankCircle("folder_off", "error"),
             h("h2", null, "The workspace folder can't be used"),
             h("p", null, "Repositories and branches stay unavailable until it points somewhere else. Folders on this computer still open as before."),
-            notice("error", "workspace_root_invalid", rootError),
-            h("p", null, "Set ", h("code", null, "workspaceRoot"), " in config.json, or the ", h("code", null, "ARTISIGN_WORKSPACE"), " environment variable, to another absolute path. Then restart artisign."),
-            h("div", { class: "ws-blank-actions" }, h("button", { type: "button", class: "dialog-btn", onClick: () => onAddFolder() }, "Add folder…")),
-          ),
+            box,
+            h("div", { class: "ws-blank-actions" }, addFolderButton()),
+          );
+        },
       };
     }
-    if (!meta || meta.repos.length > 0 || meta.folders.length > 0 || recentRows?.length) return null;
+    if (!meta || meta.repos.length > 0 || meta.folders.length > 0 || recentRows?.length || missingRepos().length > 0) return null;
     return {
       key: "empty",
       sig: meta.root,
@@ -485,13 +548,12 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
         h(
           "div",
           { class: "ws-blank-card" },
-          icon("folder_open", "ws-blank-icon"),
+          blankCircle("account_tree"),
           h("h2", null, "Nothing to open yet"),
           h("p", null, "Add a folder on this computer, or clone a repository to work on its branches. Every branch you open gets its own folder, so agents in different branches never touch each other's files."),
-          h("div", { class: "ws-blank-actions" }, h("button", { type: "button", class: "dialog-btn", onClick: () => onAddFolder() }, "Add folder…"), h("button", { type: "button", class: "dialog-btn dialog-btn--confirm", dataset: { focus: "clone" }, onClick: () => dialogs.clone.open() }, "Clone repository…")),
-          h("p", null, "Or ask your AI tool"),
-          h("code", { class: "ws-blank-code" }, "Clone git@github.com:acme/library-app.git"),
-          h("p", { class: "ws-blank-foot" }, `Repositories are cloned into ${shortenHome(meta.root, home())}`),
+          h("div", { class: "ws-blank-actions" }, addFolderButton(), h("button", { type: "button", class: "dialog-btn dialog-btn--confirm", dataset: { focus: "clone" }, onClick: () => dialogs.clone.open() }, "Clone repository…")),
+          h("div", { class: "ws-blank-ask" }, h("span", { class: "ws-blank-ask-label" }, "Or ask your AI tool"), createCodeField("Clone git@github.com:acme/library-app.git", { label: "Copy the example prompt" })),
+          h("p", { class: "ws-blank-foot" }, "Repositories are cloned into ", h("span", { class: "ws-mono" }, shortenHome(meta.root, home()))),
         ),
     };
   }
@@ -500,6 +562,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
 
   function render() {
     if (!shown) return;
+    // Nothing moves under an open menu: it is anchored to a row. Closing it renders.
+    if (menu.isOpen()) return;
     const active = document.activeElement instanceof HTMLElement && rootEl.contains(document.activeElement) ? document.activeElement : null;
     const key = active?.closest("[data-key]")?.getAttribute("data-key");
     const control = active?.dataset.focus;
@@ -525,7 +589,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       loading: false,
       fetching,
       failed: new Set(fetchFailures.keys()),
-      unreadable: new Set((meta?.repos ?? []).filter((r) => warningFor(r).length > 0).map((r) => r.repo)),
+      partly: new Set((meta?.repos ?? []).filter((r) => warningFor(r).length > 0).map((r) => r.repo)),
+      missing: missingRepos(),
       onRecent: () => select({ type: "recent" }),
       onRepo: (id) => select({ type: "repo", repo: id }),
       onFolder: (path) => select({ type: "folder", path }),
@@ -552,8 +617,12 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     footNoteEl.textContent = note;
     footNoteEl.hidden = !note;
 
+    // A node that moved or was rebuilt has lost the focus: give it back before anything else takes it on purpose.
+    if (active && document.activeElement !== active) {
+      if (active.isConnected && !active.closest("[hidden]")) active.focus();
+      else if (key && control) focusRow(key, control);
+    }
     reveal();
-    if (key && control && active && !active.isConnected) focusRow(key, control);
     if (focusWanted && (recentRows !== null || meta !== null || rootError)) focusFirst();
   }
 
@@ -573,22 +642,17 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const { repo, branch } = revealWanted;
     if (!repoCache.has(repo)) return;
     const row = repoCache.get(repo).rows.find((r) => r.branch === branch);
-    if (!row) {
-      revealWanted = null;
-      return;
-    }
+    if (!row) return; // not in the rows read so far; looking somewhere else drops the wish
     const key = branchKey(repo, branch);
     if (!rowByKey(key) && !olderOpen.has(repo)) {
-      revealWanted = null;
       olderOpen.add(repo);
-      revealWanted = { repo, branch };
       render();
       return;
     }
     revealWanted = null;
-    const node = rowByKey(key);
-    node?.scrollIntoView?.({ block: "nearest" });
-    focusRow(key, "name");
+    rowByKey(key)?.scrollIntoView?.({ block: "nearest" });
+    if (tray?.key === key) focusTray();
+    else focusRow(key, "name");
   }
 
   // ---- acting ----------------------------------------------------------------
@@ -598,13 +662,29 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     menu.close();
     selected = next;
     tray = null;
+    revealWanted = null;
+    latestOpen = "";
     query = "";
     searchInput.value = "";
-    searchRows = null;
+    forgetSearch();
     loadError = null;
     startSlow();
     render();
     if (next.type === "repo") void readRepo(next.repo).then(render);
+    else loop.trigger();
+  }
+
+  function forgetSearch() {
+    searchRun++;
+    searchRows = null;
+    searchError = null;
+  }
+
+  /** Renders, and asks at once when this brought a row with pending names on display (ADR-017 §6). */
+  function renderAndAsk() {
+    const had = pendingShown();
+    render();
+    if (!had && pendingShown()) loop.trigger();
   }
 
   function startSlow() {
@@ -619,7 +699,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
 
   function toggleOlder(repo) {
     if (!olderOpen.delete(repo)) olderOpen.add(repo);
-    render();
+    renderAndAsk();
     /** @type {HTMLElement | null} */ (contentEl.querySelector(".ws-older-toggle"))?.focus();
   }
 
@@ -630,8 +710,19 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
 
   function toggleProjects(model) {
     if (tray?.key === model.key) return closeTray();
-    setTray({ key: model.key, kind: "projects", projects: model.data.projects });
+    openProjectsTray(model.key, model.data.projects, model.data);
+  }
+
+  /** The tray of a branch with several projects; one call says what changed in which of them. */
+  function openProjectsTray(key, projects, { repo, branch }) {
+    const next = { key, kind: "projects", projects, notes: undefined };
+    setTray(next);
     focusTray();
+    void callTool("get_branch_diff", { repo, branch, compare: "default" }).then((res) => {
+      if (tray !== next) return; // closed or replaced in the meantime
+      next.notes = res.ok ? projectNotes(res.data, projects) : null;
+      render();
+    });
   }
 
   const focusTray = () => /** @type {HTMLElement | null} */ (contentEl.querySelector(".ws-tray button, .ws-tray input"))?.focus();
@@ -642,9 +733,25 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     if (key) focusRow(key, "name");
   }
 
+  function fillNotes(node) {
+    if (tray?.kind !== "projects") return;
+    const reading = node.querySelector(".ws-tray-reading");
+    reading.hidden = tray.notes !== undefined;
+    const last = [...(tray.notes?.values() ?? [])].some((n) => n.last);
+    [...node.querySelectorAll(".ws-tray-project")].forEach((button, i) => {
+      const note = tray.notes?.get(tray.projects[i].dir);
+      button.querySelector(".ws-tray-note").textContent = note?.text ?? "";
+      button.querySelector(".ws-tray-last").textContent = note?.last ? "Changed last" : "";
+      button.classList.toggle("is-first", last ? !!note?.last : i === 0);
+    });
+  }
+
   function trayFor(model) {
     if (tray.kind === "projects") {
-      return trayEl(h("strong", null, "Projects in this branch"), h("ul", { class: "ws-tray-list" }, tray.projects.map((p, i) => h("li", null, h("button", { type: "button", class: `ws-tray-project${i === 0 ? " is-first" : ""}`, onClick: () => void openAt(p.project, model.key) }, p.dir === "." ? model.fullName : p.dir)))));
+      const items = tray.projects.map((p) =>
+        h("li", null, h("button", { type: "button", class: "ws-tray-project", onClick: () => void openAt(p.project, model.key) }, h("span", { class: "ws-tray-dir" }, p.dir === "." ? model.fullName : p.dir), h("span", { class: "ws-tray-note" }), h("span", { class: "ws-tray-last" }))),
+      );
+      return trayEl(h("strong", null, "Projects in this branch"), h("span", { class: "ws-tray-reading", role: "status" }, "Reading changed screens…"), h("ul", { class: "ws-tray-list" }, items));
     }
     if (tray.kind === "create") return createTray(model, tray.path);
     if (tray.kind === "hint") {
@@ -654,7 +761,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     return h(
       "li",
       { class: "ws-tray" },
-      h("div", { class: "ws-tray-card ws-tray-card--error", role: "alert" }, h("strong", null, icon("error"), tray.title), h("span", null, tray.message), tray.retry ? h("button", { type: "button", class: "dialog-btn", onClick: () => activate(model) }, "Try again") : null),
+      h("div", { class: "ws-tray-card ws-tray-card--error", role: "alert" }, h("strong", null, icon("error"), tray.title), h("span", null, tray.message), tray.retry ? h("button", { type: "button", class: "dialog-btn", onClick: () => (tray.again ? tray.again() : activate(model)) }, "Try again") : null),
     );
   }
 
@@ -675,32 +782,43 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       evt.preventDefault();
       const dir = input.value.trim();
       go.disabled = true;
-      const res = await initProject(dir === "." ? path : `${path}/${dir}`, "");
-      if (res.ok) {
-        tray = null;
-        onOpened();
-        return;
-      }
-      error.textContent = res.message;
-      error.hidden = false;
-      go.disabled = false;
+      await queueOpen(
+        model.key,
+        () => initProject(dir === "." ? path : `${path}/${dir}`, ""),
+        (res) => {
+          error.textContent = res.message;
+          error.hidden = false;
+          go.disabled = false;
+        },
+      );
     });
     return trayEl(h("strong", null, "No artisign project in this branch yet"), h("span", null, "Create one here. It lives in the branch's own folder and is committed with it."), form);
   }
 
   /** What a branch's `projects[]` decides: open, choose or create. */
-  function decide(key, projects, path) {
+  function decide(key, projects, path, data) {
     if (projects.length === 1) return void openAt(projects[0].project, key);
-    if (projects.length > 1) setTray({ key, kind: "projects", projects });
-    else setTray({ key, kind: "create", path });
+    if (projects.length > 1) return openProjectsTray(key, projects, data);
+    setTray({ key, kind: "create", path });
     focusTray();
   }
 
-  async function openAt(dir, key) {
-    const res = await openProject(dir);
-    if (res.ok) onOpened();
-    else setTray({ key, kind: "failed", title: "The project could not be opened", message: res.message, retry: false });
+  /** One open at a time, in the order of the clicks; a later click supersedes one that has not started or finished yet. */
+  function queueOpen(key, open, onFailed) {
+    latestOpen = key;
+    opening = opening
+      .then(async () => {
+        if (latestOpen !== key) return;
+        const res = await open();
+        if (latestOpen !== key) return;
+        if (res.ok) onOpened();
+        else onFailed(res);
+      })
+      .catch((err) => console.error(err));
+    return opening;
   }
+
+  const openAt = (dir, key) => queueOpen(key, () => openProject(dir), (res) => setTray({ key, kind: "failed", title: "The project could not be opened", message: res.message, retry: false }));
 
   function activate(model) {
     latestOpen = model.key;
@@ -711,7 +829,15 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     }
     const { data, repo } = model;
     if (tray && tray.key !== model.key) setTray(null);
-    if (data.worktree) return decide(model.key, data.projects ?? [], data.worktree);
+    // A worktree whose changes are unknown and that shows no project was not read: nothing is created in it.
+    if (data.worktree && data.changed === null && !data.projects?.length) {
+      const again = () => {
+        tray = null;
+        void refresh().then(render);
+      };
+      return setTray({ key: model.key, kind: "failed", title: "This branch can't be read", message: "artisign can't read its folder. Check it with git, then try again.", retry: true, again });
+    }
+    if (data.worktree) return decide(model.key, data.projects ?? [], data.worktree, data);
     if (repo && isExternal(repo)) return setTray({ key: model.key, kind: "hint" });
     void openBranch(model);
   }
@@ -739,7 +865,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     if (failure) fetchFailures.set(data.repo, failure.message);
     await refresh();
     // Another row was clicked in the meantime: that one opens; this one only got its worktree.
-    if (latestOpen === key && shown) decide(key, res.data.projects ?? [], res.data.path);
+    if (latestOpen === key && shown) decide(key, res.data.projects ?? [], res.data.path, data);
   }
 
   async function fetchRepo(name) {
@@ -754,6 +880,9 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   // ---- the row menu ------------------------------------------------------------
 
   function openMenu(model, source) {
+    const pressed = menuPressed;
+    menuPressed = "";
+    if (pressed === model.key) return menu.close(); // the same "…" again closes its menu
     const trigger = () => /** @type {HTMLElement | null} */ (rowByKey(model.key)?.querySelector('[data-focus="more"]') ?? null);
     const open = { id: "open", icon: "open_in_new", label: "Open", hint: "Enter", run: () => activate(model) };
     let items;
@@ -777,7 +906,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
         { id: "review", icon: "difference", label: "Review code", disabled: closed || !differs, hint: closed ? why : differs ? (uncommitted > 0 ? `${uncommitted} ${uncommitted === 1 ? "file" : "files"}` : undefined) : "Nothing to review", run: () => openReview(data) },
         "separator",
         { id: "commit", icon: "check", label: uncommitted > 0 ? `Commit ${uncommitted} ${uncommitted === 1 ? "file" : "files"}…` : "Commit…", disabled: closed || uncommitted === 0, hint: closed ? why : uncommitted === 0 ? "Nothing to commit" : undefined, run: () => void withBranch(data.repo, data.branch, openCommitDialog) },
-        { ...push, run: () => void withBranch(data.repo, data.branch, openPushDialog) },
+        { ...push, run: () => void withBranch(data.repo, data.branch, (detail, wt) => openPushDialog(detail, wt, !!data.gone)) },
         !external ? { id: "branch", icon: "add", label: "New branch from here…", run: () => void openNewBranch(data.repo, data.branch) } : null,
         selected.type === "repo" ? null : "separator",
         selected.type === "repo" ? null : { id: "all", icon: "folder", label: `All branches of ${repo ? repoName(repo) : data.repo}`, hint: repo?.branch_count ? String(repo.branch_count) : undefined, run: () => select({ type: "repo", repo: data.repo }) },
@@ -791,10 +920,12 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   /** Reads the repository as the dialogs need it (its worktrees), then runs `fn` with the branch's worktree. */
   async function withBranch(repo, branch, fn) {
     const res = await list({ repo });
-    if (!res.ok) return void setTray({ key: branchKey(repo, branch), kind: "failed", title: "Could not read the repository", message: res.error.message, retry: false });
+    if (!res.ok) return void dialogs.problem.open("Could not read the repository", res.error.message);
     const detail = res.data.repos[0];
-    const worktree = detail.worktrees.find((w) => w.branch === branch);
-    if (worktree) fn(detail, worktree);
+    const worktree = detail?.worktrees.find((w) => w.branch === branch);
+    if (worktree) return void fn(detail, worktree);
+    dialogs.problem.open(`${branch} is no longer open`, "Its folder is not in the workspace anymore, so there is nothing to commit or push.");
+    void refresh().then(render);
   }
 
   const externalInfo = (detail) => (isExternal(detail) ? { name: repoName(detail), path: shortenHome(detail.repo, home()) } : null);
@@ -811,15 +942,14 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     });
   }
 
-  function openPushDialog(detail, wt) {
+  function openPushDialog(detail, wt, gone = rowsOfRepo(detail.repo).some((r) => r.branch === wt.branch && r.gone)) {
     const ext = externalInfo(detail);
-    const gone = rowsOfRepo(detail.repo).some((r) => r.branch === wt.branch && r.gone);
     dialogs.push.open({ repo: detail.repo, name: ext?.name, path: ext?.path, url: detail.url, branch: wt.branch, ahead: wt.ahead ?? 0, changes: wt.changes ?? 0, gone, onCommit: () => void withBranch(detail.repo, wt.branch, openCommitDialog), onNewBranch: () => void openNewBranch(detail.repo) });
   }
 
   async function openNewBranch(repo, base) {
     const res = await list({ repo });
-    if (!res.ok) return;
+    if (!res.ok) return void dialogs.problem.open("Could not start a new branch", res.error.message);
     const detail = res.data.repos[0];
     if (isExternal(detail)) return;
     dialogs.branch.open({ repo: detail.repo, branches: (detail.branches ?? []).map((b) => b.branch), defaultBranch: detail.default_branch, base });
@@ -892,20 +1022,27 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const was = query;
     query = searchInput.value.trim();
     if (!was && query && selected.type === "recent") {
-      searchRows = null;
+      forgetSearch();
       startSlow();
       void readSearch().then(() => {
         render();
-        loop.trigger();
+        if (!searchError) loop.trigger(); // a failed search is repeated with the next round
       });
     }
+    renderAndAsk();
+  }
+
+  async function retrySearch() {
+    searchError = null;
+    render();
+    await readSearch();
     render();
   }
 
   function clearSearch({ focus = false } = {}) {
     searchInput.value = "";
     query = "";
-    searchRows = null;
+    forgetSearch();
     render();
     if (focus) searchInput.focus();
   }
@@ -933,19 +1070,20 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     handleListArrowKeys(evt, /** @type {HTMLElement[]} */ ([...contentEl.querySelectorAll(`[data-focus="${control === "older" ? "name" : control}"]`)]), { wrap: false });
   });
 
-  // Esc, in this order: the open menu (handled there), a filled search, an open tray, the code review, the view.
+  // Esc, in this order: the open menu (handled there), the code review, a filled search, an open tray, the view. The top bar
+  // belongs to the workspace while it is shown: its "Back" says Esc.
   document.addEventListener("keydown", (evt) => {
     if (!shown || evt.key !== "Escape" || evt.defaultPrevented || document.querySelector("dialog[open]")) return;
-    const target = /** @type {Node} */ (evt.target);
-    if (target !== document.body && !rootEl.contains(target)) return;
-    if (query) clearSearch({ focus: rootEl.contains(target) });
+    const target = /** @type {Element} */ (evt.target);
+    const inside = target === document.body || rootEl.contains(target) || !!target.closest?.("#topbar");
+    if (!inside || target.closest?.("[role=menu]")) return;
+    if (inChanges) leaveChanges({ focus: true });
+    else if (query) clearSearch({ focus: rootEl.contains(target) });
     else if (tray) closeTray();
-    else if (inChanges) leaveChanges({ focus: true });
     else if (canLeave()) {
       hide();
       onLeft();
-    }
-    else return;
+    } else return;
     evt.preventDefault();
   });
   rootEl.addEventListener("keydown", (evt) => {
@@ -979,9 +1117,11 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     inChanges = false;
     changes.close();
     tray = null;
+    latestOpen = "";
+    revealWanted = null;
     query = "";
     searchInput.value = "";
-    searchRows = null;
+    forgetSearch();
     if (agentTimer !== null) clearTimeout(agentTimer);
     agentTimer = null;
     onShownChange(false);
@@ -996,6 +1136,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     /** A folder that was just added: read again, then show it. */
     async showFolder(dir) {
       if (!shown) return;
+      // Without a usable workspace folder no list shows the folder: its project opens directly.
+      if (rootError) return openAt(dir, "");
       await refresh();
       const path = parentOf(dir);
       if (folders().some((f) => f.path === path)) select({ type: "folder", path });

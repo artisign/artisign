@@ -7,7 +7,7 @@ import { isReadCommand, withReadSlot } from "./limit.js";
 import { redactUserinfo } from "./redact.js";
 import type { WorkspaceRoot } from "./root.js";
 import type { WorkspaceCallContext, WorkspaceProject, WorkspaceTestSeam } from "./types.js";
-import { detectExternals } from "./locate.js";
+import { isDetectedExternal } from "./locate.js";
 import { validateCloneUrl, validateRepoName } from "./url.js";
 
 /** What one workspace service holds: the root resolved at creation and the test seam (empty in production). */
@@ -183,11 +183,10 @@ export async function externalRepo(env: Env, id: string): Promise<Repo> {
 }
 
 async function resolveExternal(env: Env, name: string, ctx?: WorkspaceCallContext): Promise<Repo> {
-  await usableRoot(env);
+  const root = await usableRoot(env);
   const id = await realOrSelf(resolve(name));
-  const found = (await detectExternals(env, ctx)).find((e) => e.id === id);
-  if (!found) throw new ToolError("not_found", `no repository "${redactUserinfo(name)}" in the workspace — call list_repos`, "repo_not_found");
-  return externalRepo(env, found.id);
+  if (!(await isDetectedExternal(env, root, id, ctx))) throw new ToolError("not_found", `no repository "${redactUserinfo(name)}" in the workspace — call list_repos`, "repo_not_found");
+  return externalRepo(env, id);
 }
 
 /** Every URL of `git remote get-url [--push] --all origin` (insteadOf rewrites applied), in git's order; `null` when the call fails or returns none. */

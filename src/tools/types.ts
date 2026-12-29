@@ -155,7 +155,7 @@ export type ViewState = {
 export type ToolHandlerContext = {
   openProject?: (dir: string) => Promise<unknown>;
   listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
-  /** The Folders set (open project roots plus recent ones that still exist); the workspace uses it to detect external repositories (ADR-016 §2). */
+  /** The Folders set (roots of open projects and of every known project that still exists); the workspace uses it to detect external repositories (ADR-016 §2, ADR-018 §4). */
   listFolderRoots?: () => Promise<string[]>;
   /** Read-only snapshot of the daemon-level agent presence, with `active` (ADR-016 §6); `list_repos` carries it. Recording is not reachable from a handler. */
   listAgents?: () => AgentPresence[];

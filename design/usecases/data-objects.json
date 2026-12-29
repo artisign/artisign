@@ -737,6 +737,7 @@
         {
           "name": "uncommitted_changes",
           "type": "number",
+          "description": "Number of files; `uncommitted` in list_repos {recent}",
           "example": 12
         },
         {
@@ -746,19 +747,26 @@
           "example": 1
         },
         {
-          "name": "last_changed_at",
+          "name": "changed_at",
           "type": "datetime",
-          "description": "The later of the branch's last commit and, in a worktree, the newest uncommitted file change. Says when, never who",
+          "description": "The newest of the author dates of the branch's own commits and, in a worktree, the times of its uncommitted files. Empty for a branch without own commits or changes. Says when, never who",
           "example": "2026-12-18T10:04:00Z"
         },
         {
-          "name": "changed_screens",
-          "type": "list",
-          "description": "Changed screens compared with the default branch, counted from the merge-base, so they stay after a push. Unknown for a branch without a worktree",
-          "example": [
-            "loan-reminder",
-            "reminder-settings"
-          ]
+          "name": "changed",
+          "type": "object",
+          "description": "Summary of what differs from the default branch, so it stays after a push: up to three screen names (uncommitted ones first, newest first, then by name), the number of changed screens, and counts of components, patterns, tokens, mockups, use cases and other files. Empty for a branch without a worktree",
+          "example": {
+            "screens": [
+              "loan-reminder",
+              "reminder-settings",
+              "reminder-sent"
+            ],
+            "screen_count": 8,
+            "components": 1,
+            "tokens": 2,
+            "other_files": 4
+          }
         }
       ]
     },
@@ -1010,39 +1018,47 @@
     {
       "id": "changed-item",
       "name": "Changed item",
-      "description": "One screen, mockup, component, pattern, token set or use case of the opened project that differs from the default branch. Derived from the branch's changed files over all three sections, so it stays after commit and push.",
+      "description": "One screen, mockup, component, pattern, token or use case that differs from the default branch (`items[]` of get_branch_diff {compare: \"default\"}). It stays after commit and push. A renamed object is one deleted and one added item.",
       "fields": [
         {
-          "name": "name",
+          "name": "project",
           "type": "string",
-          "example": "reminder-settings"
+          "description": "Folder of the Artisign project the object belongs to",
+          "example": "design"
         },
         {
           "name": "kind",
           "type": "enum",
           "values": [
             "screen",
-            "mockup",
             "component",
             "pattern",
-            "tokens",
-            "use-case"
+            "token",
+            "mockup",
+            "use_case"
           ],
           "example": "screen"
         },
         {
-          "name": "change",
-          "type": "enum",
-          "values": [
-            "new",
-            "edited",
-            "removed"
-          ],
-          "example": "new"
+          "name": "name",
+          "type": "string",
+          "example": "reminder-settings"
         },
         {
-          "name": "last_changed_at",
+          "name": "status",
+          "type": "enum",
+          "description": "Shown as New, Edited and Removed",
+          "values": [
+            "added",
+            "modified",
+            "deleted"
+          ],
+          "example": "added"
+        },
+        {
+          "name": "changed_at",
           "type": "datetime",
+          "description": "Time of the object's own last change; empty when unknown",
           "example": "2026-12-18T10:04:00Z"
         }
       ]

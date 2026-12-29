@@ -44,10 +44,13 @@
         "name": "lib-208-reading-room-booking-confirmation",
         "ahead": 0,
         "uncommitted_changes": 0,
-        "changed_screens": [
-          "booking-confirmed",
-          "room-detail"
-        ]
+        "changed": {
+          "screens": [
+            "booking-confirmed",
+            "room-detail"
+          ],
+          "screen_count": 2
+        }
       }
     }
   ],
@@ -58,7 +61,7 @@
       "example": {
         "name": "booking-confirmed",
         "kind": "screen",
-        "change": "new"
+        "status": "added"
       }
     }
   ],
@@ -104,7 +107,7 @@
           "after": {
             "name": "booking-confirmed",
             "kind": "screen",
-            "change": "new"
+            "status": "added"
           }
         }
       ]

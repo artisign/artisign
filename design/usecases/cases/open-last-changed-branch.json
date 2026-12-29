@@ -25,12 +25,18 @@
       "source": "All repositories and folders",
       "example": {
         "name": "feature/loan-reminders",
-        "last_changed_at": "2026-12-18T10:04:00Z",
-        "changed_screens": [
-          "loan-reminder",
-          "reminder-settings",
-          "loan-list"
-        ]
+        "changed_at": "2026-12-18T10:04:00Z",
+        "changed": {
+          "screens": [
+            "loan-reminder",
+            "reminder-settings",
+            "reminder-sent"
+          ],
+          "screen_count": 8,
+          "components": 1,
+          "tokens": 2,
+          "other_files": 4
+        }
       }
     }
   ],
@@ -68,7 +74,7 @@
           "object": "branch",
           "after": {
             "name": "feature/loan-reminders",
-            "last_changed_at": "2026-12-18T10:04:00Z"
+            "changed_at": "2026-12-18T10:04:00Z"
           }
         }
       ]
@@ -195,7 +201,7 @@
           "step": {
             "id": "open-workspace",
             "actor": "design-agent-dex",
-            "action": "Calls list_repos",
+            "action": "Calls list_repos with recent 5",
             "via": "MCP"
           }
         },
@@ -205,7 +211,7 @@
           "step": {
             "id": "list-recent",
             "actor": "system",
-            "action": "Returns the branches with the time of their last change"
+            "action": "Returns the branches changed last, each with the time of its last change and a summary of what changed"
           }
         },
         {

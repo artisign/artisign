@@ -36,7 +36,7 @@
       "example": {
         "name": "reminder-settings",
         "kind": "screen",
-        "change": "new"
+        "status": "added"
       }
     }
   ],
@@ -64,7 +64,7 @@
           "after": {
             "name": "reminder-settings",
             "kind": "screen",
-            "change": "new"
+            "status": "added"
           }
         }
       ],
@@ -268,7 +268,7 @@
           "step": {
             "id": "open-one",
             "actor": "coding-agent-coda",
-            "action": "Calls get_branch_diff for the branch",
+            "action": "Calls get_branch_diff for the branch with compare default",
             "via": "MCP"
           }
         },
@@ -278,7 +278,7 @@
           "step": {
             "id": "list-changed",
             "actor": "system",
-            "action": "Returns the changed files in their sections: not committed, not on origin, pushed but not in main"
+            "action": "Returns the changed screens and other design items, each with its status and the time of its last change, and the number of other changed files"
           }
         },
         {

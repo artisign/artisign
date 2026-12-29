@@ -38,3 +38,9 @@ export async function settleAll<T>(promises: Promise<T>[]): Promise<T[]> {
     return r.value;
   });
 }
+
+/** `settleAll` for two calls with results of their own types. */
+export async function settleBoth<A, B>(a: Promise<A>, b: Promise<B>): Promise<[A, B]> {
+  await Promise.allSettled([a, b]);
+  return Promise.all([a, b]);
+}

@@ -64,36 +64,44 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
   if (input.fetch === true && input.repo === undefined) throw new ToolError("validation_failed", "fetch needs a repo — it fetches one repository");
   const root = await usableRoot(env);
   const warnings: WorkspaceWarning[] = [];
+  // Reading never contacts the remote, also in a partial clone; only `fetch: true` does.
+  const read: Env = { ...env, localOnly: true };
 
   if (input.repo !== undefined) {
-    const repo = await resolveRepo(env, input.repo, ctx);
+    const repo = await resolveRepo(read, input.repo, ctx);
     const entry = await serialise(repo.key, async () => {
       if (input.fetch === true) await fetchForListing(env, repo, warnings);
-      return entryFor(env, repo, { ctx, openRoots: await openProjectRoots(ctx) });
+      return entryFor(read, repo, { ctx, openRoots: await openProjectRoots(ctx) });
     });
     return { workspace_root: env.root.path, repos: [entry], agents: ctx?.listAgents?.() ?? [], warnings };
   }
 
-  const unreadable = (repo: string, err: unknown): void => {
+  const unreadable = (repo: string, err: unknown, kind: WorkspaceWarning["kind"] = "external_unreadable"): void => {
     const failure = toToolError(err);
-    warnings.push({ kind: "external_unreadable", repo: redactUserinfo(repo), message: redactUserinfo(failure instanceof Error ? failure.message : String(failure)) });
+    warnings.push({ kind, repo: redactUserinfo(repo), message: redactUserinfo(failure instanceof Error ? failure.message : String(failure)) });
   };
   const workspaceEntries = async (): Promise<(RepoEntry | null)[]> => {
     const names = (await readdir(root).catch(() => [])).sort();
     return settleAll(
       names.map(async (name) => {
-        const repo = await resolveRepo(env, name).catch(() => null);
-        return repo ? serialise(repo.key, () => entryFor(env, repo)) : null;
+        const repo = await resolveRepo(read, name).catch(() => null);
+        if (!repo) return null;
+        try {
+          return await serialise(repo.key, () => entryFor(read, repo));
+        } catch (err) {
+          unreadable(name, err, "repo_unreadable");
+          return null;
+        }
       }),
     );
   };
   const externalEntries = async (): Promise<(RepoEntry | null)[]> => {
-    const externals = await detectExternals(env, ctx, unreadable);
+    const externals = await detectExternals(read, ctx, unreadable);
     return settleAll(
       externals.map(async (external) => {
         try {
-          const repo = await externalRepo(env, external.id);
-          return await serialise(repo.key, () => entryFor(env, repo));
+          const repo = await externalRepo(read, external.id);
+          return await serialise(repo.key, () => entryFor(read, repo));
         } catch (err) {
           unreadable(external.id, err);
           return null;

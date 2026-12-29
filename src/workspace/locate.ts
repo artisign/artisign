@@ -48,14 +48,15 @@ export type ExternalRepo = { id: string; name: string; roots: string[] };
 export async function detectExternals(env: Env, ctx?: WorkspaceCallContext, onError?: (candidate: string, err: unknown) => void): Promise<ExternalRepo[]> {
   const candidates = (await ctx?.listFolderRoots?.().catch(() => [])) ?? [];
   const byId = new Map<string, ExternalRepo>();
-  for (const candidate of candidates) {
-    let found: LocatedRepo | null;
-    try {
-      found = await locate(env, candidate);
-    } catch (err) {
-      onError?.(candidate, err);
+  // Side by side (the read limiter bounds the processes), then taken in the order of the candidates.
+  const located = await Promise.allSettled(candidates.map((candidate) => locate(env, candidate)));
+  for (const [i, result] of located.entries()) {
+    const candidate = candidates[i]!;
+    if (result.status === "rejected") {
+      onError?.(candidate, result.reason);
       continue;
     }
+    const found = result.value;
     if (found?.kind !== "external") continue;
     const entry = byId.get(found.repo) ?? { id: found.repo, name: externalName(found.repo), roots: [] };
     entry.roots.push(candidate);

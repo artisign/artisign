@@ -1146,6 +1146,7 @@ branchUi = createOpenedBranchUi({
     selected: () => (currentScreen ? `screen:${currentScreen}` : currentMockup ? `mockup:${currentMockup}` : null),
     screenCount: () => screens.length,
     open: openChanged,
+    select: ({ kind, name }) => void (kind === "mockup" ? selectMockup(name) : selectScreen(name)),
     review: (owner, counts) => workspaceView.reviewBranch(owner.repo, owner.branch, counts),
     commit: (owner) => void workspaceView.openCommit(owner.repo, owner.branch),
     push: (owner, gone) => void workspaceView.openPush(owner.repo, owner.branch, gone),
@@ -4001,6 +4002,7 @@ function applyMainVisibility() {
 function setView(view) {
   if (view !== currentView) zoomPill?.close(); // the menu belongs to the zoom it was opened for
   const wasBoard = currentView === "board";
+  if (view !== currentView) branchUi?.viewChanged();
   currentView = view;
   writeStringPref(prefsStorage, "artisign.view", view);
   for (const tab of viewTabs) tab.setAttribute("aria-pressed", String(tab.dataset.view === view));
@@ -4270,6 +4272,7 @@ function runShortcut(id) {
       if (workspaceView.isShown()) return workspaceView.focusSearch(); // the same key finds a branch
       if (topbarEl.classList.contains("is-empty")) return false;
       if (currentView === "usecases") return useCases.focusSearch(); // the same key searches the use cases
+      if (navTab === "changed") pickNavTab("screens"); // the find field is with the screens
       if (sidebarScreensEl.dataset.collapsed === "true") pressControl(sidebarScreensCollapseBtn);
       screenFilterInput.focus();
       screenFilterInput.select();

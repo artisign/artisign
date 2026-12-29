@@ -177,4 +177,50 @@ describe("opened branch", () => {
     expect(last().owner.branch).toBe("opening-hours");
     expect(last().compare.data.branch).toBe("opening-hours");
   });
+
+  it("2: reads the branch list after a file change on the default branch, which has no comparison", async () => {
+    await opened.setProject(`${ROOT}/library-app/main/design`);
+    await flush();
+    daemon.lib.branches[0].changes = 2;
+    opened.changed();
+    await new Promise((r) => setTimeout(r, 450));
+    await flush();
+    expect(last().row.uncommitted).toBe(2);
+    expect(names()).not.toContain("compare");
+  });
+
+  it("8: compares again after a Try again that finds the repository readable", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    daemon.lib.broken = "git timed out";
+    daemon.fail.get_branch_diff = { status: 500, code: "git_error", message: "git timed out" };
+    opened.reload();
+    await flush();
+    expect(last().compare.status).toBe("error");
+    delete daemon.lib.broken;
+    await opened.refreshRows();
+    await flush();
+    expect(last().compare.status).toBe("ready");
+  });
+
+  it("9: a fetch that hangs holds up neither the branch list nor the next project", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    const base = daemon.fetchStub;
+    let release;
+    vi.stubGlobal("fetch", async (url, init) => {
+      if (JSON.parse(init.body).fetch) await new Promise((r) => (release = r));
+      return base(url, init);
+    });
+    void opened.retry({ fetch: true });
+    await flush();
+    await opened.refreshRows();
+    await opened.setProject(`${ROOT}/library-app/design%2Flogin/design`);
+    await flush();
+    expect(last().owner.branch).toBe("design/login");
+    expect(last().compare.status).toBe("ready");
+    release();
+    await flush();
+    expect(last().owner.branch).toBe("design/login");
+  });
 });

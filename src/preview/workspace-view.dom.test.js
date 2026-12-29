@@ -1521,4 +1521,23 @@ describe("CHR-1526: entered from the opened branch", () => {
     await flush();
     expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "fix/search" }]);
   });
+
+  it("4: a later Review code from a row goes back to the branches, not out of the workspace", async () => {
+    await view.reviewBranch("library-app", "feature/loan", { uncommitted: 12, ahead: 2 });
+    await flush();
+    $(".ws-repo-row")?.click();
+    await flush();
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await flush();
+    $("#ws-changes-back").click();
+    expect(view.isShown()).toBe(true);
+    expect($("#ws-col-changes").hidden).toBe(true);
+  });
+
+  it("5: Find a branch keeps the focus in the search field when the rows arrive", async () => {
+    view.findBranch("library-app");
+    await flush();
+    expect(document.activeElement).toBe($("#ws-search"));
+  });
 });

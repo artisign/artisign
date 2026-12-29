@@ -179,7 +179,7 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     return h(
       "ul",
       { class: "ws-group", role: "group", "aria-labelledby": id },
-      h("li", { class: "ws-group-label ws-group-label--split", id, role: "presentation" }, sectionLabel(name, ctx?.defaultBranch), h("span", { class: "ws-group-count" }, sectionCount(entries, commits))),
+      h("li", { class: "ws-group-label ws-group-label--split", id, role: "presentation" }, sectionLabel(name, ctx?.defaultBranch), h("span", { class: "ws-group-count" }, sectionCount(entries, commits, name === "pushed" ? ", " : undefined))),
       entries.map((e) => fileRow(name, e)),
     );
   }
@@ -202,7 +202,10 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
         ? notice("warning", "Commits can't be compared", result.warnings?.[0]?.message.split("\n")[0] ?? "Commits that origin does not have are not listed.")
         : pushedError
           ? notice("warning", "Pushed files can\u2019t be read", pushedError)
-          : null;
+          : // Null without a warning: git does not know the default branch, so nothing says what is not in it.
+            withPushed && result.pushed === null
+            ? notice("warning", "Pushed files can\u2019t be compared", "git doesn\u2019t know which branch of origin is the default one. Files that are already pushed are not listed.")
+            : null;
     if (rows().length === 0 && unknown) {
       fill(listEl, h("div", { class: "ws-changes-state" }, unknown));
       return;
@@ -309,7 +312,8 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
 
   function render() {
     if (!ctx) return;
-    branchEl.textContent = `${ctx.repoLabel} \u203a ${ctx.branch}`;
+    branchEl.textContent = ctx.branch;
+    branchEl.dataset.tooltip = `${ctx.repoLabel}, ${ctx.branch}`;
     const back = ctx.toProject ? "Back to the project" : `Back to the branches of ${ctx.repoLabel}`;
     backBtn.setAttribute("aria-label", back);
     backBtn.dataset.tooltip = ctx.toProject ? back : "Back to branches";

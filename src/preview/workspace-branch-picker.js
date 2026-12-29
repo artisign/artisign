@@ -5,14 +5,14 @@
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { isExternal, repoName } from "./workspace-data.js";
-import { branchNow, menuRows } from "./opened-branch-model.js";
+import { branchNow, isUnknown, menuRows } from "./opened-branch-model.js";
 
 /**
  * @param {{
  *   rootEl: HTMLElement, triggerEl: HTMLElement, labelEl: HTMLElement, dirtyEl: HTMLElement, menuEl: HTMLElement,
  *   switchProject: (dir: string) => Promise<unknown>,
  *   refresh: () => Promise<unknown>,
- *   view: { showBranch: (repo: string, branch: string) => void, focusSearch: () => void, openFromMenu: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string, gone?: boolean) => void },
+ *   view: { showBranch: (repo: string, branch: string) => void, findBranch: (repo: string) => void, openFromMenu: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string, gone?: boolean) => void },
  *   now?: () => number,
  * }} options
  */
@@ -107,10 +107,7 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
         ? item("show", "Show in workspace", { iconName: "account_tree", onClick: () => view.showBranch(owner.repo, owner.branch) })
         : item("find", total === 1 ? "Find a branch…" : `Find one of ${total} branches…`, {
             iconName: "search",
-            onClick: () => {
-              view.showBranch(owner.repo, owner.branch);
-              view.focusSearch();
-            },
+            onClick: () => view.findBranch(owner.repo),
           }),
       separator(),
       external ? null : item("new", "New branch…", { iconName: "add", onClick: () => void view.openNewBranchFor(owner.repo) }),
@@ -202,7 +199,8 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
       rootEl.hidden = !owner;
       if (!owner) return;
       labelEl.textContent = owner.branch;
-      const uncommitted = branchNow(state.row, state.compare.data)?.uncommitted ?? 0;
+      // Unknown shows no dot, as the footer then names no state.
+      const uncommitted = isUnknown(state) ? 0 : (branchNow(state.row, state.compare.data)?.uncommitted ?? 0);
       const files = uncommitted > 0 ? `${uncommitted} ${uncommitted === 1 ? "file" : "files"} not committed` : "";
       dirtyEl.hidden = !files;
       // On the label, not the button: closing the menu focuses the button, and a tooltip of its own would open inside that close.

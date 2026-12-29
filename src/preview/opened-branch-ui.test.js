@@ -14,7 +14,7 @@ const flush = async () => {
 const at = (b) => `${ROOT}/library-app/${b.replace("/", "%2F")}/design`;
 const screen = (name, over = {}) => ({ project: "design", kind: "screen", name, status: "modified", changed_at: null, ...over });
 
-let tab, selected, opened, ui, daemon, repo;
+let tab, selected, opened, ui, daemon, repo, moved;
 
 beforeEach(() => {
   document.body.innerHTML = bodyHtml;
@@ -25,6 +25,7 @@ beforeEach(() => {
   tab = "screens";
   selected = null;
   opened = [];
+  moved = [];
   ui = createOpenedBranchUi({
     titleEl: $("#nav-card-title"),
     headEl: $("#sidebar-screens .float-card-head"),
@@ -43,6 +44,9 @@ beforeEach(() => {
       selected: () => selected,
       screenCount: () => 14,
       open: (row) => {
+        moved.push(row.name);
+      },
+      select: (row) => {
         opened.push(row.name);
         selected = `${row.kind}:${row.name}`;
         ui.render();
@@ -106,5 +110,57 @@ describe("opened branch in the project view", () => {
     expect($("#nav-tab-changed").hidden).toBe(true);
     expect($("#changed-foot").hidden).toBe(true);
     expect($("#changed-panel").hidden).toBe(true);
+  });
+
+  it("1: picks the first changed screen without leaving the view it is on", async () => {
+    await show(at("feature/loan"));
+    expect(opened).toEqual(["fines"]);
+    expect(moved).toEqual([]);
+  });
+
+  it("1: a view change after the boot counts as the person's choice", async () => {
+    ui.setProject(at("feature/loan"));
+    ui.booted();
+    ui.viewChanged();
+    await flush();
+    expect(opened).toEqual([]);
+  });
+
+  it("6: keeps the Changed tab while Fetch and try again reads an unreadable repository", async () => {
+    repo.broken = "fatal: bad config";
+    daemon.fail.get_branch_diff = { status: 500, code: "git_error", message: "fatal: bad config" };
+    await show(at("feature/loan"));
+    expect(tab).toBe("changed");
+    const tabs = [];
+    const base = daemon.fetchStub;
+    vi.stubGlobal("fetch", async (url, init) => {
+      tabs.push(tab);
+      return base(url, init);
+    });
+    $("#changed-panel button").click();
+    await flush();
+    expect(tabs.length).toBeGreaterThan(0);
+    expect([...new Set(tabs), tab]).toEqual(["changed", "changed"]);
+  });
+
+  it("7: says why the fetch of Fetch and try again failed", async () => {
+    daemon.fail.get_branch_diff = { status: 500, code: "git_error", message: "fatal: bad revision" };
+    await show(at("feature/loan"));
+    daemon.state.fetchFails = true;
+    $("#changed-panel button").click();
+    await flush();
+    expect($("#changed-panel").textContent).toContain("fatal: unable to access origin");
+  });
+
+  it("12: says nothing about pushed or uncommitted once the repository cannot be read", async () => {
+    repo.branches[1].changes = 0;
+    repo.branches[1].ahead = 0;
+    await show(at("feature/loan"));
+    expect($("#changed-foot").textContent).toContain("Everything pushed");
+    repo.broken = "git timed out";
+    await ui.opened.refreshRows();
+    await flush();
+    expect($("#changed-foot").textContent).not.toContain("Everything pushed");
+    expect($("#changed-foot").textContent).toContain("can’t be read");
   });
 });

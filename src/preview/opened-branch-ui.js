@@ -15,7 +15,7 @@ const TICK = 60_000;
  *   changedCountEl: HTMLElement, panelEl: HTMLElement, footEl: HTMLElement,
  *   app: {
  *     tab: () => string, setTab: (tab: "changed" | "screens") => void, selected: () => string | null, screenCount: () => number,
- *     open: (row: { kind: string, name: string }) => void, review: (owner: any, counts: any) => void,
+ *     open: (row: { kind: string, name: string }) => void, select: (row: { kind: string, name: string }) => void, review: (owner: any, counts: any) => void,
  *     commit: (owner: any) => void, push: (owner: any, gone: boolean) => void,
  *   },
  *   picker?: { update: (state: any) => void },
@@ -87,13 +87,15 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
   function render(state = opened.state()) {
     const owner = state.owner;
     const key = owner ? `${owner.repo}\n${owner.branch}\n${owner.dir}` : "";
-    if (key !== branchKey) {
+    const same = key === branchKey;
+    if (!same) {
       branchKey = key;
       started = false;
       card.reset();
     }
     // A branch whose repository is not known yet is not told apart from its default branch.
-    const next = !!owner && !isDefaultBranch(state) && (!!state.repo || state.compare.status !== "loading");
+    // Once shown, the tab stays while the same branch is read again.
+    const next = !!owner && !isDefaultBranch(state) && (!!state.repo || state.compare.status !== "loading" || (same && onBranch));
     const entered = next && !onBranch;
     onBranch = next;
     placeTabs(state);
@@ -126,7 +128,8 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
     if (started || !model || !booted || picked || app.tab() !== "changed") return;
     started = true;
     const first = model.groups.find((g) => g.id === "screens")?.rows[0];
-    if (first && first.key !== app.selected()) app.open(first);
+    // Only the selection: the view the person is on stays, and follow goes on.
+    if (first && first.key !== app.selected()) app.select(first);
   }
 
   return {
@@ -149,6 +152,10 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
     /** The person chose a screen, mockup or tab themselves. */
     humanPicked() {
       picked = true;
+    },
+    /** The view changed: from the boot on that is a choice, which the first selection must not override. */
+    viewChanged() {
+      if (booted) picked = true;
     },
     /** The selection or the tab changed. */
     render: () => render(),

@@ -109,6 +109,9 @@ export function branchNow(row, data) {
 /** Whether the open branch is the repository's default branch: it is compared with nothing and has no Changed tab. */
 export const isDefaultBranch = (state) => !!state.owner && (!!state.row?.default || (!!state.repo && state.repo.default_branch === state.owner.branch));
 
+/** Whether the branch list could not be read: what it said before is no longer known to be true. */
+export const isUnknown = (state) => !!(state.unreadable || state.failed);
+
 /**
  * The footer of the Changed tab: the state and the one next step. Null when there is nothing to review, commit or push, or
  * when the changes could not be read.
@@ -125,6 +128,7 @@ export function footerModel(state) {
   const gone = !!now.gone && url !== null;
   if (data && data.base !== null && data.items.length === 0 && data.other_files === 0 && uncommitted === 0 && !(now.ahead > 0) && !gone) return null;
   const next = uncommitted > 0 ? "commit" : gone ? "push-again" : url !== null && now.ahead > 0 ? "push" : null;
+  if (isUnknown(state)) return { state: null, actions: ["review"] };
   const found = stateOf(now, url);
   return {
     state: found?.variant === "pushed" ? { ...found, text: "Everything pushed" } : found,

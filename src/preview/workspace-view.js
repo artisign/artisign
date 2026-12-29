@@ -1135,6 +1135,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   function leaveChanges({ focus = false } = {}) {
     if (!inChanges) return;
     inChanges = false;
+    reviewForProject = false;
     changes.close();
     renderThenAsk();
     if (focus && changesFor) focusRow(branchKey(changesFor.repo, changesFor.branch), "more");
@@ -1158,6 +1159,14 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     if (!shown || changesFor?.repo !== repo || changesFor.branch !== branch) return;
     const row = rowsOfRepo(repo).find((r) => r.branch === branch);
     if (row && inChanges) changes.setCounts({ changes: row.uncommitted ?? 0, ahead: row.ahead ?? 0, gone: !!row.gone, repoLabel: repoOf(repo) ? repoName(repoOf(repo)) : repo, defaultBranch: repoOf(repo)?.default_branch });
+  }
+
+  /** Find a branch of the branch menu: the repository's branches with the caret in the search field. */
+  function findBranch(repo) {
+    show();
+    select({ type: "repo", repo });
+    focusWanted = false;
+    searchInput.focus();
   }
 
   /** A branch chosen in the branch menu that shows no project yet: opened as a click on its row does. */
@@ -1395,5 +1404,6 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     openPush: (repo, branch, gone) => withBranch(repo, branch, (detail, wt) => openPushDialog(detail, wt, gone)),
     reviewBranch,
     openFromMenu,
+    findBranch,
   };
 }

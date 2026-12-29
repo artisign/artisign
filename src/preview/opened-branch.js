@@ -56,11 +56,13 @@ const NO_COMPARE = { status: "loading", data: null, error: null, uncommitted: ne
  * @param {{ onState: (state: OpenedState) => void, visible?: () => boolean }} options
  */
 export function createOpenedBranch({ onState, visible = () => document.visibilityState !== "hidden" }) {
-  const empty = (root) => ({ root, owner: null, repo: null, row: null, rows: [], warnings: [], workspaceRoot: "", unreadable: null, failed: null, compare: NO_COMPARE });
+  const empty = (root) => ({ root, owner: null, repo: null, row: null, rows: [], warnings: [], workspaceRoot: "", unreadable: null, failed: null, fetchError: null, compare: NO_COMPARE });
   /** @type {OpenedState} */ let state = empty(null);
   /** Counts the projects: an answer for an earlier one is dropped. */
   let generation = 0;
-  const wanted = { rows: false, fetch: false, compare: false };
+  const wanted = { rows: false, compare: false };
+  /** A fetch takes up to two minutes: it runs beside the queue, so that nothing else waits for it. */
+  let fetching = false;
   /** @type {(() => void)[]} waiting for the next read of the branch list */ let waiters = [];
   let running = false;
   /** @type {ReturnType<typeof setTimeout> | null} */ let debounce = null;
@@ -75,9 +77,7 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     const resolve = waiters;
     waiters = [];
     const done = () => resolve.forEach((fn) => fn());
-    const fetch = wanted.fetch;
-    wanted.fetch = false;
-    const input = state.owner ? { repo: state.owner.repo, recent: ALL, ...(fetch ? { fetch: true } : {}) } : { recent: ALL };
+    const input = state.owner ? { repo: state.owner.repo, recent: ALL } : { recent: ALL };
     const res = await callTool("list_repos", input);
     if (gen !== generation) return done();
     if (!res.ok) {
@@ -103,6 +103,8 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     const rows = (data.recent ?? []).filter((r) => r.repo === owner.repo);
     const reason = data.warnings?.find((w) => (w.kind === "repo_unreadable" || w.kind === "external_unreadable") && w.repo === owner.repo);
     if (moved) wanted.compare = true;
+    // Readable again: a comparison that failed, or that is from before, is asked for again.
+    else if (!reason && (state.compare.status === "error" || state.unreadable || state.failed)) wanted.compare = true;
     const row = rows.find((r) => r.branch === owner.branch) ?? null;
     // The list knows something the comparison on display does not: compare again (a compare asks for rows only when its own answer changed, so this ends).
     const known = state.compare.data;
@@ -116,7 +118,7 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
       workspaceRoot: data.workspace_root,
       unreadable: reason ? firstLine(reason.message) : null,
       failed: null,
-      ...(moved ? { compare: NO_COMPARE } : {}),
+      ...(moved ? { compare: NO_COMPARE, fetchError: null } : {}),
     });
     done();
   }
@@ -146,6 +148,8 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
     const before = state.compare.data;
     // The commits moved, by an agent or in a terminal: the branch list knows whether origin has them.
     if (before && (before.head !== res.data.head || before.ahead !== res.data.ahead || before.behind !== res.data.behind)) wanted.rows = true;
+    // It can be read again: the branch list, which said otherwise, is read too.
+    if (state.unreadable || state.failed) wanted.rows = true;
     emit({ compare: { status: "ready", data: res.data, error: null, uncommitted } });
   }
 
@@ -194,27 +198,39 @@ export function createOpenedBranch({ onState, visible = () => document.visibilit
       if (root === state.root) return ask({ rows: true });
       generation++;
       if (debounce !== null) clearTimeout(debounce);
-      wanted.rows = wanted.compare = wanted.fetch = false;
+      wanted.rows = wanted.compare = false;
+      fetching = false;
       waiters.forEach((fn) => fn());
       waiters = [];
       emit(empty(root));
       return root ? refreshRows() : Promise.resolve();
     },
-    /** A file of the open project changed: compare again, once for a burst of events. */
+    /** A file of the open project changed: compare again, once for a burst of events. The default branch is compared with nothing: its row says what is new. */
     changed() {
       if (!state.owner) return;
       if (debounce !== null) clearTimeout(debounce);
-      debounce = setTimeout(() => ask({ compare: true }), DEBOUNCE);
+      debounce = setTimeout(() => ask(isDefaultBranch(state) ? { rows: true } : { compare: true }), DEBOUNCE);
     },
     /** After a commit, push or fetch, an agent's write or a reconnect. */
     reload: () => ask({ rows: true, compare: !!state.owner }),
     refreshRows,
     /** Try again of the Changed tab; with `fetch` origin is asked first. */
-    retry({ fetch = false } = {}) {
-      if (!state.owner) return refreshRows();
-      wanted.fetch ||= fetch;
+    async retry({ fetch = false } = {}) {
+      const owner = state.owner;
+      if (!owner) return refreshRows();
+      if (fetching) return;
+      emit({ compare: NO_COMPARE, fetchError: null });
+      if (fetch) {
+        const gen = generation;
+        fetching = true;
+        const res = await callTool("list_repos", { repo: owner.repo, recent: ALL, fetch: true });
+        if (gen !== generation) return;
+        fetching = false;
+        const failure = res.ok ? res.data.warnings?.find((w) => w.kind === "fetch_failed") : res.error;
+        // A warning of a fetch names no repository: it is the one asked for.
+        if (failure) emit({ fetchError: firstLine(failure.message) });
+      }
       wanted.compare = true;
-      emit({ compare: NO_COMPARE });
       return refreshRows();
     },
   };

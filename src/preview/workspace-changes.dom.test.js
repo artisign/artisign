@@ -41,7 +41,7 @@ describe("review code of an opened branch", () => {
     await open();
     expect(calls[0]).toMatchObject({ pushed: true });
     expect(list()).toContain("Pushed, not in main");
-    expect(list()).toContain("3 commits · 1 file");
+    expect(list()).toContain("3 commits, 1 file");
     expect(calls[1]).toMatchObject({ path: "design/screens/loan.html", pushed: true });
     expect($("#ws-col-diff").textContent).toContain("pushed line");
   });
@@ -97,5 +97,20 @@ describe("review code of an opened branch", () => {
     await open({ changes: 2 });
     expect($("#ws-col-diff").textContent).toContain("a.txt has no changes any more.");
     expect(list()).toContain("b.txt");
+  });
+
+  it("10: says that the pushed files cannot be compared when the default branch is unknown, never that nothing changed", async () => {
+    respond = () => answer({ pushed: null, pushed_commits: null });
+    await open();
+    expect(list()).not.toContain("No changed files");
+    expect(list()).toContain("Pushed files can’t be compared");
+  });
+
+  it("11: is titled Review code with the branch below it", async () => {
+    respond = () => answer({ pushed: [file("a")], pushed_commits: 1 });
+    await open();
+    expect($("#ws-changes-title").textContent).toBe("Review code");
+    expect($("#ws-changes-branch").textContent).toBe("feature/loan");
+    expect(list()).toContain("1 commit, 1 file");
   });
 });

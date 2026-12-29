@@ -43,7 +43,7 @@ beforeEach(() => {
   daemon = fakeDaemon({ repos: [repo] });
   vi.stubGlobal("fetch", daemon.fetchStub);
   switched = [];
-  view = { showBranch: vi.fn(), focusSearch: vi.fn(), openFromMenu: vi.fn(), openNewBranchFor: vi.fn(), openCommit: vi.fn(), openPush: vi.fn() };
+  view = { showBranch: vi.fn(), findBranch: vi.fn(), openFromMenu: vi.fn(), openNewBranchFor: vi.fn(), openCommit: vi.fn(), openPush: vi.fn() };
   make();
 });
 afterEach(() => {
@@ -95,8 +95,7 @@ describe("branch picker", () => {
     await show(at("feature/loan"));
     await openMenu();
     entry("Find one of 4 branches").click();
-    expect(view.showBranch).toHaveBeenCalledWith("library-app", "feature/loan");
-    expect(view.focusSearch).toHaveBeenCalled();
+    expect(view.findBranch).toHaveBeenCalledWith("library-app");
     await openMenu();
     entry("New branch…").click();
     expect(view.openNewBranchFor).toHaveBeenCalledWith("library-app");

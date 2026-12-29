@@ -6,7 +6,7 @@ import { h, icon, fill } from "./usecases-dom.js";
 import { handleListArrowKeys, setRovingTabindex } from "./menu-keys.js";
 import { notice } from "./workspace-dialogs.js";
 import { stateEl } from "./workspace-rows.js";
-import { changedModel, footerModel, isDefaultBranch } from "./opened-branch-model.js";
+import { changedModel, footerModel, isDefaultBranch, isUnknown } from "./opened-branch-model.js";
 import { stateOf } from "./workspace-list.js";
 
 const ICONS = { screen: "desktop_windows", mockup: "splitscreen", component: "widgets", pattern: "dashboard", token: "palette", use_case: "format_list_bulleted", other: "description" };
@@ -66,7 +66,9 @@ export function createChangesCard({ panelEl, footEl, onSelect, onReview, onCommi
   const emptyState = (title, text, screenCount) =>
     h("div", { class: "opened-state" }, h("p", { class: "opened-state-title" }, title), h("p", { class: "opened-state-text" }, text), h("button", { type: "button", class: "dialog-btn", onClick: () => onShowAll() }, `Show all ${plural(screenCount, "screen")}`));
 
-  const errorState = (text) => h("div", { class: "opened-state", role: "alert" }, notice("error", "The changes can\u2019t be read", text), h("button", { type: "button", class: "dialog-btn", onClick: () => onRetry({ fetch: true }) }, "Fetch and try again"));
+  const fetchNote = (reason) => (reason ? `Fetching failed: ${reason}` : null);
+
+  const errorState = (text, fetchError) => h("div", { class: "opened-state", role: "alert" }, notice("error", "The changes can\u2019t be read", text), fetchError ? h("p", { class: "opened-state-text" }, fetchNote(fetchError)) : null, h("button", { type: "button", class: "dialog-btn", onClick: () => onRetry({ fetch: true }) }, "Fetch and try again"));
 
   function listParts(model, data, state, selected) {
     const groups = model.groups.map((g) =>
@@ -75,6 +77,7 @@ export function createChangesCard({ panelEl, footEl, onSelect, onReview, onCommi
     const notes = [
       ...model.elsewhere.map((e) => `${plural(e.count, "change")} in ${e.dir === "." ? "the repository root" : e.dir}`),
       ...(model.truncated ? ["Only the first changes are listed."] : []),
+      ...(state.fetchError && data.base !== null ? [fetchNote(state.fetchError)] : []),
       ...(data.base === null && !state.repo?.url ? ["This repository has no origin, so only uncommitted changes are listed."] : []),
     ];
     const listed = groups.length > 0 || model.otherFiles > 0;
@@ -86,19 +89,24 @@ export function createChangesCard({ panelEl, footEl, onSelect, onReview, onCommi
     ];
   }
 
+  const emptyFor = (model, main, screenCount) =>
+    model.empty === "same"
+      ? emptyState("Nothing changed yet", `This branch is the same as ${main}. Screens show up here as soon as someone changes them.`, screenCount)
+      : emptyState(otherText(model.otherFiles), "No screen or other design item changed. You can read the files in Review code.", screenCount);
+
   function panelParts(state, selected, screenCount) {
     const { compare, repo, owner } = state;
     const main = repo?.default_branch ?? "main";
-    if (compare.status === "error") return errorState(`${firstLine(compare.error?.message) || "git couldn\u2019t read the changes."} Screens and mockups keep working.`);
+    if (compare.status === "error") return errorState(`${firstLine(compare.error?.message) || "git couldn\u2019t read the changes."} Screens and mockups keep working.`, state.fetchError);
     if (compare.status !== "ready") {
       return h("div", { class: "opened-state" }, h("p", { class: "opened-state-title" }, `Comparing with ${main}\u2026`), h("progress", { class: "ws-progress", "aria-label": `Comparing with ${main}` }), h("p", { class: "opened-state-text" }, "Screens and mockups are ready to use already."));
     }
     const data = compare.data;
     const model = changedModel(data, { dir: owner.dir, uncommitted: compare.uncommitted });
-    if (model.empty === "same") return emptyState("Nothing changed yet", `This branch is the same as ${main}. Screens show up here as soon as someone changes them.`, screenCount);
-    if (model.empty === "outside") return emptyState(otherText(model.otherFiles), "No screen or other design item changed. You can read the files in Review code.", screenCount);
+    const stale = state.fetchError && data.base !== null ? h("p", { class: "opened-note" }, fetchNote(state.fetchError)) : null;
+    if (model.empty) return [stale, emptyFor(model, main, screenCount)];
     // A repository with an origin whose default branch git cannot find: what is uncommitted is listed, and the rest is said to be unknown.
-    const missing = data.base === null && repo?.url ? errorState(`git can\u2019t find origin/${main} to compare with. Fetch the repository, then try again. Screens and mockups keep working.`) : null;
+    const missing = data.base === null && repo?.url ? errorState(`git can\u2019t find origin/${main} to compare with. Fetch the repository, then try again. Screens and mockups keep working.`, state.fetchError) : null;
     return [missing, listParts(model, data, state, selected)];
   }
 
@@ -116,16 +124,18 @@ export function createChangesCard({ panelEl, footEl, onSelect, onReview, onCommi
     else if (focused) /** @type {HTMLElement | null} */ (options[0] ?? panelEl.querySelector("button"))?.focus();
   }
 
+  const unknownNote = (state) => (isUnknown(state) ? h("p", { class: "opened-foot-note" }, "The repository can\u2019t be read right now.") : null);
+
   function footParts(state) {
     if (isDefaultBranch(state)) {
-      const found = state.row ? stateOf(state.row, state.repo?.url ?? null) : null;
-      return [stateEl(found), h("p", { class: "opened-foot-note" }, "Other branches are compared with this one.")];
+      const found = state.row && !isUnknown(state) ? stateOf(state.row, state.repo?.url ?? null) : null;
+      return [unknownNote(state), stateEl(found), h("p", { class: "opened-foot-note" }, "Other branches are compared with this one.")];
     }
     const model = footerModel(state);
     if (!model) return null;
     const gone = !!state.row?.gone;
     const run = { review: () => onReview(), commit: () => onCommit(), push: () => onPush({ gone }), "push-again": () => onPush({ gone }) };
-    return [stateEl(model.state), h("div", { class: "opened-foot-actions" }, model.actions.map((id) => h("button", { type: "button", class: "dialog-btn", dataset: { action: id }, onClick: run[id] }, ACTIONS[id])))];
+    return [unknownNote(state), stateEl(model.state), h("div", { class: "opened-foot-actions" }, model.actions.map((id) => h("button", { type: "button", class: "dialog-btn", dataset: { action: id }, onClick: run[id] }, ACTIONS[id])))];
   }
 
   function drawFoot(state) {
@@ -143,7 +153,7 @@ export function createChangesCard({ panelEl, footEl, onSelect, onReview, onCommi
      */
     update(state, { selected, screenCount, now }) {
       // A rebuild drops focus, scroll and a half-read name: only when what is drawn differs.
-      const signature = JSON.stringify([state.owner, state.repo, state.row, state.compare.status, state.compare.data, [...state.compare.uncommitted], state.compare.error?.message, selected, screenCount, Math.floor(now / 60_000)]);
+      const signature = JSON.stringify([state.owner, state.repo, state.row, state.compare.status, state.compare.data, [...state.compare.uncommitted], state.compare.error?.message, state.fetchError, isUnknown(state), selected, screenCount, Math.floor(now / 60_000)]);
       if (signature === drawn) return;
       drawn = signature;
       if (!isDefaultBranch(state)) drawPanel(state, selected, screenCount);

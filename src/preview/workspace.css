@@ -995,7 +995,7 @@
 }
 
 /* The one entry above Repositories needs no heading; the group keeps its name for assistive technology. */
-.ws-group:first-child > .ws-group-label {
+#ws-repo-list > .ws-group:first-child > .ws-group-label {
   display: none;
 }
 

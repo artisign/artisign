@@ -292,7 +292,7 @@ describe("use case review-branch-changes", () => {
     expect($("#ws-col-changes").hidden).toBe(false);
     expect($("#ws-col-diff").hidden).toBe(false);
     expect($("#ws-main").hidden).toBe(true);
-    expect($("#ws-changes-branch").textContent).toBe("library-app \u203a feature/loan-reminders");
+    expect($("#ws-changes-branch").textContent).toBe("feature/loan-reminders");
     expect($("#ws-file-list").getAttribute("aria-busy")).toBe("true");
     await flush();
     expect($("#ws-file-list").getAttribute("aria-busy")).toBe("false");
@@ -603,7 +603,7 @@ describe("use case review-branch-changes", () => {
     await showView();
     await choose("design/menu-page", "Review code");
     expect(callsOf("get_branch_diff")[0]).toEqual({ repo: EXT, branch: "design/menu-page", pushed: true });
-    expect($("#ws-changes-branch").textContent).toBe("cafe-website \u203a design/menu-page");
+    expect($("#ws-changes-branch").textContent).toBe("design/menu-page");
     expect($$("#ws-file-list .ws-file-row").length).toBe(2);
   });
 });

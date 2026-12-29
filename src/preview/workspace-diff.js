@@ -71,9 +71,9 @@ export function flatRows(result) {
  * @param {DiffEntry[]} entries
  * @param {number | null} commits
  */
-export function sectionCount(entries, commits = null) {
+export function sectionCount(entries, commits = null, joint = " \u00b7 ") {
   const files = `${entries.length.toLocaleString("en-US")} ${entries.length === 1 ? "file" : "files"}`;
-  return commits === null ? files : `${commits} ${commits === 1 ? "commit" : "commits"} \u00b7 ${files}`;
+  return commits === null ? files : `${commits} ${commits === 1 ? "commit" : "commits"}${joint}${files}`;
 }
 
 // ---- unified diff -----------------------------------------------------------------------------

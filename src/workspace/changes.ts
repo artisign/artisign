@@ -3,11 +3,12 @@
  * mapping to screens, components, patterns, tokens, mockups and use cases. Read-only.
  */
 import { lstat, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { CONFIG_FILENAME } from "../init/artisign-config.js";
 import { categorize } from "../store/watcher.js";
 import { discoverProjects, gitRaw, type Env } from "./core.js";
+import { seconds, type StatusEntry } from "./reader.js";
 import type { DesignItem } from "./types.js";
 
 export type ChangedFile = {
@@ -46,6 +47,69 @@ export async function changedFiles(env: Env, worktree: string, from: string, kno
     files.set(path, { path, status: diffed === "deleted" ? "modified" : "added", untracked: true });
   }
   return [...files.values()];
+}
+
+/** What two commits decide about a branch: its merge-base with the default branch, and what lies between it and the tip. */
+export type Committed = { base: string; files?: ChangedFile[]; times?: Map<string, number> };
+
+const CACHE_LIMIT = 500;
+/** Commits never change, so nothing here is ever invalidated: a new commit is a new key (ADR-017 §5). */
+const cache = new Map<string, Committed>();
+
+export const committedKey = (gitDir: string, onDefault: string | undefined, tip: string): string => `${gitDir}\0${onDefault}\0${tip}`;
+
+export const committedFor = (key: string): Committed | undefined => cache.get(key);
+
+export function remember(key: string, value: Committed): void {
+  cache.delete(key);
+  cache.set(key, value);
+  if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+}
+
+/** The newest author date (ms) per path among the non-merge commits of `tip` that `exclude` does not reach. */
+export async function commitTimes(env: Env, cwd: string, tip: string, exclude: string): Promise<Map<string, number>> {
+  const out = await gitRaw(env, ["log", "--no-show-signature", "--no-merges", "--no-renames", "--format=%x01%at", "--name-only", "-z", tip, "--not", exclude, "--"], { cwd });
+  const times = new Map<string, number>();
+  let at: number | null = null;
+  // Each commit is `\x01<date>`, then its files, the first of them after a newline.
+  for (const token of out.split("\0")) {
+    if (token.startsWith("\x01")) {
+      const value = seconds(token.slice(1));
+      at = value === null ? null : value * 1000;
+      continue;
+    }
+    const path = token.startsWith("\n") ? token.slice(1) : token;
+    if (path !== "" && at !== null && at > (times.get(path) ?? -Infinity)) times.set(path, at);
+  }
+  return times;
+}
+
+/** Status entries whose file time is looked at (ADR-017 §1). */
+const TIMED_ENTRIES = 1000;
+
+const mtime = async (path: string): Promise<number | null> => (await lstat(path).catch(() => null))?.mtimeMs ?? null;
+
+/** The time of the nearest folder above `path` that still exists, the worktree itself at the latest. */
+async function folderTime(worktree: string, path: string): Promise<number | null> {
+  for (let folder = dirname(path); ; folder = dirname(folder)) {
+    const time = await mtime(folder === "." ? worktree : join(worktree, folder));
+    if (time !== null || folder === ".") return time;
+  }
+}
+
+/** The time of each uncommitted path (ADR-017 §1a); a path that is gone takes its folder's. */
+export async function fileTimes(worktree: string, entries: StatusEntry[]): Promise<Map<string, number>> {
+  const times = new Map<string, number>();
+  const note = (path: string, time: number | null): void => {
+    if (time !== null) times.set(path, time);
+  };
+  await Promise.all(
+    entries.slice(0, TIMED_ENTRIES).map(async ({ path, oldPath }) => {
+      note(path, (await mtime(join(worktree, path))) ?? (await folderTime(worktree, path)));
+      if (oldPath !== undefined) note(oldPath, await folderTime(worktree, oldPath));
+    }),
+  );
+  return times;
 }
 
 /** The folder of a path, `"."` at the top. */
@@ -131,6 +195,9 @@ async function tokenChanges(env: Env, worktree: string, from: string, file: Chan
   return changes;
 }
 
+/** What makes an item one design object. */
+export const itemKey = (item: { project: string; kind: string; name: string }): string => `${item.project}\0${item.kind}\0${item.name}`;
+
 /**
  * Maps the changed files of a worktree (as `changedFiles` against `from` returns them) to design objects. A project is
  * the nearest folder with an `artisign.json`, a removed one included; every file without an item counts in `other_files`.
@@ -140,7 +207,7 @@ export async function designChanges(
   worktree: string,
   from: string,
   files: ChangedFile[],
-  options: { projectDirs?: string[]; onScreenFile?: (project: string, name: string, path: string) => void } = {},
+  options: { projectDirs?: string[]; onFile?: (item: DesignItem, path: string) => void } = {},
 ): Promise<{ items: DesignItem[]; other_files: number }> {
   if (files.length === 0) return { items: [], other_files: 0 };
   const dirs = new Set(options.projectDirs ?? (await discoverProjects(env, worktree)).map((p) => p.dir));
@@ -155,7 +222,11 @@ export async function designChanges(
       const listed = changes ?? [{ name: "*", status: file.status }];
       // A rewrite that changes no value is still a changed file of the branch.
       if (listed.length === 0) other++;
-      for (const change of listed) items.set(`${found.dir}\0token\0${change.name}`, { project: found.dir, kind: "token", ...change });
+      for (const change of listed) {
+        const item: DesignItem = { project: found.dir, kind: "token", ...change };
+        items.set(itemKey(item), item);
+        options.onFile?.(item, file.path);
+      }
       continue;
     }
     const object = found === null ? null : objectOf(found.rel);
@@ -163,10 +234,10 @@ export async function designChanges(
       other++;
       continue;
     }
-    if (object.kind === "screen") options.onScreenFile?.(found!.dir, object.name, file.path);
-    const key = `${found!.dir}\0${object.kind}\0${object.name}`;
     // Only the main file says added or deleted; side files alone mean modified.
-    if (object.main || !items.has(key)) items.set(key, { project: found!.dir, kind: object.kind, name: object.name, status: object.main ? file.status : "modified" });
+    const item: DesignItem = { project: found!.dir, kind: object.kind, name: object.name, status: object.main ? file.status : "modified" };
+    options.onFile?.(item, file.path);
+    if (object.main || !items.has(itemKey(item))) items.set(itemKey(item), item);
   }
   return { items: [...items.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, item]) => item), other_files: other };
 }

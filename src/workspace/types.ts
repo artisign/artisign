@@ -149,6 +149,9 @@ export type BranchDiffResult = {
   base: string | null;
   uncommitted: DiffEntry[];
   ahead: DiffEntry[] | null;
+  /** Only with `pushed`: what origin has of the branch and the default branch has not; `null` when that cannot be told. */
+  pushed?: DiffEntry[] | null;
+  pushed_commits?: number | null;
   /** A section hit the 1000-entry cap. */
   truncated: boolean;
   warnings: WorkspaceWarning[];
@@ -174,7 +177,8 @@ export type BranchCompareResult = {
   uncommitted_files: number;
   ahead: number;
   behind: number | null;
-  items: DesignItem[];
+  /** `changed_at`: when a file of the object was last changed; `null` when unknown. */
+  items: (DesignItem & { changed_at: string | null })[];
   other_files: number;
   /** Only with `path`: the matching file with its net patch. */
   files?: DiffEntry[];
@@ -194,7 +198,7 @@ export type Workspace = {
   commitBranch(input: { repo: string; branch: string; message: string }, ctx?: WorkspaceCallContext): Promise<CommitBranchResult>;
   pushBranch(input: { repo: string; branch: string }, ctx?: WorkspaceCallContext): Promise<PushBranchResult>;
   /** A branch's changed files (uncommitted and ahead of origin); with `path` that file's patch (ADR-016 §4). Read-only. */
-  branchDiff(input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchDiffResult>;
+  branchDiff(input: { repo: string; branch: string; path?: string; pushed?: boolean }, ctx?: WorkspaceCallContext): Promise<BranchDiffResult>;
   /** A branch's net changes against the default branch plus uncommitted work (ADR-017 §2). Read-only. */
   compareBranch(input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchCompareResult>;
   /** Where a folder lies in git (ADR-016 §1); `null` when it is not in a usable repository. */

@@ -1,8 +1,9 @@
 import { ToolError } from "../tools/types.js";
-import { changedFiles, designChanges, type ChangedFile } from "./changes.js";
+import { changedFiles, commitTimes, committedFor, committedKey, designChanges, diffFiles, fileTimes, itemKey, remember, type ChangedFile, type Committed } from "./changes.js";
 import { redactUserinfo } from "./redact.js";
-import { defaultBranch, git, gitCapped, gitProbe, gitRaw, listWorktrees, mergeBase, resolveRepo, serialise, validateBranch, type Env, type Repo } from "./core.js";
-import type { BranchCompareResult, BranchDiffResult, DiffEntry, WorkspaceCallContext } from "./types.js";
+import { git, gitCapped, gitProbe, gitRaw, listWorktrees, mergeBase, resolveRepo, serialise, validateBranch, type Env, type Repo } from "./core.js";
+import { readStatus } from "./reader.js";
+import type { BranchCompareResult, BranchDiffResult, DesignItem, DiffEntry, WorkspaceCallContext } from "./types.js";
 
 /** Entries per section; beyond it the section is cut and `truncated` is set (ADR-016 §4). */
 const ENTRY_CAP = 1000;
@@ -70,17 +71,57 @@ async function untrackedEntries(env: Env, cwd: string): Promise<DiffEntry[]> {
     .map((path) => ({ path, status: "added" as const, untracked: true as const, ...(path.endsWith("/") ? { directory: true as const } : {}), binary: null, additions: null, deletions: null }));
 }
 
+const ORIGIN = "refs/remotes/origin/";
+
+/**
+ * The commit a ref points to, `null` when there is no such ref. A damaged ref is an error: git answers for it like
+ * for a missing one (exit 1), and only warns that it is broken.
+ */
+async function refCommit(env: Env, cwd: string, ref: string): Promise<string | null> {
+  const { stdout, stderr } = await gitCapped(env, ["rev-parse", "--verify", "--quiet", ref], { cwd, maxStdoutBytes: 200, okCodes: [1] });
+  if (stdout.trim() !== "") return stdout.trim();
+  const broken = stderr.split("\n").find((line) => line.includes("broken ref"));
+  if (broken !== undefined) throw new ToolError("git_error", redactUserinfo(broken), "git_failed");
+  return null;
+}
+
+/** The default branch as `origin/HEAD` names it, `null` when it names none. Unlike `defaultBranch`, a failure is an error. */
+async function namedDefault(env: Env, cwd: string): Promise<string | null> {
+  const ref = await git(env, ["symbolic-ref", "-q", `${ORIGIN}HEAD`], { cwd, okCodes: [1] });
+  return ref.startsWith(ORIGIN) ? ref.slice(ORIGIN.length) : null;
+}
+
 /** The merge-base `ahead` is measured from: the branch's own origin ref, else the remote's default branch; `null` when there is none. */
-async function aheadBase(env: Env, bare: string, worktree: string, branch: string): Promise<string | null> {
-  const exists = async (ref: string): Promise<boolean> => (await gitProbe(env, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { cwd: worktree })) !== null;
-  const own = `refs/remotes/origin/${branch}`;
-  let ref: string | null = (await exists(own)) ? own : null;
-  if (ref === null) {
-    const fallback = await defaultBranch(env, bare);
-    if (fallback !== null && (await exists(`refs/remotes/origin/${fallback}`))) ref = `refs/remotes/origin/${fallback}`;
+async function aheadBase(env: Env, cwd: string, head: string, branch: string, defaultName: () => Promise<string | null>): Promise<string | null> {
+  let commit = await refCommit(env, cwd, `${ORIGIN}${branch}`);
+  if (commit === null) {
+    const fallback = await defaultName();
+    if (fallback !== null) commit = await refCommit(env, cwd, `${ORIGIN}${fallback}`);
   }
-  if (ref === null) return null;
-  return gitProbe(env, ["merge-base", "HEAD", ref], { cwd: worktree });
+  return commit === null ? null : mergeBase(env, head, commit, cwd);
+}
+
+/**
+ * What lies between the default branch and `base`, so that `pushed`, `ahead` and `uncommitted` follow one another
+ * without a gap (ADR-017 §4). `null` when the default branch is unknown or shares no history with `base`.
+ */
+async function pushedSection(env: Env, cwd: string, base: string | null, defaultName: () => Promise<string | null>): Promise<{ from: string; entries: DiffEntry[]; commits: number } | null> {
+  const name = base === null ? null : await defaultName();
+  if (base === null || name === null) return null;
+  const ref = `${ORIGIN}${name}`;
+  let from: string | null;
+  try {
+    from = await mergeBase(env, base, ref, cwd);
+  } catch (err) {
+    // `origin/HEAD` may name a branch that was pruned; every other failure stands.
+    if ((await refCommit(env, cwd, ref)) === null) return null;
+    throw err;
+  }
+  if (from === null) return null;
+  if (from === base) return { from, entries: [], commits: 0 };
+  const entries = await trackedEntries(env, cwd, [from, base]);
+  const commits = Number(await git(env, ["rev-list", "--count", "--no-merges", base, "--not", ref], { cwd }));
+  return { from, entries, commits };
 }
 
 /** Cuts a patch to the cap at the last newline before it. */
@@ -135,29 +176,36 @@ function notChanged(path: string, branch: string): ToolError {
 }
 
 /** A branch's changed files, and with `path` one file's patch (ADR-016 §4). Read-only: no stage, no fetch, no checkout. */
-export async function branchDiff(env: Env, input: { repo: string; branch: string; path?: string }, ctx?: WorkspaceCallContext): Promise<BranchDiffResult> {
+export async function branchDiff(env: Env, input: { repo: string; branch: string; path?: string; pushed?: boolean }, ctx?: WorkspaceCallContext): Promise<BranchDiffResult> {
   const repo = await resolveRepo(env, input.repo, ctx);
   await validateBranch(env, input.branch);
   return serialise(repo.key, async () => {
     const { cwd, head } = await checkedOut(env, repo, input.branch);
 
     const uncommitted = [...(await trackedEntries(env, cwd, ["HEAD"])), ...(await untrackedEntries(env, cwd))];
-    const base = await aheadBase(env, repo.bare, cwd, input.branch);
+    let named: Promise<string | null> | undefined;
+    const defaultName = (): Promise<string | null> => (named ??= namedDefault(env, cwd));
+    const base = await aheadBase(env, cwd, head, input.branch, defaultName);
     const ahead = base === null ? null : base === head ? [] : await trackedEntries(env, cwd, [base, "HEAD"]);
     const result = { repo: repo.name, branch: input.branch, head, base };
+    const pushed = input.pushed === true ? await pushedSection(env, cwd, base, defaultName) : undefined;
+    const pushedFields = (entries: DiffEntry[] | null): Pick<BranchDiffResult, "pushed" | "pushed_commits"> =>
+      pushed === undefined ? {} : { pushed: entries, pushed_commits: pushed?.commits ?? null };
 
     if (input.path !== undefined) {
       const wanted = input.path;
       const matches = (e: DiffEntry): boolean => e.path === wanted || e.old_path === wanted;
       const inUncommitted = uncommitted.filter(matches);
       const inAhead = (ahead ?? []).filter(matches);
-      if (inUncommitted.length === 0 && inAhead.length === 0) {
+      const inPushed = (pushed?.entries ?? []).filter(matches);
+      if (inUncommitted.length === 0 && inAhead.length === 0 && inPushed.length === 0) {
         throw notChanged(wanted, input.branch);
       }
       return {
         ...result,
         uncommitted: await Promise.all(inUncommitted.map((e) => withPatch(env, cwd, e, ["HEAD"]))),
         ahead: ahead === null ? null : await Promise.all(inAhead.map((e) => withPatch(env, cwd, e, [base!, "HEAD"]))),
+        ...pushedFields(pushed ? await Promise.all(inPushed.map((e) => withPatch(env, cwd, e, [pushed.from, base!]))) : null),
         truncated: false,
         warnings: [],
       };
@@ -166,7 +214,8 @@ export async function branchDiff(env: Env, input: { repo: string; branch: string
       ...result,
       uncommitted: uncommitted.slice(0, ENTRY_CAP),
       ahead: ahead === null ? null : ahead.slice(0, ENTRY_CAP),
-      truncated: uncommitted.length > ENTRY_CAP || (ahead?.length ?? 0) > ENTRY_CAP,
+      ...pushedFields(pushed ? pushed.entries.slice(0, ENTRY_CAP) : null),
+      truncated: [uncommitted, ahead, pushed?.entries].some((section) => (section?.length ?? 0) > ENTRY_CAP),
       warnings: [],
     };
   });
@@ -196,29 +245,33 @@ export async function compareBranch(env: Env, input: { repo: string; branch: str
   await validateBranch(env, input.branch);
   const { cwd, head } = await checkedOut(env, repo, input.branch);
 
-  const fallback = await defaultBranch(env, repo.bare);
-  const ref = fallback === null ? null : `refs/remotes/origin/${fallback}`;
-  // `null` without the ref or without a common history; no guess at main or master. Exit 1 is git's "no such ref".
-  const known = ref !== null && (await git(env, ["rev-parse", "--verify", "--quiet", ref], { cwd, okCodes: [1] })) !== "";
-  const base = known ? await mergeBase(env, head, ref!, cwd) : null;
+  const fallback = await namedDefault(env, cwd);
+  const onDefault = fallback === null ? null : await refCommit(env, cwd, `${ORIGIN}${fallback}`);
+  const key = onDefault === null ? null : committedKey(repo.gitDir, onDefault, head);
+  let committed = key === null ? undefined : committedFor(key);
+  if (!committed && onDefault !== null) {
+    // `null` without a common history; no guess at main or master.
+    const mergeable = await mergeBase(env, head, onDefault, cwd);
+    if (mergeable !== null) remember(key!, (committed = { base: mergeable }));
+  }
+  const base = committed?.base ?? null;
   const from = base ?? head;
 
   const revCount = async (...args: string[]): Promise<number> => Number(await gitRaw(env, ["rev-list", "--count", ...args], { cwd }));
-  const own = `refs/remotes/origin/${input.branch}`;
-  const [files, status, ahead, behind] = await Promise.all([
-    changedFiles(env, cwd, from),
-    gitRaw(env, ["status", "--porcelain", "-z", "--untracked-files=all"], { cwd }),
+  const [status, ahead, behind] = await Promise.all([
+    readStatus(env, cwd),
     // As list_repos counts them (ADR-015 §10).
     revCount(head, "--not", "--remotes=origin"),
-    gitProbe(env, ["rev-parse", "--verify", "--quiet", `${own}^{commit}`], { cwd }).then((remote) => (remote === null ? null : revCount(`${head}..${remote}`))),
+    refCommit(env, cwd, `${ORIGIN}${input.branch}`).then((remote) => (remote === null ? null : revCount(`${head}..${remote}`))),
   ]);
+  const files = await committedOrWorktree(env, cwd, from, head, status.length === 0, committed);
   const result = {
     repo: repo.name,
     branch: input.branch,
     head,
     base,
     compared_to: base === null ? null : `origin/${fallback}`,
-    uncommitted_files: countStatus(status),
+    uncommitted_files: status.length,
     ahead,
     behind,
   };
@@ -228,19 +281,45 @@ export async function compareBranch(env: Env, input: { repo: string; branch: str
     if (!file) throw notChanged(input.path, input.branch);
     return { ...result, items: [], other_files: 0, files: [await netPatch(env, cwd, from, file)], truncated: false, warnings: [] };
   }
-  const changes = await designChanges(env, cwd, from, files);
-  return { ...result, items: changes.items.slice(0, ENTRY_CAP), other_files: changes.other_files, truncated: changes.items.length > ENTRY_CAP, warnings: [] };
+
+  const pathsOf = new Map<string, string[]>();
+  const changes = await designChanges(env, cwd, from, files, {
+    onFile: (item, path) => {
+      const paths = pathsOf.get(itemKey(item));
+      if (paths) paths.push(path);
+      else pathsOf.set(itemKey(item), [path]);
+    },
+  });
+  const listed = changes.items.slice(0, ENTRY_CAP);
+  const items = await datedItems(env, cwd, listed, pathsOf, await fileTimes(cwd, status), committed, head, onDefault);
+  return { ...result, items, other_files: changes.other_files, truncated: changes.items.length > ENTRY_CAP, warnings: [] };
 }
 
-/** Files of `git status --porcelain -z`; a rename or copy carries its old path as a second field. */
-function countStatus(out: string): number {
-  const fields = out.split("\0");
-  let count = 0;
-  for (let i = 0; i < fields.length; i++) {
-    const field = fields[i]!;
-    if (field === "") continue;
-    count++;
-    if (/^([RC]|.[RC])/.test(field)) i++;
-  }
-  return count;
+/** The change set; for a clean worktree it is the one between two commits, which is kept. */
+async function committedOrWorktree(env: Env, cwd: string, from: string, head: string, clean: boolean, committed: Committed | undefined): Promise<ChangedFile[]> {
+  if (!clean) return changedFiles(env, cwd, from);
+  if (from === head) return [];
+  if (!committed) return diffFiles(env, cwd, from, head);
+  return (committed.files ??= await diffFiles(env, cwd, from, head));
+}
+
+/** Each item with the newest time of its files (ADR-017 §4): uncommitted ones and, with a base, the branch's own commits. */
+async function datedItems(
+  env: Env,
+  cwd: string,
+  items: DesignItem[],
+  pathsOf: Map<string, string[]>,
+  uncommitted: Map<string, number>,
+  committed: Committed | undefined,
+  head: string,
+  onDefault: string | null,
+): Promise<BranchCompareResult["items"]> {
+  let times = new Map<string, number>();
+  if (items.length > 0 && committed && onDefault !== null && committed.base !== head) times = committed.times ??= await commitTimes(env, cwd, head, onDefault);
+  const now = Date.now();
+  return items.map((item) => {
+    let at = -Infinity;
+    for (const path of pathsOf.get(itemKey(item)) ?? []) at = Math.max(at, times.get(path) ?? -Infinity, uncommitted.get(path) ?? -Infinity);
+    return { ...item, changed_at: at === -Infinity ? null : new Date(Math.min(at, now)).toISOString() };
+  });
 }

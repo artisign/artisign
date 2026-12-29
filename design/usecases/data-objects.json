@@ -1010,7 +1010,7 @@
     {
       "id": "changed-item",
       "name": "Changed item",
-      "description": "One screen, component or token set of the opened project that differs from the default branch. Derived from the branch's changed files over all three sections, so it stays after commit and push.",
+      "description": "One screen, mockup, component, pattern, token set or use case of the opened project that differs from the default branch. Derived from the branch's changed files over all three sections, so it stays after commit and push.",
       "fields": [
         {
           "name": "name",
@@ -1022,8 +1022,11 @@
           "type": "enum",
           "values": [
             "screen",
+            "mockup",
             "component",
-            "tokens"
+            "pattern",
+            "tokens",
+            "use-case"
           ],
           "example": "screen"
         },

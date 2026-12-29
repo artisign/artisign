@@ -53,7 +53,7 @@
     {
       "id": "list-changed",
       "actor": "system",
-      "action": "Opens it on the Changed tab: screens, design system and removed items that differ from main, each marked New or Edited, with the commit and push state below",
+      "action": "Opens it on the Changed tab: screens, design system, use cases and removed items that differ from main, each marked New or Edited, with the commit and push state below",
       "target": {
         "screen": "app-shell-worktree",
         "node": "changed-list"
@@ -68,7 +68,7 @@
           }
         }
       ],
-      "note": "While the comparison runs the tab shows its progress (app-shell-worktree-changes-loading). Drawn with feature/loan-reminders."
+      "note": "While the comparison runs the tab shows its progress (app-shell-worktree-changes-loading). Drawn with feature/loan-reminders; a changed pattern and a changed use case are drawn in app-shell-worktree-committed."
     },
     {
       "id": "pick-changed",
@@ -155,7 +155,7 @@
     },
     {
       "id": "outside-only",
-      "title": "Only files outside the design changed",
+      "title": "Only other files changed, no design item",
       "from": "open-one",
       "when": [
         {
@@ -166,7 +166,7 @@
         },
         {
           "subject": "founder-fin",
-          "property": "opened_branch_changed_design_file_count",
+          "property": "opened_branch_changed_item_count",
           "value": 0
         }
       ],
@@ -174,11 +174,12 @@
         {
           "id": "say-outside-only",
           "actor": "system",
-          "action": "Says that no screen changed and how many other files did; Review code shows them",
+          "action": "Says how many other files changed and that no screen or other design item did; Review code shows the files",
           "target": {
             "screen": "app-shell-worktree-outside-only",
             "node": "changed-empty"
-          }
+          },
+          "note": "Other files are code as well as project files without an item of their own, such as flows, comments and assets."
         }
       ],
       "rejoin": "all-screens"

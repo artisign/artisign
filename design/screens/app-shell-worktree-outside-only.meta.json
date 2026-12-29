@@ -1,5 +1,5 @@
 {
-  "notes": "The branch changes files, but none inside this design project. The Changed tab gives their number and points to Review code. The footer keeps the commit and push state, because those files are committed and pushed with the branch. In the workspace list the row says \"No screens changed\".",
+  "notes": "The branch changes files, but none of them is a screen, mockup, component, pattern, token or use case. The number counts all other files (`other_files`): code outside the project as well as project files without an item of their own, such as `flows.json`, `comments.jsonl` or assets. So never say that the files lie outside the design project. Review code shows them. The footer keeps the commit and push state, because those files are committed and pushed with the branch. In the workspace list the row says \"No screens changed\".",
   "tags": [
     "workspace",
     "chr-1514"

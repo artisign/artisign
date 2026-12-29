@@ -3,7 +3,8 @@
   "title": "See a branch's changed files and one file's diff",
   "group": "workspace",
   "tags": [
-    "chr-1448"
+    "chr-1448",
+    "chr-1514"
   ],
   "status": "draft",
   "personas": [
@@ -13,12 +14,12 @@
     "founder-agents-and-checkouts"
   ],
   "trigger": {
-    "text": "Fin wants to see what is changed in feature/loan-reminders and not on origin yet, before he commits or pushes.",
+    "text": "Fin wants to see the changed files of feature/loan-reminders before committing or pushing.",
     "actor": "founder-fin",
     "via": "browser preview"
   },
   "goal": "Fin sees which files the branch changes and exactly what changed in one of them, without leaving the preview.",
-  "outcome": "Fin knows what is not committed yet, what is committed but not on origin, and has read the diff of the file he picked. Nothing in the worktree changed.",
+  "outcome": "Fin knows what is not committed yet, what is not on origin and what is pushed but not in main, and has read the diff of the picked file. Nothing in the worktree changed.",
   "inputs": [
     {
       "object": "branch",
@@ -57,16 +58,17 @@
     {
       "id": "select-branch",
       "actor": "founder-fin",
-      "action": "Selects feature/loan-reminders in acme/library-app",
+      "action": "Chooses Review code in the … menu of feature/loan-reminders",
       "target": {
-        "screen": "workspace-view",
-        "node": "branch-loan-reminders"
-      }
+        "screen": "workspace-view-row-menu",
+        "node": "menu-review"
+      },
+      "note": "In an opened branch the same action sits below the changed screens (app-shell-worktree, btn-review)."
     },
     {
       "id": "list-files",
       "actor": "system",
-      "action": "Lists the changed files in two sections, Not committed and Committed, not on origin, each with its status (added, modified, deleted, renamed with the old path) and added/removed line counts; untracked files appear as new",
+      "action": "Lists the changed files in three sections, Not committed, Committed, not on origin, and Pushed, not in main, each with its status (added, modified, deleted, renamed with the old path) and added/removed line counts; untracked files appear as new",
       "target": {
         "screen": "workspace-view-changes",
         "node": "file-list"
@@ -83,7 +85,7 @@
           }
         }
       ],
-      "note": "Not on origin is measured from the merge-base with origin's branch (or the default branch if the branch was never pushed), so only this branch's own commits show. More than 1000 files per section: the list is cut and says so. The same works for an external checkout such as cafe-website."
+      "note": "Not on origin is measured from the merge-base with origin's branch (or the default branch if the branch was never pushed), so only this branch's own commits show. Pushed, not in main is measured from the merge-base with the default branch. More than 1000 files per section: the list is cut and says so. The same works for an external checkout such as cafe-website."
     },
     {
       "id": "open-file",
@@ -116,7 +118,7 @@
     {
       "id": "back-to-list",
       "actor": "founder-fin",
-      "action": "Goes back to the list and picks the next file, or goes on to Commit or Push",
+      "action": "Picks the next file, or goes on to Commit or Push",
       "target": {
         "screen": "workspace-view-changes",
         "node": "changes-foot"
@@ -124,6 +126,30 @@
     }
   ],
   "branches": [
+    {
+      "id": "cannot-read",
+      "title": "The changes cannot be read",
+      "from": "select-branch",
+      "when": [
+        {
+          "subject": "system",
+          "property": "changes_readable",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "say-unreadable",
+          "actor": "system",
+          "action": "Says that the changes could not be read, shows git's message and offers to try again",
+          "target": {
+            "screen": "workspace-view-changes-error",
+            "node": "changes-error"
+          }
+        }
+      ],
+      "outcome": "Nothing to review until git can read the branch again."
+    },
     {
       "id": "no-changes",
       "title": "The branch has no changes",
@@ -138,17 +164,23 @@
           "subject": "branch-loan-reminders",
           "property": "ahead",
           "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "files_changed_against_default_branch",
+          "value": 0
         }
       ],
       "steps": [
         {
           "id": "no-files",
           "actor": "system",
-          "action": "Says the branch matches origin and has nothing uncommitted; no file list",
+          "action": "Opens the branch instead and says that it is the same as main",
           "target": {
-            "screen": "workspace-view-no-changes",
-            "node": "no-changes"
-          }
+            "screen": "app-shell-worktree-no-changes",
+            "node": "changed-empty"
+          },
+          "note": "Review code is disabled when the workspace already knows there is nothing to review."
         }
       ],
       "outcome": "Nothing to review."

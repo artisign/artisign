@@ -1,0 +1,9 @@
+{
+  "notes": "Search inside one repository. Filters while typing, over the full branch names (the hidden prefix included) and over recent and older branches. The match is marked with `<mark>`; the count is `role=status`. Hits stay ordered by last change. Esc clears the field first, a second Esc leaves the workspace. No hit → the same empty state as `workspace-view-search-none`.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

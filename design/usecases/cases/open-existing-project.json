@@ -4,9 +4,10 @@
   "group": "setup",
   "tags": [
     "chr-1120",
-    "chr-1160"
+    "chr-1160",
+    "chr-1514"
   ],
-  "status": "ready",
+  "status": "draft",
   "personas": [
     "designer-dana"
   ],
@@ -56,7 +57,7 @@
     {
       "id": "start-open",
       "actor": "designer-dana",
-      "action": "Chooses Open… in the empty state",
+      "action": "Chooses Open workspace in the empty state",
       "target": {
         "screen": "no-project-empty-state",
         "node": "empty-btn-open"
@@ -65,7 +66,7 @@
     {
       "id": "add-folder",
       "actor": "designer-dana",
-      "action": "Chooses Add folder… in the Open view, because the project's folder is not in the Folders list yet",
+      "action": "Chooses Add folder… in the workspace, because the project's folder is not in the Folders list yet",
       "target": {
         "screen": "workspace-view",
         "node": "btn-add-folder"
@@ -83,7 +84,7 @@
     {
       "id": "open-from-folder",
       "actor": "designer-dana",
-      "action": "Opens the project from the folder's detail",
+      "action": "Clicks the project in the folder's list",
       "target": {
         "screen": "workspace-view-folder",
         "node": "project-site"

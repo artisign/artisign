@@ -1,0 +1,10 @@
+{
+  "notes": "No branch or folder matches. Repeats the search text and says that a branch pushed from another computer shows up after a fetch of its repository. **Clear search** empties the field and keeps the focus in it. Same block inside a repository.",
+  "tags": [
+    "workspace",
+    "chr-1514",
+    "empty-state"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

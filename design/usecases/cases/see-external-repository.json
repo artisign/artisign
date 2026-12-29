@@ -3,7 +3,8 @@
   "title": "See a folder's git checkout under Repositories",
   "group": "workspace",
   "tags": [
-    "chr-1448"
+    "chr-1448",
+    "chr-1514"
   ],
   "status": "draft",
   "personas": [
@@ -33,7 +34,7 @@
   "outputs": [
     {
       "object": "repository",
-      "target": "Repositories list of the Open view",
+      "target": "Repositories in the workspace sidebar",
       "example": {
         "name": "cafe-website",
         "kind": "external",
@@ -47,10 +48,10 @@
     {
       "id": "open-workspace",
       "actor": "founder-fin",
-      "action": "Opens the workspace in the browser preview",
+      "action": "Clicks the project button in the top bar",
       "target": {
-        "screen": "chrome-c-shell-menu",
-        "node": "project-open"
+        "screen": "app-shell",
+        "node": "project-picker"
       }
     },
     {
@@ -62,12 +63,12 @@
     {
       "id": "list-external",
       "actor": "system",
-      "action": "Lists cafe-website under Repositories after the workspace repositories, marked as a checkout outside the workspace with its path, and drops it from Folders; portfolio stays under Folders",
+      "action": "Lists cafe-website under Repositories with its own icon for a checkout outside the workspace, and drops it from Folders; portfolio stays under Folders",
       "target": {
         "screen": "workspace-view",
         "node": "repo-cafe-website"
       },
-      "note": "Two checkouts with the same folder name are both listed under that name and told apart by their path."
+      "note": "Its checked-out branch also stands in Recently changed (row-menu-page). Two checkouts with the same folder name are both listed under that name and told apart by their path."
     },
     {
       "id": "select-repo",
@@ -81,18 +82,18 @@
     {
       "id": "list-branches",
       "actor": "system",
-      "action": "Lists its branches: the checked-out design/menu-page (and any linked worktree of the checkout) with uncommitted changes and ahead/behind, then local and origin branches; New branch is not offered for this repository",
+      "action": "Lists its branches: the checked-out design/menu-page (and any linked worktree of the checkout) with changed screens, uncommitted changes and commits to push or pull, then the branches that are not checked out; New branch is not offered for this repository",
       "target": {
         "screen": "workspace-view-external",
-        "node": "col-branches"
+        "node": "branch-list"
       }
     },
     {
       "id": "refresh",
       "actor": "founder-fin",
-      "action": "Refreshes cafe-website from its remote",
+      "action": "Fetches cafe-website from its remote",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-external",
         "node": "btn-refresh"
       }
     },
@@ -120,7 +121,7 @@
     {
       "id": "review",
       "actor": "founder-fin",
-      "action": "Sees design/menu-page with its changes and that it is 1 commit ahead of origin",
+      "action": "Sees design/menu-page with its changed screens and uncommitted files",
       "target": {
         "screen": "workspace-view-external",
         "node": "branch-menu-page"
@@ -163,16 +164,16 @@
         {
           "id": "pick-other",
           "actor": "founder-fin",
-          "action": "Selects main, which is not checked out in the checkout",
+          "action": "Clicks design/gallery, which is not checked out in the checkout",
           "target": {
             "screen": "workspace-view-external",
-            "node": "branch-ext-main"
+            "node": "branch-ext-gallery"
           }
         },
         {
           "id": "no-open",
           "actor": "system",
-          "action": "Shows the branch's ahead/behind but offers no Open branch: Artisign does not create branches or worktrees outside the workspace; says to check the branch out with git",
+          "action": "Does not open it: says below the row that artisign does not create branches or worktrees outside the workspace, and shows the git command that checks the branch out",
           "target": {
             "screen": "workspace-view-external-branch",
             "node": "ext-branch-hint"

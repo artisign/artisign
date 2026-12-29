@@ -1,0 +1,80 @@
+{
+  "id": "return-to-project",
+  "title": "Go back to the project",
+  "group": "workspace",
+  "tags": [
+    "chr-1514"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin has a project open and only wants a quick look at the state of the other branches.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "A look at the workspace costs nothing: one click leads back to the project.",
+  "outcome": "The same project is on screen as before; nothing was opened or closed.",
+  "inputs": [
+    {
+      "object": "project",
+      "source": "Tab state",
+      "example": {
+        "name": "Example project",
+        "open": true
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "project",
+      "target": "Tab state",
+      "example": {
+        "name": "Example project",
+        "open": true
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Clicks the project button in the top bar",
+      "target": {
+        "screen": "app-shell",
+        "node": "project-picker"
+      }
+    },
+    {
+      "id": "look",
+      "actor": "system",
+      "action": "Shows the branches changed last and, next to the workspace button, the way back by the project's name",
+      "target": {
+        "screen": "workspace-view",
+        "node": "recent-list"
+      }
+    },
+    {
+      "id": "go-back",
+      "actor": "founder-fin",
+      "action": "Clicks Back to Example project, or presses Esc",
+      "target": {
+        "screen": "workspace-view",
+        "node": "back-button"
+      },
+      "note": "Esc first closes an open menu or clears a search. The button is missing when no project was open in this tab."
+    },
+    {
+      "id": "same-project",
+      "actor": "system",
+      "action": "Shows the project as it was left",
+      "target": {
+        "screen": "app-shell"
+      }
+    }
+  ]
+}

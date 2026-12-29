@@ -1,0 +1,9 @@
+{
+  "notes": "Everything is pushed, but not in the default branch yet. The Changed list stays, which is the point of this state. Footer: \"Pushed\" and Review code (its section \"Pushed, not in main\"). Also the example for a long branch name: the tabs move right instead of covering it.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

@@ -1,0 +1,9 @@
+{
+  "notes": "The branch changes files, but none inside this design project. The Changed tab gives their number and points to Review code. The footer keeps the commit and push state, because those files are committed and pushed with the branch. In the workspace list the row says \"No screens changed\".",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

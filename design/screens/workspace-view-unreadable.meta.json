@@ -1,0 +1,9 @@
+{
+  "notes": "One repository cannot be read. A warning above the list names it with git's message and says that its branches are missing below; everything else works. In the sidebar the row keeps its place with the warning variant. For an external checkout this is the existing `external_unreadable` warning; for a workspace repository `list_repos` needs the same kind of warning instead of failing as a whole. **Try again** repeats the call.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

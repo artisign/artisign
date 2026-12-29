@@ -1,0 +1,9 @@
+{
+  "notes": "Older branches expanded (`aria-expanded=true`), last changed first, in the quieter `older` row. The list scrolls inside the card. Most of these branches have no worktree, so the row says **Not opened yet** instead of screen names. This is what ADR-016 allows today. `workspace-view-repo-older-names` shows the same list with names; Christian decides which one is built.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

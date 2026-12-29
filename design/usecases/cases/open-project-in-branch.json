@@ -3,9 +3,10 @@
   "title": "Open or create an Artisign project inside a branch",
   "group": "workspace",
   "tags": [
-    "chr-1409"
+    "chr-1409",
+    "chr-1514"
   ],
-  "status": "ready",
+  "status": "draft",
   "personas": [
     "founder-fin"
   ],
@@ -29,7 +30,7 @@
   "inputs": [
     {
       "object": "project",
-      "source": "Project list of the open branch",
+      "source": "Artisign projects in the branch's worktree",
       "example": {
         "root": "/srv/artisign/worktrees/library-app/feature-loan-reminders/design"
       }
@@ -48,22 +49,18 @@
   ],
   "steps": [
     {
-      "id": "list-projects",
-      "actor": "system",
-      "action": "Lists the Artisign projects found in the branch's worktree",
+      "id": "choose-branch",
+      "actor": "founder-fin",
+      "action": "Clicks feature/loan-reminders in the workspace",
       "target": {
         "screen": "workspace-view",
-        "node": "detail-projects"
+        "node": "row-loan-reminders"
       }
     },
     {
-      "id": "choose-project",
-      "actor": "founder-fin",
-      "action": "Opens the project in design/",
-      "target": {
-        "screen": "workspace-view",
-        "node": "project-design"
-      }
+      "id": "list-projects",
+      "actor": "system",
+      "action": "Looks for Artisign projects in the branch's worktree and finds one, in design/"
     },
     {
       "id": "project-opens",
@@ -71,8 +68,9 @@
       "action": "Opens the project from this worktree in the tab and shows its repository and branch",
       "target": {
         "screen": "app-shell-worktree",
-        "node": "topbar-left"
-      }
+        "node": "project-picker"
+      },
+      "note": "With exactly one project there is nothing to choose, so one click is enough."
     }
   ],
   "branches": [
@@ -91,7 +89,7 @@
         {
           "id": "create-in-branch",
           "actor": "founder-fin",
-          "action": "Chooses Create project and names the folder design inside the worktree",
+          "action": "Keeps or changes the folder name design in the form below the row and chooses Create project",
           "target": {
             "screen": "workspace-view-no-project",
             "node": "create-dir-field"
@@ -113,7 +111,43 @@
                 "screen_count": 0
               }
             }
-          ]
+          ],
+          "note": "Drawn on design/login."
+        }
+      ],
+      "rejoin": "project-opens"
+    },
+    {
+      "id": "several-projects",
+      "title": "The branch holds several Artisign projects",
+      "from": "list-projects",
+      "when": [
+        {
+          "subject": "branch-loan-reminders",
+          "property": "artisign_project_count",
+          "op": "gt",
+          "value": 1
+        }
+      ],
+      "steps": [
+        {
+          "id": "offer-projects",
+          "actor": "system",
+          "action": "Lists the branch's projects by folder below its row",
+          "target": {
+            "screen": "workspace-view-several-projects",
+            "node": "membership-projects"
+          }
+        },
+        {
+          "id": "pick-project",
+          "actor": "founder-fin",
+          "action": "Clicks the project to open",
+          "target": {
+            "screen": "workspace-view-several-projects",
+            "node": "project-website"
+          },
+          "note": "Drawn on site-77-membership-pricing-table in marketing-site."
         }
       ],
       "rejoin": "project-opens"
@@ -139,6 +173,10 @@
       },
       "steps": [
         {
+          "op": "remove",
+          "step_id": "choose-branch"
+        },
+        {
           "op": "replace",
           "step_id": "list-projects",
           "step": {
@@ -149,21 +187,12 @@
         },
         {
           "op": "replace",
-          "step_id": "choose-project",
-          "step": {
-            "id": "choose-project",
-            "actor": "design-agent-dex",
-            "action": "Uses the path of design/ in the worktree as the project of its design tool calls",
-            "via": "MCP"
-          }
-        },
-        {
-          "op": "replace",
           "step_id": "project-opens",
           "step": {
             "id": "project-opens",
-            "actor": "system",
-            "action": "Opens the project from this worktree for the agent's calls"
+            "actor": "design-agent-dex",
+            "action": "Uses the path of design/ in the worktree as the project of its design tool calls",
+            "via": "MCP"
           }
         },
         {
@@ -173,6 +202,34 @@
             "id": "create-in-branch",
             "actor": "design-agent-dex",
             "action": "Asks through MCP to create a project in design/ of the worktree",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "scaffold-in-branch",
+          "step": {
+            "id": "scaffold-in-branch",
+            "actor": "system",
+            "action": "Scaffolds the project in that folder of the worktree"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "offer-projects",
+          "step": {
+            "id": "offer-projects",
+            "actor": "system",
+            "action": "Returns every project of the worktree with its folder"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "pick-project",
+          "step": {
+            "id": "pick-project",
+            "actor": "design-agent-dex",
+            "action": "Picks the project its task names, or asks the human",
             "via": "MCP"
           }
         }

@@ -3,9 +3,10 @@
   "title": "Push a branch to its remote",
   "group": "workspace",
   "tags": [
-    "chr-1409"
+    "chr-1409",
+    "chr-1514"
   ],
-  "status": "ready",
+  "status": "draft",
   "personas": [
     "founder-fin"
   ],
@@ -56,11 +57,12 @@
     {
       "id": "start-push",
       "actor": "founder-fin",
-      "action": "Chooses Push on an open branch",
+      "action": "Chooses Push… in the … menu of an open branch",
       "target": {
-        "screen": "workspace-view",
-        "node": "btn-push"
-      }
+        "screen": "workspace-view-row-menu",
+        "node": "menu-push"
+      },
+      "note": "In an opened branch the same action sits below the changed screens (app-shell-worktree-committed, btn-push) and in the branch menu (branch-push)."
     },
     {
       "id": "check-push",
@@ -111,7 +113,8 @@
       "target": {
         "screen": "workspace-push-dialog-pushed",
         "node": "push-done"
-      }
+      },
+      "note": "The branch stays in Recently changed with its changed screens (find-finished-branch)."
     }
   ],
   "branches": [

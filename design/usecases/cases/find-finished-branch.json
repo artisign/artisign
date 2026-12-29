@@ -1,0 +1,154 @@
+{
+  "id": "find-finished-branch",
+  "title": "Find a branch again after commit and push",
+  "group": "workspace",
+  "tags": [
+    "chr-1514"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "The design work on the reading room booking is committed and pushed. Fin wants to look at it once more before it is merged.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "A finished branch is as easy to find as one with open changes.",
+  "outcome": "The branch is open and still shows the screens it changed, although nothing is left to commit or push.",
+  "state": [
+    {
+      "subject": "branch-room-booking",
+      "property": "uncommitted_changes",
+      "value": 0
+    },
+    {
+      "subject": "branch-room-booking",
+      "property": "ahead",
+      "value": 0
+    },
+    {
+      "subject": "branch-room-booking",
+      "property": "state",
+      "value": "open"
+    }
+  ],
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "Recently changed",
+      "example": {
+        "name": "lib-208-reading-room-booking-confirmation",
+        "ahead": 0,
+        "uncommitted_changes": 0,
+        "changed_screens": [
+          "booking-confirmed",
+          "room-detail"
+        ]
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "changed-item",
+      "target": "Changed list of the opened branch",
+      "example": {
+        "name": "booking-confirmed",
+        "kind": "screen",
+        "change": "new"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Clicks the project button in the top bar",
+      "target": {
+        "screen": "app-shell",
+        "node": "project-picker"
+      }
+    },
+    {
+      "id": "still-listed",
+      "actor": "system",
+      "action": "Lists the branch at the time of its last commit, with its changed screens and the state Pushed",
+      "target": {
+        "screen": "workspace-view",
+        "node": "row-room-booking"
+      }
+    },
+    {
+      "id": "open-finished",
+      "actor": "founder-fin",
+      "action": "Clicks the branch",
+      "target": {
+        "screen": "workspace-view",
+        "node": "row-room-booking"
+      }
+    },
+    {
+      "id": "changed-after-push",
+      "actor": "system",
+      "action": "Shows the screens that differ from main, which commit and push did not empty",
+      "target": {
+        "screen": "app-shell-worktree-pushed",
+        "node": "changed-list"
+      },
+      "data": [
+        {
+          "object": "changed-item",
+          "after": {
+            "name": "booking-confirmed",
+            "kind": "screen",
+            "change": "new"
+          }
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "already-merged",
+      "title": "The branch was merged into main in the meantime",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "files_changed_against_default_branch",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "listed-without-screens",
+          "actor": "system",
+          "action": "Still lists the branch at the time of its last commit, but without changed screens"
+        },
+        {
+          "id": "open-merged",
+          "actor": "founder-fin",
+          "action": "Clicks the branch",
+          "target": {
+            "screen": "workspace-view",
+            "node": "row-room-booking"
+          }
+        },
+        {
+          "id": "same-as-main",
+          "actor": "system",
+          "action": "Says that the branch is the same as main and offers all screens",
+          "target": {
+            "screen": "app-shell-worktree-no-changes",
+            "node": "changed-empty"
+          },
+          "note": "Drawn with design/onboarding."
+        }
+      ],
+      "outcome": "The work is in main; there is nothing left to look at in this branch."
+    }
+  ]
+}

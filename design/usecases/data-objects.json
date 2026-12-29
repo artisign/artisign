@@ -662,6 +662,12 @@
           "type": "string",
           "description": "git's message of the last failed fetch, empty after a successful one",
           "example": "Could not read from remote repository."
+        },
+        {
+          "name": "branch_count",
+          "type": "number",
+          "description": "Local and remote branches together, each name once",
+          "example": 60
         }
       ]
     },
@@ -732,6 +738,21 @@
           "type": "number",
           "description": "Folders with artisign.json in the branch's worktree",
           "example": 1
+        },
+        {
+          "name": "last_changed_at",
+          "type": "datetime",
+          "description": "The later of the branch's last commit and, in a worktree, the newest uncommitted file change. Says when, never who",
+          "example": "2026-12-18T10:04:00Z"
+        },
+        {
+          "name": "changed_screens",
+          "type": "list",
+          "description": "Changed screens compared with the default branch, counted from the merge-base, so they stay after a push. Unknown for a branch without a worktree",
+          "example": [
+            "loan-reminder",
+            "reminder-settings"
+          ]
         }
       ]
     },
@@ -813,7 +834,7 @@
     {
       "id": "changed-file",
       "name": "Changed file",
-      "description": "One file a branch changes, in one of two sections: not committed yet (staged, unstaged or untracked, .gitignore respected) or committed but not on origin (against the merge-base with origin).",
+      "description": "One file a branch changes, in one of three sections: not committed yet (staged, unstaged or untracked, .gitignore respected), committed but not on origin (against the merge-base with origin), or pushed but not in the default branch.",
       "fields": [
         {
           "name": "path",
@@ -831,7 +852,8 @@
           "type": "enum",
           "values": [
             "uncommitted",
-            "ahead"
+            "ahead",
+            "pushed"
           ],
           "example": "uncommitted"
         },
@@ -891,7 +913,8 @@
           "type": "enum",
           "values": [
             "uncommitted",
-            "ahead"
+            "ahead",
+            "pushed"
           ],
           "example": "uncommitted"
         },
@@ -975,6 +998,43 @@
           "type": "string",
           "description": "Root of the latest project the agent used",
           "example": "/srv/artisign-workspace/library-app/feature-loan-reminders/design"
+        }
+      ]
+    },
+    {
+      "id": "changed-item",
+      "name": "Changed item",
+      "description": "One screen, component or token set of the opened project that differs from the default branch. Derived from the branch's changed files over all three sections, so it stays after commit and push.",
+      "fields": [
+        {
+          "name": "name",
+          "type": "string",
+          "example": "reminder-settings"
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "values": [
+            "screen",
+            "component",
+            "tokens"
+          ],
+          "example": "screen"
+        },
+        {
+          "name": "change",
+          "type": "enum",
+          "values": [
+            "new",
+            "edited",
+            "removed"
+          ],
+          "example": "new"
+        },
+        {
+          "name": "last_changed_at",
+          "type": "datetime",
+          "example": "2026-12-18T10:04:00Z"
         }
       ]
     }

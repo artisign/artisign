@@ -3,9 +3,10 @@
   "title": "Create a branch from a base",
   "group": "workspace",
   "tags": [
-    "chr-1409"
+    "chr-1409",
+    "chr-1514"
   ],
-  "status": "ready",
+  "status": "draft",
   "personas": [
     "founder-fin"
   ],
@@ -54,9 +55,10 @@
       "actor": "founder-fin",
       "action": "Chooses New branch in acme/library-app",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-repo",
         "node": "btn-new-branch"
-      }
+      },
+      "note": "Also in the … menu of every branch row (menu-new-branch) and in the branch menu of an opened branch (branch-new)."
     },
     {
       "id": "enter-name",
@@ -80,11 +82,7 @@
     {
       "id": "create",
       "actor": "system",
-      "action": "Creates the branch from the latest fetched main and opens it in its own worktree",
-      "target": {
-        "screen": "workspace-view-no-project",
-        "node": "branch-list"
-      },
+      "action": "Creates the branch from the latest fetched main in its own worktree",
       "data": [
         {
           "object": "branch",
@@ -99,11 +97,12 @@
     {
       "id": "show-new",
       "actor": "system",
-      "action": "Shows the new branch as open and not pushed yet",
+      "action": "Opens the new branch's design project and says that nothing changed yet",
       "target": {
-        "screen": "workspace-view-no-project",
-        "node": "detail-head"
-      }
+        "screen": "app-shell-worktree-no-changes",
+        "node": "changed-empty"
+      },
+      "note": "Drawn with design/onboarding. If main holds no Artisign project, the workspace offers to create one (open-project-in-branch)."
     }
   ],
   "branches": [

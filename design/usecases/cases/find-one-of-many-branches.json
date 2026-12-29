@@ -1,0 +1,207 @@
+{
+  "id": "find-one-of-many-branches",
+  "title": "Find one of many branches",
+  "group": "workspace",
+  "tags": [
+    "chr-1514"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "Fin looks for the branch about a lost library card. acme/library-app has 60 branches.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "The right branch is found by part of its name, without reading 60 rows.",
+  "outcome": "The branch about the lost card is listed and one click away from open.",
+  "state": [
+    {
+      "subject": "repo-library-app",
+      "property": "branch_count",
+      "value": 60
+    }
+  ],
+  "inputs": [
+    {
+      "object": "repository",
+      "source": "Sidebar of the workspace",
+      "example": {
+        "name": "acme/library-app"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "branch",
+      "target": "Search result",
+      "example": {
+        "name": "lib-184-library-card-lost-and-replacement",
+        "repository": "acme/library-app"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Clicks the project button in the top bar",
+      "target": {
+        "screen": "app-shell",
+        "node": "project-picker"
+      }
+    },
+    {
+      "id": "select-repo",
+      "actor": "founder-fin",
+      "action": "Selects acme/library-app",
+      "target": {
+        "screen": "workspace-view",
+        "node": "repo-library-app"
+      }
+    },
+    {
+      "id": "show-recent",
+      "actor": "system",
+      "action": "Shows the branches changed recently and the default branch; the older ones are one collapsed line with their number",
+      "target": {
+        "screen": "workspace-view-repo",
+        "node": "branch-list"
+      }
+    },
+    {
+      "id": "type-part",
+      "actor": "founder-fin",
+      "action": "Presses / and types part of the name",
+      "target": {
+        "screen": "workspace-view-repo",
+        "node": "find-branch"
+      }
+    },
+    {
+      "id": "show-hits",
+      "actor": "system",
+      "action": "Lists every matching branch, older ones included, with the match marked and the number of hits",
+      "target": {
+        "screen": "workspace-view-repo-search",
+        "node": "search-count"
+      }
+    },
+    {
+      "id": "see-branch",
+      "actor": "founder-fin",
+      "action": "Sees the branch about the lost card and opens it",
+      "target": {
+        "screen": "workspace-view-repo-search",
+        "node": "branch-card-lost"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "repo-unknown",
+      "title": "Fin does not know which repository it is in",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "knows_repository",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "type-anywhere",
+          "actor": "founder-fin",
+          "action": "Types part of the name in the field above Recently changed",
+          "target": {
+            "screen": "workspace-view",
+            "node": "find-branch"
+          }
+        },
+        {
+          "id": "hits-anywhere",
+          "actor": "system",
+          "action": "Lists the hits of all repositories and folders, each with its repository",
+          "target": {
+            "screen": "workspace-view-search",
+            "node": "search-count"
+          }
+        }
+      ],
+      "outcome": "One click opens the hit."
+    },
+    {
+      "id": "browse-older",
+      "title": "Fin does not remember any part of the name",
+      "from": "show-recent",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "remembers_part_of_name",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "expand-older",
+          "actor": "founder-fin",
+          "action": "Expands the older branches",
+          "target": {
+            "screen": "workspace-view-repo-older",
+            "node": "group-older-toggle"
+          }
+        },
+        {
+          "id": "list-older",
+          "actor": "system",
+          "action": "Lists them, last changed first; a branch the workspace has not opened says Not opened yet instead of its changed screens",
+          "target": {
+            "screen": "workspace-view-repo-older",
+            "node": "list-older"
+          },
+          "note": "workspace-view-repo-older-names shows the same list with screen names. That needs a decision, because ADR-016 rules out reading branches without a worktree."
+        }
+      ],
+      "outcome": "The branch is found by its place in time."
+    },
+    {
+      "id": "no-hit",
+      "title": "No branch matches",
+      "from": "type-part",
+      "when": [
+        {
+          "subject": "system",
+          "property": "search_hit_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "say-no-hit",
+          "actor": "system",
+          "action": "Says that nothing matches and offers to clear the search",
+          "target": {
+            "screen": "workspace-view-search-none",
+            "node": "search-none"
+          },
+          "note": "Drawn for the search over all repositories; inside a repository it looks the same."
+        },
+        {
+          "id": "clear-search",
+          "actor": "founder-fin",
+          "action": "Clears the search",
+          "target": {
+            "screen": "workspace-view-search-none",
+            "node": "btn-clear-search"
+          }
+        }
+      ],
+      "rejoin": "show-recent"
+    }
+  ]
+}

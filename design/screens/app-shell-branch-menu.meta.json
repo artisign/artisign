@@ -1,8 +1,9 @@
 {
-  "notes": "Branch menu: `float-popover` (`popover=\"auto\"`, trigger with `commandfor`/`command=\"toggle-popover\"`, items in `focusgroup=\"menu nomemory\"`), key B. Content from `list_repos {repo}` (no fetch):\n- **Open in library-app**: branches with a worktree, current one `checked`. Choosing another one opens its project in this tab: exactly one project → `POST /api/projects/open` and the Screens view; none or several → the workspace with that branch selected (shown: design/login → `workspace-view-no-project`). Hint: \"default · N to pull\", \"N to push\", \"no project\".\n- **Only on origin**: branches without worktree; choosing one → workspace with that branch selected (`workspace-view-remote-branch`), where Open branch is explicit.\n- **New branch…** → `workspace-branch-dialog`, **Commit changes…** → `workspace-commit-dialog` (disabled when not dirty), **Push N commits…** → `workspace-push-dialog` (disabled when `ahead` is 0 or the branch is the default).\n- **Show in workspace** → `workspace-view` with this repo and branch selected.\nThe dialogs open over the Screens view in the product; in the design they use `workspace-view` as backdrop.",
+  "notes": "Branch menu of an opened branch: `float-popover` (`popover=\"auto\"`, `role=menu`), key B, content from `list_repos {repo}` without a fetch.\n- **Changed last in <repository>:** the current branch (checked), up to four others by last change, and the default branch. A click opens that branch in this tab, exactly as in the workspace (no worktree yet → `workspace-view-opening`; no project → `workspace-view-no-project`).\n- **Find one of N branches…** → `workspace-view-repo` with the focus in the search field.\n- **New branch…**, **Commit N files…** (disabled without uncommitted files), **Push N commits…** (disabled without commits to push and on the default branch). The dialogs open over this view in the product; the design uses `workspace-view` as their backdrop.\n\nExternal checkout: the menu lists only the checked-out branch and has no New branch.",
   "tags": [
     "chr-1410",
-    "workspace"
+    "workspace",
+    "chr-1514"
   ],
   "variant_of": "app-shell-worktree",
   "variant_kind": "overlay"

@@ -1,11 +1,12 @@
 {
   "id": "browse-workspace",
-  "title": "See all repositories and their branches",
+  "title": "See all projects in one click",
   "group": "workspace",
   "tags": [
-    "chr-1409"
+    "chr-1409",
+    "chr-1514"
   ],
-  "status": "ready",
+  "status": "draft",
   "personas": [
     "founder-fin"
   ],
@@ -17,8 +18,8 @@
     "actor": "founder-fin",
     "via": "browser preview"
   },
-  "goal": "Fin sees every repository with its branches and their current state, including pushes made from other computers.",
-  "outcome": "Each repository is listed with its default branch, open branches, remote-only branches, ahead/behind counts and uncommitted changes, as of the latest fetch.",
+  "goal": "One click shows every repository and folder with its branches and their current state, including pushes made from other computers.",
+  "outcome": "Every repository and folder is listed beside the branches changed last; a repository shows its default branch, open and remote-only branches, commits to push or pull and uncommitted changes, as of the latest fetch.",
   "inputs": [
     {
       "object": "repository",
@@ -46,25 +47,26 @@
     {
       "id": "open-workspace",
       "actor": "founder-fin",
-      "action": "Opens the workspace in the browser preview",
+      "action": "Clicks the project button next to the artisign name, or presses P",
       "target": {
-        "screen": "chrome-c-shell-menu",
-        "node": "project-open"
+        "screen": "app-shell",
+        "node": "project-picker"
       }
     },
     {
       "id": "list-repos",
       "actor": "system",
-      "action": "Lists every repository with its default branch, the number of open branches and the time of the last fetch",
+      "action": "Lists every repository and folder in the sidebar, each with the time of its last change, and beside it the branches of all of them, last changed first",
       "target": {
         "screen": "workspace-view",
         "node": "repo-list"
-      }
+      },
+      "note": "No menu in between. What is known shows at once; repositories still being read follow as placeholder rows (workspace-view-loading). Names are always the real branch names, never a folder name."
     },
     {
       "id": "expand-repo",
       "actor": "founder-fin",
-      "action": "Expands acme/library-app",
+      "action": "Selects acme/library-app",
       "target": {
         "screen": "workspace-view",
         "node": "repo-library-app"
@@ -73,18 +75,18 @@
     {
       "id": "list-branches",
       "actor": "system",
-      "action": "Lists its branches: open ones (each in its own worktree) first, then remote-only ones; marks the default branch and shows ahead/behind and uncommitted changes for each open branch",
+      "action": "Lists its branches, last changed first, with changed screens, commits to push or pull and uncommitted changes; marks the default branch and collapses older branches",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-repo",
         "node": "branch-list"
       }
     },
     {
       "id": "refresh",
       "actor": "founder-fin",
-      "action": "Refreshes the repository from its remote",
+      "action": "Fetches the repository from its remote",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-repo",
         "node": "btn-refresh"
       }
     },
@@ -112,21 +114,27 @@
     {
       "id": "review",
       "actor": "founder-fin",
-      "action": "Sees that feature/loan-reminders is 2 commits behind its remote and that a branch pushed from the laptop now shows as remote-only",
+      "action": "Sees which branches have commits to pull, and that fix/search-paging, pushed from the laptop, is only on origin",
       "target": {
-        "screen": "workspace-view",
-        "node": "branch-list"
+        "screen": "workspace-view-repo",
+        "node": "branch-search-paging"
       }
     }
   ],
   "branches": [
     {
       "id": "empty-workspace",
-      "title": "No repository in the workspace yet",
+      "title": "No repository and no folder yet",
+      "from": "open-workspace",
       "when": [
         {
           "subject": "system",
           "property": "repository_count",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "folder_count",
           "value": 0
         }
       ],
@@ -134,7 +142,7 @@
         {
           "id": "empty-state",
           "actor": "system",
-          "action": "Shows an empty workspace with Clone repository as the way to start",
+          "action": "Shows an empty workspace with Add folder and Clone as the ways to start",
           "target": {
             "screen": "workspace-view-empty",
             "node": "empty-card"
@@ -144,9 +152,58 @@
       "outcome": "The first repository gets cloned (use case clone-repository)."
     },
     {
+      "id": "root-invalid",
+      "title": "The workspace folder cannot be used",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "workspace_root_valid",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "root-refused",
+          "actor": "system",
+          "action": "Says why the workspace folder cannot be used and which setting changes it; a folder can still be added",
+          "target": {
+            "screen": "workspace-view-root-invalid",
+            "node": "root-error"
+          }
+        }
+      ],
+      "outcome": "Repositories stay unavailable until the setting points somewhere else."
+    },
+    {
+      "id": "repository-unreadable",
+      "title": "One repository cannot be read",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "unreadable_repository_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "name-unreadable",
+          "actor": "system",
+          "action": "Names the repository and git's message above the list and lists everything else as usual",
+          "target": {
+            "screen": "workspace-view-unreadable",
+            "node": "unreadable-notice"
+          }
+        }
+      ],
+      "rejoin": "expand-repo"
+    },
+    {
       "id": "fetch-fails",
       "title": "Remote cannot be reached",
-      "from": "fetch",
+      "from": "refresh",
       "when": [
         {
           "subject": "git-remote",
@@ -165,7 +222,7 @@
           }
         }
       ],
-      "rejoin": "review"
+      "outcome": "The list shows the state of the last successful fetch."
     }
   ],
   "variants": [

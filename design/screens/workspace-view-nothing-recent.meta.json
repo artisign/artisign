@@ -1,0 +1,10 @@
+{
+  "notes": "Projects exist, but no last change lies within 14 days. One sentence says so, and below it the branches and folders changed last stay listed and open with one click. Not to be confused with `workspace-view-empty` (no repository and no folder at all).",
+  "tags": [
+    "workspace",
+    "chr-1514",
+    "empty-state"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

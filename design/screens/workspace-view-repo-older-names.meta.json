@@ -1,0 +1,9 @@
+{
+  "notes": "**Open decision, do not build yet.** The same list as `workspace-view-repo-older`, but with the changed screens of branches that have no worktree. ADR-016 rules this out today (no diffs of branches without a worktree). If Christian decides for it, only the file names compared with the default branch are needed, no file contents. If not, delete this screen; the layout does not change.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

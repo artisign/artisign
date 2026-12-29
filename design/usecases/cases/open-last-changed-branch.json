@@ -1,0 +1,245 @@
+{
+  "id": "open-last-changed-branch",
+  "title": "Open the branch changed last",
+  "group": "workspace",
+  "tags": [
+    "chr-1514"
+  ],
+  "status": "draft",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin comes back to the preview and wants to see what changed last, without knowing the branch's name.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "Two clicks from any project to the branch changed last.",
+  "outcome": "feature/loan-reminders is open in this tab, on the screens it changed.",
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "All repositories and folders",
+      "example": {
+        "name": "feature/loan-reminders",
+        "last_changed_at": "2026-12-18T10:04:00Z",
+        "changed_screens": [
+          "loan-reminder",
+          "reminder-settings",
+          "loan-list"
+        ]
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "project",
+      "target": "Tab state",
+      "example": {
+        "name": "design",
+        "root": "/srv/artisign/worktrees/library-app/feature-loan-reminders/design",
+        "open": true
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Clicks the project button in the top bar, or presses P",
+      "target": {
+        "screen": "app-shell",
+        "node": "project-picker"
+      }
+    },
+    {
+      "id": "list-recent",
+      "actor": "system",
+      "action": "Lists the branches and folders of all repositories, last changed first, each with its repository, changed screens, commit and push state and the time of the last change",
+      "target": {
+        "screen": "workspace-view",
+        "node": "recent-list"
+      },
+      "data": [
+        {
+          "object": "branch",
+          "after": {
+            "name": "feature/loan-reminders",
+            "last_changed_at": "2026-12-18T10:04:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "show-presence",
+      "actor": "system",
+      "action": "Adds that Dex is writing there right now",
+      "target": {
+        "screen": "workspace-view",
+        "node": "row-who-when"
+      },
+      "note": "A name shows only while agent presence is known and says what the agent does now, not that it made all changes. Otherwise the row shows only the time."
+    },
+    {
+      "id": "open-first",
+      "actor": "founder-fin",
+      "action": "Clicks the first row",
+      "target": {
+        "screen": "workspace-view",
+        "node": "row-loan-reminders"
+      }
+    },
+    {
+      "id": "show-changed",
+      "actor": "system",
+      "action": "Opens the branch's project on the list of changed screens and shows the first one",
+      "target": {
+        "screen": "app-shell-worktree",
+        "node": "changed-list"
+      },
+      "data": [
+        {
+          "object": "project",
+          "after": {
+            "open": true
+          }
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "no-presence",
+      "title": "No agent seen in the last 30 minutes",
+      "from": "list-recent",
+      "when": [
+        {
+          "subject": "system",
+          "property": "agents_seen_last_30_min",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "time-only",
+          "actor": "system",
+          "action": "Shows only when the branch changed, and no name",
+          "target": {
+            "screen": "workspace-view-no-agents",
+            "node": "row-loan-reminders"
+          }
+        }
+      ],
+      "rejoin": "open-first"
+    },
+    {
+      "id": "nothing-recent",
+      "title": "Nothing changed in the last 14 days",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "days_since_last_change",
+          "op": "gt",
+          "value": 14
+        }
+      ],
+      "steps": [
+        {
+          "id": "say-nothing-recent",
+          "actor": "system",
+          "action": "Says that nothing changed recently and lists the branches changed last below, still last changed first",
+          "target": {
+            "screen": "workspace-view-nothing-recent",
+            "node": "nothing-recent"
+          }
+        },
+        {
+          "id": "open-older",
+          "actor": "founder-fin",
+          "action": "Clicks the first row",
+          "target": {
+            "screen": "workspace-view-nothing-recent",
+            "node": "row-loan-reminders"
+          }
+        }
+      ],
+      "rejoin": "show-changed"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent finds the branch changed last through MCP",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "design-agent-dex"
+      },
+      "trigger": {
+        "text": "Dex is asked to continue where the last work stopped.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "outcome": "Dex works in the worktree of the branch changed last.",
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "open-workspace",
+          "step": {
+            "id": "open-workspace",
+            "actor": "design-agent-dex",
+            "action": "Calls list_repos",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "list-recent",
+          "step": {
+            "id": "list-recent",
+            "actor": "system",
+            "action": "Returns the branches with the time of their last change"
+          }
+        },
+        {
+          "op": "remove",
+          "step_id": "show-presence"
+        },
+        {
+          "op": "replace",
+          "step_id": "open-first",
+          "step": {
+            "id": "open-first",
+            "actor": "design-agent-dex",
+            "action": "Opens the branch with the latest time through open_branch",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "show-changed",
+          "step": {
+            "id": "show-changed",
+            "actor": "system",
+            "action": "Returns the worktree path and its projects"
+          }
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "no-presence"
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "nothing-recent"
+        }
+      ]
+    }
+  ]
+}

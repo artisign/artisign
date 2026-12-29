@@ -1,0 +1,9 @@
+{
+  "notes": "Everything is committed, two commits are not on origin. The Changed list is the same as before the commit. Footer: \"2 commits to push\", Review code, Push… (→ `workspace-push-dialog`). No dot on the branch button. No agent works here, so the Agent card says so.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

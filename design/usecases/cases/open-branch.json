@@ -3,9 +3,10 @@
   "title": "Open an existing branch",
   "group": "workspace",
   "tags": [
-    "chr-1409"
+    "chr-1409",
+    "chr-1514"
   ],
-  "status": "ready",
+  "status": "draft",
   "personas": [
     "founder-fin"
   ],
@@ -18,13 +19,13 @@
     "via": "browser preview"
   },
   "goal": "The branch has its own worktree in the workspace and Fin works in it.",
-  "outcome": "feature/loan-reminders is open in its own worktree; other open branches and the agents in them are unchanged.",
+  "outcome": "fix/search-paging is open in its own worktree and its design project is on screen; other open branches and the agents in them are unchanged.",
   "inputs": [
     {
       "object": "branch",
       "source": "Branch list of the repository",
       "example": {
-        "name": "feature/loan-reminders",
+        "name": "fix/search-paging",
         "repository": "acme/library-app"
       }
     }
@@ -34,10 +35,10 @@
       "object": "branch",
       "target": "Workspace on the host",
       "example": {
-        "name": "feature/loan-reminders",
+        "name": "fix/search-paging",
         "state": "open",
-        "worktree_path": "/srv/artisign/worktrees/library-app/feature-loan-reminders",
-        "upstream": "origin/feature/loan-reminders"
+        "worktree_path": "/srv/artisign/worktrees/library-app/fix-search-paging",
+        "upstream": "origin/fix/search-paging"
       }
     }
   ],
@@ -45,28 +46,29 @@
     {
       "id": "pick-repo",
       "actor": "founder-fin",
-      "action": "Expands acme/library-app in the workspace",
+      "action": "Selects acme/library-app in the workspace",
       "target": {
         "screen": "workspace-view",
         "node": "repo-library-app"
-      }
+      },
+      "note": "Not needed when the branch is already in Recently changed."
     },
     {
       "id": "pick-branch",
       "actor": "founder-fin",
-      "action": "Chooses Open on feature/loan-reminders",
+      "action": "Clicks fix/search-paging, or focuses its name and presses Enter",
       "target": {
-        "screen": "workspace-view-remote-branch",
-        "node": "btn-open-branch"
+        "screen": "workspace-view-repo",
+        "node": "branch-search-paging"
       }
     },
     {
       "id": "add-worktree",
       "actor": "system",
-      "action": "Creates a worktree for the branch; a remote-only branch gets a local branch that tracks the remote one",
+      "action": "Creates a worktree for the branch and says so on the row; a remote-only branch gets a local branch that tracks the remote one",
       "target": {
-        "screen": "workspace-view",
-        "node": "branch-loan-reminders"
+        "screen": "workspace-view-opening",
+        "node": "opening-status"
       },
       "data": [
         {
@@ -76,7 +78,7 @@
           },
           "after": {
             "state": "open",
-            "worktree_path": "/srv/artisign/worktrees/library-app/feature-loan-reminders"
+            "worktree_path": "/srv/artisign/worktrees/library-app/fix-search-paging"
           }
         }
       ]
@@ -84,12 +86,12 @@
     {
       "id": "show-open",
       "actor": "system",
-      "action": "Shows the branch as open and lists the Artisign projects in its worktree",
+      "action": "Opens the branch's design project in this tab, on the screens the branch changed",
       "target": {
-        "screen": "workspace-view",
-        "node": "detail-projects"
+        "screen": "app-shell-worktree",
+        "node": "branch-picker"
       },
-      "note": "Switching branches means picking another open branch. No checkout happens inside an existing worktree, so an agent in another branch keeps its files."
+      "note": "Drawn with feature/loan-reminders. No checkout happens inside an existing worktree, so an agent in another branch keeps its files. A branch without a project or with several continues in open-project-in-branch."
     }
   ],
   "branches": [
@@ -99,7 +101,7 @@
       "from": "pick-branch",
       "when": [
         {
-          "subject": "branch-loan-reminders",
+          "subject": "branch-search-paging",
           "property": "state",
           "value": "open"
         }
@@ -108,11 +110,7 @@
         {
           "id": "go-to-worktree",
           "actor": "system",
-          "action": "Uses the existing worktree instead of creating a second one",
-          "target": {
-            "screen": "workspace-view",
-            "node": "detail-head"
-          }
+          "action": "Uses the existing worktree instead of creating a second one"
         }
       ],
       "rejoin": "show-open"
@@ -123,7 +121,7 @@
       "from": "pick-branch",
       "when": [
         {
-          "subject": "branch-loan-reminders",
+          "subject": "branch-search-paging",
           "property": "checked_out_outside_workspace",
           "value": true
         }
@@ -132,10 +130,10 @@
         {
           "id": "refuse-open",
           "actor": "system",
-          "action": "Refuses and names the path where the branch is checked out, because git allows a branch in one worktree only",
+          "action": "Refuses on the row and names the path where the branch is checked out, because git allows a branch in one worktree only",
           "target": {
-            "screen": "workspace-view-remote-branch",
-            "node": "remote-open"
+            "screen": "workspace-view-open-failed",
+            "node": "open-failed"
           }
         }
       ],
@@ -156,7 +154,7 @@
         "founder-fin": "design-agent-dex"
       },
       "trigger": {
-        "text": "Dex is told to continue the work on feature/loan-reminders.",
+        "text": "Dex is told to continue the work on fix/search-paging.",
         "actor": "design-agent-dex",
         "via": "MCP"
       },
@@ -171,8 +169,29 @@
           "step": {
             "id": "pick-branch",
             "actor": "design-agent-dex",
-            "action": "Asks to open feature/loan-reminders of acme/library-app through MCP",
+            "action": "Asks to open fix/search-paging of acme/library-app through MCP",
             "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "add-worktree",
+          "step": {
+            "id": "add-worktree",
+            "actor": "system",
+            "action": "Creates a worktree for the branch; a remote-only branch gets a local branch that tracks the remote one",
+            "data": [
+              {
+                "object": "branch",
+                "before": {
+                  "state": "remote-only"
+                },
+                "after": {
+                  "state": "open",
+                  "worktree_path": "/srv/artisign/worktrees/library-app/fix-search-paging"
+                }
+              }
+            ]
           }
         },
         {
@@ -182,6 +201,15 @@
             "id": "show-open",
             "actor": "system",
             "action": "Returns the worktree path and the Artisign projects in it"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "refuse-open",
+          "step": {
+            "id": "refuse-open",
+            "actor": "system",
+            "action": "Returns an error with the path where the branch is checked out"
           }
         }
       ]

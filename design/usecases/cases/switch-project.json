@@ -4,9 +4,10 @@
   "group": "setup",
   "tags": [
     "chr-1120",
-    "chr-1160"
+    "chr-1160",
+    "chr-1514"
   ],
-  "status": "ready",
+  "status": "draft",
   "personas": [
     "designer-dana"
   ],
@@ -35,7 +36,7 @@
   "inputs": [
     {
       "object": "project",
-      "source": "Project menu",
+      "source": "Workspace",
       "example": {
         "name": "website"
       }
@@ -55,7 +56,7 @@
     {
       "id": "open-menu",
       "actor": "designer-dana",
-      "action": "Opens the project picker in the topbar",
+      "action": "Clicks the project button in the top bar",
       "target": {
         "screen": "app-shell",
         "node": "project-picker"
@@ -64,9 +65,10 @@
     {
       "id": "choose",
       "actor": "designer-dana",
-      "action": "Chooses the other project",
+      "action": "Clicks the other project in Recently changed",
       "target": {
-        "screen": "chrome-c-shell-menu"
+        "screen": "workspace-view",
+        "node": "row-notes-app"
       }
     },
     {

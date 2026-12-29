@@ -1,0 +1,10 @@
+{
+  "notes": "The branch is the same as the default branch: just created, or merged since. The Changed tab stays with count 0 and says so; **Show all N screens** switches to Screens. The first screen of the project is shown. No footer, because there is nothing to review, commit or push. Reached from Create branch in `workspace-branch-dialog`.",
+  "tags": [
+    "workspace",
+    "chr-1514",
+    "empty-state"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

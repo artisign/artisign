@@ -3,7 +3,8 @@
   "title": "See where agents are working",
   "group": "workspace",
   "tags": [
-    "chr-1448"
+    "chr-1448",
+    "chr-1514"
   ],
   "status": "draft",
   "personas": [
@@ -36,7 +37,7 @@
   "outputs": [
     {
       "object": "agent-presence",
-      "target": "Agent indicators in the Open view",
+      "target": "Agent indicators in the workspace",
       "example": {
         "name": "Coda",
         "repository": "acme/library-app",
@@ -50,10 +51,10 @@
     {
       "id": "open-workspace",
       "actor": "founder-fin",
-      "action": "Opens the workspace in the browser preview",
+      "action": "Clicks the project button in the top bar",
       "target": {
-        "screen": "chrome-c-shell-menu",
-        "node": "project-open"
+        "screen": "app-shell",
+        "node": "project-picker"
       }
     },
     {
@@ -80,9 +81,10 @@
       "actor": "system",
       "action": "Shows on each branch row which agent works there and what it did last: Dex writing in feature/loan-reminders, Coda reading in design/login",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-repo",
         "node": "branch-list"
-      }
+      },
+      "note": "Dex is writing says what Dex does now. It never claims that Dex made all changes of the branch."
     },
     {
       "id": "live-update",
@@ -109,7 +111,7 @@
       "actor": "system",
       "action": "Shows Coda as idle once its last call is more than 60 seconds ago, still on design/login; 30 minutes after its last call it disappears",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-repo",
         "node": "agent-unnamed"
       },
       "data": [
@@ -130,9 +132,9 @@
     {
       "id": "pick-free-branch",
       "actor": "founder-fin",
-      "action": "Picks main, where no agent works, for his own change",
+      "action": "Picks main, where no agent works",
       "target": {
-        "screen": "workspace-view",
+        "screen": "workspace-view-repo",
         "node": "branch-main"
       }
     }
@@ -205,7 +207,7 @@
           "action": "Shows Dex and Coda together on the feature/loan-reminders row, each with its name; beyond three agents the rest are counted",
           "target": {
             "screen": "workspace-view-many-agents",
-            "node": "branch-loan-reminders"
+            "node": "row-loan-reminders"
           },
           "note": "Two sessions with the same agent name are two entries, told apart by their MCP client."
         }

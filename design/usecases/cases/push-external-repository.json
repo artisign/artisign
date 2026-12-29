@@ -3,7 +3,8 @@
   "title": "Push the branch of a checkout outside the workspace",
   "group": "workspace",
   "tags": [
-    "chr-1448"
+    "chr-1448",
+    "chr-1514"
   ],
   "status": "draft",
   "personas": [
@@ -13,7 +14,7 @@
     "founder-agents-and-checkouts"
   ],
   "trigger": {
-    "text": "Fin wants the commits of the branch checked out in cafe-website on origin, so he can open a pull request.",
+    "text": "Fin wants the commits of the branch checked out in cafe-website on origin, to open a pull request.",
     "actor": "founder-fin",
     "via": "browser preview"
   },
@@ -47,11 +48,12 @@
     {
       "id": "start-push",
       "actor": "founder-fin",
-      "action": "Chooses Push on the checked-out branch of cafe-website",
+      "action": "Chooses Push… in the … menu of the checked-out branch of cafe-website",
       "target": {
         "screen": "workspace-view-external",
-        "node": "btn-push"
-      }
+        "node": "branch-menu-page"
+      },
+      "note": "The menu is drawn on workspace-view-row-menu."
     },
     {
       "id": "check-push",

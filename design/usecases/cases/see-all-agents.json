@@ -3,7 +3,8 @@
   "title": "See all agents in the sidebar and go to where one works",
   "group": "workspace",
   "tags": [
-    "chr-1448"
+    "chr-1448",
+    "chr-1514"
   ],
   "status": "draft",
   "personas": [
@@ -18,7 +19,7 @@
     "via": "browser preview"
   },
   "goal": "One list of all agents, each with where it works, from which Fin reaches that place in one click.",
-  "outcome": "The workspace shows the repository and branch Dex works in, with its changes and actions.",
+  "outcome": "The workspace shows the branches of the repository Dex works in, with Dex on its branch.",
   "inputs": [
     {
       "object": "agent-presence",
@@ -34,12 +35,10 @@
   ],
   "outputs": [
     {
-      "object": "branch",
-      "target": "Selected branch in the workspace",
+      "object": "repository",
+      "target": "Selected repository in the workspace",
       "example": {
-        "name": "feature/loan-reminders",
-        "repository": "acme/library-app",
-        "state": "open"
+        "name": "acme/library-app"
       }
     }
   ],
@@ -47,10 +46,10 @@
     {
       "id": "open-workspace",
       "actor": "founder-fin",
-      "action": "Opens the workspace in the browser preview",
+      "action": "Clicks the project button in the top bar",
       "target": {
-        "screen": "chrome-c-shell-menu",
-        "node": "project-open"
+        "screen": "app-shell",
+        "node": "project-picker"
       }
     },
     {
@@ -95,10 +94,10 @@
     {
       "id": "go-to-place",
       "actor": "system",
-      "action": "Selects acme/library-app and feature/loan-reminders, where Dex works, and shows the branch's detail",
+      "action": "Selects acme/library-app and scrolls to feature/loan-reminders, where Dex works",
       "target": {
-        "screen": "workspace-view",
-        "node": "col-detail"
+        "screen": "workspace-view-repo",
+        "node": "branch-loan-reminders"
       }
     }
   ],
@@ -151,10 +150,10 @@
         {
           "id": "go-to-folder",
           "actor": "system",
-          "action": "Selects the portfolio folder under Folders",
+          "action": "Selects the portfolio folder and lists its projects",
           "target": {
-            "screen": "workspace-view",
-            "node": "folder-portfolio"
+            "screen": "workspace-view-folder",
+            "node": "project-list"
           }
         }
       ],
@@ -175,10 +174,10 @@
         {
           "id": "go-to-repo",
           "actor": "system",
-          "action": "Selects acme/library-app and no branch",
+          "action": "Selects acme/library-app and marks no branch",
           "target": {
-            "screen": "workspace-view",
-            "node": "repo-library-app"
+            "screen": "workspace-view-repo",
+            "node": "branch-list"
           }
         }
       ],

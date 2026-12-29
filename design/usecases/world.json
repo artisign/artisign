@@ -172,6 +172,28 @@
       },
       "traits": {},
       "object": "project"
+    },
+    {
+      "id": "branch-search-paging",
+      "name": "fix/search-paging",
+      "type": "Branch",
+      "description": "A branch of acme/library-app, pushed from the laptop three days ago. The workspace has not opened it yet.",
+      "avatar": {
+        "emoji": "🌱"
+      },
+      "traits": {},
+      "object": "branch"
+    },
+    {
+      "id": "branch-room-booking",
+      "name": "lib-208-reading-room-booking-confirmation",
+      "type": "Branch",
+      "description": "A branch of acme/library-app with finished design work: committed, pushed, not merged into main.",
+      "avatar": {
+        "emoji": "🌿"
+      },
+      "traits": {},
+      "object": "branch"
     }
   ],
   "relationship_types": [
@@ -388,6 +410,16 @@
         },
         {
           "from": "branch-loan-reminders",
+          "type": "branch-of",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "branch-search-paging",
+          "type": "branch-of",
+          "to": "repo-library-app"
+        },
+        {
+          "from": "branch-room-booking",
           "type": "branch-of",
           "to": "repo-library-app"
         }

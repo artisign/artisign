@@ -310,9 +310,8 @@ export class ProjectRegistry {
   }
 
   /**
-   * The Folders set of the Open view: the open projects and the `recentProjects` that still exist on disk
-   * (the capped list, not `listKnown()`). `GET /api/projects` and the workspace's external repository
-   * detection (ADR-016 §2) both read it here.
+   * The open projects and the `recentProjects` that still exist on disk (the capped list, not `listKnown()`), for
+   * `GET /api/projects`.
    */
   async listFolders(): Promise<{ open: { root: string; name: string }[]; recent: string[] }> {
     const open = this.list().map((handle) => ({ root: handle.root, name: handle.name }));
@@ -321,12 +320,15 @@ export class ProjectRegistry {
     return { open, recent: candidates.filter((_dir, i) => checks[i]) };
   }
 
-  /** Open roots followed by the recent ones, each folder once. */
+  /**
+   * The workspace's Folders set (ADR-018 §4): the open projects, then every other known project whose `artisign.json`
+   * can be read, each folder once. No cap; what cannot be read is left out and stays in the config.
+   */
   async listFolderRoots(): Promise<string[]> {
-    const { open, recent } = await this.listFolders();
+    const known = await this.listKnown();
     const byKey = new Map<string, string>();
-    for (const root of [...open.map((p) => p.root), ...recent]) {
-      if (!byKey.has(pathIdentity(root))) byKey.set(pathIdentity(root), root);
+    for (const root of [...this.list().map((p) => p.root), ...known.map((p) => p.root)]) {
+      if (!byKey.has(mapKey(root))) byKey.set(mapKey(root), root);
     }
     return [...byKey.values()];
   }

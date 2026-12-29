@@ -259,13 +259,13 @@ describe("the list_repos reader (ADR-017 §5)", () => {
       const spied = await newWorkspace({ gitBinary });
       const ctx: WorkspaceCallContext = { listFolderRoots: async () => roots };
 
-      // An absolute `repo` detects too, to check that the repository is one of them.
+      // An absolute `repo` checks that the repository is one of them: the candidate inside it is enough (ADR-018 §4).
       for (const input of [{}, { repo: roots[2]! }]) {
         await writeFile(log, "");
         await spied.listRepos(input, ctx);
         const lines = (await readFile(log, "utf-8")).split("\n").filter(Boolean);
-        expect(lines.filter((l) => l === "start")).toHaveLength(roots.length);
-        expect(lines.slice(0, 2)).toEqual(["start", "start"]);
+        expect(lines.filter((l) => l === "start")).toHaveLength("repo" in input ? 1 : roots.length);
+        if (!("repo" in input)) expect(lines.slice(0, 2)).toEqual(["start", "start"]);
       }
     });
 

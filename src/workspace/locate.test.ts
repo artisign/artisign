@@ -1,8 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, readFile, realpath, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Workspace } from "./index.js";
-import { createRemote, git, newWorkspace, setupWorkspaceFixture, type Remote, type WorkspaceFixture } from "./test-helpers.js";
+import type { Workspace, WorkspaceCallContext } from "./index.js";
+import type { Env } from "./core.js";
+import { externalDir, locateFolders } from "./locate.js";
+import { resolveWorkspaceRoot } from "./root.js";
+import { createRemote, fakeGit, git, newWorkspace, refusal, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -97,3 +100,140 @@ describe("use case locate (ADR-016 §1)", () => {
     expect(await ws.locate(join(path, "design"))).toMatchObject({ kind: "workspace", repo: "library-app", branch: "feature/a" });
   });
 });
+
+describe("use case locating many folders (ADR-018 §4)", () => {
+  let fx: WorkspaceFixture;
+  let ws: Workspace;
+  let remote: Remote;
+  let outside: string;
+  let roots: string[];
+  const ctx = (): WorkspaceCallContext => ({ listFolderRoots: async () => roots });
+  beforeEach(async () => {
+    fx = await setupWorkspaceFixture();
+    ws = await newWorkspace();
+    remote = await createRemote(fx, "library-app", { "design/artisign.json": "{}\n", "README.md": "x\n" });
+    outside = join(fx.remotes, "..", "elsewhere");
+    await mkdir(outside, { recursive: true });
+    outside = await realpath(outside);
+    roots = [];
+  });
+  afterEach(() => fx.cleanup());
+
+  const clone = (name: string): string => {
+    const dir = join(outside, name);
+    git(outside, "clone", "-q", remote.url, dir);
+    return dir;
+  };
+  const projectsIn = async (dir: string, count: number): Promise<string[]> => {
+    const made: string[] = [];
+    for (let i = 0; i < count; i++) {
+      const project = join(dir, `project-${i}`);
+      await mkdir(project, { recursive: true });
+      await writeFile(join(project, "artisign.json"), "{}\n");
+      made.push(project);
+    }
+    return made;
+  };
+  /** A git stand-in that records the folder and arguments of every call. */
+  const recorder = async (): Promise<{ gitBinary: string; calls: () => Promise<string[]> }> => {
+    const log = join(fx.scripts, "calls.log");
+    await writeFile(log, "");
+    const gitBinary = await fakeGit(fx, "recorder", "*", `echo "$(pwd -P) $*" >> '${log}'`);
+    return { gitBinary, calls: async () => (await readFile(log, "utf-8")).split("\n").filter(Boolean) };
+  };
+  const envFor = async (gitBinary: string): Promise<Env> => ({ root: await resolveWorkspaceRoot(), seam: { gitBinary }, localOnly: true });
+
+  it.skipIf(WINDOWS)("locates 20 folders in 2 repositories with at most 42 git calls", async () => {
+    const a = clone("count-a");
+    const b = clone("count-b");
+    roots = [...(await projectsIn(a, 10)), ...(await projectsIn(b, 10))];
+    const spy = await recorder();
+    const folders = await locateFolders(await envFor(spy.gitBinary), ctx());
+    expect(folders.map((f) => f.found?.repo)).toEqual([...Array(10).fill(a), ...Array(10).fill(b)]);
+    expect((await spy.calls()).length).toBeLessThanOrEqual(42);
+  });
+
+  it.skipIf(WINDOWS)("locates one folder for an absolute repo with a project inside it, or inside its folder below _external", async () => {
+    const other = clone("other");
+    const dir = clone("wanted");
+    const spy = await recorder();
+    const spied = await newWorkspace({ gitBinary: spy.gitBinary });
+    const located = async (): Promise<string[]> => (await spy.calls()).filter((l) => l.includes(" rev-parse --show-toplevel "));
+
+    roots = [join(other, "design"), join(dir, "design")];
+    await spied.listRepos({ repo: dir }, ctx());
+    expect(await located()).toEqual([expect.stringContaining(join(dir, "design"))]);
+
+    const workspaceRoot = (await resolveWorkspaceRoot()).path;
+    await mkdir(workspaceRoot, { recursive: true });
+    const linked = join(externalDir(await realpath(workspaceRoot), dir), "feature");
+    git(dir, "worktree", "add", "-q", "-b", "feature", linked);
+    roots = [join(other, "design"), join(linked, "design")];
+    const before = (await located()).length;
+    await spied.listRepos({ repo: dir }, ctx());
+    expect((await located()).slice(before)).toEqual([expect.stringContaining(join(linked, "design"))]);
+  });
+
+  it.skipIf(WINDOWS)("never runs git in an unknown absolute path", async () => {
+    const dir = clone("known");
+    const stranger = clone("stranger");
+    roots = [join(dir, "design")];
+    const spy = await recorder();
+    const spied = await newWorkspace({ gitBinary: spy.gitBinary });
+    expect(await refusal(spied.listRepos({ repo: stranger }, ctx()))).toMatchObject({ reason: "repo_not_found" });
+    expect((await spy.calls()).filter((l) => l.startsWith(stranger))).toEqual([]);
+  });
+
+  it("finds a repository through a linked worktree outside it", async () => {
+    const dir = clone("main-checkout");
+    const linked = join(outside, "linked");
+    git(dir, "worktree", "add", "-q", "-b", "feature/x", linked);
+    roots = [join(linked, "design")];
+    await expect(ws.listRepos({ repo: dir }, ctx())).resolves.toBeDefined();
+  });
+
+  it("answers what locate answers for every folder: branch, linked worktree, detached, unborn, ignored, submodule, no git", async () => {
+    const dir = clone("states");
+    const linked = join(outside, "states-linked");
+    git(dir, "worktree", "add", "-q", "-b", "feature/x", linked);
+    // A tag of the same name must not change the branch name.
+    git(dir, "tag", "main");
+    const detached = clone("detached");
+    git(detached, "checkout", "-q", "--detach");
+    const unborn = join(outside, "unborn");
+    await mkdir(unborn);
+    git(unborn, "init", "-q");
+    const ignored = join(dir, "ignored");
+    await mkdir(ignored);
+    await writeFile(join(dir, ".gitignore"), "ignored/\n");
+    git(dir, "-c", "protocol.file.allow=always", "submodule", "add", "-q", remote.url, "sub");
+    const plain = join(outside, "plain");
+    await mkdir(plain);
+    roots = [join(dir, "design"), join(linked, "design"), join(detached, "design"), unborn, ignored, join(dir, "sub", "design"), plain];
+
+    const folders = await locateFolders(await envFor("git"), ctx());
+    const expected = await Promise.all(roots.map(async (candidate) => ({ candidate, found: await ws.locate(candidate) })));
+    // Only the ambiguous name differs: `locate` keeps `symbolic-ref`, the listing gives the branch itself.
+    const branchNames = (list: typeof expected): typeof expected => list.map((f) => (f.found ? { ...f, found: { ...f.found, branch: f.found.branch.replace(/^heads\//, "") } } : f));
+    expect(folders).toEqual(branchNames(expected));
+    expect(folders.map((f) => f.found?.branch ?? null)).toEqual(["main", "feature/x", null, null, null, "main", null]);
+  });
+
+  it("drops folders below __fixtures__: no repository and no folder entry, also in a detached checkout", async () => {
+    const dir = clone("fixtures-only");
+    const detached = clone("fixtures-detached");
+    git(detached, "checkout", "-q", "--detach");
+    const [a] = await projectsIn(join(dir, "src", "__fixtures__"), 1);
+    const [b] = await projectsIn(join(detached, "__fixtures__"), 1);
+    const [plain] = await projectsIn(join(outside, "__fixtures__"), 1);
+    roots = [a!, b!];
+
+    expect((await ws.listRepos({}, ctx())).repos).toEqual([]);
+    expect((await ws.recentRepos({ recent: 5 }, ctx())).folders).toEqual([]);
+    expect(await refusal(ws.listRepos({ repo: dir }, ctx()))).toMatchObject({ reason: "repo_not_found" });
+    // Outside git there is no repository to judge the path against.
+    roots = [plain!];
+    expect((await ws.recentRepos({ recent: 5 }, ctx())).folders).toEqual([expect.objectContaining({ project: plain })]);
+  });
+});
+

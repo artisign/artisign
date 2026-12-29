@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { chmod, mkdir, mkdtemp, rm, readFile, writeFile, stat, symlink, utimes } from "node:fs/promises";
+import { rename, chmod, mkdir, mkdtemp, rm, readFile, writeFile, stat, symlink, utimes } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -358,21 +358,25 @@ describe("ProjectRegistry", () => {
     expect((await readGlobalConfig()).knownProjects).toEqual([realpathSync(dir)]);
   });
 
-  it("listFolderRoots() is open projects plus recent ones that still exist, not every known project (ADR-016 §2)", async () => {
-    const dirs12 = await Promise.all(Array.from({ length: 12 }, () => makeProject()));
-    for (const dir of dirs12) await registry.open(dir);
-    await registry.close(dirs12[0]!);
-    await registry.close(dirs12[10]!);
-    await registry.close(dirs12[11]!);
-    await rm(dirs12[10]!, { recursive: true, force: true });
+  it("listFolderRoots() is open projects plus every known one that still exists, without a cap (ADR-018 §4)", async () => {
+    const made = await Promise.all(Array.from({ length: 13 }, () => makeProject()));
+    for (const dir of made) await registry.open(dir);
+    for (const dir of made) if (dir !== made[1]) await registry.close(dir);
+    const [beyondCap, stillOpen, missing] = [made[0]!, made[1]!, made[2]!];
+    await rename(missing, `${missing}-away`);
 
     const roots = await registry.listFolderRoots();
-    expect(roots).not.toContain(dirs12[0]!); // known (uncapped), beyond the recent cap, not open
-    expect(roots).toContain(dirs12[11]!); // closed but recent
-    expect(roots).not.toContain(dirs12[10]!); // recent but gone from disk
-    expect(roots).toHaveLength(10); // open 1..9 plus recent 11 (2..9 overlap)
-    expect(new Set(roots).size).toBe(roots.length);
-    expect((await registry.listFolders()).open).toHaveLength(9);
+    expect(roots).toHaveLength(12);
+    expect(roots[0]).toBe(stillOpen);
+    expect(roots.map((r) => realpathSync(r))).toContain(realpathSync(beyondCap));
+    expect(new Set(roots.map((r) => realpathSync(r))).size).toBe(12);
+    expect((await readGlobalConfig()).knownProjects).toHaveLength(13);
+    // GET /api/projects keeps the capped recent list.
+    expect((await registry.listFolders()).recent.length).toBeLessThanOrEqual(10);
+    expect((await registry.listFolders()).recent).not.toContain(realpathSync(beyondCap));
+
+    await rename(`${missing}-away`, missing);
+    expect(await registry.listFolderRoots()).toHaveLength(13);
   });
 
   it("listKnown() is empty on a fresh home", async () => {

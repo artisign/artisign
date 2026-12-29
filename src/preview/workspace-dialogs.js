@@ -69,10 +69,13 @@ function shell(id, title, sub) {
 const button = (label, { confirm = false, ...rest } = {}, onClick) => h("button", { type: "button", class: confirm ? "dialog-btn dialog-btn--confirm" : "dialog-btn", ...rest, onClick }, label);
 
 /**
- * @param {{ workspaceRoot: () => string | null, onCloned: (result: any) => void, onBranchCreated: (result: any, repo: string) => void, onCommitted: () => void, onPushed: () => void, onReload: (repo?: string) => void, onRootInvalid: (message: string) => void }} cb
+ * @param {{ workspaceRoot: () => string | null, onCloned: (result: any, watched: boolean) => void, onBranchCreated: (result: any, repo: string, watched: boolean) => void, onCommitted: () => void, onPushed: () => void, onReload: (repo?: string) => void, onRootInvalid: (message: string) => void }} cb
  */
 export function createWorkspaceDialogs(cb) {
-  return { clone: createClone(cb), branch: createBranch(cb), commit: createCommit(cb), push: createPush(cb), problem: createProblem() };
+  const problem = createProblem();
+  // A failure that answers a dialog closed or reused in the meantime still has to show.
+  const report = (title, message) => problem.open(title, message);
+  return { clone: createClone(cb, report), branch: createBranch(cb, report), commit: createCommit(cb, report), push: createPush(cb, report), problem };
 }
 
 /** Why an action could not start. A dialog of its own: it shows in every mode, also while the workspace is hidden. */
@@ -92,7 +95,8 @@ function createProblem() {
   };
 }
 
-function createClone(cb) {
+function createClone(cb, report) {
+  let session = 0;
   const s = shell("ws-clone-dialog", "Clone repository", "Copies it into the workspace and opens its default branch.");
   const url = h("input", { type: "text", class: "text-field-input ws-mono", placeholder: "git@github.com:acme/cafe-finder.git", autocomplete: "off", spellcheck: "false", autofocus: true });
   const name = h("input", { type: "text", class: "text-field-input ws-mono", autocomplete: "off", spellcheck: "false" });
@@ -136,14 +140,20 @@ function createClone(cb) {
     sync();
     const input = { url: url.value.trim() };
     if (nameTouched) input.name = name.value.trim();
+    const mine = session;
     const res = await callTool("clone_repo", input);
+    const watched = mine === session && s.dialog.open;
+    if (!watched) {
+      if (res.ok) return cb.onCloned(res.data, false);
+      return report("Could not clone the repository", res.error.message);
+    }
     busy = false;
     progress.hidden = true;
     clone.textContent = "Clone";
     sync();
     if (res.ok) {
       s.modal.hide();
-      cb.onCloned(res.data);
+      cb.onCloned(res.data, true);
       return;
     }
     const problem = cloneProblem(res.error);
@@ -158,6 +168,7 @@ function createClone(cb) {
 
   return {
     open() {
+      session++;
       url.value = "";
       name.value = "";
       nameTouched = false;
@@ -173,7 +184,8 @@ function createClone(cb) {
   };
 }
 
-function createBranch(cb) {
+function createBranch(cb, report) {
+  let session = 0;
   const s = shell("ws-branch-dialog", "New branch", "Starts a branch in its own folder in the workspace.");
   const branch = h("input", { type: "text", class: "text-field-input ws-mono", placeholder: "design/search-filters", autocomplete: "off", spellcheck: "false", autofocus: true });
   const base = h("select", { class: "text-field-input" });
@@ -202,12 +214,19 @@ function createBranch(cb) {
     const name = branch.value.trim();
     const input = { repo: ctx.repo, branch: name, create: true };
     if (base.value && base.value !== ctx.defaultBranch) input.base = base.value;
+    const mine = session;
+    const repo = ctx.repo;
     const res = await callTool("open_branch", input);
+    const watched = mine === session && s.dialog.open;
+    if (!watched) {
+      if (res.ok) return cb.onBranchCreated(res.data, repo, false);
+      return report(`Could not create ${name}`, res.error.message);
+    }
     busy = false;
     sync();
     if (res.ok) {
       s.modal.hide();
-      cb.onBranchCreated(res.data, ctx.repo);
+      cb.onBranchCreated(res.data, ctx.repo, true);
       return;
     }
     const problem = branchProblem(res.error, { branch: name, base: base.value, repo: ctx.repo });
@@ -222,6 +241,8 @@ function createBranch(cb) {
   return {
     /** @param {{ repo: string, branches: string[], defaultBranch: string | null, base?: string }} opts `base`: preselected start ("New branch from here…") */
     open({ repo, branches, defaultBranch, base: from = defaultBranch }) {
+      session++;
+      busy = false;
       ctx = { repo, defaultBranch };
       branch.value = "";
       fill(slot);
@@ -253,7 +274,7 @@ function nameList(entries) {
   return entries.length > 3 ? `${names.join(", ")} and ${entries.length - 3} more` : names.join(", ");
 }
 
-function createCommit(cb) {
+function createCommit(cb, report) {
   const s = shell("ws-commit-dialog", "Commit changes", "Commits every change in this branch's folder.");
   const message = h("textarea", { class: "text-field-input ws-textarea", rows: "3", placeholder: "Describe what changed", autofocus: true });
   const messageField = field("Commit message", message, "");
@@ -281,7 +302,13 @@ function createCommit(cb) {
   async function run() {
     busy = true;
     sync();
+    const mine = seq;
+    const name = ctx.branch;
     const res = await callTool("commit_branch", { repo: ctx.repo, branch: ctx.branch, message: message.value.trim() });
+    if (mine !== seq || !s.dialog.open) {
+      if (res.ok) return cb.onCommitted();
+      return report(`Could not commit to ${name}`, commitProblem(res.error).message);
+    }
     busy = false;
     if (!res.ok) {
       sync();
@@ -394,7 +421,8 @@ function createCommit(cb) {
   };
 }
 
-function createPush(cb) {
+function createPush(cb, report) {
+  let session = 0;
   const s = shell("ws-push-dialog", "Push to origin", "Sends the branch's new commits to origin. Nothing is overwritten.");
   const info = h("div");
   const slot = h("div", { class: "ws-dialog-slot" });
@@ -406,7 +434,13 @@ function createPush(cb) {
 
   async function run() {
     push.disabled = true;
+    const mine = session;
+    const name = ctx.branch;
     const res = await callTool("push_branch", { repo: ctx.repo, branch: ctx.branch });
+    if (mine !== session || !s.dialog.open) {
+      if (res.ok) return cb.onPushed();
+      return report(`Could not push ${name}`, pushProblem(res.error).message);
+    }
     if (!res.ok) {
       const problem = pushProblem(res.error);
       push.hidden = true;
@@ -431,6 +465,7 @@ function createPush(cb) {
   return {
     /** @param {{ repo: string, name?: string, path?: string, url: string | null, branch: string, ahead: number, changes: number, gone?: boolean, onCommit?: () => void, onNewBranch?: () => void }} opts `name` and `path` only for a checkout outside the workspace (`repo` is then its path) */
     open(opts) {
+      session++;
       ctx = opts;
       push.hidden = false;
       push.disabled = false;

@@ -1087,15 +1087,14 @@ let homeFolder = "";
 const workspaceView = createWorkspaceView({
   rootEl: document.getElementById("workspace-view"),
   home: () => homeFolder,
+  // The answer and the switch are apart: the workspace applies it only if its click is still the latest.
   openProject: async (dir) => {
     const result = await openProject(dir);
-    if (result.ok) await applyProjectsResult(result.projects);
-    return result;
+    return result.ok ? { ok: true, apply: () => applyProjectsResult(result.projects) } : result;
   },
   initProject: async (dir, name) => {
     const result = await initProject(dir, name);
-    if (result.ok) await applyProjectsResult(result.projects);
-    return result;
+    return result.ok ? { ok: true, apply: () => applyProjectsResult(result.projects) } : result;
   },
   onAddFolder: () => projectDialogs.showOpenDialog(),
   onNewProject: (dir) => projectDialogs.showInitDialog(dir),

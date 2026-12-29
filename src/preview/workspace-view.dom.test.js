@@ -7,7 +7,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import html from "./index.html?raw";
 import { installDialogStubs, pressEscape } from "./dialog-stub.test-helper.js";
 import { createWorkspaceView } from "./workspace-view.js";
+import { sharedPrefix } from "./workspace-list.js";
 import { ROOT, branch, fakeDaemon, libraryApp, project } from "./workspace-fake.test-helper.js";
+
+vi.mock("./workspace-list.js", async (original) => {
+  const module = /** @type {typeof import("./workspace-list.js")} */ (await original());
+  return { ...module, sharedPrefix: vi.fn(module.sharedPrefix) };
+});
 
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
 const $ = (sel) => document.querySelector(sel);
@@ -1219,5 +1225,241 @@ describe("review 2: state changes", () => {
     $("#ws-changes-back").click();
     await vi.advanceTimersByTimeAsync(10);
     expect(callsOf("list_repos").length).toBeGreaterThan(before);
+  });
+});
+
+// ---- before the last re-review (PR #349) -------------------------------------
+
+const hold = (tool) => {
+  const real = daemon.handlers[tool];
+  const held = [];
+  daemon.handlers[tool] = async (input) => {
+    await new Promise((r) => held.push(r));
+    return real(input);
+  };
+  return {
+    release: async () => {
+      daemon.handlers[tool] = real;
+      held.splice(0).forEach((r) => r());
+      await flush();
+    },
+  };
+};
+const cafe = () => ({ ...libraryApp(), repo: "cafe-website", branches: [branch("main", { worktree: `${ROOT}/cafe-website/main`, projects: [project(`${ROOT}/cafe-website/main`)] })] });
+const later = () => {
+  let done;
+  const promise = new Promise((r) => (done = r));
+  return { promise, done };
+};
+
+describe("review 3: what cannot be read", () => {
+  it("R1: an unreadable branch folder is named above the list and at its repository", async () => {
+    daemon.state.warnings = [{ kind: "worktree_unreadable", repo: "library-app", message: "fatal: index file corrupt" }];
+    await show();
+    expect($("#ws-notices").textContent).toContain("Part of library-app can't be read");
+    expect($("#ws-notices").textContent).toContain("fatal: index file corrupt");
+    expect($("#ws-repo-library-app").textContent).toContain("Partly unreadable");
+  });
+
+  it("S: Review code does not claim there is nothing when the commits could not be compared", async () => {
+    daemon.lib.branches[1].changes = 0;
+    daemon.handlers.get_branch_diff = async () => new Response(JSON.stringify({ repo: "library-app", branch: "feature/loan", uncommitted: [], ahead: null, base: null, truncated: false, warnings: [{ kind: "repo_unreadable", message: "fatal: bad ref" }] }), { status: 200 });
+    await show();
+    openMenu("feature/loan");
+    menuItem("Review code").click();
+    await flush();
+    expect($("#ws-col-changes").textContent).not.toContain("No changed files");
+    expect($("#ws-col-changes").textContent).toContain("Commits can't be compared");
+    expect($("#ws-col-changes").textContent).toContain("fatal: bad ref");
+  });
+});
+
+describe("review 3: an answer only counts while it still applies", () => {
+  it("R2: clicking the row again keeps the create form, and a failure shows in it", async () => {
+    const answer = later();
+    mount({ extra: { initProject: () => answer.promise } });
+    await show();
+    row("design/login").querySelector(".ws-name").click();
+    $("#ws-create-dir").value = "mine";
+    $("#ws-create-dir").dispatchEvent(new Event("input", { bubbles: true }));
+    byText(".ws-create button", "Create project").click();
+    await flush();
+    row("design/login").querySelector(".ws-name").click();
+    answer.done({ ok: false, message: "disk full" });
+    await flush();
+    expect($("#ws-create-dir").value).toBe("mine");
+    expect($(".ws-tray-error").textContent).toBe("disk full");
+    expect(byText(".ws-create button", "Create project").disabled).toBe(false);
+  });
+
+  it("R3: search hits take over the whole new row after a write", async () => {
+    await show();
+    await type("feature/loan");
+    daemon.lib.branches[1].changes = 99;
+    await view.resync();
+    await flush();
+    expect(row("feature/loan").textContent).toContain("99 files");
+  });
+
+  it("R5: a project that opens after Esc does not take the tab", async () => {
+    const answer = later();
+    const applied = [];
+    mount({ extra: { openProject: () => answer.promise } });
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    await flush();
+    view.hide();
+    answer.done({ ok: true, apply: async () => applied.push("tab") });
+    await flush();
+    expect(applied).toEqual([]);
+  });
+
+  it("R5: the latest click applies, once", async () => {
+    const applied = [];
+    mount({ extra: { openProject: async (dir) => ({ ok: true, apply: async () => applied.push(dir) }) } });
+    await show();
+    row("feature/loan").querySelector(".ws-name").click();
+    await flush();
+    expect(applied).toEqual([`${wt("feature/loan")}/design`]);
+  });
+
+  it("R6: the answer for the previous repository does not leave the newly selected one", async () => {
+    mount({ repos: [libraryApp(), cafe()] });
+    await show();
+    $("#ws-repo-library-app").click();
+    await flush();
+    const lists = hold("list_repos");
+    void view.resync();
+    await flush();
+    $("#ws-repo-cafe-website").click();
+    daemon.state.repos = daemon.state.repos.filter((r) => r.repo !== "library-app");
+    await lists.release();
+    await flush();
+    expect($("#ws-repo-cafe-website").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("S: a failed read of the previous repository says nothing about the newly selected one", async () => {
+    mount({ repos: [libraryApp(), cafe()] });
+    await show();
+    const list = daemon.handlers.list_repos;
+    let fail;
+    daemon.handlers.list_repos = async (input) => {
+      if (!input.fetch) return list(input);
+      await new Promise((r) => (fail = r));
+      return new Response(JSON.stringify({ code: "io_error", message: "boom" }), { status: 500 });
+    };
+    $("#ws-repo-library-app").click();
+    await flush();
+    $("#ws-refresh").click();
+    await flush();
+    $("#ws-repo-cafe-website").click();
+    await flush();
+    fail();
+    await flush();
+    expect($("#ws-notices").textContent).not.toContain("boom");
+  });
+
+  it("S: a clone that ends after its dialog was closed does not move the view", async () => {
+    await show();
+    $("#ws-clone").click();
+    const dialog = $("#ws-clone-dialog");
+    const url = dialog.querySelector("input");
+    url.value = "https://github.com/acme/cafe.git";
+    url.dispatchEvent(new Event("input", { bubbles: true }));
+    const clone = hold("clone_repo");
+    byText("#ws-clone-dialog button", "Clone").click();
+    await flush();
+    pressEscape(dialog);
+    await clone.release();
+    expect($("#ws-nav-recent").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("S: a branch created after its dialog was closed does not move or reopen the view", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("New branch from here…").click();
+    await flush();
+    const open = hold("open_branch");
+    await submit($("#ws-branch-dialog"), "Create branch", "design/late");
+    pressEscape($("#ws-branch-dialog"));
+    view.hide();
+    await open.release();
+    expect(view.isShown()).toBe(false);
+  });
+
+  it("S: a commit that ends in a reopened dialog does not write into it, and a failure still shows", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("Commit 12 files…").click();
+    await flush();
+    daemon.handlers.commit_branch = async () => new Response(JSON.stringify({ code: "io_error", message: "hook failed" }), { status: 500 });
+    const commit = hold("commit_branch");
+    await submit($("#ws-commit-dialog"), "Commit", "x");
+    pressEscape($("#ws-commit-dialog"));
+    await commit.release();
+    expect($("#ws-problem-dialog").open).toBe(true);
+    expect($("#ws-problem-dialog").textContent).toContain("hook failed");
+  });
+
+  it("S: a dialog asked for before Esc does not open afterwards", async () => {
+    await show();
+    openMenu("feature/loan");
+    const lists = hold("list_repos");
+    menuItem("Commit 12 files…").click();
+    await flush();
+    view.hide();
+    await lists.release();
+    expect($("#ws-commit-dialog").open).toBe(false);
+  });
+});
+
+describe("review 3: Add folder, fetch and many branches", () => {
+  it("R4: a folder inside a branch shows that branch", async () => {
+    await show();
+    await view.showFolder(`${wt("feature/loan")}/design`);
+    await flush();
+    expect($("#ws-repo-library-app").getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(row("feature/loan").querySelector(".ws-name"));
+    expect(opened).toEqual([]);
+  });
+
+  it("R4: a project that no list shows opens", async () => {
+    await show();
+    await view.showFolder("/home/me/elsewhere/design");
+    await flush();
+    expect(opened).toEqual(["/home/me/elsewhere/design"]);
+  });
+
+  it("R7: a running fetch does not hold up the other reads", async () => {
+    await show();
+    await openRepo();
+    const list = daemon.handlers.list_repos;
+    let release;
+    daemon.handlers.list_repos = async (input) => {
+      if (input.fetch) await new Promise((r) => (release = r));
+      return list(input);
+    };
+    $("#ws-refresh").click();
+    await flush();
+    const before = callsOf("list_repos").length;
+    $("#ws-nav-recent").click();
+    await flush();
+    expect(callsOf("list_repos").length).toBeGreaterThan(before);
+    $("#ws-repo-library-app").click();
+    await flush();
+    $("#ws-refresh").click();
+    await flush();
+    expect(callsOf("list_repos").filter((c) => c.fetch)).toHaveLength(1);
+    release();
+    await flush();
+  });
+
+  it("R8: the shared prefix is computed once per repository, not once per row", async () => {
+    for (let i = 0; i < 200; i++) daemon.lib.branches.push(branch(`lib-${i}-topic`));
+    await show();
+    await type("lib");
+    vi.mocked(sharedPrefix).mockClear();
+    await type("lib-1");
+    expect(vi.mocked(sharedPrefix).mock.calls.length).toBeLessThan(5);
   });
 });

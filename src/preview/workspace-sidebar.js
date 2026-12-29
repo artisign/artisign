@@ -46,7 +46,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
    * @param {{
    *   repos: any[], folders: { name: string, path: string, changed_at: string | null, projects: any[], unreadable: boolean }[],
    *   selected: { type: string, repo?: string, path?: string }, agents: import("./workspace-agents.js").AgentEntry[],
-   *   now: number, home: string, loading: boolean, fetching: string | null, failed: Set<string>, partly: Set<string>,
+   *   now: number, home: string, loading: boolean, fetching: Set<string>, failed: Set<string>, partly: Set<string>,
    *   missing: { repo: string, name: string, external: boolean }[],
    *   onRecent: () => void, onRepo: (id: string) => void, onFolder: (path: string) => void,
    * }} model
@@ -63,7 +63,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
           "repos",
           "Repositories",
           repos.map((r) => {
-            const busy = model.fetching === r.repo;
+            const busy = model.fetching.has(r.repo);
             const warn = model.partly.has(r.repo) ? "Partly unreadable" : model.failed.has(r.repo) ? "Last fetch failed" : null;
             return rowItem({
               id: isExternal(r) ? `ws-repo-ext-${slug(r.repo)}` : `ws-repo-${r.repo}`,

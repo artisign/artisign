@@ -25,10 +25,10 @@ const STATUS: Record<string, ChangedFile["status"]> = { A: "added", D: "deleted"
  * a deletion and an addition. A path deleted against `from` that exists as an untracked file is `modified`.
  */
 export async function changedFiles(env: Env, worktree: string, from: string): Promise<ChangedFile[]> {
-  const [tracked, untracked] = await Promise.all([
-    gitRaw(env, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", from, "--"], { cwd: worktree }),
-    gitRaw(env, ["ls-files", "--others", "--exclude-standard", "-z"], { cwd: worktree }),
-  ]);
+  // One after the other, untracked first: both read the index and nothing queues this behind a commit, so a file
+  // staged in between must end up in both lists, never in neither.
+  const untracked = await gitRaw(env, ["ls-files", "--others", "--exclude-standard", "-z"], { cwd: worktree });
+  const tracked = await gitRaw(env, ["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-status", "-z", from, "--"], { cwd: worktree });
   const files = new Map<string, ChangedFile>();
   const tokens = tracked.split("\0");
   for (let i = 0; i + 1 < tokens.length; i += 2) {
@@ -36,7 +36,10 @@ export async function changedFiles(env: Env, worktree: string, from: string): Pr
     files.set(path, { path, status: STATUS[tokens[i]!] ?? "modified" });
   }
   for (const path of untracked.split("\0").filter(Boolean)) {
-    files.set(path, { path, status: files.has(path) ? "modified" : "added", untracked: true });
+    const diffed = files.get(path)?.status;
+    // In both lists without being deleted: staged between the two reads, so the diff's answer stands.
+    if (diffed !== undefined && diffed !== "deleted") continue;
+    files.set(path, { path, status: diffed === "deleted" ? "modified" : "added", untracked: true });
   }
   return [...files.values()];
 }

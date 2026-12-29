@@ -3,7 +3,7 @@ import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Workspace } from "./index.js";
 import type { BranchCompareResult, DesignItem } from "./types.js";
-import { createRemote, git, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, type Remote, type WorkspaceFixture } from "./test-helpers.js";
+import { createRemote, fakeGit, git, LOCAL_REMOTES, newWorkspace, pushToRemote, refusal, setupWorkspaceFixture, WINDOWS, type Remote, type WorkspaceFixture } from "./test-helpers.js";
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -283,6 +283,20 @@ describe("use case changes against the default branch (ADR-017 §2, §3)", () =>
     expect(await refusal(compare("../../etc/passwd"))).toMatchObject({ reason: "file_not_changed" });
     expect(await refusal(compare(undefined, "nope"))).toMatchObject({ code: "not_found", reason: "worktree_not_found" });
   });
+
+  // A commit_branch runs `git add -A` while the comparison, which does not queue, is between its two reads.
+  for (const [name, match] of [
+    ["untracked listing", '*" ls-files --others "*'],
+    ["diff", '*" diff "*" --name-status "*'],
+  ] as const) {
+    it.skipIf(WINDOWS)(`keeps a new file as added when it is staged before the ${name} is read`, async () => {
+      await put("design/screens/search.html", "<p></p>\n");
+      const binary = await fakeGit(fx, "staging-git", match, "sleep 1; git add -A");
+      const racing = await newWorkspace({ ...LOCAL_REMOTES, gitBinary: binary });
+      const res = await racing.compareBranch({ repo: "library-app", branch });
+      expect(lines(res)).toEqual(["design screen search added"]);
+    });
+  }
 
   it("changes nothing in the worktree", async () => {
     await put("design/screens/catalog.html", "<p>new</p>\n");

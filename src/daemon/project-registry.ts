@@ -1,6 +1,6 @@
 import { resolve } from "node:path";
 import { realpathSync } from "node:fs";
-import { access } from "node:fs/promises";
+import { access, stat } from "node:fs/promises";
 import { pathIdentity } from "../store/paths.js";
 import { FsStore } from "../store/index.js";
 import { watchAndReindex, type WatchAndReindexHandle } from "../model/index.js";
@@ -22,6 +22,10 @@ export type ProjectHandle = {
 };
 
 const RECENT_PROJECTS_CAP = 10;
+/** How long `open()` waits for all the folder checks of a full recent list together. */
+const FOLDER_CHECK_TIMEOUT_MS = 1000;
+/** A check of a dead network drive never ends and keeps one of Node's four file system threads. */
+const MAX_FOLDER_CHECKS = 2;
 
 type OpenProject = {
   handle: ProjectHandle;
@@ -45,6 +49,8 @@ export class ProjectRegistry {
   // — concurrent opens racing an unserialized read-modify-write would
   // silently drop entries.
   private recentChain: Promise<void> = Promise.resolve();
+  // Folder checks still waiting for the file system, by path: never a second one for the same path.
+  private readonly folderChecks = new Map<string, Promise<boolean>>();
   private active: string | undefined;
   // Evictions start from a watcher callback, with nothing above them to
   // await the teardown. Holding them here makes "this project is gone" and
@@ -53,6 +59,9 @@ export class ProjectRegistry {
   private readonly evictions = new Set<Promise<void>>();
   /** Daemon-wide project lifecycle broadcaster (project-opened/-switched) — see http/sse.ts. */
   readonly lifecycle: LifecycleHub = createLifecycleHub();
+
+  /** `statFolder` replaces the file system check of recent folders; tests only. */
+  constructor(private readonly statFolder: (path: string) => Promise<unknown> = stat) {}
 
   /**
    * Opens `dir` as a project: validates `artisign.json`, builds/refreshes
@@ -172,10 +181,7 @@ export class ProjectRegistry {
     const next = this.recentChain.then(async () => {
       try {
         const config = await readGlobalConfig();
-        const recentProjects = [root, ...(config.recentProjects ?? []).filter((p) => p !== root)].slice(
-          0,
-          RECENT_PROJECTS_CAP,
-        );
+        const recentProjects = await this.capRecent([root, ...(config.recentProjects ?? []).filter((p) => p !== root)]);
         // An idempotent re-open of an already-open root recomputes the same
         // front-of-list result every time; skip the atomic write for it
         // rather than costing an I/O round trip on every repeated open().
@@ -201,6 +207,49 @@ export class ProjectRegistry {
     });
     this.recentChain = next;
     return next;
+  }
+
+  /**
+   * The first `RECENT_PROJECTS_CAP` of `roots` (the one just opened first). When they do not all fit, deleted folders
+   * give up their places before an existing one falls out; with room they stay, so one that comes back is listed again.
+   * Every `open()` waits for this, so a folder whose check does not answer in time counts as present.
+   */
+  private async capRecent(roots: string[]): Promise<string[]> {
+    if (roots.length <= RECENT_PROJECTS_CAP) return roots;
+    const deleted = new Set<string>();
+    // A check left from an earlier call still holds its place: its folder counts as present, and only the free
+    // places get a worker, so none runs through the queue without checking.
+    const queue = roots.slice(1).filter((path) => !this.folderChecks.has(path));
+    let expired = false;
+    const worker = async (): Promise<void> => {
+      for (let path = queue.shift(); path !== undefined && !expired; path = queue.shift()) {
+        if (await this.isDeleted(path)) deleted.add(path);
+      }
+    };
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      Promise.all(Array.from({ length: MAX_FOLDER_CHECKS - this.folderChecks.size }, worker)),
+      new Promise<void>((done) => (timer = setTimeout(done, FOLDER_CHECK_TIMEOUT_MS))),
+    ]);
+    expired = true;
+    clearTimeout(timer);
+    return roots.filter((path) => !deleted.has(path)).slice(0, RECENT_PROJECTS_CAP);
+  }
+
+  /**
+   * Only a path that is certainly not there; one that cannot be checked (no permission) counts as present.
+   */
+  private isDeleted(path: string): Promise<boolean> {
+    const running = this.folderChecks.get(path);
+    if (running) return running;
+    const check = this.statFolder(path)
+      .then(
+        () => false,
+        (err: NodeJS.ErrnoException) => err.code === "ENOENT" || err.code === "ENOTDIR",
+      )
+      .finally(() => this.folderChecks.delete(path));
+    this.folderChecks.set(path, check);
+    return check;
   }
 
   get(root: string): ProjectHandle | undefined {

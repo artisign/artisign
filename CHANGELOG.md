@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Agent presence across the daemon:** every MCP call (workspace tools included) updates a daemon-level, in-memory registry of who works where. `list_repos` returns it as `agents` (repository, branch, project of the latest successful call; `active` within 60 s), and an `agents` event on `/events` carries changes to the preview, at most once per second, without a project open. `list_repos` now counts as a read in activity events.
 - **Checkouts, agents and changes in the Open view:** checkouts outside the workspace are listed under Repositories (path, "Your checkout", no Open branch) and can be committed (project folders only) and pushed; avatars show which agents work in which repository, branch or folder, with an Agents section in the sidebar and a tray per branch; **Review changes** lists a branch's uncommitted and unpushed files and shows each file's diff (J/K to walk, Esc to go back); a branch with nothing to review shows no Commit or Push actions.
 
+### Bugfixes
+
+- **Deleted folders no longer push projects out of the recent list:** when a project is opened and the 10 recent places are full, folders that no longer exist give up theirs before the oldest existing project falls out. A folder that cannot be checked, or does not answer within a second, stays.
+
 ## [2.4.1] - 2026-12-05
 
 Fixes for the redesigned preview, and comments that take the colour of their last author.

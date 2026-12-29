@@ -2,6 +2,7 @@ import { access, lstat, mkdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { ToolError } from "../tools/types.js";
 import { GitFailure, runGit } from "./git-run.js";
+import { isReadCommand, withReadSlot } from "./limit.js";
 import { redactUserinfo } from "./redact.js";
 import type { WorkspaceRoot } from "./root.js";
 import type { WorkspaceCallContext, WorkspaceProject, WorkspaceTestSeam } from "./types.js";
@@ -36,7 +37,7 @@ type CallOptions = { cwd?: string; timeoutMs?: number; clone?: boolean; maxStdou
 
 function run(env: Env, args: string[], options: CallOptions): Promise<{ stdout: string; stderr: string; truncated: boolean }> {
   const seam = env.seam;
-  return runGit(args, {
+  const spawn = (): ReturnType<typeof runGit> => runGit(args, {
     cwd: options.cwd,
     binary: seam.gitBinary ?? "git",
     timeoutMs: options.timeoutMs ?? (options.clone ? (seam.cloneTimeoutMs ?? CLONE_TIMEOUT_MS) : (seam.timeoutMs ?? TIMEOUT_MS)),
@@ -44,6 +45,8 @@ function run(env: Env, args: string[], options: CallOptions): Promise<{ stdout: 
     maxStdoutBytes: options.maxStdoutBytes,
     okCodes: options.okCodes,
   });
+  // The time limit starts when git does, not while the call waits for a slot.
+  return isReadCommand(args) ? withReadSlot(spawn) : spawn();
 }
 
 /** Trimmed stdout; a failure becomes a `git_error` ToolError. */
@@ -212,7 +215,7 @@ export async function assertOriginSupported(env: Env, repo: Repo): Promise<void>
   }
 }
 
-export type Worktree = { path: string; branch: string | null };
+export type Worktree = { path: string; branch: string | null; /** git is still filling this worktree. */ initializing: boolean };
 
 /** The branch-to-folder mapping, read from git and never from folder names; the bare entry is left out. */
 export async function listWorktrees(env: Env, bare: string): Promise<Worktree[]> {
@@ -223,7 +226,8 @@ export async function listWorktrees(env: Env, bare: string): Promise<Worktree[]>
     const path = lines.find((l) => l.startsWith("worktree "))?.slice("worktree ".length);
     if (path === undefined || lines.includes("bare")) continue;
     const ref = lines.find((l) => l.startsWith("branch "))?.slice("branch ".length);
-    result.push({ path: resolve(path), branch: ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null });
+    const initializing = lines.includes("locked initializing");
+    result.push({ path: resolve(path), branch: ref?.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null, initializing });
   }
   return result;
 }
@@ -263,14 +267,20 @@ export async function ensureDir(path: string): Promise<void> {
   await mkdir(path, { recursive: true });
 }
 
-/** Artisign projects of a worktree: the folders of every non-ignored `artisign.json`. */
-export async function discoverProjects(env: Env, worktree: string, ctx?: WorkspaceCallContext): Promise<WorkspaceProject[]> {
-  const out = await gitRaw(env, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ":(glob)**/artisign.json"], { cwd: worktree });
-  const dirs = [...new Set(out.split("\0").filter(Boolean).map((file) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".")))].sort();
+/** The real roots of the open projects. Reads every known project's `artisign.json`, so once per call. */
+export async function openProjectRoots(ctx?: WorkspaceCallContext): Promise<Set<string>> {
   const open = new Set<string>();
   for (const project of (await ctx?.listProjects?.().catch(() => [])) ?? []) {
     if (project.open) open.add(await realOrSelf(project.root));
   }
+  return open;
+}
+
+/** Artisign projects of a worktree: the folders of every non-ignored `artisign.json`. */
+export async function discoverProjects(env: Env, worktree: string, ctx?: WorkspaceCallContext, openRoots?: Set<string>): Promise<WorkspaceProject[]> {
+  const out = await gitRaw(env, ["ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ":(glob)**/artisign.json"], { cwd: worktree });
+  const dirs = [...new Set(out.split("\0").filter(Boolean).map((file) => (file.includes("/") ? file.slice(0, file.lastIndexOf("/")) : ".")))].sort();
+  const open = openRoots ?? (await openProjectRoots(ctx));
   const projects: WorkspaceProject[] = [];
   for (const dir of dirs) {
     const path = dir === "." ? worktree : join(worktree, dir);

@@ -1,0 +1,131 @@
+/**
+ * What `list_repos` reads of one repository, with a fixed number of git calls (ADR-017 §5): the worktrees, one
+ * `for-each-ref`, one `log` of the commits not on the default branch (`ahead` is computed from it in memory) and
+ * the origin URL; `status` once per worktree. Independent of the response shape.
+ */
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+import { defaultBranch, exists, git, gitRaw, listWorktrees, redactedUrl, type Env, type Repo } from "./core.js";
+
+const LOCAL = "refs/heads/";
+const REMOTE = "refs/remotes/origin/";
+
+export type Counts = { ahead: number; behind: number | null };
+
+export type RepoSnapshot = {
+  /** Worktrees with a branch whose folder exists; one git is still creating is left out. */
+  worktrees: { branch: string; path: string }[];
+  /** Branch name to tip commit: `refs/heads` and `refs/remotes/origin`. */
+  locals: Map<string, string>;
+  remotes: Map<string, string>;
+  defaultBranch: string | null;
+  url: string | null;
+  /** The mtime of `FETCH_HEAD`, `null` if the repository was never fetched. */
+  lastFetchedAt: string | null;
+  /** `ahead` and `behind` of a local branch against what origin has. */
+  counts: (branch: string) => Promise<Counts>;
+};
+
+async function lastFetchedAt(gitDir: string): Promise<string | null> {
+  const info = await stat(join(gitDir, "FETCH_HEAD")).catch(() => null);
+  return info ? info.mtime.toISOString() : null;
+}
+
+async function readRefs(env: Env, bare: string): Promise<{ locals: Map<string, string>; remotes: Map<string, string>; head: string | null }> {
+  const out = await git(env, ["for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", "refs/heads", "refs/remotes/origin"], { cwd: bare });
+  const locals = new Map<string, string>();
+  const remotes = new Map<string, string>();
+  let head: string | null = null;
+  for (const line of out.split("\n")) {
+    const [ref = "", commit = "", symref = ""] = line.split("\0");
+    if (ref === `${REMOTE}HEAD`) head = symref.startsWith(REMOTE) ? symref.slice(REMOTE.length) : null;
+    else if (ref.startsWith(LOCAL)) locals.set(ref.slice(LOCAL.length), commit);
+    else if (ref.startsWith(REMOTE)) remotes.set(ref.slice(REMOTE.length), commit);
+  }
+  return { locals, remotes, head };
+}
+
+/** The commits not on the default branch, each with its parents. */
+async function readGraph(env: Env, bare: string, fallback: string): Promise<Map<string, string[]>> {
+  const out = await git(env, ["log", "--no-show-signature", "--format=%H %P", "--branches", "--remotes=origin", "--not", `${REMOTE}${fallback}`, "--"], { cwd: bare });
+  const graph = new Map<string, string[]>();
+  for (const line of out.split("\n").filter(Boolean)) {
+    const [commit = "", ...parents] = line.split(" ").filter(Boolean);
+    graph.set(commit, parents);
+  }
+  return graph;
+}
+
+/** The commits of `graph` reachable from `tips`, not walking into `stop`. A commit outside the graph is on the default branch. */
+function reachable(graph: Map<string, string[]>, tips: Iterable<string>, stop: Set<string> = new Set()): Set<string> {
+  const seen = new Set<string>();
+  const next = [...tips];
+  while (next.length > 0) {
+    const commit = next.pop()!;
+    const parents = graph.get(commit);
+    if (parents === undefined || seen.has(commit) || stop.has(commit)) continue;
+    seen.add(commit);
+    next.push(...parents);
+  }
+  return seen;
+}
+
+export async function readRepo(env: Env, repo: Repo): Promise<RepoSnapshot> {
+  const [listed, refs, url, fetchedAt] = await Promise.all([
+    listWorktrees(env, repo.bare),
+    readRefs(env, repo.bare),
+    redactedUrl(env, repo.bare),
+    lastFetchedAt(repo.gitDir),
+  ]);
+  const { locals, remotes } = refs;
+  // for-each-ref skips a dangling origin/HEAD; git still names the default branch then.
+  const head = refs.head ?? (await defaultBranch(env, repo.bare));
+
+  const worktrees: RepoSnapshot["worktrees"] = [];
+  for (const wt of listed) {
+    if (wt.branch !== null && !wt.initializing && (await exists(wt.path))) worktrees.push({ branch: wt.branch, path: wt.path });
+  }
+
+  // Read once, on the first count; without the default branch on origin every branch is counted by git.
+  let offOrigin: Promise<{ graph: Map<string, string[]>; onOrigin: Set<string> } | null> | undefined;
+  const readOffOrigin = async (): Promise<{ graph: Map<string, string[]>; onOrigin: Set<string> } | null> => {
+    if (head === null || !remotes.has(head)) return null;
+    const graph = await readGraph(env, repo.bare, head);
+    return { graph, onOrigin: reachable(graph, remotes.values()) };
+  };
+
+  const count = async (branch: string): Promise<Counts> => {
+    const local = locals.get(branch);
+    const remote = remotes.get(branch);
+    const computed = local === undefined ? null : await (offOrigin ??= readOffOrigin());
+    const ahead = computed
+      ? reachable(computed.graph, [local!], computed.onOrigin).size
+      : Number(await git(env, ["rev-list", "--count", `${LOCAL}${branch}`, "--not", "--remotes=origin"], { cwd: repo.bare }));
+    if (remote === undefined) return { ahead, behind: null };
+    const behind = local === remote ? 0 : Number(await git(env, ["rev-list", "--count", `${LOCAL}${branch}..${REMOTE}${branch}`], { cwd: repo.bare }));
+    return { ahead, behind };
+  };
+  const counted = new Map<string, Promise<Counts>>();
+  const counts = (branch: string): Promise<Counts> => {
+    let result = counted.get(branch);
+    if (!result) counted.set(branch, (result = count(branch)));
+    return result;
+  };
+
+  return { worktrees, locals, remotes, defaultBranch: head, url, lastFetchedAt: fetchedAt, counts };
+}
+
+/** The number of files `git status` reports for a worktree; every file of a new folder counts. */
+export async function countChanges(env: Env, worktree: string): Promise<number> {
+  const out = await gitRaw(env, ["status", "--porcelain", "-z", "--untracked-files=all"], { cwd: worktree });
+  const fields = out.split("\0");
+  let changes = 0;
+  for (let i = 0; i < fields.length; i++) {
+    const field = fields[i]!;
+    if (field === "") continue;
+    changes++;
+    // A rename or copy is followed by its old path as a field of its own.
+    if (/^(?:[RC].|.[RC]) /.test(field)) i++;
+  }
+  return changes;
+}

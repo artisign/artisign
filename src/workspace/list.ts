@@ -1,18 +1,12 @@
-import { readdir, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir } from "node:fs/promises";
 import { ToolError } from "../tools/types.js";
 import { redactUserinfo } from "./redact.js";
 import {
   assertOriginSupported,
-  defaultBranch,
   discoverProjects,
   externalRepo,
-  exists,
   fetchRemote,
-  git,
-  gitProbe,
-  listWorktrees,
-  redactedUrl,
+  openProjectRoots,
   resolveRepo,
   serialise,
   toToolError,
@@ -20,57 +14,36 @@ import {
   type Env,
   type Repo,
 } from "./core.js";
+import { settleAll } from "./limit.js";
 import { detectExternals, externalName } from "./locate.js";
+import { countChanges, readRepo } from "./reader.js";
 import type { BranchEntry, ListReposResult, RepoEntry, WorkspaceCallContext, WorkspaceWarning, WorktreeSummary } from "./types.js";
 
-const REPO_REFS = ["refs/heads", "refs/remotes/origin"];
-
-/** `ahead` and `behind` of a local branch against what origin has. */
-async function counts(env: Env, bare: string, branch: string): Promise<{ ahead: number; behind: number | null }> {
-  const ahead = Number(await git(env, ["rev-list", "--count", `refs/heads/${branch}`, "--not", "--remotes=origin"], { cwd: bare }));
-  const remote = await gitProbe(env, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`], { cwd: bare });
-  const behind = remote === null ? null : Number(await git(env, ["rev-list", "--count", `refs/heads/${branch}..refs/remotes/origin/${branch}`], { cwd: bare }));
-  return { ahead, behind };
-}
-
-/** When the repository was last fetched: the mtime of `.bare/FETCH_HEAD`, null if it never was. */
-async function lastFetchedAt(gitDir: string): Promise<string | null> {
-  const info = await stat(join(gitDir, "FETCH_HEAD")).catch(() => null);
-  return info ? info.mtime.toISOString() : null;
-}
-
-async function entryFor(env: Env, repo: Repo, detailed: boolean, ctx?: WorkspaceCallContext): Promise<RepoEntry> {
-  const worktrees: WorktreeSummary[] = [];
-  const paths = new Map<string, string>();
-  for (const wt of await listWorktrees(env, repo.bare)) {
-    if (wt.branch === null || !(await exists(wt.path))) continue;
-    paths.set(wt.branch, wt.path);
-    const { ahead, behind } = await counts(env, repo.bare, wt.branch);
-    const changes = (await git(env, ["status", "--porcelain"], { cwd: wt.path })).split("\n").filter(Boolean).length;
-    worktrees.push({
-      branch: wt.branch,
-      path: wt.path,
-      dirty: changes > 0,
-      changes,
-      ahead,
-      behind,
-      ...(detailed ? { projects: await discoverProjects(env, wt.path, ctx) } : {}),
-    });
-  }
+/** One repository's entry; with `detail` (the single-repository form) it carries projects and every branch. */
+async function entryFor(env: Env, repo: Repo, detail?: { ctx?: WorkspaceCallContext; openRoots: Set<string> }): Promise<RepoEntry> {
+  const snapshot = await readRepo(env, repo);
+  const worktrees = await settleAll(
+    snapshot.worktrees.map(async ({ branch, path }): Promise<WorktreeSummary> => {
+      const reads = [snapshot.counts(branch), countChanges(env, path), detail ? discoverProjects(env, path, detail.ctx, detail.openRoots) : Promise.resolve(undefined)] as const;
+      // Every read has to settle before a failure ends the call (no git process outlives the repository queue).
+      await Promise.allSettled(reads);
+      const [{ ahead, behind }, changes, projects] = await Promise.all(reads);
+      return { branch, path, dirty: changes > 0, changes, ahead, behind, ...(projects ? { projects } : {}) };
+    }),
+  );
   worktrees.sort((a, b) => a.branch.localeCompare(b.branch));
-  const entry: RepoEntry = { repo: repo.name, kind: repo.external ? "external" : "workspace", ...(repo.external ? { name: externalName(repo.name) } : {}), url: await redactedUrl(env, repo.bare), default_branch: await defaultBranch(env, repo.bare), worktrees, last_fetched_at: await lastFetchedAt(repo.gitDir) };
-  if (!detailed) return entry;
+  const entry: RepoEntry = { repo: repo.name, kind: repo.external ? "external" : "workspace", ...(repo.external ? { name: externalName(repo.name) } : {}), url: snapshot.url, default_branch: snapshot.defaultBranch, worktrees, last_fetched_at: snapshot.lastFetchedAt };
+  if (!detail) return entry;
 
-  const names = (await git(env, ["for-each-ref", "--format=%(refname)", ...REPO_REFS], { cwd: repo.bare })).split("\n").filter(Boolean);
-  const locals = new Set(names.filter((n) => n.startsWith("refs/heads/")).map((n) => n.slice("refs/heads/".length)));
-  const remotes = new Set(names.filter((n) => n.startsWith("refs/remotes/origin/")).map((n) => n.slice("refs/remotes/origin/".length)).filter((n) => n !== "HEAD"));
-  const branches: BranchEntry[] = [];
-  for (const branch of [...new Set([...locals, ...remotes])].sort()) {
-    const local = locals.has(branch);
-    const count = local ? await counts(env, repo.bare, branch) : { ahead: null, behind: null };
-    branches.push({ branch, local, remote: remotes.has(branch), ahead: count.ahead, behind: count.behind, worktree: paths.get(branch) ?? null });
-  }
-  entry.branches = branches;
+  const { locals, remotes } = snapshot;
+  const paths = new Map(worktrees.map((w) => [w.branch, w.path]));
+  entry.branches = await settleAll(
+    [...new Set([...locals.keys(), ...remotes.keys()])].sort().map(async (branch): Promise<BranchEntry> => {
+      const local = locals.has(branch);
+      const count = local ? await snapshot.counts(branch) : { ahead: null, behind: null };
+      return { branch, local, remote: remotes.has(branch), ahead: count.ahead, behind: count.behind, worktree: paths.get(branch) ?? null };
+    }),
+  );
   return entry;
 }
 
@@ -92,28 +65,39 @@ export async function listRepos(env: Env, input: { repo?: string; fetch?: boolea
           warnings.push({ kind: "fetch_failed", message: failure.message });
         }
       }
-      return entryFor(env, repo, true, ctx);
+      return entryFor(env, repo, { ctx, openRoots: await openProjectRoots(ctx) });
     });
     return { workspace_root: env.root.path, repos: [entry], agents: ctx?.listAgents?.() ?? [], warnings };
   }
 
-  const names = (await readdir(root).catch(() => [])).sort();
-  const repos: RepoEntry[] = [];
-  for (const name of names) {
-    const repo = await resolveRepo(env, name).catch(() => null);
-    if (repo) repos.push(await serialise(repo.key, () => entryFor(env, repo, false, ctx)));
-  }
   const unreadable = (repo: string, err: unknown): void => {
     const failure = toToolError(err);
     warnings.push({ kind: "external_unreadable", repo: redactUserinfo(repo), message: redactUserinfo(failure instanceof Error ? failure.message : String(failure)) });
   };
-  for (const external of await detectExternals(env, ctx, unreadable)) {
-    try {
-      const repo = await externalRepo(env, external.id);
-      repos.push(await serialise(repo.key, () => entryFor(env, repo, false, ctx)));
-    } catch (err) {
-      unreadable(external.id, err);
-    }
-  }
+  const workspaceEntries = async (): Promise<(RepoEntry | null)[]> => {
+    const names = (await readdir(root).catch(() => [])).sort();
+    return settleAll(
+      names.map(async (name) => {
+        const repo = await resolveRepo(env, name).catch(() => null);
+        return repo ? serialise(repo.key, () => entryFor(env, repo)) : null;
+      }),
+    );
+  };
+  const externalEntries = async (): Promise<(RepoEntry | null)[]> => {
+    const externals = await detectExternals(env, ctx, unreadable);
+    return settleAll(
+      externals.map(async (external) => {
+        try {
+          const repo = await externalRepo(env, external.id);
+          return await serialise(repo.key, () => entryFor(env, repo));
+        } catch (err) {
+          unreadable(external.id, err);
+          return null;
+        }
+      }),
+    );
+  };
+  const [workspace = [], external = []] = await settleAll([workspaceEntries(), externalEntries()]);
+  const repos = [...workspace, ...external].filter((entry) => entry !== null);
   return { workspace_root: env.root.path, repos, agents: ctx?.listAgents?.() ?? [], warnings };
 }

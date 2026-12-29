@@ -116,7 +116,9 @@
           <div id="sidebar-screens-resize" class="panel-resize" data-edge="right" role="separator" aria-orientation="vertical" aria-label="Resize Screens panel. Use left and right arrow keys; double-click to reset." tabindex="0"></div>
           <div class="float-card-head">
             <button type="button" id="sidebar-screens-grip" class="float-grip" aria-label="Screens card handle. Use arrow keys to move." data-tooltip="Drag to move"><span class="icon" aria-hidden="true">drag_indicator</span></button>
+            <h2 id="nav-card-title" hidden></h2>
             <div id="nav-tabs" class="seg-tabs" role="tablist" aria-label="Browse">
+              <button type="button" id="nav-tab-changed" class="seg-tab" role="tab" aria-selected="false" aria-controls="changed-panel" hidden>Changed<span id="nav-count-changed" class="seg-count"></span></button>
               <button type="button" id="nav-tab-screens" class="seg-tab" role="tab" aria-selected="true" aria-controls="nav-scroll">Screens<span id="nav-count-screens" class="seg-count">0</span></button>
               <button type="button" id="nav-tab-mockups" class="seg-tab" role="tab" aria-selected="false" aria-controls="nav-scroll">Mockups<span id="nav-count-mockups" class="seg-count">0</span></button>
             </div>
@@ -126,6 +128,8 @@
             </button>
           </div>
           <div id="sidebar-screens-body" class="float-card-body">
+            <!-- CHR-1526: an opened branch has a title in the head and its three tabs here (design `app-shell-worktree`). -->
+            <div id="nav-tabs-row" hidden></div>
             <div id="screen-filter">
               <div id="screen-filter-row">
                 <div id="screen-filter-input-wrap">
@@ -145,6 +149,8 @@
               <ul id="screen-list" role="tree" aria-label="Screens"></ul>
               <ul id="mockup-list" role="tree" aria-label="Mockups" hidden></ul>
             </div>
+            <div id="changed-panel" role="tabpanel" aria-labelledby="nav-tab-changed" hidden></div>
+            <div id="changed-foot" hidden></div>
           </div>
         </aside>
         <!-- CHR-1268: the side tool bar between the left card and the screen (design `tool-bar` + `tool-btn`). Icon-only: aria-label is the accessible name, tool-bar.js wires the tool tooltips (data-tooltip, shown by the shared tooltip, CHR-1285) and the roving focus. aria-disabled tools stay focusable; the tooltip says why. The grip drags the bar (position remembered), the chevron folds it. data-shortcut-id names the entry of the shortcut mapping (shortcuts.js); the key in the tooltip is filled in at boot. -->

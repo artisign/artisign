@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+//
+// CHR-1526 — the project view of an opened branch: which tabs the card has, which screen it starts with, the chip.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import html from "./index.html?raw";
+import { createOpenedBranchUi } from "./opened-branch-ui.js";
+import { fakeDaemon, libraryApp, ROOT } from "./workspace-fake.test-helper.js";
+
+const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
+const $ = (sel) => document.querySelector(sel);
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const at = (b) => `${ROOT}/library-app/${b.replace("/", "%2F")}/design`;
+const screen = (name, over = {}) => ({ project: "design", kind: "screen", name, status: "modified", changed_at: null, ...over });
+
+let tab, selected, opened, ui, daemon, repo;
+
+beforeEach(() => {
+  document.body.innerHTML = bodyHtml;
+  repo = libraryApp();
+  repo.branches[1].items = [screen("loan"), screen("fines", { status: "added" })];
+  daemon = fakeDaemon({ repos: [repo] });
+  vi.stubGlobal("fetch", daemon.fetchStub);
+  tab = "screens";
+  selected = null;
+  opened = [];
+  ui = createOpenedBranchUi({
+    titleEl: $("#nav-card-title"),
+    headEl: $("#sidebar-screens .float-card-head"),
+    tabsRowEl: $("#nav-tabs-row"),
+    tabsEl: $("#nav-tabs"),
+    changedTabEl: $("#nav-tab-changed"),
+    changedCountEl: $("#nav-count-changed"),
+    panelEl: $("#changed-panel"),
+    footEl: $("#changed-foot"),
+    app: {
+      tab: () => tab,
+      setTab: (next) => {
+        tab = next;
+        ui.render();
+      },
+      selected: () => selected,
+      screenCount: () => 14,
+      open: (row) => {
+        opened.push(row.name);
+        selected = `${row.kind}:${row.name}`;
+        ui.render();
+      },
+      review: vi.fn(),
+      commit: vi.fn(),
+      push: vi.fn(),
+    },
+  });
+});
+afterEach(() => {
+  ui.setProject(null);
+  vi.unstubAllGlobals();
+});
+
+async function show(dir, { boot = true } = {}) {
+  ui.setProject(dir);
+  if (boot) ui.booted();
+  await flush();
+}
+
+describe("opened branch in the project view", () => {
+  it("starts on the Changed tab with the first changed screen, under the title Changed since main", async () => {
+    await show(at("feature/loan"));
+    expect(tab).toBe("changed");
+    expect($("#nav-card-title").textContent).toBe("Changed since main");
+    expect($("#nav-tabs").parentElement.id).toBe("nav-tabs-row");
+    expect($("#nav-count-changed").textContent).toBe("2");
+    expect(opened).toEqual(["fines"]);
+    expect(ui.chipEl.textContent).toBe("New");
+  });
+
+  it("waits for the project's screens before it picks one", async () => {
+    await show(at("feature/loan"), { boot: false });
+    expect(opened).toEqual([]);
+    ui.booted();
+    expect(opened).toEqual(["fines"]);
+  });
+
+  it("moves nothing once the person chose something", async () => {
+    ui.setProject(at("feature/loan"));
+    ui.booted();
+    ui.humanPicked();
+    await flush();
+    expect(opened).toEqual([]);
+  });
+
+  it("has no Changed tab on the default branch and puts the tabs back in the head", async () => {
+    await show(at("feature/loan"));
+    await show(at("main"));
+    expect(tab).toBe("screens");
+    expect($("#nav-tab-changed").hidden).toBe(true);
+    expect($("#nav-card-title").hidden).toBe(true);
+    expect($("#nav-tabs").parentElement.classList.contains("float-card-head")).toBe(true);
+    expect($("#changed-foot").textContent).toContain("Other branches are compared with this one.");
+    expect(ui.chipEl.hidden).toBe(true);
+  });
+
+  it("shows nothing of a branch for a project outside the workspace", async () => {
+    await show("/home/me/notes/design");
+    expect($("#nav-tab-changed").hidden).toBe(true);
+    expect($("#changed-foot").hidden).toBe(true);
+    expect($("#changed-panel").hidden).toBe(true);
+  });
+});

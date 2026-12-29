@@ -1499,3 +1499,26 @@ describe("review 3: the search is read once (ADR-017 §6)", () => {
     expect(menuItem("Push…").disabled).toBe(true);
   });
 });
+
+describe("CHR-1526: entered from the opened branch", () => {
+  it("Review code from the project view goes back to the project with Esc", async () => {
+    let left = 0;
+    mount({ extra: { onReviewLeft: () => left++ } });
+    await view.reviewBranch("library-app", "feature/loan", { uncommitted: 12, ahead: 2 });
+    await flush();
+    expect(view.isShown()).toBe(true);
+    expect($("#ws-changes-back").getAttribute("aria-label")).toBe("Back to the project");
+    pressEscape();
+    expect(view.isShown()).toBe(false);
+    expect(left).toBe(1);
+  });
+
+  it("a branch chosen in the branch menu that shows no project yet opens as a click on its row does", async () => {
+    await view.openFromMenu("library-app", "design/login");
+    await flush();
+    expect($("#ws-create-dir")).not.toBeNull();
+    await view.openFromMenu("library-app", "fix/search");
+    await flush();
+    expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "fix/search" }]);
+  });
+});

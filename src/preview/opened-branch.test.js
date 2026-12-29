@@ -1,0 +1,180 @@
+// @vitest-environment jsdom
+//
+// CHR-1526 — the one place that reads about the branch of the open project: whose it is, what the branch list says about it
+// and what it changed against the default branch.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { createOpenedBranch } from "./opened-branch.js";
+import { fakeDaemon, libraryApp, branch, project, ROOT } from "./workspace-fake.test-helper.js";
+
+const wt = `${ROOT}/library-app/feature%2Floan`;
+const DIR = `${wt}/design`;
+
+let daemon, states, opened, shown;
+const last = () => states.at(-1);
+const flush = async () => {
+  for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0));
+};
+const names = () => daemon.calls.map((c) => (c.name === "get_branch_diff" ? (c.input.compare ? "compare" : "diff") : c.input.repo ? "repo" : "all"));
+
+function setup(over = {}) {
+  const repo = libraryApp();
+  Object.assign(repo.branches[1], over);
+  daemon = fakeDaemon({ repos: [repo] });
+  vi.stubGlobal("fetch", daemon.fetchStub);
+  states = [];
+  shown = true;
+  opened = createOpenedBranch({ onState: (s) => states.push(s), visible: () => shown });
+  return repo.branches[1];
+}
+
+const screen = (name, over = {}) => ({ project: "design", kind: "screen", name, status: "modified", changed_at: null, ...over });
+
+beforeEach(() => setup());
+afterEach(() => {
+  opened.setProject(null);
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("opened branch", () => {
+  it("finds the branch and its folder from the project's root, then compares it", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    expect(last().owner).toMatchObject({ repo: "library-app", branch: "feature/loan", dir: "design" });
+    expect(last().compare.status).toBe("ready");
+    expect(names()).toEqual(["all", "compare"]);
+  });
+
+  it("has no branch for a project outside the workspace", async () => {
+    await opened.setProject("/home/me/notes/design");
+    await flush();
+    expect(last().owner).toBeNull();
+    expect(names()).toEqual(["all"]);
+  });
+
+  it("drops the answers of a project that is no longer open", async () => {
+    let release;
+    const held = daemon.handlers.get_branch_diff;
+    daemon.handlers.get_branch_diff = (input) => (input.branch === "feature/loan" ? new Promise((r) => (release = () => r(held(input)))) : held(input));
+    void opened.setProject(DIR);
+    await flush();
+    void opened.setProject(`${ROOT}/library-app/design%2Flogin/design`);
+    release();
+    await flush();
+    expect(last().owner.branch).toBe("design/login");
+    expect(states.filter((s) => s.owner?.branch === "design/login" && s.compare.data).every((s) => s.compare.data.head === "h1")).toBe(true);
+    expect(last().compare.status).toBe("ready");
+  });
+
+  it("compares nothing for the default branch", async () => {
+    await opened.setProject(`${ROOT}/library-app/main/design`);
+    await flush();
+    expect(last().owner.branch).toBe("main");
+    expect(names()).toEqual(["all"]);
+  });
+
+  it("asks which files are uncommitted only when that changes the order of the screens", async () => {
+    setup({ items: [screen("a"), screen("b")], uncommittedFiles: [{ path: "design/screens/b.html", status: "modified" }] });
+    await opened.setProject(DIR);
+    await flush();
+    expect(names()).toEqual(["all", "compare", "diff"]);
+    expect([...last().compare.uncommitted]).toEqual(["screen:b"]);
+  });
+
+  it("reads the comparison again after a change of the project's files, once for a burst, and the branch list only when the commits moved", async () => {
+    const b = setup();
+    await opened.setProject(DIR);
+    await flush();
+    daemon.calls.length = 0;
+    opened.changed();
+    opened.changed();
+    await new Promise((r) => setTimeout(r, 450));
+    await flush();
+    expect(names()).toEqual(["compare"]);
+    b.ahead = 3;
+    daemon.calls.length = 0;
+    opened.changed();
+    await new Promise((r) => setTimeout(r, 450));
+    await flush();
+    expect(names()).toEqual(["compare", "repo"]);
+  });
+
+  it("asks nothing while the tab is hidden and catches up when it is shown again", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    daemon.calls.length = 0;
+    shown = false;
+    opened.reload();
+    await flush();
+    expect(names()).toEqual([]);
+    shown = true;
+    document.dispatchEvent(new Event("visibilitychange"));
+    await flush();
+    expect(names()).toEqual(["repo", "compare"]);
+  });
+
+  it("never has more than one call in flight", async () => {
+    let running = 0;
+    let most = 0;
+    const stub = daemon.fetchStub;
+    vi.stubGlobal("fetch", async (...args) => {
+      most = Math.max(most, ++running);
+      const res = await stub(...args);
+      await new Promise((r) => setTimeout(r, 1));
+      running--;
+      return res;
+    });
+    void opened.setProject(DIR);
+    opened.reload();
+    void opened.refreshRows();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(most).toBe(1);
+  });
+
+  it("keeps the branch and says why when its repository cannot be read, also after one timeout", async () => {
+    await opened.setProject(DIR);
+    await flush();
+    daemon.lib.broken = "git timed out after 10 s\nmore";
+    await opened.refreshRows();
+    await flush();
+    expect(last().owner.branch).toBe("feature/loan");
+    expect(last().unreadable).toBe("git timed out after 10 s");
+    expect(last().rows.length).toBe(4);
+    delete daemon.lib.broken;
+    await opened.refreshRows();
+    expect(last().unreadable).toBeNull();
+  });
+
+  it("finds the branch from the warning when the repository cannot be read on the first look", async () => {
+    daemon.lib.broken = "git timed out after 10 s";
+    await opened.setProject(DIR);
+    await flush();
+    expect(last().owner).toMatchObject({ repo: "library-app", branch: "feature/loan", dir: "design" });
+    expect(last().unreadable).toBe("git timed out after 10 s");
+  });
+
+  it("says that the changes cannot be read, and fetches before it tries again when asked to", async () => {
+    daemon.fail.get_branch_diff = { status: 500, code: "git_error", message: "fatal: bad revision" };
+    await opened.setProject(DIR);
+    await flush();
+    expect(last().compare).toMatchObject({ status: "error", data: null, error: { message: "fatal: bad revision" } });
+    daemon.calls.length = 0;
+    await opened.retry({ fetch: true });
+    await flush();
+    expect(daemon.calls[0].input).toMatchObject({ repo: "library-app", fetch: true });
+    expect(last().compare.status).toBe("ready");
+  });
+
+  it("follows a checkout of the user that switched to another branch", async () => {
+    const repo = { repo: "/home/me/code/cafe", name: "cafe", kind: "external", url: null, default_branch: "main", branches: [branch("menu", { worktree: "/home/me/code/cafe", projects: [project("/home/me/code/cafe")] })] };
+    daemon.state.repos.push(repo);
+    await opened.setProject("/home/me/code/cafe/design");
+    await flush();
+    expect(last().owner.branch).toBe("menu");
+    repo.branches[0].branch = "opening-hours";
+    await opened.refreshRows();
+    await flush();
+    expect(last().owner.branch).toBe("opening-hours");
+    expect(last().compare.data.branch).toBe("opening-hours");
+  });
+});

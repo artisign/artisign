@@ -103,6 +103,7 @@
   --size-control-compact: 26px;
   --size-row-menu: 30px;
   --size-row-section: 32px;
+  --size-row-list: 36px; /* design `size.row-list` */
   --size-bar-sub: 36px;
   --size-panel-header: 40px;
   --size-bar-main: 44px;

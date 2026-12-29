@@ -296,7 +296,7 @@ describe("use case review-branch-changes", () => {
     expect($("#ws-file-list").getAttribute("aria-busy")).toBe("true");
     await flush();
     expect($("#ws-file-list").getAttribute("aria-busy")).toBe("false");
-    expect(callsOf("get_branch_diff")[0]).toEqual({ repo: "library-app", branch: "feature/loan-reminders" });
+    expect(callsOf("get_branch_diff")[0]).toEqual({ repo: "library-app", branch: "feature/loan-reminders", pushed: true });
   });
 
   it("lists Not committed and Committed, not on origin, with status letters, counts and renames", async () => {
@@ -318,7 +318,7 @@ describe("use case review-branch-changes", () => {
 
   it("opens the first file's diff with old and new line numbers and a +/\u2212 glyph in each changed line", async () => {
     await review();
-    expect(callsOf("get_branch_diff")[1]).toEqual({ repo: "library-app", branch: "feature/loan-reminders", path: "design/screens/loan-reminder.html" });
+    expect(callsOf("get_branch_diff")[1]).toEqual({ repo: "library-app", branch: "feature/loan-reminders", path: "design/screens/loan-reminder.html", pushed: true });
     expect($("#ws-diff-path").textContent).toBe("design/screens/loan-reminder.html");
     const lines = $$("#ws-diff-body .ws-diff-line");
     expect(lines.map((l) => l.dataset.type)).toEqual(["hunk", "context", "removed", "added", "added", "context"]);
@@ -353,7 +353,7 @@ describe("use case review-branch-changes", () => {
     await review();
     $('#ws-file-list [data-key="ahead:design/flows.json"]').click();
     await flush();
-    expect(callsOf("get_branch_diff").at(-1)).toEqual({ repo: "library-app", branch: "feature/loan-reminders", path: "design/flows.json" });
+    expect(callsOf("get_branch_diff").at(-1)).toEqual({ repo: "library-app", branch: "feature/loan-reminders", path: "design/flows.json", pushed: true });
     expect($("#ws-diff-path").closest("header").textContent).toContain("Committed, not on origin");
     expect($('#ws-file-list [data-key="ahead:design/flows.json"]').getAttribute("aria-selected")).toBe("true");
     expect($('#ws-file-list [data-key="uncommitted:design/flows.json"]').getAttribute("aria-selected")).toBe("false");
@@ -602,7 +602,7 @@ describe("use case review-branch-changes", () => {
     daemon.setDiffs({ [`${EXT}|design/menu-page`]: { uncommitted: [entry("design/screens/menu.html", { patch: "@@ -1 +1 @@\n-a\n+b\n" }), entry("src/menu.js", { patch: "@@ -1 +1 @@\n-a\n+b\n" })], ahead: [] } });
     await showView();
     await choose("design/menu-page", "Review code");
-    expect(callsOf("get_branch_diff")[0]).toEqual({ repo: EXT, branch: "design/menu-page" });
+    expect(callsOf("get_branch_diff")[0]).toEqual({ repo: EXT, branch: "design/menu-page", pushed: true });
     expect($("#ws-changes-branch").textContent).toBe("cafe-website \u203a design/menu-page");
     expect($$("#ws-file-list .ws-file-row").length).toBe(2);
   });

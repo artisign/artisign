@@ -7,7 +7,7 @@ import { h, icon, fill } from "./usecases-dom.js";
 import { captureFocus, handleListArrowKeys, setRovingTabindex } from "./menu-keys.js";
 import { callTool } from "./workspace-api.js";
 import { notice } from "./workspace-dialogs.js";
-import { SECTION_LABEL, SECTIONS, STATUS_LABEL, binaryNote, countsOf, diffProblem, flatRows, pathParts, parsePatch, rowKey, sectionCount, truncatedNote } from "./workspace-diff.js";
+import { SECTIONS, STATUS_LABEL, binaryNote, countsOf, countsUnknown, diffProblem, flatRows, pathParts, parsePatch, rowKey, sectionCount, sectionLabel, truncatedNote } from "./workspace-diff.js";
 import { countsEl, pathEl, statusChip } from "./workspace-file-dom.js";
 
 const LIST_CAP = 1000;
@@ -28,7 +28,7 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
   const branchEl = $("ws-changes-branch");
   const backBtn = $("ws-changes-back");
 
-  /** @type {{ repo: string, repoLabel: string, branch: string, changes: number, ahead: number } | null} */
+  /** @type {{ repo: string, repoLabel: string, branch: string, changes: number, ahead: number, gone?: boolean, defaultBranch?: string, toProject?: boolean } | null} */
   let ctx = null;
   /** @type {"loading" | "ready" | "error"} */ let status = "loading";
   /** @type {any} */ let result = null;
@@ -37,6 +37,10 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
   /** @type {{ key: string, state: "loading" | "ready" | "error", entry?: any, problem?: any } | null} */ let diff = null;
   /** @type {Map<string, any>} patch answers of this visit, by row key; cleared when the list reloads */
   let cache = new Map();
+  /** Whether the list was read with the pushed files; a patch is asked for the same way. */
+  let withPushed = true;
+  /** @type {string | null} why the pushed files are missing */ let pushedError = null;
+  /** @type {string | null} the file that changed back under the view */ let staleName = null;
   let listSeq = 0;
   let diffSeq = 0;
 
@@ -55,10 +59,22 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
       selected = null;
       diff = null;
     }
+    if (!afterStale) staleName = null;
     cache = new Map();
     render();
-    const res = await callTool("get_branch_diff", { repo: ctx.repo, branch: ctx.branch });
+    const input = { repo: ctx.repo, branch: ctx.branch };
+    let res = await callTool("get_branch_diff", { ...input, pushed: true });
     if (seq !== listSeq) return;
+    withPushed = true;
+    pushedError = null;
+    // git cannot tell what is pushed (ADR-017 §4): the plain list still has what is not committed, and says what it lacks.
+    if (!res.ok && res.error.code === "git_error") {
+      const reason = res.error.message.split("\n")[0];
+      res = await callTool("get_branch_diff", input);
+      if (seq !== listSeq) return;
+      withPushed = false;
+      pushedError = reason;
+    }
     if (!res.ok) {
       status = "error";
       problem = diffProblem(res.error, { branch: ctx.branch });
@@ -94,11 +110,12 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     }
     diff = { key, state: "loading" };
     renderDiff();
-    const res = await callTool("get_branch_diff", { repo: ctx.repo, branch: ctx.branch, path: row.entry.path });
+    const res = await callTool("get_branch_diff", { repo: ctx.repo, branch: ctx.branch, path: row.entry.path, ...(withPushed ? { pushed: true } : {}) });
     if (seq !== diffSeq) return;
     if (!res.ok) {
       if (res.error.reason === "file_not_changed" && !afterStale) {
         // The file changed under us: the list is out of date, so read it again (once; a second miss is an error, not a loop).
+        staleName = pathParts(row.entry).name;
         selected = null;
         await load({ keep: true, afterStale: true });
         return;
@@ -109,6 +126,7 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     }
     const entry = (res.data[row.section] ?? []).find((e) => e.path === row.entry.path) ?? (res.data[row.section] ?? [])[0];
     if (!entry && !afterStale) {
+      staleName = pathParts(row.entry).name;
       selected = null;
       await load({ keep: true, afterStale: true });
       return;
@@ -157,13 +175,12 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     const entries = result[name];
     if (!entries || entries.length === 0) return null;
     const id = `ws-files-${name}`;
-    const commits = name === "ahead" ? (ctx?.ahead ?? null) : null;
+    const commits = name === "ahead" ? (ctx?.ahead ?? null) : name === "pushed" ? (result.pushed_commits ?? null) : null;
     return h(
       "ul",
       { class: "ws-group", role: "group", "aria-labelledby": id },
-      h("li", { class: "ws-group-label ws-group-label--split", id, role: "presentation" }, SECTION_LABEL[name], h("span", { class: "ws-group-count" }, sectionCount(entries, commits))),
+      h("li", { class: "ws-group-label ws-group-label--split", id, role: "presentation" }, sectionLabel(name, ctx?.defaultBranch), h("span", { class: "ws-group-count" }, sectionCount(entries, commits))),
       entries.map((e) => fileRow(name, e)),
-      result.truncated && entries.length >= LIST_CAP ? h("li", { class: "ws-group-empty", role: "presentation" }, `Showing the first ${LIST_CAP.toLocaleString("en-US")} changed files.`) : null,
     );
   }
 
@@ -176,22 +193,27 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     if (status === "error") {
       fill(
         listEl,
-        h("div", { class: "ws-changes-state" }, notice("error", problem.title, problem.text), h("div", { class: "ws-actions" }, h("button", { type: "button", class: "dialog-btn", id: "ws-changes-retry", onClick: () => void load() }, "Try again"), h("button", { type: "button", class: "ws-ghost-btn", id: "ws-changes-error-back", onClick: () => onBack() }, "Back to branches"))),
+        h("div", { class: "ws-changes-state" }, notice("error", problem.title, problem.text), h("div", { class: "ws-actions" }, problem.state === "empty" ? null : h("button", { type: "button", class: "dialog-btn", id: "ws-changes-retry", onClick: () => void load() }, "Try again"), h("button", { type: "button", class: "ws-ghost-btn", id: "ws-changes-error-back", onClick: () => onBack() }, ctx?.toProject ? "Back to the project" : "Back to branches"))),
       );
       return;
     }
-    const unknown = result.ahead === null ? notice("warning", "Commits can't be compared", result.warnings?.[0]?.message.split("\n")[0] ?? "Commits that origin does not have are not listed.") : null;
+    const unknown =
+      result.ahead === null
+        ? notice("warning", "Commits can't be compared", result.warnings?.[0]?.message.split("\n")[0] ?? "Commits that origin does not have are not listed.")
+        : pushedError
+          ? notice("warning", "Pushed files can\u2019t be read", pushedError)
+          : null;
     if (rows().length === 0 && unknown) {
       fill(listEl, h("div", { class: "ws-changes-state" }, unknown));
       return;
     }
     if (rows().length === 0) {
-      fill(listEl, h("div", { class: "ws-changes-state" }, h("p", { class: "ws-changes-state-title" }, "No changed files"), h("p", { class: "ws-hint" }, `${ctx?.branch} has no uncommitted changes and no commits that origin does not have.`)));
+      fill(listEl, h("div", { class: "ws-changes-state" }, h("p", { class: "ws-changes-state-title" }, "No changed files"), h("p", { class: "ws-hint" }, `${ctx?.branch} has no uncommitted changes and no commits that origin or ${ctx?.defaultBranch ?? "main"} does not have.`)));
       return;
     }
     // The rebuild drops the focused row: when focus was in the list, it follows the selection (so J/K/Esc keep working from the keyboard).
     const hadFocus = document.activeElement instanceof Element && listEl.contains(document.activeElement);
-    fill(listEl, SECTIONS.map(section), unknown ? h("li", { role: "presentation" }, unknown) : null);
+    fill(listEl, SECTIONS.map(section), result.truncated ? h("p", { class: "ws-group-empty" }, `Showing the first ${LIST_CAP.toLocaleString("en-US")} changed files.`) : null, unknown ? h("li", { role: "presentation" }, unknown) : null);
     const optionRows = [...listEl.querySelectorAll('[role="option"]')];
     const active = optionRows.find((r) => r.getAttribute("aria-selected") === "true") ?? optionRows[0];
     setRovingTabindex(optionRows, active);
@@ -203,7 +225,7 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     fill(
       footEl,
       h("button", { type: "button", class: "dialog-btn", id: "ws-changes-commit", disabled: ctx.changes === 0, onClick: () => onCommit() }, "Commit changes\u2026"),
-      h("button", { type: "button", class: "dialog-btn", id: "ws-changes-push", disabled: ctx.ahead === 0, onClick: () => onPush() }, ctx.ahead > 0 ? `Push ${ctx.ahead} ${ctx.ahead === 1 ? "commit" : "commits"}\u2026` : "Push\u2026"),
+      h("button", { type: "button", class: "dialog-btn", id: "ws-changes-push", disabled: !ctx.gone && ctx.ahead === 0, onClick: () => onPush() }, ctx.gone ? "Push to origin again\u2026" : ctx.ahead > 0 ? `Push ${ctx.ahead} ${ctx.ahead === 1 ? "commit" : "commits"}\u2026` : "Push\u2026"),
     );
   }
 
@@ -235,12 +257,13 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
         h(
           "div",
           { class: "ws-diff-titles" },
-          h("span", { class: "ws-diff-section" }, icon(sectionName === "ahead" ? "cloud_upload" : "edit_note"), SECTION_LABEL[sectionName]),
+          h("span", { class: "ws-diff-section" }, icon({ uncommitted: "edit_note", ahead: "cloud_upload", pushed: "cloud_done" }[sectionName]), sectionLabel(sectionName, ctx?.defaultBranch)),
           h("h2", { class: "ws-diff-path ws-mono", id: "ws-diff-path" }, parts.dir ? h("span", { class: "ws-diff-dir" }, parts.dir) : null, parts.name),
           h("span", { class: "ws-diff-meta" }, statusChip(entry.status), STATUS_LABEL[entry.status], entry.old_path ? h("span", { class: "ws-mono ws-diff-from" }, ` from ${entry.old_path}`) : null, shown.binary === true ? " \u00b7 binary" : countsOf(shown).kind === "counts" ? countsEl(shown, "ws-diff-counts") : null),
         ),
         h("div", { class: "ws-diff-nav" }, nav("ws-prev-file", "Previous changed file", "Previous file (K)", "keyboard_arrow_up", at <= 0, -1), nav("ws-next-file", "Next changed file", "Next file (J)", "keyboard_arrow_down", at === keys.length - 1, 1)),
       ),
+      staleName ? h("p", { class: "ws-hint ws-diff-stale", role: "status" }, `${staleName} has no changes any more.`) : null,
       diffBody(row, shown),
     );
   }
@@ -252,6 +275,7 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     if (diff.state === "error") return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1" }, notice("error", diff.problem.title, diff.problem.text));
     if (entry.directory === true) return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1" }, stateBlock("folder", `${name} is a folder with its own git repository`, "artisign lists it but does not look inside."));
     if (shown.binary === true) return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1" }, stateBlock("image", `${name} is a binary file`, binaryNote(entry, sectionName, ctx.branch)));
+    if (!shown.patch && countsUnknown(shown)) return h("div", { class: "ws-diff-body is-state", id: "ws-diff-body", tabindex: "-1" }, stateBlock("difference", `The line changes of ${name} can\u2019t be read`, "git can\u2019t show them in this checkout, for example when parts of the repository were never downloaded."));
     const lines = parsePatch(shown.patch ?? "");
     const body = h("div", { class: "ws-diff-body", id: "ws-diff-body", role: "region", tabindex: "0", "aria-label": `Diff of ${entry.path}` });
     if (lines.length === 0) {
@@ -286,7 +310,9 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
   function render() {
     if (!ctx) return;
     branchEl.textContent = `${ctx.repoLabel} \u203a ${ctx.branch}`;
-    backBtn.setAttribute("aria-label", `Back to the branches of ${ctx.repoLabel}`);
+    const back = ctx.toProject ? "Back to the project" : `Back to the branches of ${ctx.repoLabel}`;
+    backBtn.setAttribute("aria-label", back);
+    backBtn.dataset.tooltip = ctx.toProject ? back : "Back to branches";
     listEl.setAttribute("aria-label", `Changed files of ${ctx.branch}`);
     renderList();
     renderFoot();
@@ -296,7 +322,7 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
   listEl.addEventListener("keydown", (evt) => handleListArrowKeys(evt, [...listEl.querySelectorAll('[role="option"]')], { wrap: false }));
 
   return {
-    /** @param {{ repo: string, repoLabel: string, branch: string, changes: number, ahead: number }} next */
+    /** @param {{ repo: string, repoLabel: string, branch: string, changes: number, ahead: number, gone?: boolean, defaultBranch?: string, toProject?: boolean }} next */
     open(next) {
       ctx = next;
       void load();
@@ -305,11 +331,13 @@ export function createChangesPanel({ colEl, diffEl, onBack, onCommit, onPush }) 
     reload() {
       return load({ keep: true });
     },
-    /** @param {{ changes: number, ahead: number }} counts */
+    /** @param {{ changes?: number, ahead?: number, gone?: boolean, repoLabel?: string, defaultBranch?: string }} counts */
     setCounts(counts) {
       if (!ctx) return;
+      const renamed = (counts.defaultBranch && counts.defaultBranch !== ctx.defaultBranch) || (counts.repoLabel && counts.repoLabel !== ctx.repoLabel);
       ctx = { ...ctx, ...counts };
-      renderFoot();
+      if (renamed) render();
+      else renderFoot();
     },
     close() {
       ctx = null;

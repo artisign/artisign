@@ -11,7 +11,7 @@ import { createWorkspaceDialogs, notice } from "./workspace-dialogs.js";
 import { baseOf, fetchRefused, folderUnreadable, isExternal, openBranchProblem, parentOf, repoName, shortenHome } from "./workspace-data.js";
 import { createWorkspaceAgents, inBranch, inFolder } from "./workspace-agents.js";
 import { createChangesPanel } from "./workspace-changes.js";
-import { displayName, groupOf, partitionRepo, projectNotes, sharedPrefix, timeAgo, timeLabel, RECENT_MS } from "./workspace-list.js";
+import { displayName, groupOf, partitionRepo, projectNotes, sharedPrefix, timeAgo, timeLabel, RECENT_MS, UNKNOWN_CHANGES } from "./workspace-list.js";
 import { createCodeField } from "./clipboard.js";
 import { rowEl, rowSignature, skeletonRow, trayEl, reconcile } from "./workspace-rows.js";
 import { createWorkspaceSidebar } from "./workspace-sidebar.js";
@@ -251,6 +251,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     if (selected.type === "repo") {
       const name = selected.repo;
       const res = await list({ recent: 1 });
+      // Closed in the meantime: nothing more is requested.
+      if (!shown) return { pending: false };
       if (res.ok) takeMeta(res.data);
       else failed(res.error);
       if (res.ok && meta.repos.some((r) => r.repo === name)) await readRepo(name);
@@ -740,7 +742,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const last = [...(tray.notes?.values() ?? [])].some((n) => n.last);
     [...node.querySelectorAll(".ws-tray-project")].forEach((button, i) => {
       const note = tray.notes?.get(tray.projects[i].dir);
-      button.querySelector(".ws-tray-note").textContent = note?.text ?? "";
+      button.querySelector(".ws-tray-note").textContent = note?.text ?? (tray.notes === null ? UNKNOWN_CHANGES : "");
       button.querySelector(".ws-tray-last").textContent = note?.last ? "Changed last" : "";
       button.classList.toggle("is-first", last ? !!note?.last : i === 0);
     });
@@ -797,7 +799,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
 
   /** What a branch's `projects[]` decides: open, choose or create. */
   function decide(key, projects, path, data) {
-    if (projects.length === 1) return void openAt(projects[0].project, key);
+    if (projects.length === 1) return openAt(projects[0].project, key);
     if (projects.length > 1) return openProjectsTray(key, projects, data);
     setTray({ key, kind: "create", path });
     focusTray();
@@ -863,9 +865,10 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     }
     const failure = res.data.warnings?.find((w) => w.kind === "fetch_failed");
     if (failure) fetchFailures.set(data.repo, failure.message);
-    await refresh();
+    // The answer says enough to open: the list is read afterwards, and only if the workspace stays.
     // Another row was clicked in the meantime: that one opens; this one only got its worktree.
-    if (latestOpen === key && shown) decide(key, res.data.projects ?? [], res.data.path, data);
+    if (latestOpen === key && shown) await decide(key, res.data.projects ?? [], res.data.path, data);
+    if (shown) await refresh();
   }
 
   async function fetchRepo(name) {

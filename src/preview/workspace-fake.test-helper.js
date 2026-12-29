@@ -90,7 +90,7 @@ export function fakeDaemon({ repos = [libraryApp()], folders = [], now = () => D
     get_branch_diff: (input) => {
       const b = find(input).branches.find((x) => x.branch === input.branch);
       if (input.compare !== "default") return json(200, { repo: input.repo, branch: input.branch, uncommitted: [], ahead: [], truncated: false, warnings: [] });
-      return json(200, { repo: input.repo, branch: input.branch, base: "abc", items: b.items ?? [], other_files: 0, truncated: false, warnings: [] });
+      return json(200, { repo: input.repo, branch: input.branch, base: "abc", items: b.items ?? [], other_files: 0, truncated: false, warnings: [], ...b.diff });
     },
     clone_repo: (input) => {
       const name = input.name ?? input.url.split("/").pop().replace(/\.git$/, "");

@@ -160,29 +160,29 @@ export function presenceText(agents) {
   return rest > 0 ? `${lead}, ${rest} more ${rest === 1 ? "is" : "are"} here` : lead;
 }
 
+export const UNKNOWN_CHANGES = "Changed files unknown";
 const STATUS_WORDS = { added: "new", modified: "edited", deleted: "removed" };
 
 /**
  * What changed in each project of a branch, from `get_branch_diff {compare: "default"}`, and which one changed last. Unknown
- * is not empty: a cut or incomplete answer says nothing, a project with an item of unknown time gets no note, and then none
- * is named as changed last.
- * @param {{ base: string | null, truncated: boolean, items: { project: string, kind: string, name: string, status: string, changed_at: string | null }[] }} diff
+ * is not empty: a cut answer or one without a base says nothing about any project, and "Nothing changed" needs a complete one
+ * (other files belong to no project). Without the time of every change no project is named as changed last.
+ * @param {{ base: string | null, truncated: boolean, other_files: number, items: { project: string, kind: string, name: string, status: string, changed_at: string | null }[] }} diff
  * @param {{ dir: string }[]} projects
- * @returns {Map<string, { text: string, last: boolean }> | null}
+ * @returns {Map<string, { text: string, last: boolean }>}
  */
 export function projectNotes(diff, projects) {
-  if (diff.base === null || diff.truncated) return null;
   const notes = new Map();
+  const cut = diff.base === null || diff.truncated;
   let newest = null;
-  let complete = true;
+  let timed = true;
   for (const { dir } of projects) {
-    const items = diff.items.filter((i) => i.project === dir);
-    if (items.length === 0) continue;
-    if (items.some((i) => i.changed_at === null)) {
-      complete = false;
+    const items = cut ? [] : diff.items.filter((i) => i.project === dir);
+    if (items.length === 0) {
+      notes.set(dir, { text: cut || diff.other_files > 0 ? UNKNOWN_CHANGES : "Nothing changed", last: false });
       continue;
     }
-    items.sort((a, b) => b.changed_at.localeCompare(a.changed_at) || a.name.localeCompare(b.name));
+    items.sort((a, b) => (b.changed_at ?? "").localeCompare(a.changed_at ?? "") || a.name.localeCompare(b.name));
     let text = `${items[0].name} ${STATUS_WORDS[items[0].status]}`;
     if (items.length > 1) {
       const screens = items.filter((i) => i.kind === "screen");
@@ -192,8 +192,9 @@ export function projectNotes(diff, projects) {
       text = [cell.screens, cell.more].filter(Boolean).join(", ");
     }
     notes.set(dir, { text, last: false });
-    if (!newest || items[0].changed_at > newest.at) newest = { dir, at: items[0].changed_at };
+    if (items.some((i) => i.changed_at === null)) timed = false;
+    else if (!newest || items[0].changed_at > newest.at) newest = { dir, at: items[0].changed_at };
   }
-  if (newest && complete) notes.get(newest.dir).last = true;
+  if (newest && timed) notes.get(newest.dir).last = true;
   return notes;
 }

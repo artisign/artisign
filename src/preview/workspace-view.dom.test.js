@@ -839,23 +839,31 @@ describe("review: the tray of several projects", () => {
     expect(callsOf("get_branch_diff")).toEqual([{ repo: "library-app", branch: "feature/loan", compare: "default" }]);
     expect(texts[0]).toBe("designloan edited");
     expect(texts[1]).toBe("sitehome, about, 1 more screen, 1 componentChanged last");
-    expect(texts[2]).toBe("kiosk");
+    expect(texts[2]).toBe("kioskNothing changed");
   });
 
-  it("17: with an unknown time there is no note for that project and no Changed last", async () => {
+  it("17: with an unknown time the change is named, but no project as changed last", async () => {
     setup([item("design", "loan", "modified", 60_000), item("site", "home", "added", null)]);
-    const texts = await open();
-    expect(texts).toEqual(["designloan edited", "site", "kiosk"]);
+    expect(await open()).toEqual(["designloan edited", "sitehome new", "kioskNothing changed"]);
   });
 
-  it("17: a failed call leaves the projects without notes, and they still open", async () => {
+  it("17: a failed call says the changes are unknown, and the projects still open", async () => {
     setup([item("design", "loan", "modified", 60_000)]);
     daemon.fail.get_branch_diff = { status: 500, code: "io_error", message: "boom" };
-    expect(await open()).toEqual(["design", "site", "kiosk"]);
-    expect($(".ws-tray").textContent).not.toContain("Nothing changed");
+    expect(await open()).toEqual(["designChanged files unknown", "siteChanged files unknown", "kioskChanged files unknown"]);
     $$(".ws-tray-project")[1].click();
     await flush();
     expect(opened).toEqual([`${wt("feature/loan")}/site`]);
+  });
+
+  it.each([
+    ["other files", { other_files: 2 }, ["designloan editedChanged last", "siteChanged files unknown", "kioskChanged files unknown"]],
+    ["a cut answer", { truncated: true }, ["designChanged files unknown", "siteChanged files unknown", "kioskChanged files unknown"]],
+    ["no base", { base: null }, ["designChanged files unknown", "siteChanged files unknown", "kioskChanged files unknown"]],
+  ])("17: never says Nothing changed with %s", async (_, over, expected) => {
+    setup([item("design", "loan", "modified", 60_000)]);
+    Object.assign(daemon.lib.branches[1], { diff: over });
+    expect(await open()).toEqual(expected);
   });
 
   it("17: says that it is reading, keeps the focus when the answer arrives, and drops it for a closed tray", async () => {
@@ -986,5 +994,47 @@ describe("review: the dialogs of a branch", () => {
     byText("#ws-push-dialog button", "New branch…").click();
     await flush();
     expect($("#ws-branch-dialog").open).toBe(true);
+  });
+});
+
+describe("review: one click on a branch without a folder", () => {
+  it("opens the project as soon as open_branch has answered, without waiting for the list", async () => {
+    await show();
+    const open = daemon.handlers.open_branch;
+    const list = daemon.handlers.list_repos;
+    daemon.handlers.open_branch = async (input) => {
+      const res = await open(input);
+      daemon.handlers.list_repos = () => new Promise(() => {});
+      const body = await res.json();
+      return new Response(JSON.stringify({ ...body, projects: [project(body.path)] }), { status: 200 });
+    };
+    const before = callsOf("list_repos").length;
+    row("fix/search").querySelector(".ws-name").click();
+    await flush();
+    daemon.handlers.list_repos = list;
+    expect(opened).toEqual([`${wt("fix/search")}/design`]);
+    expect(view.isShown()).toBe(false);
+    expect(callsOf("list_repos").length).toBe(before);
+  });
+});
+
+describe("review: nothing is requested once hidden", () => {
+  it("a repository read under way stops when the workspace closes", async () => {
+    await show();
+    await openRepo();
+    const list = daemon.handlers.list_repos;
+    let release;
+    daemon.handlers.list_repos = async (input) => {
+      await new Promise((r) => (release = r));
+      return list(input);
+    };
+    void view.resync();
+    await flush();
+    view.hide();
+    daemon.handlers.list_repos = list;
+    const before = callsOf("list_repos").length;
+    release();
+    await flush();
+    expect(callsOf("list_repos").length).toBe(before);
   });
 });

@@ -3,7 +3,8 @@
   "title": "Commit the changes of a branch",
   "group": "workspace",
   "tags": [
-    "chr-1409"
+    "chr-1409",
+    "chr-1514"
   ],
   "status": "ready",
   "personas": [
@@ -51,11 +52,12 @@
     {
       "id": "start-commit",
       "actor": "founder-fin",
-      "action": "Chooses Commit on feature/loan-reminders",
+      "action": "Chooses Commit… in the … menu of feature/loan-reminders",
       "target": {
-        "screen": "workspace-view",
-        "node": "btn-commit"
-      }
+        "screen": "workspace-view-row-menu",
+        "node": "menu-commit"
+      },
+      "note": "In an opened branch the same action sits below the changed screens (app-shell-worktree, btn-commit) and in the branch menu (branch-commit)."
     },
     {
       "id": "list-changes",
@@ -127,7 +129,8 @@
           "target": {
             "screen": "workspace-commit-dialog-nothing",
             "node": "commit-nothing"
-          }
+          },
+          "note": "Commit… is disabled when the workspace already knows there is nothing to commit. This covers a commit made by an agent just before the click."
         }
       ],
       "outcome": "The branch stays as it was."

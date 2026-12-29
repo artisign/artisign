@@ -1,0 +1,247 @@
+{
+  "id": "find-finished-branch",
+  "title": "Find a branch again after commit and push",
+  "group": "workspace",
+  "tags": [
+    "chr-1514"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-central-workspace"
+  ],
+  "trigger": {
+    "text": "The design work on the reading room booking is committed and pushed. Fin wants to look at it once more before it is merged.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "A finished branch is as easy to find as one with open changes.",
+  "outcome": "The branch is open and still shows the screens it changed, although nothing is left to commit or push.",
+  "state": [
+    {
+      "subject": "branch-room-booking",
+      "property": "uncommitted_changes",
+      "value": 0
+    },
+    {
+      "subject": "branch-room-booking",
+      "property": "ahead",
+      "value": 0
+    },
+    {
+      "subject": "branch-room-booking",
+      "property": "state",
+      "value": "open"
+    }
+  ],
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "Recently changed",
+      "example": {
+        "name": "lib-208-reading-room-booking-confirmation",
+        "ahead": 0,
+        "uncommitted_changes": 0,
+        "changed": {
+          "screens": [
+            "booking-confirmed",
+            "room-detail"
+          ],
+          "screen_count": 2
+        }
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "changed-item",
+      "target": "Changed list of the opened branch",
+      "example": {
+        "name": "booking-confirmed",
+        "kind": "screen",
+        "status": "added"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-workspace",
+      "actor": "founder-fin",
+      "action": "Clicks the project button in the top bar",
+      "target": {
+        "screen": "app-shell",
+        "node": "project-picker"
+      }
+    },
+    {
+      "id": "still-listed",
+      "actor": "system",
+      "action": "Lists the branch at the time of its last commit, with its changed screens and the state Pushed",
+      "target": {
+        "screen": "workspace-view",
+        "node": "row-room-booking"
+      }
+    },
+    {
+      "id": "open-finished",
+      "actor": "founder-fin",
+      "action": "Clicks the branch",
+      "target": {
+        "screen": "workspace-view",
+        "node": "row-room-booking"
+      }
+    },
+    {
+      "id": "changed-after-push",
+      "actor": "system",
+      "action": "Shows the screens that differ from main, which commit and push did not empty",
+      "target": {
+        "screen": "app-shell-worktree-pushed",
+        "node": "changed-list"
+      },
+      "data": [
+        {
+          "object": "changed-item",
+          "after": {
+            "name": "booking-confirmed",
+            "kind": "screen",
+            "status": "added"
+          }
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "already-merged",
+      "title": "The branch was merged into main with a merge commit in the meantime",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "system",
+          "property": "branch_commits_not_in_default_branch",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "files_changed_against_default_branch",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "not-in-recent",
+          "actor": "system",
+          "action": "Leaves the branch out of Recently changed, because nothing in it is its own any more and it has no time of a last change",
+          "target": {
+            "screen": "workspace-view",
+            "node": "recent-list"
+          },
+          "note": "The drawn list still shows the branch, as in the main flow."
+        },
+        {
+          "id": "go-to-repository",
+          "actor": "founder-fin",
+          "action": "Clicks the repository",
+          "target": {
+            "screen": "workspace-view",
+            "node": "repo-library-app"
+          }
+        },
+        {
+          "id": "expand-older",
+          "actor": "founder-fin",
+          "action": "Expands the older branches",
+          "target": {
+            "screen": "workspace-view-repo",
+            "node": "group-older-toggle"
+          }
+        },
+        {
+          "id": "listed-without-time",
+          "actor": "system",
+          "action": "Lists the branch under Older, after the branches with a time, with an empty time and without changed screens",
+          "target": {
+            "screen": "workspace-view-repo-older",
+            "node": "group-older"
+          },
+          "note": "A row with an empty time is not drawn."
+        },
+        {
+          "id": "open-merged",
+          "actor": "founder-fin",
+          "action": "Clicks the branch",
+          "target": {
+            "screen": "workspace-view-repo-older",
+            "node": "group-older"
+          }
+        },
+        {
+          "id": "same-as-main",
+          "actor": "system",
+          "action": "Says that the branch is the same as main and offers all screens",
+          "target": {
+            "screen": "app-shell-worktree-no-changes",
+            "node": "changed-empty"
+          },
+          "note": "Drawn with design/onboarding."
+        }
+      ],
+      "outcome": "The work is in main; there is nothing left to look at in this branch."
+    },
+    {
+      "id": "squash-merged",
+      "title": "The branch was squash-merged into main in the meantime",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "git-remote",
+          "property": "merged_branch_with",
+          "value": "squash"
+        }
+      ],
+      "steps": [
+        {
+          "id": "listed-as-before",
+          "actor": "system",
+          "action": "Still lists the branch at the time of its last commit, with its changed screens; git records no link to the squash commit, so it does not claim that the branch was merged",
+          "target": {
+            "screen": "workspace-view",
+            "node": "row-room-booking"
+          },
+          "note": "The state stays Pushed while the branch exists on origin; once it is deleted there, see deleted-on-origin."
+        }
+      ],
+      "rejoin": "open-finished",
+      "outcome": "The branch can be found and opened as before and moves down the list as it ages."
+    },
+    {
+      "id": "deleted-on-origin",
+      "title": "The branch was deleted on origin in the meantime",
+      "from": "open-workspace",
+      "when": [
+        {
+          "subject": "branch-room-booking",
+          "property": "gone",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "listed-as-gone",
+          "actor": "system",
+          "action": "Still lists the branch at the time of its last commit, with its changed screens and the state No longer on origin; does not claim that it was merged and names no commits to push",
+          "target": {
+            "screen": "workspace-view-repo-older",
+            "node": "branch-queue-position"
+          },
+          "note": "Drawn with lib-172-reservation-queue-position. The row menu still offers the push, as Push to origin again…; the opened branch says No longer on origin below its changed screens and offers the same push there and in the branch menu."
+        }
+      ],
+      "rejoin": "open-finished",
+      "outcome": "Fin sees that the branch is gone from origin and can still open the local copy with its changed screens."
+    }
+  ]
+}

@@ -1,8 +1,9 @@
 {
-  "notes": "Refresh running: `list_repos {repo, fetch:true}` in flight. Repo row `ws-repo-row#selected-fetching` (`aria-busy`, spinner), fetch bar text \"Fetching from origin… the list below is from the last fetch\" (`aria-live=polite`), refresh button disabled with a spinner, branch list dimmed but readable and still clickable (`aria-busy` on the column). The Folders group is unaffected. On success → `workspace-view` with the new counts and the new `last_fetched_at`; on a `fetch_failed` warning → `workspace-view-fetch-failed`. Fetch can take long (git timeout 600 s); no cancel exists in the API.",
+  "notes": "`list_repos {repo, fetch:true}` runs. The header line says so (`aria-live=polite`), the Fetch button is disabled with a spinner, the sidebar row is `selected-fetching` (`aria-busy`). The list from the last fetch stays readable and clickable. Success → `workspace-view-repo` with the new `last_fetched_at`; a `fetch_failed` warning → `workspace-view-fetch-failed`. A fetch can take long (git timeout 600 s); the API has no cancel.",
   "tags": [
     "chr-1410",
-    "workspace"
+    "workspace",
+    "chr-1514"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

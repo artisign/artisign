@@ -662,6 +662,12 @@
           "type": "string",
           "description": "git's message of the last failed fetch, empty after a successful one",
           "example": "Could not read from remote repository."
+        },
+        {
+          "name": "branch_count",
+          "type": "number",
+          "description": "Local and remote branches together, each name once",
+          "example": 60
         }
       ]
     },
@@ -713,8 +719,15 @@
           "example": "origin/feature/loan-reminders"
         },
         {
+          "name": "gone",
+          "type": "boolean",
+          "description": "The branch was deleted on origin, as of the last fetch. Does not say whether it was merged",
+          "example": false
+        },
+        {
           "name": "ahead",
           "type": "number",
+          "description": "Commits to push. Empty when it cannot be compared; that never counts as pushed",
           "example": 2
         },
         {
@@ -725,6 +738,7 @@
         {
           "name": "uncommitted_changes",
           "type": "number",
+          "description": "Number of files; `uncommitted` in list_repos {recent}",
           "example": 12
         },
         {
@@ -732,6 +746,35 @@
           "type": "number",
           "description": "Folders with artisign.json in the branch's worktree",
           "example": 1
+        },
+        {
+          "name": "changed_at",
+          "type": "datetime",
+          "description": "The newest of the author dates of the branch's own commits and, in a worktree, the times of its uncommitted files. Empty for a branch without own commits or changes. Says when, never who",
+          "example": "2026-12-18T10:04:00Z"
+        },
+        {
+          "name": "changed",
+          "type": "object",
+          "description": "Summary of what differs from the default branch, so it stays after a push: up to three screen names (uncommitted ones first, newest first, then by name), the number of changed screens, and counts of components, patterns, tokens, mockups, use cases and other files. For a branch without a worktree it comes from the commits only. null when it cannot be read, for a branch without a worktree that is gone from origin, and while changed_pending is true",
+          "example": {
+            "screens": [
+              "loan-reminder",
+              "reminder-settings",
+              "reminder-sent"
+            ],
+            "screen_count": 8,
+            "components": 1,
+            "tokens": 2,
+            "use_cases": 1,
+            "other_files": 3
+          }
+        },
+        {
+          "name": "changed_pending",
+          "type": "boolean",
+          "description": "The summary of a branch without a worktree is still being read and comes with a following refresh. Never means that nothing changed",
+          "example": false
         }
       ]
     },
@@ -813,7 +856,7 @@
     {
       "id": "changed-file",
       "name": "Changed file",
-      "description": "One file a branch changes, in one of two sections: not committed yet (staged, unstaged or untracked, .gitignore respected) or committed but not on origin (against the merge-base with origin).",
+      "description": "One file a branch changes, in one of three sections: not committed yet (staged, unstaged or untracked, .gitignore respected), committed but not on origin (against the merge-base with origin), or pushed but not in the default branch.",
       "fields": [
         {
           "name": "path",
@@ -831,7 +874,8 @@
           "type": "enum",
           "values": [
             "uncommitted",
-            "ahead"
+            "ahead",
+            "pushed"
           ],
           "example": "uncommitted"
         },
@@ -891,7 +935,8 @@
           "type": "enum",
           "values": [
             "uncommitted",
-            "ahead"
+            "ahead",
+            "pushed"
           ],
           "example": "uncommitted"
         },
@@ -975,6 +1020,54 @@
           "type": "string",
           "description": "Root of the latest project the agent used",
           "example": "/srv/artisign-workspace/library-app/feature-loan-reminders/design"
+        }
+      ]
+    },
+    {
+      "id": "changed-item",
+      "name": "Changed item",
+      "description": "One screen, mockup, component, pattern, token or use case that differs from the default branch (`items[]` of get_branch_diff {compare: \"default\"}). It stays after commit and push. A renamed object is one deleted and one added item.",
+      "fields": [
+        {
+          "name": "project",
+          "type": "string",
+          "description": "Folder of the Artisign project the object belongs to",
+          "example": "design"
+        },
+        {
+          "name": "kind",
+          "type": "enum",
+          "values": [
+            "screen",
+            "component",
+            "pattern",
+            "token",
+            "mockup",
+            "use_case"
+          ],
+          "example": "screen"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "example": "reminder-settings"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "description": "Shown as New, Edited and Removed",
+          "values": [
+            "added",
+            "modified",
+            "deleted"
+          ],
+          "example": "added"
+        },
+        {
+          "name": "changed_at",
+          "type": "datetime",
+          "description": "Time of the object's own last change; empty when unknown",
+          "example": "2026-12-18T10:04:00Z"
         }
       ]
     }

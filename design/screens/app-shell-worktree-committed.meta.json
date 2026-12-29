@@ -1,0 +1,9 @@
+{
+  "notes": "Everything is committed, two commits are not on origin. The Changed list is the same as before the commit. Footer: \"2 commits to push\", Review code, Push… (→ `workspace-push-dialog`). No dot on the branch button. No agent works here, so the Agent card says so.\n\nAll screens are committed, so they stand in the order of their names. Drawn after a click on `fines`; right after opening, the first entry (`account`) is selected.\n\nThis screen also shows a changed pattern (group Design system) and a changed use case (group Use cases). A branch that only changes a use case shows just that group; it never says that nothing changed.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

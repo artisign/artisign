@@ -1,0 +1,25 @@
+{
+  "variants": [
+    {
+      "id": "1-project-open",
+      "title": "1 Project open, a branch was just changed",
+      "description": "Start: the marketing site is open while an agent changes another branch. The top bar says so and leads there in one click."
+    },
+    {
+      "id": "2-workspace",
+      "title": "2 Workspace, latest branch already picked",
+      "description": "The three columns of today, sorted by last change. The branch changed last is selected on arrival, so Open project is the next click."
+    },
+    {
+      "id": "3-branch-open",
+      "title": "3 Branch open, step through before and after",
+      "description": "The branch opens as a walk through its changes: one changed screen at a time, before next to after."
+    }
+  ],
+  "tags": [
+    "chr-1514",
+    "workspace"
+  ],
+  "title": "Workspace flow C: the change comes to you",
+  "description": "The top bar announces a branch that was just changed and opens it in one click. The workspace keeps today's three columns, sorted by last change. The branch opens as a before/after walk through its changes."
+}

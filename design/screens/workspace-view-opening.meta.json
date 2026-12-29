@@ -1,0 +1,9 @@
+{
+  "notes": "A branch without a worktree was clicked; `open_branch {repo, branch}` runs. The row itself says so (`opening-status`, `role=status`) with the real branch name; show it only after about 300 ms. The other rows stay usable; clicking another one opens that one instead, the first keeps getting its worktree. On success the project opens. The click creates the folder at once, without a question first (decided by Christian 2026-12-29), although artisign cannot remove it again (ADR-015).",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

@@ -3,9 +3,10 @@
   "title": "Commit the changes of a checkout outside the workspace",
   "group": "workspace",
   "tags": [
-    "chr-1448"
+    "chr-1448",
+    "chr-1514"
   ],
-  "status": "draft",
+  "status": "ready",
   "personas": [
     "founder-fin"
   ],
@@ -17,7 +18,7 @@
     "actor": "founder-fin",
     "via": "browser preview"
   },
-  "goal": "Fin commits the design work of the checkout knowingly: he sees which files go into the commit and which stay out.",
+  "goal": "Fin commits the design work of the checkout knowingly, seeing which files go into the commit and which stay out.",
   "outcome": "The checked-out branch has one new commit with exactly the changed files inside the Artisign project folders; Fin's own edits outside them stay uncommitted and untouched.",
   "inputs": [
     {
@@ -44,11 +45,12 @@
     {
       "id": "start-commit",
       "actor": "founder-fin",
-      "action": "Chooses Commit on the checked-out branch of cafe-website",
+      "action": "Chooses Commit… in the … menu of the checked-out branch of cafe-website",
       "target": {
         "screen": "workspace-view-external",
-        "node": "btn-commit"
-      }
+        "node": "branch-menu-page"
+      },
+      "note": "The menu is drawn on workspace-view-row-menu; for this branch New branch is missing."
     },
     {
       "id": "list-changes",
@@ -84,7 +86,7 @@
     {
       "id": "check-list",
       "actor": "founder-fin",
-      "action": "Checks the list: the 6 design files go in, his own edits in src/menu.js and README.md stay out",
+      "action": "Checks the list: the 6 design files go in, the hand-made edits in src/menu.js and README.md stay out",
       "target": {
         "screen": "workspace-commit-dialog-external",
         "node": "commit-excluded"

@@ -1,0 +1,9 @@
+{
+  "notes": "Menu of the \"…\" button, which every row shows at all times. Popover menu (`popover=\"auto\"`, `role=menu`, arrow keys, Esc returns the focus to \"…\"). It holds everything the old detail column offered.\n\n| Item | Enabled when | Leads to |\n|---|---|---|\n| Open | always | the branch, as a click on the row |\n| Review code | the branch differs from the default branch or has uncommitted files | `workspace-view-changes` |\n| Commit N files… | uncommitted files | `workspace-commit-dialog` |\n| Push N commits… | commits to push, not the default branch | `workspace-push-dialog` |\n| Push to origin again… | in place of Push N commits… when the branch is no longer on origin (`gone`) | `workspace-push-dialog` |\n| New branch from here… | workspace repository | `workspace-branch-dialog`, this branch preselected as the base |\n| All branches of <repository> | not inside that repository | `workspace-view-repo` |\n\n\"Push to origin again…\" names no number of commits: the push creates the branch on origin anew. Not drawn.\n\nA disabled item stays visible and gives the reason in place of its count (\"Nothing to commit\"). Branch without a worktree: Review code, Commit and Push are disabled with \"Not opened yet\". External checkout: no New branch. Folder without git: only Open and New project… .",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "overlay"
+}

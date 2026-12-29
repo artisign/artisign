@@ -1,0 +1,325 @@
+{
+  "id": "see-branch-changes",
+  "title": "See which screens a branch changed",
+  "group": "workspace",
+  "tags": [
+    "chr-1514"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin wants to look at the design work of one branch, not at the whole project.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "The changed screens are in front of Fin right after opening, without comparing files.",
+  "outcome": "Fin has looked at every screen the branch changed and knows which are new, edited or removed, and whether the work is committed and pushed.",
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "Workspace",
+      "example": {
+        "name": "feature/loan-reminders",
+        "uncommitted_changes": 12
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "changed-item",
+      "target": "Changed list of the opened branch",
+      "example": {
+        "name": "reminder-settings",
+        "kind": "screen",
+        "status": "added"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-one",
+      "actor": "founder-fin",
+      "action": "Clicks a branch in the workspace",
+      "target": {
+        "screen": "workspace-view",
+        "node": "recent-list"
+      }
+    },
+    {
+      "id": "list-changed",
+      "actor": "system",
+      "action": "Opens it on the Changed tab: screens, design system, use cases and removed items that differ from main, each marked New or Edited, then the number of other changed files, with the commit and push state below",
+      "target": {
+        "screen": "app-shell-worktree",
+        "node": "changed-list"
+      },
+      "data": [
+        {
+          "object": "changed-item",
+          "after": {
+            "name": "reminder-settings",
+            "kind": "screen",
+            "status": "added"
+          }
+        }
+      ],
+      "note": "While the comparison runs the tab shows its progress (app-shell-worktree-changes-loading). Drawn with feature/loan-reminders; a changed pattern is drawn in app-shell-worktree-committed. The line of other files (row-other-files) opens Review code."
+    },
+    {
+      "id": "pick-changed",
+      "actor": "founder-fin",
+      "action": "Clicks the next changed screen",
+      "target": {
+        "screen": "app-shell-worktree",
+        "node": "row-reminder-settings"
+      }
+    },
+    {
+      "id": "show-changed-screen",
+      "actor": "system",
+      "action": "Shows the screen with the time of its last change next to its name",
+      "target": {
+        "screen": "app-shell-worktree",
+        "node": "frame-changed"
+      }
+    },
+    {
+      "id": "all-screens",
+      "actor": "founder-fin",
+      "action": "Switches to Screens to see a changed screen among the others",
+      "target": {
+        "screen": "app-shell-worktree",
+        "node": "changed-switch"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "committed-only",
+      "title": "The work is committed but not pushed",
+      "from": "open-one",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "opened_branch_uncommitted_changes",
+          "value": 0
+        },
+        {
+          "subject": "founder-fin",
+          "property": "opened_branch_ahead",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "changed-committed",
+          "actor": "system",
+          "action": "Shows the same list, with the commits to push below it",
+          "target": {
+            "screen": "app-shell-worktree-committed",
+            "node": "changed-list"
+          }
+        }
+      ],
+      "rejoin": "all-screens"
+    },
+    {
+      "id": "nothing-changed",
+      "title": "The branch is the same as main",
+      "from": "open-one",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "opened_branch_changed_file_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "say-nothing-changed",
+          "actor": "system",
+          "action": "Says that nothing changed yet and offers all screens",
+          "target": {
+            "screen": "app-shell-worktree-no-changes",
+            "node": "changed-empty"
+          }
+        }
+      ],
+      "rejoin": "all-screens"
+    },
+    {
+      "id": "outside-only",
+      "title": "Only other files changed, no design item",
+      "from": "open-one",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "opened_branch_changed_file_count",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "subject": "founder-fin",
+          "property": "opened_branch_changed_item_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "say-outside-only",
+          "actor": "system",
+          "action": "Says how many other files changed and that no screen or other design item did; Review code shows the files",
+          "target": {
+            "screen": "app-shell-worktree-outside-only",
+            "node": "changed-empty"
+          },
+          "note": "Other files are code as well as project files without an item of their own, such as flows, comments and assets."
+        }
+      ],
+      "rejoin": "all-screens"
+    },
+    {
+      "id": "default-branch",
+      "title": "The branch is the default branch",
+      "from": "open-one",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "opened_branch_is_default",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "no-changed-tab",
+          "actor": "system",
+          "action": "Shows all screens and no Changed tab, because there is nothing to compare main with",
+          "target": {
+            "screen": "app-shell-worktree-default-branch",
+            "node": "screens-list"
+          }
+        }
+      ],
+      "outcome": "Fin sees the whole project."
+    },
+    {
+      "id": "cannot-compare",
+      "title": "The changes cannot be read",
+      "from": "open-one",
+      "when": [
+        {
+          "subject": "system",
+          "property": "changes_readable",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "say-unreadable",
+          "actor": "system",
+          "action": "Says that the changes could not be read and why; the project itself is open",
+          "target": {
+            "screen": "app-shell-worktree-changes-error",
+            "node": "changed-error-notice"
+          }
+        },
+        {
+          "id": "retry-changes",
+          "actor": "founder-fin",
+          "action": "Tries again",
+          "target": {
+            "screen": "app-shell-worktree-changes-error",
+            "node": "btn-retry-changes"
+          }
+        }
+      ],
+      "rejoin": "list-changed"
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent reads what a branch changed through MCP",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "actors": {
+        "founder-fin": "coding-agent-coda"
+      },
+      "trigger": {
+        "text": "Coda is asked to implement the design work of one branch.",
+        "actor": "coding-agent-coda",
+        "via": "MCP"
+      },
+      "goal": "Coda knows which screens to implement, also after the branch was pushed.",
+      "outcome": "Coda reads only the changed screens.",
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "open-one",
+          "step": {
+            "id": "open-one",
+            "actor": "coding-agent-coda",
+            "action": "Calls get_branch_diff for the branch with compare default",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "list-changed",
+          "step": {
+            "id": "list-changed",
+            "actor": "system",
+            "action": "Returns the changed screens and other design items, each with its status and the time of its last change, and the number of other changed files"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "pick-changed",
+          "step": {
+            "id": "pick-changed",
+            "actor": "coding-agent-coda",
+            "action": "Reads each changed screen with get_screen",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "remove",
+          "step_id": "show-changed-screen"
+        },
+        {
+          "op": "remove",
+          "step_id": "all-screens"
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "committed-only"
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "nothing-changed"
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "outside-only"
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "default-branch"
+        },
+        {
+          "op": "remove_branch",
+          "branch_id": "cannot-compare"
+        }
+      ]
+    }
+  ]
+}

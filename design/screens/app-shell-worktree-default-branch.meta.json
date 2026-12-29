@@ -1,0 +1,9 @@
+{
+  "notes": "The default branch is open. There is nothing to compare it with, so the left card keeps its normal tabs Screens and Mockups, without Changed. The footer gives its state (commits to pull) and says that artisign never pushes the default branch.",
+  "tags": [
+    "workspace",
+    "chr-1514"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

@@ -26,7 +26,8 @@ export type GitRunOptions = {
   okCodes?: number[];
   /**
    * Never contact a remote: a partial clone does not fetch a missing object, the call fails instead. Older git versions
-   * ignore `GIT_NO_LAZY_FETCH`; the empty `GIT_ALLOW_PROTOCOL` allows no transport on any version.
+   * ignore `GIT_NO_LAZY_FETCH`; the empty `GIT_ALLOW_PROTOCOL` allows no transport on any version, and the empty
+   * `fetch.bundleURI` keeps them from starting a transfer before they look at the protocol.
    */
   localOnly?: boolean;
 };
@@ -37,7 +38,7 @@ export type GitRunOptions = {
  */
 export function runGit(args: string[], options: GitRunOptions): Promise<{ stdout: string; stderr: string; truncated: boolean }> {
   return new Promise((resolvePromise, reject) => {
-    const child = spawn(options.binary, [...GIT_FLAGS, ...args], {
+    const child = spawn(options.binary, [...GIT_FLAGS, ...(options.localOnly ? ["-c", "fetch.bundleURI="] : []), ...args], {
       cwd: options.cwd,
       // GIT_OPTIONAL_LOCKS=0: read calls (status, diff) never refresh the index behind the caller's back.
       env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", ...(options.localOnly ? { GIT_NO_LAZY_FETCH: "1", GIT_ALLOW_PROTOCOL: "" } : {}) },

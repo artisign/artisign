@@ -236,7 +236,9 @@ describe("the list_repos reader (ADR-017 §5)", () => {
       const slow = await newWorkspace({ gitBinary, timeoutMs: 2000, killGraceMs: 100 });
       for (const input of [{}, { repo: "library-app" }]) {
         await writeFile(log, "");
-        expect(await refusal(slow.listRepos(input))).toMatchObject({ code: "git_error", reason: "timeout" });
+        // The listing leaves the repository out, its detail form fails.
+        if ("repo" in input) expect(await refusal(slow.listRepos(input))).toMatchObject({ code: "git_error", reason: "timeout" });
+        else expect(await slow.listRepos(input)).toMatchObject({ repos: [], warnings: [{ kind: "repo_unreadable", repo: "library-app" }] });
         const calls = await readFile(log, "utf-8");
         expect(calls).toContain(" log ");
         expect(calls).not.toContain(" rev-list ");

@@ -315,8 +315,11 @@ describe("list_repos {recent} (ADR-017 §1, §4, §5)", () => {
       expect(res.warnings.map((w) => [w.kind, w.repo]).sort()).toEqual([["external_unreadable", checkout], ["repo_unreadable", "library-app"]]);
       expect(res.warnings.every((w) => w.message.includes(`origin/${file}`))).toBe(true);
 
-      // As before ADR-017: counting fails, and with it the listing of a workspace repository.
-      for (const input of [{}, { repo: "library-app" }]) expect(await refusal(ws.listRepos(input, ctx))).toMatchObject({ code: "git_error" });
+      // Counting fails: the listing leaves the repository out, its detail form fails.
+      const listed = await ws.listRepos({}, ctx);
+      expect(listed.repos.map((r) => r.repo)).toEqual(["cafe-finder"]);
+      expect(listed.warnings.map((w) => w.kind).sort()).toEqual(["external_unreadable", "repo_unreadable"]);
+      expect(await refusal(ws.listRepos({ repo: "library-app" }, ctx))).toMatchObject({ code: "git_error" });
     });
 
     it.each([

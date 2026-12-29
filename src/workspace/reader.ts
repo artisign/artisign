@@ -210,9 +210,9 @@ export async function readRepo(env: Env, repo: Repo, options: { dates?: boolean 
 /** One entry of `git status`: the two status letters, the path and, for a rename or copy, the old path. */
 export type StatusEntry = { code: string; path: string; oldPath?: string };
 
-/** `git status` of a worktree; every file of a new folder is an entry of its own. */
-export async function readStatus(env: Env, worktree: string): Promise<StatusEntry[]> {
-  const out = await gitRaw(env, ["status", "--porcelain", "-z", "--untracked-files=all"], { cwd: worktree });
+/** `git status` of a worktree; unless `flags` say otherwise, every file of a new folder is an entry of its own. */
+export async function readStatus(env: Env, worktree: string, flags: string[] = ["--untracked-files=all"]): Promise<StatusEntry[]> {
+  const out = await gitRaw(env, ["status", "--porcelain", "-z", ...flags], { cwd: worktree });
   const fields = out.split("\0");
   const entries: StatusEntry[] = [];
   for (let i = 0; i < fields.length; i++) {

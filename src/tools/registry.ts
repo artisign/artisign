@@ -468,7 +468,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "open_branch",
-    "Opens a branch of a workspace repository (not an external one) in its own worktree and returns its path and projects; create: true starts a new branch from base (default: the remote's default branch). Work only inside the returned path.",
+    "Opens a branch (repo as in list_repos) in its own worktree and returns its path and projects; a branch already checked out is returned where it is. An external repository's new worktree lies in the workspace, its checkout stays as it is. create: true starts a new branch from base (default: the remote's default branch). Work only inside the returned path.",
     { repo: z.string(), branch: z.string(), create: z.boolean().optional(), base: z.string().optional() },
     (_store, input, ctx) => openBranch(input, ctx),
     { requiresProject: false },

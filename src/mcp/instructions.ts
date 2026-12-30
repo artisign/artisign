@@ -13,7 +13,7 @@ an absolute path. init_project returns it.
 WORKSPACE: design work on a repository's branch: list_repos -> open_branch (own
 worktree; returns its path and projects) -> design tools with that project path
 -> commit_branch -> push_branch. clone_repo adds a repository. External repositories (absolute
-repo path from list_repos) take commit_branch/push_branch, not open_branch. get_branch_diff lists a branch's changed
+repo path from list_repos) work the same; their checkout stays untouched. get_branch_diff lists a branch's changed
 files (path: one patch). Work only inside the returned path. push_branch never pushes the default branch, main or master,
 never forces, and refuses .github/ changes; errors carry a "reason".
 

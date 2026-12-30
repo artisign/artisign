@@ -6,6 +6,7 @@ import html from "./index.html?raw";
 import { makeNativePopover } from "./dialog-stub.test-helper.js";
 import { createBranchPicker } from "./workspace-branch-picker.js";
 import { createOpenedBranch } from "./opened-branch.js";
+import { initTooltips } from "./tooltip.js";
 import { fakeDaemon, libraryApp, branch, project, ROOT } from "./workspace-fake.test-helper.js";
 
 const bodyHtml = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
@@ -234,5 +235,38 @@ describe("with the native Popover API", () => {
     await openMenu();
     expect($("#ws-branch-menu").textContent).toContain("Find a branch…");
     expect($("#ws-branch-menu").textContent).not.toContain("0 branches");
+  });
+});
+
+// jsdom fires no blur when the focused button is hidden, as a browser may not either: the tooltip must not depend on it.
+describe("the branch button's tooltip after a keyboard switch", () => {
+  let dispose;
+  const tooltip = () => (document.querySelector("#chrome-tooltip").hidden ? null : document.querySelector("#chrome-tooltip span").textContent);
+
+  async function pick(entryText) {
+    await openMenu();
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    entry(entryText).click();
+  }
+
+  beforeEach(() => {
+    dispose = initTooltips(document);
+  });
+  afterEach(() => dispose());
+
+  it("shows the new branch, or closes, when the branch changes under it", async () => {
+    await show(at("feature/loan"));
+    await pick("main");
+    expect(tooltip()).toBe("feature/loan, 12 files not committed");
+    await show(at("main"));
+    expect([null, "main"]).toContain(tooltip());
+  });
+
+  it("closes when the new project has no branch", async () => {
+    await show(at("feature/loan"));
+    await pick("main");
+    expect(tooltip()).not.toBeNull();
+    await show("/home/me/notes/design");
+    expect(tooltip()).toBeNull();
   });
 });

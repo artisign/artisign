@@ -130,10 +130,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   const dialogs = createWorkspaceDialogs({
     workspaceRoot: () => meta?.root ?? null,
     repos: () => meta?.repos ?? [],
-    readRepo: async (id) => {
-      const res = await list({ repo: id }, { always: true });
-      return res.ok ? { ok: true, detail: res.data.repos[0] } : { ok: false, message: res.error.message };
-    },
+    readRepo: (id) => readOne(id),
     onOpenBranch: (repo, branch) => void openFromMenu(repo, branch),
     onCloned: (data, watched) => {
       if (watched) select({ type: "repo", repo: data.repo });
@@ -177,8 +174,8 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     home,
     workspaceRoot: () => meta?.root ?? null,
     readBranches: async (id) => {
-      const res = await list({ repo: id, recent: ALL_COUNT }, { always: true });
-      return res.ok ? { ok: true, detail: res.data.repos[0], rows: res.data.recent ?? [] } : { ok: false, message: res.error.message };
+      const res = await readOne(id, { recent: ALL_COUNT });
+      return res.ok ? { ...res, rows: res.data.recent ?? [] } : res;
     },
     createProject: (dir, name, options) => initProject(dir, name, options),
     onCreated: (result, watched) => {
@@ -213,6 +210,19 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
    * @returns {Promise<any>}
    */
   const list = (input, { always = false } = {}) => serial(async () => (always || visible() ? callTool("list_repos", input) : { ok: false, skipped: true, error: {} }));
+
+  /**
+   * One repository for a dialog. A scan that fails can answer without it and say why in `warnings`: that is a failure too.
+   * @returns {Promise<{ ok: true, detail: any, data: any } | { ok: false, message: string }>}
+   */
+  async function readOne(id, input = {}) {
+    const res = await list({ repo: id, ...input }, { always: true });
+    if (!res.ok) return { ok: false, message: res.error.message };
+    const detail = res.data.repos?.[0];
+    if (detail) return { ok: true, detail, data: res.data };
+    const why = res.data.warnings?.find((w) => w.kind === "repo_unreadable" || w.kind === "external_unreadable");
+    return { ok: false, message: why?.message ?? "artisign can\u2019t read it." };
+  }
 
   function failed(error) {
     if (error.reason === "workspace_root_invalid") {
@@ -1152,11 +1162,11 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   /** Reads the repository as the dialogs need it (its worktrees), then runs `fn` with the branch's worktree. */
   async function withBranch(repo, branch, fn) {
     const asked = supersede();
-    const res = await list({ repo }, { always: true });
+    const res = await readOne(repo);
     if (latestOpen !== asked) return;
-    if (!res.ok) return void dialogs.problem.open("Could not read the repository", res.error.message);
-    const detail = res.data.repos[0];
-    const worktree = detail?.worktrees.find((w) => w.branch === branch);
+    if (res.ok === false) return void dialogs.problem.open("Could not read the repository", res.message);
+    const { detail } = res;
+    const worktree = detail.worktrees.find((w) => w.branch === branch);
     if (worktree) return void fn(detail, worktree);
     dialogs.problem.open(`${branch} is no longer open`, "Its folder is not in the workspace anymore, so there is nothing to commit or push.");
     void refresh().then(render);
@@ -1195,10 +1205,10 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const asked = supersede();
     // Without it the dialog only lacks the other repositories and the folder hint, so a failure does not stop it.
     await ensureMeta();
-    const res = await list({ repo }, { always: true });
+    const res = await readOne(repo);
     if (latestOpen !== asked) return;
-    if (!res.ok) return void dialogs.problem.open("Could not start a new branch", res.error.message);
-    const detail = res.data.repos[0];
+    if (res.ok === false) return void dialogs.problem.open("Could not start a new branch", res.message);
+    const { detail } = res;
     dialogs.branch.open({ repo: detail.repo, detail, base });
   }
 

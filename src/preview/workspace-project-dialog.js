@@ -92,7 +92,7 @@ export function createProjectDialog(cb) {
   }
   s.body.append(tabs, branchPanel, place.panel);
 
-  let ctx = { repo: "", detail: /** @type {any} */ (null), rows: /** @type {any[]} */ ([]) };
+  let ctx = { repo: "", detail: /** @type {any} */ (null), rows: /** @type {any[]} */ ([]), failed: false };
   let busy = false;
   /** Whether "In a folder" has read its folders in this opening, and where it starts. */
   let browsed = false;
@@ -131,7 +131,7 @@ export function createProjectDialog(cb) {
     const readable = rows.filter((r) => !unread(r));
     const chosen = readable.find((r) => !r.projects?.length) ?? readable[0];
     branchSelect.disabled = !rows.length;
-    if (!rows.length) return void fill(branchSelect, h("option", { value: "" }, !ctx.repo ? "Choose a repository first" : ctx.detail ? "No branch has a folder yet" : "Reading branches\u2026"));
+    if (!rows.length) return void fill(branchSelect, h("option", { value: "" }, !ctx.repo ? "Choose a repository first" : ctx.failed ? "Choose a branch" : ctx.detail ? "No branch has a folder yet" : "Reading branches\u2026"));
     fill(
       branchSelect,
       chosen ? null : h("option", { value: "", disabled: true, selected: true }, "Choose a branch"),
@@ -143,7 +143,7 @@ export function createProjectDialog(cb) {
   async function choose(id) {
     const mine = ++read;
     const at = session;
-    ctx = { repo: id, detail: null, rows: [] };
+    ctx = { repo: id, detail: null, rows: [], failed: false };
     repoField.setHint(id ? "" : "For a project outside git, switch to In a folder.");
     fillBranches();
     branchHint();
@@ -152,8 +152,14 @@ export function createProjectDialog(cb) {
     if (!id) return;
     const res = await cb.readBranches(id);
     if (mine !== read || at !== session || !s.dialog.open) return;
-    if (res.ok === false) return void fill(slot, notice("error", "Could not read the repository", res.message));
-    ctx = { repo: id, detail: res.detail, rows: res.rows };
+    if (res.ok === false) {
+      ctx.failed = true;
+      fillBranches();
+      // The repository may be the only one, preselected: choosing it again is no way to read it again.
+      fill(slot, notice("error", "Could not read the repository", res.message, [button("Try again", {}, () => void choose(id))]));
+      return;
+    }
+    ctx = { repo: id, detail: res.detail, rows: res.rows, failed: false };
     fillBranches();
     branchHint();
     folderHint();
@@ -211,11 +217,14 @@ export function createProjectDialog(cb) {
     busy = true;
     sync();
     const target = `${row.worktree}/${dir}`;
+    const { repo } = ctx;
     const { res, watched } = await createAt(target, "", {});
     if (!watched) return;
     busy = false;
     sync();
     if (res.ok) return;
+    // Another repository, branch or folder was chosen meanwhile: the refusal and its Open button belong to the old one.
+    if (ctx.repo !== repo || chosenRow()?.worktree !== row.worktree || folderInBranch(folder.value) !== dir) return;
     folderField.setError(res.status === 409 ? existsText(dir) : res.message);
     if (res.status === 409) openOffer(offer, dir, target);
     folder.focus();

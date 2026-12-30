@@ -1888,6 +1888,74 @@ describe("review of PR 360 (CHR-1533)", () => {
     expect([...select.options].find((o) => o.value === "feature/broken").disabled).toBe(true);
   });
 
+  it("New project says why a repository could not be read, and Try again reads it", async () => {
+    await show();
+    await openRepo();
+    daemon.state.repos[0].broken = "git log timed out after 10 s";
+    $("#ws-new-project").click();
+    await flush();
+    const dialog = $("#ws-project-dialog");
+    expect(dialog.textContent).toContain("Could not read the repository");
+    expect(dialog.textContent).toContain("git log timed out after 10 s");
+    expect(dialog.textContent).not.toContain("Reading branches");
+    delete daemon.state.repos[0].broken;
+    byText("#ws-project-dialog button", "Try again").click();
+    await flush();
+    expect(dialogSelects("ws-project-dialog")[1].value).toBe("design/login");
+    expect(dialog.textContent).not.toContain("Could not read the repository");
+  });
+
+  it.each([
+    ["New branch from the branch menu", () => view.openNewBranchFor("library-app"), "Could not start a new branch"],
+    ["Commit", () => view.openCommit("library-app", "feature/loan"), "Could not read the repository"],
+    [
+      "choosing a repository in New branch",
+      async () => {
+        $("#ws-new-branch").click();
+        const [repo] = dialogSelects("ws-branch-dialog");
+        repo.value = "library-app";
+        repo.dispatchEvent(new Event("change"));
+      },
+      "Could not read the repository",
+    ],
+  ])("an answer without the repository is a failure: %s", async (_name, act, title) => {
+    await show();
+    const real = daemon.handlers.list_repos;
+    daemon.handlers.list_repos = (input) =>
+      input.repo && !input.recent
+        ? new Response(JSON.stringify({ workspace_root: ROOT, repos: [], agents: [], warnings: [{ kind: "repo_unreadable", repo: "library-app", message: "git log timed out" }] }), { status: 200 })
+        : real(input);
+    await act();
+    await flush();
+    const text = $$("dialog[open]").map((d) => d.textContent).join(" ");
+    expect(text).toContain(title);
+    expect(text).toContain("git log timed out");
+  });
+
+  it.each([
+    ["branch", 1, "main"],
+    ["repository", 0, "shelf-app"],
+  ])("a late refusal does not appear after another %s was chosen", async (_what, index, value) => {
+    let answer;
+    mount({ repos: [libraryApp(), { ...libraryApp(), repo: "shelf-app" }], extra: { initProject: () => new Promise((r) => (answer = r)) } });
+    await show();
+    await openRepo();
+    $("#ws-new-project").click();
+    await flush();
+    const dialog = $("#ws-project-dialog");
+    dialog.querySelector("form").requestSubmit();
+    await flush();
+    const select = dialogSelects("ws-project-dialog")[index];
+    select.value = value;
+    select.dispatchEvent(new Event("change"));
+    await flush();
+    answer({ ok: false, status: 409, message: "x" });
+    await flush();
+    expect(dialog.textContent).not.toContain("already holds an artisign project");
+    expect(dialog.querySelector("form .ws-dialog-offer").hidden).toBe(true);
+    expect(byText("#ws-project-dialog button", "Create project").disabled).toBe(false);
+  });
+
   it("4: browsing away takes the already-a-project error and its Open button along", async () => {
     mount({ extra: { initProject: async () => ({ ok: false, status: 409, message: "x" }) } });
     await show();

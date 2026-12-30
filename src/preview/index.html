@@ -39,9 +39,9 @@
             <!-- CHR-1412: the branch of the open project when it lives in a workspace worktree (design `app-shell-worktree`, `app-shell-branch-menu`); filled by workspace-branch-picker.js. -->
             <div id="ws-branch-picker" hidden>
               <button type="button" id="ws-branch-trigger" data-shortcut-id="branches" class="chrome-dropdown" aria-haspopup="menu" aria-expanded="false" aria-controls="ws-branch-menu">
-                <span class="icon" aria-hidden="true">fork_right</span>
+                <span id="ws-branch-icon" class="icon" aria-hidden="true">call_split</span>
                 <span id="ws-branch-label" class="ws-branch-label"></span>
-                <span id="ws-branch-dirty" class="ws-dot" hidden aria-label="Uncommitted changes"></span>
+                <span id="ws-branch-dirty" class="ws-dot" hidden aria-hidden="true"></span>
                 <span class="icon" aria-hidden="true">expand_more</span>
               </button>
               <div id="ws-branch-menu" popover="auto" role="menu" aria-label="Branches"></div>

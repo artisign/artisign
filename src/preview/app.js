@@ -113,6 +113,7 @@ import {
   countBoardItems,
 } from "./board.js";
 import { createProjectUI } from "./projects.js";
+import { createTopbarFit } from "./topbar-fit.js";
 import { createProjectDialogs } from "./project-dialogs.js";
 import {
   readBoolPref,
@@ -1012,6 +1013,7 @@ const inspectorPanel = createInspectorPanel(
   { getRenderedDoc: getRenderedDocForScreen, onSelect: (id) => handleInspectSelect(id, id), showScreen: () => currentView === "board" }, // a row selects like a click on the canvas: the outline follows
 );
 
+/** @type {{ run: () => void } | null} */ let topbarFit = null;
 const projectUI = createProjectUI(
   {
     buttonEl: projectButton,
@@ -1049,6 +1051,7 @@ const projectUI = createProjectUI(
       await syncProjects(); // the recent path may no longer exist — drop it from the list
       return result.message;
     },
+    onRender: () => topbarFit?.run(),
     // CHR-1521: one click to every project.
     onWorkspace: () => {
       workspaceView.show();
@@ -1102,8 +1105,8 @@ const workspaceView = createWorkspaceView({
   },
   onAddFolder: () => projectDialogs.showOpenDialog(),
   onShownChange: (shown) => {
-    projectUI.setWorkspaceShown(shown);
     document.body.classList.toggle("in-workspace", shown);
+    projectUI.setWorkspaceShown(shown);
   },
   canLeave: () => !topbarEl.classList.contains("is-empty"),
   onLeft: () => document.getElementById("project-button")?.focus(),
@@ -1114,6 +1117,20 @@ const workspaceView = createWorkspaceView({
   },
   onWorktreeChanged: () => branchUi.reload(),
   onReviewLeft: () => document.querySelector('#changed-foot [data-action="review"]')?.focus(),
+});
+// CHR-1569: the left pill fits its column, so the view tabs stay centred.
+topbarFit = createTopbarFit({
+  topbarEl: document.getElementById("topbar"),
+  tabsEl: document.getElementById("view-tabs"),
+  brandEl: document.getElementById("topbar-brand"),
+  buttonEl: projectButton,
+  nameEl: projectButtonName,
+  repoEl: document.getElementById("project-button-repo"),
+  pickerEl: document.getElementById("ws-branch-picker"),
+  triggerEl: document.getElementById("ws-branch-trigger"),
+  iconEl: document.getElementById("ws-branch-icon"),
+  labelEl: document.getElementById("ws-branch-label"),
+  onFit: () => projectUI.describe(),
 });
 const branchPicker = createBranchPicker({
   rootEl: document.getElementById("ws-branch-picker"),
@@ -1128,6 +1145,7 @@ const branchPicker = createBranchPicker({
   },
   view: workspaceView,
   refresh: () => branchUi.opened.refreshRows(),
+  onDraw: () => topbarFit.run(),
 });
 branchUi = createOpenedBranchUi({
   titleEl: document.getElementById("nav-card-title"),

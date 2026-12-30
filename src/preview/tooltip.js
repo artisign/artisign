@@ -108,6 +108,12 @@ export function initTooltips(doc) {
       inTopLayer = true;
     }
     // Measured at the origin: a position left over from the previous tooltip (clamped at the right edge) would squeeze the new one.
+    place(target);
+    // The text can change and the trigger can be hidden while the tooltip is up, with no event to say so (CHR-1569).
+    changes.observe(doc.body, { subtree: true, attributes: true, attributeFilter: ["data-tooltip", "hidden", "class"] });
+  }
+
+  function place(target) {
     tip.style.left = "0px";
     tip.style.top = "0px";
     const view = doc.defaultView;
@@ -127,6 +133,7 @@ export function initTooltips(doc) {
   function hide() {
     clearTimer();
     if (!current) return;
+    changes.disconnect();
     unlink();
     current = null;
     skipUntil = Date.now() + SKIP_DELAY;
@@ -157,6 +164,17 @@ export function initTooltips(doc) {
   function hideIfStale() {
     if (current && (!current.isConnected || current.closest("[hidden]"))) hide();
   }
+
+  const changes = new doc.defaultView.MutationObserver(() => {
+    if (!current) return;
+    const text = current.dataset.tooltip;
+    // `checkVisibility` also catches a trigger hidden by a stylesheet (display: none).
+    if (!text || current.closest("[hidden]") || current.checkVisibility?.() === false) hide();
+    else if (labelEl.textContent !== text) {
+      labelEl.textContent = text;
+      place(current);
+    }
+  });
 
   // An empty `data-tooltip` (a title that is cleared again) is no trigger.
   const TRIGGER = '[data-tooltip]:not([data-tooltip=""])';

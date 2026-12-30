@@ -17,11 +17,11 @@ const EMPTY_PROMPT = "Create an artisign project in ~/work/acme";
  *   topbarEl: HTMLElement,
  *   emptyRecentListEl: HTMLElement, emptyRecentEl: HTMLElement, emptyPromptEl: HTMLElement, emptyErrorEl: HTMLElement, emptyBtnOpenEl: HTMLElement, emptyBtnInitEl: HTMLElement,
  * }} elements
- * @param {{ onOpenRecent: (dir: string) => Promise<string | null | void> | void, onWorkspace: () => void, onBack: () => void, onInitDialog: () => void }} callbacks
+ * @param {{ onOpenRecent: (dir: string) => Promise<string | null | void> | void, onWorkspace: () => void, onBack: () => void, onInitDialog: () => void, onRender?: () => void }} callbacks
  */
 export function createProjectUI(elements, callbacks) {
   const { buttonEl, nameEl, repoEl, backPillEl, backBtnEl, backLabelEl, noProjectEl, bodyEl, topbarEl, emptyRecentListEl, emptyRecentEl, emptyPromptEl, emptyErrorEl, emptyBtnOpenEl, emptyBtnInitEl } = elements;
-  const { onOpenRecent, onWorkspace, onBack, onInitDialog } = callbacks;
+  const { onOpenRecent, onWorkspace, onBack, onInitDialog, onRender = () => {} } = callbacks;
 
   /** @type {ProjectsState} */
   let state = { active: null, open: [], recent: [] };
@@ -32,7 +32,6 @@ export function createProjectUI(elements, callbacks) {
   function renderButton() {
     const project = state.open.find((p) => p.root === state.active);
     nameEl.textContent = project ? project.name : "No project";
-    nameEl.dataset.tooltip = nameEl.textContent; // truncated by CSS when long
     repoEl.textContent = repoName ?? "";
     repoEl.hidden = !repoName;
     const plain = inWorkspace || !project;
@@ -42,6 +41,21 @@ export function createProjectUI(elements, callbacks) {
     else buttonEl.removeAttribute("aria-current");
     backPillEl.hidden = !inWorkspace || !project;
     backLabelEl.textContent = project ? `Back to ${project.name}` : "";
+  }
+
+  /** The button's tooltip and accessible name: both names in full once the project name is cut or the repository is not shown. */
+  function describe() {
+    const project = state.open.find((p) => p.root === state.active);
+    if (inWorkspace || !project) {
+      buttonEl.dataset.tooltip = "Workspace";
+      buttonEl.removeAttribute("aria-label");
+      return;
+    }
+    const both = repoName ? `${project.name} in ${repoName}` : project.name;
+    const cut = buttonEl.classList.contains("is-fit-no-name") || nameEl.scrollWidth > nameEl.clientWidth;
+    const repoMissing = !!repoName && repoEl.offsetWidth === 0;
+    buttonEl.dataset.tooltip = cut || repoMissing ? `${both}. Workspace` : "Workspace";
+    buttonEl.setAttribute("aria-label", `Project ${both}. Open the workspace`);
   }
 
   let wasEmpty = false;
@@ -128,6 +142,7 @@ export function createProjectUI(elements, callbacks) {
     state = next;
     renderButton();
     renderEmptyState();
+    onRender();
   }
 
   buttonEl.addEventListener("click", () => onWorkspace());
@@ -142,11 +157,14 @@ export function createProjectUI(elements, callbacks) {
     setWorkspaceShown(shown) {
       inWorkspace = shown;
       renderButton();
+      onRender();
     },
     /** The repository of the open project, when it lies in one. @param {string | null} name */
     setRepo(name) {
       repoName = name;
       renderButton();
+      onRender();
     },
+    describe,
   };
 }

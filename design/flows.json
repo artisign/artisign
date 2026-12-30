@@ -10272,30 +10272,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "workspace-branch-dialog-root-inside.dialog-scrim",
-    "event": "tap",
-    "to": "workspace-view-external",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-branch-dialog-root-inside.branch-close",
-    "event": "tap",
-    "to": "workspace-view-external",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-branch-dialog-root-inside.branch-cancel",
-    "event": "tap",
-    "to": "workspace-view-external",
-    "to_kind": "screen"
-  },
-  {
-    "from": "workspace-branch-dialog-root-inside.branch-confirm",
-    "event": "tap",
-    "to": "workspace-branch-dialog-root-inside",
-    "to_kind": "screen"
-  },
-  {
     "from": "workspace-branch-dialog-external-exists.dialog-scrim",
     "event": "tap",
     "to": "workspace-view-external",
@@ -14829,6 +14805,30 @@
     "from": "workspace-project-dialog-folder.project-confirm",
     "event": "tap",
     "to": "shell-empty-project",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-branch-dialog-root-inside.dialog-scrim",
+    "event": "tap",
+    "to": "workspace-view-external",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-branch-dialog-root-inside.branch-close",
+    "event": "tap",
+    "to": "workspace-view-external",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-branch-dialog-root-inside.branch-cancel",
+    "event": "tap",
+    "to": "workspace-view-external",
+    "to_kind": "screen"
+  },
+  {
+    "from": "workspace-branch-dialog-root-inside.branch-confirm",
+    "event": "tap",
+    "to": "workspace-branch-dialog-root-inside",
     "to_kind": "screen"
   }
 ]

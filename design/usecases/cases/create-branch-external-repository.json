@@ -193,25 +193,26 @@
       "rejoin": "enter-name"
     },
     {
-      "id": "workspace-inside-repository",
-      "title": "Workspace folder lies inside this repository",
+      "id": "workspace-folder-not-usable",
+      "title": "Workspace folder lies inside this repository or cannot be created",
       "from": "confirm",
       "when": [
         {
           "subject": "system",
-          "property": "workspace_root_inside_repository",
-          "value": true
+          "property": "workspace_root_usable_for_repository",
+          "value": false
         }
       ],
       "steps": [
         {
           "id": "root-refused",
           "actor": "system",
-          "action": "Creates nothing and says how to move the workspace folder out of the repository",
+          "action": "Creates nothing, says that the workspace folder cannot be used for cafe-website, shows the reason the daemon gives and how to set another folder",
           "target": {
             "screen": "workspace-branch-dialog-root-inside",
             "node": "branch-error"
-          }
+          },
+          "note": "Same title and next step for both causes; only the daemon's message differs. Drawn with a workspace folder inside the repository."
         }
       ],
       "outcome": "Nothing was created. Fin changes the setting and restarts artisign."
@@ -327,23 +328,23 @@
         },
         {
           "op": "replace_branch",
-          "branch_id": "workspace-inside-repository",
+          "branch_id": "workspace-folder-not-usable",
           "branch": {
-            "id": "workspace-inside-repository",
-            "title": "Workspace folder lies inside this repository",
+            "id": "workspace-folder-not-usable",
+            "title": "Workspace folder lies inside this repository or cannot be created",
             "from": "confirm",
             "when": [
               {
                 "subject": "system",
-                "property": "workspace_root_inside_repository",
-                "value": true
+                "property": "workspace_root_usable_for_repository",
+                "value": false
               }
             ],
             "steps": [
               {
                 "id": "root-refused",
                 "actor": "system",
-                "action": "Refuses with workspace_root_invalid and creates nothing"
+                "action": "Refuses with workspace_root_invalid, says in the message which of the two it is, and creates nothing"
               }
             ],
             "outcome": "Nothing was created."

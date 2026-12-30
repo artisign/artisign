@@ -1,11 +1,12 @@
 {
-  "notes": "A folder without git selected: its artisign projects as rows, last changed first; a click opens one (`POST /api/projects/open`). **New project…** → `workspace-project-dialog-folder` with this folder selected. **New branch…** stays in the header as everywhere; a folder has no branches, so the dialog starts with the choice of a repository (`workspace-branch-dialog-choose`). There is no commit, push or list of changed screens, because without git there is nothing to compare with; the hint says so. Folders are all projects artisign knows outside the workspace root and outside a git checkout, as long as they still exist, grouped by parent folder. The time is the newest file change in the project.",
+  "notes": "A folder without git selected: its artisign projects as rows, last changed first; a click opens one (`POST /api/projects/open`). **New project…** → `workspace-project-dialog-folder` with this folder selected. **New branch…** stays in the header as everywhere; a folder has no branches, so the dialog starts with the choice of a repository (`workspace-branch-dialog-choose`). There is no commit, push or list of changed screens, because without git there is nothing to compare with; the hint says so. Folders are all projects artisign knows outside the workspace root and outside a git checkout, as long as they still exist, grouped by parent folder. The time is the newest file change in the project.\n\n**Name of the folder (CHR-1566).** Drawn with two projects, so the header shows the parent folder's name, \"portfolio\". With exactly one project it shows that project's folder name, unless that folder is called `design`; then the parent folder's name stays. The row in the sidebar, Recently changed and the Agents section use the same name. The path below the header stays the parent folder. Full rule: tag note `chr-1566`.",
   "tags": [
     "chr-1410",
     "workspace",
     "chr-1514",
     "chr-1535",
-    "chr-1533"
+    "chr-1533",
+    "chr-1566"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

@@ -14,7 +14,7 @@ A workspace for all your repositories and branches: open a branch, see what chan
 
 - **Workspace:** the project button in the top bar (or P) shows all your repositories, folders and projects in one place, with the branches changed last at the top. One click opens a branch, also one that is only on origin.
 - **Open and create in the browser:** clone a repository, add a folder, start a branch or create a project right from the workspace. Your own checkouts stay on their branch, because artisign opens other branches in separate folders.
-- **Changed tab:** an opened branch starts with the list of everything it changed compared with the default branch: screens, mockups, design system and use cases. Each entry is marked New or Edited, also after you commit and push.
+- **Changed tab:** an opened branch starts with the list of everything it changed compared with the default branch: screens, mockups, design system and use cases. New and edited items are marked and removed ones are listed separately, also after you commit and push.
 - **Commit, push and Review code:** commit and push from the preview, and read the diff of every changed file before you do. artisign never pushes to the default branch, `main` or `master`, and never forces a push.
 - **Branches for agents:** agents can work the same way over MCP: clone a repository, open a branch in its own folder, look at its changes, commit and push.
 - **See where agents work:** avatars in the workspace show which agent is working in which repository and branch.

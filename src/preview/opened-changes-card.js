@@ -9,7 +9,7 @@ import { stateEl } from "./workspace-rows.js";
 import { changedModel, footerModel, isDefaultBranch, isUnknown } from "./opened-branch-model.js";
 import { stateOf } from "./workspace-list.js";
 
-const ICONS = { screen: "desktop_windows", mockup: "splitscreen", component: "widgets", pattern: "dashboard", token: "palette", use_case: "format_list_bulleted", other: "description" };
+const ICONS = { screen: "desktop_windows", mockup: "view_column", component: "widgets", pattern: "dashboard", token: "palette", use_case: "format_list_bulleted", other: "description" };
 const CHIPS = { added: ["New", "is-new"], modified: ["Edited", "is-edited"] };
 const ACTIONS = { review: "Review code", commit: "Commit\u2026", push: "Push\u2026", "push-again": "Push to origin again\u2026" };
 

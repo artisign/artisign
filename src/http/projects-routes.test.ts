@@ -217,6 +217,30 @@ describe("/api/projects*", () => {
     expect((list.json.open as Array<{ root: string }>).map((p) => p.root)).not.toContain(fresh);
   });
 
+  it("POST /api/projects/init with git: false creates the project without a repository", async () => {
+    daemon = await startDaemon({ port: 0, projects: [dir] });
+    const target = await mkdtemp(join(tmpdir(), "artisign-projects-nogit-"));
+    scratch.push(target);
+
+    const { status } = await postJson(daemon.port, "/api/projects/init", { dir: target, git: false });
+
+    expect(status).toBe(200);
+    await expect(access(join(target, "artisign.json"))).resolves.toBeUndefined();
+    await expect(access(join(target, ".git"))).rejects.toThrow();
+  });
+
+  it("POST /api/projects/init refuses a git that is no boolean, and creates nothing", async () => {
+    daemon = await startDaemon({ port: 0, projects: [dir] });
+    const target = await mkdtemp(join(tmpdir(), "artisign-projects-gitstring-"));
+    scratch.push(target);
+
+    const { status, json } = await postJson(daemon.port, "/api/projects/init", { dir: target, git: "false" });
+
+    expect(status).toBe(400);
+    expect(json).toMatchObject({ code: "validation_failed", message: "git must be a boolean" });
+    await expect(access(join(target, "artisign.json"))).rejects.toThrow();
+  });
+
   it("POST /api/projects/init 409s when artisign.json already exists at dir", async () => {
     daemon = await startDaemon({ port: 0, projects: [dir] });
 

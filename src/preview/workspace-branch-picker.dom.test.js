@@ -43,7 +43,7 @@ beforeEach(() => {
   daemon = fakeDaemon({ repos: [repo] });
   vi.stubGlobal("fetch", daemon.fetchStub);
   switched = [];
-  view = { showBranch: vi.fn(), findBranch: vi.fn(), openFromMenu: vi.fn(), openNewBranchFor: vi.fn(), openCommit: vi.fn(), openPush: vi.fn() };
+  view = { findBranch: vi.fn(), openFromMenu: vi.fn(), openNewBranchFor: vi.fn(), openCommit: vi.fn(), openPush: vi.fn() };
   make();
 });
 afterEach(() => {
@@ -139,14 +139,14 @@ describe("branch picker", () => {
     expect(document.activeElement).toBe(entry("Push 2 commits…"));
   });
 
-  it("lists only the checked-out branch of a checkout outside the workspace and keeps the way to the workspace", async () => {
+  it("lists every branch of a checkout outside the workspace and offers New branch", async () => {
     daemon.state.repos.push({ repo: "/home/me/code/cafe", name: "cafe", kind: "external", url: null, default_branch: "main", branches: [branch("menu", { worktree: "/home/me/code/cafe", projects: [project("/home/me/code/cafe")] }), branch("main")] });
     await show("/home/me/code/cafe/design");
     await openMenu();
-    expect(names()).toEqual(["menu"]);
-    expect(entry("New branch…")).toBeUndefined();
-    entry("Show in workspace").click();
-    expect(view.showBranch).toHaveBeenCalledWith("/home/me/code/cafe", "menu");
+    expect(names()).toEqual(["menu", "main"]);
+    expect(entry("Show in workspace")).toBeUndefined();
+    entry("New branch…").click();
+    expect(view.openNewBranchFor).toHaveBeenCalledWith("/home/me/code/cafe");
   });
 
   it("stays and says what is wrong when the repository cannot be read, also after one timeout", async () => {

@@ -77,11 +77,6 @@
   white-space: nowrap;
 }
 
-#ws-recent-actions {
-  display: flex;
-  gap: var(--space-2xs);
-}
-
 #ws-find {
   display: flex;
   align-items: center;
@@ -701,6 +696,7 @@
 
 .ws-group-rows {
   display: flex;
+  flex: none;
   flex-direction: column;
   gap: var(--space-2xs);
 }
@@ -786,14 +782,36 @@
     grid-area: more;
   }
 
-  #ws-recent-actions .ws-ghost-btn,
-  #ws-new-branch {
-    font-size: 0;
+  .ws-agent-list {
+    min-width: 0;
   }
 
-  #ws-recent-actions .ws-ghost-btn .icon,
-  #ws-new-branch .icon {
-    font-size: var(--size-icon-sm);
+  #ws-find {
+    width: 110px;
+    min-width: 110px;
+  }
+
+  .ws-time-long,
+  .has-agents .ws-repo-time {
+    display: none;
+  }
+
+  .ws-repo-time .ws-time-short {
+    display: inline;
+  }
+
+  /* The warning icon carries the state's words as its name; the row's name keeps the room. */
+  .ws-repo-row:has(.ws-repo-warn) .ws-repo-meta {
+    display: none;
+  }
+
+  .ws-foot-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -877,8 +895,9 @@
 .ws-col-foot {
   display: flex;
   flex: none;
-  flex-direction: column;
-  gap: var(--space-2xs);
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2xs) var(--space-md);
   padding: var(--space-lg) var(--space-xl);
   border-top: 1px solid var(--chrome-border);
   font-size: var(--ui-2xs);
@@ -940,11 +959,14 @@
 
 .ws-repo-row {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--space-lg);
+  gap: var(--space-md);
   width: 100%;
-  min-height: 52px;
-  padding: 0 var(--space-lg);
+  height: 28px; /* design `size.row-side` */
+  padding: 0 var(--space-md);
+  /* A focused row is never left under a heading that stays in view. */
+  scroll-margin-block: calc(var(--size-row-section) * 2) var(--size-row-section);
   border: 0;
   border-radius: var(--radius-item);
   background: none;
@@ -978,28 +1000,75 @@
   color: var(--chrome-accent);
 }
 
-.ws-repo-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-}
-
 .ws-repo-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   font-size: var(--ui-base);
   font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ws-repo-row[aria-selected="true"] .ws-repo-name {
   font-weight: 600;
 }
 
-/* The one entry above Repositories needs no heading; the group keeps its name for assistive technology. */
-#ws-repo-list > .ws-group:first-child > .ws-group-label {
+/* The left column: only the lists scroll, the Agents section and the footer stay in place. */
+.ws-scroll.ws-side-scroll {
+  padding-block: 0;
+}
+
+.ws-scroll > #ws-repo-list.ws-list {
+  gap: var(--space-2xs);
+  padding-block: var(--space-md);
+}
+
+/* A heading with its action (design `ws-group-head`): both stay reachable, Folders one heading height below Repositories. */
+.ws-group-head {
+  position: sticky;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  height: var(--size-row-section);
+  padding-left: var(--space-md);
+  background: var(--chrome-raised);
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-2xs);
+}
+
+.ws-group-head--second {
+  top: var(--size-row-section);
+}
+
+.ws-group-head h3 {
+  margin: 0;
+  font-size: inherit;
+  font-weight: 600;
+}
+
+.ws-head-count {
+  flex: 1;
+  font-weight: 500;
+}
+
+.ws-head-action {
+  color: var(--chrome-text);
+  font-size: var(--ui-xs);
+  font-weight: 600;
+  padding: 0 var(--space-md);
+}
+
+.ws-time-short {
   display: none;
 }
 
 .ws-repo-meta {
+  flex: none;
   overflow: hidden;
   font-size: var(--ui-xs);
   font-weight: 400;
@@ -1091,6 +1160,46 @@
   align-items: center;
   gap: var(--space-md);
   margin-top: var(--space-xs);
+}
+
+.ws-daemon-message {
+  white-space: pre-wrap;
+}
+
+.ws-field-title {
+  display: block;
+  font-weight: 600;
+}
+
+.ws-field-message > * {
+  display: block;
+}
+
+.ws-dialog .seg-tabs {
+  flex: none;
+}
+
+.ws-project-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  margin: 0;
+}
+
+.ws-project-panel .ws-panel-foot {
+  padding: 0;
+  border: 0;
+}
+
+.ws-project-panel[hidden],
+.ws-dialog-offer[hidden] {
+  display: none;
+}
+
+.ws-dialog-offer .dialog-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
 }
 
 .ws-notice-code {
@@ -1317,6 +1426,10 @@
   flex: none;
   flex-direction: column;
   gap: var(--space-2xs);
+  max-height: 40%;
+  overflow: auto;
+  padding: var(--space-md);
+  border-top: 1px solid var(--chrome-border);
 }
 
 .ws-agents-head {
@@ -1348,7 +1461,8 @@
   align-items: center;
   gap: var(--space-md);
   width: 100%;
-  padding: var(--space-sm);
+  height: 28px;
+  padding: 0 var(--space-md);
   border: 0;
   border-radius: var(--radius-md);
   background: none;
@@ -1374,14 +1488,14 @@
 .ws-agent-avatar {
   display: inline-flex;
   flex: none;
-  padding: 3px;
+  padding: 0 var(--space-2xs);
 }
 
 .ws-agent-text {
   display: flex;
   flex: 1;
-  flex-direction: column;
-  gap: var(--space-2xs);
+  align-items: baseline;
+  gap: var(--space-md);
   min-width: 0;
 }
 
@@ -1397,15 +1511,18 @@
   font-weight: 600;
 }
 
+/* One line per row: the client stands in the tooltip, and stays in the accessible name. */
 .ws-agent-client {
-  min-width: 0;
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  font-size: var(--ui-2xs);
-  color: var(--chrome-text-tertiary);
-  text-overflow: ellipsis;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .ws-agent-status {
+  min-width: 0;
   overflow: hidden;
   font-size: var(--ui-xs);
   color: var(--chrome-text-secondary);

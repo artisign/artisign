@@ -184,23 +184,24 @@ export async function openProject(dir) {
  * and activates it.
  * @param {string} dir
  * @param {string} [name]
- * @returns {Promise<{ ok: true, projects: object } | { ok: false, message: string }>}
+ * @param {{ git?: boolean }} [options] `git: false` creates no repository and no commits, now or later
+ * @returns {Promise<{ ok: true, projects: object } | { ok: false, status: number, message: string }>}
  */
-export async function initProject(dir, name) {
+export async function initProject(dir, name, { git = true } = {}) {
   const res = await fetch("/api/projects/init", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify(name ? { dir, name } : { dir }),
+    body: JSON.stringify({ dir, ...(name ? { name } : {}), ...(git ? {} : { git: false }) }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) return { ok: false, message: body.message ?? res.statusText };
+  if (!res.ok) return { ok: false, status: res.status, message: body.message ?? res.statusText };
   return { ok: true, projects: body };
 }
 
 /**
  * Directory listing for the open/init-project folder browser.
  * @param {string} path
- * @returns {Promise<{ ok: true, path: string, parent: string | null, entries: { name: string, path: string, isArtisignProject: boolean }[], home: string } | { ok: false, message: string }>}
+ * @returns {Promise<{ ok: true, path: string, parent: string | null, entries: { name: string, path: string, isArtisignProject: boolean, repository: { name: string } | null }[], home: string, repository: { name: string } | null } | { ok: false, message: string }>}
  */
 export async function fetchFsDirs(path) {
   const res = await fetch(path ? `/api/fs/dirs?path=${encodeURIComponent(path)}` : "/api/fs/dirs");

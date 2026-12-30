@@ -32,7 +32,6 @@ let initialised;
 let shownChanges;
 let worktreeChanges;
 let addFolderClicks;
-let newProjectDirs;
 
 function mount({ extra = {}, ...options } = {}) {
   // A view left shown keeps asking: it would call into the daemon of this test, or of a later one.
@@ -46,7 +45,6 @@ function mount({ extra = {}, ...options } = {}) {
   shownChanges = [];
   worktreeChanges = 0;
   addFolderClicks = 0;
-  newProjectDirs = [];
   view = createWorkspaceView({
     rootEl: $("#workspace-view"),
     home: () => "/home/me",
@@ -54,12 +52,11 @@ function mount({ extra = {}, ...options } = {}) {
       opened.push(dir);
       return { ok: true };
     },
-    initProject: async (dir, name) => {
-      initialised.push([dir, name]);
+    initProject: async (dir, name, options) => {
+      initialised.push(options?.git === false ? [dir, name, options] : [dir, name]);
       return { ok: true };
     },
     onAddFolder: () => addFolderClicks++,
-    onNewProject: (dir) => newProjectDirs.push(dir),
     onOpened: () => view.hide(),
     onShownChange: (shown) => shownChanges.push(shown),
     onWorktreeChanged: () => worktreeChanges++,
@@ -203,7 +200,9 @@ describe("use case open-last-changed-branch", () => {
     row("fix/search").querySelector(".ws-name").click();
     await flush();
     const alert = $(".ws-tray [role=alert]");
-    expect(alert.textContent).toContain("A folder that is not this branch is in the way");
+    expect(alert.textContent).toContain("The folder for this branch is already taken");
+    expect(alert.querySelector(".ws-daemon-message").textContent).toBe("in the way");
+    expect(alert.textContent).toContain("Move or rename that folder, then try again.");
     byText(".ws-tray button", "Try again").click();
     await flush();
     expect(callsOf("open_branch").length).toBe(2);
@@ -214,7 +213,7 @@ describe("use case browse-workspace", () => {
   it("names a repository with its newest change and lists its branches with older ones collapsed", async () => {
     daemon.lib.branches.push(branch("feature/old", { age: 40 * DAY }), branch("feature/dirty-old", { age: 40 * DAY, worktree: `${ROOT}/library-app/d`, changes: 1 }));
     await show();
-    expect($("#ws-repo-library-app").textContent).toContain("Changed 1 min ago");
+    expect($("#ws-repo-library-app .ws-time-long").textContent).toBe("1 min ago");
     await openRepo();
     expect($("#ws-main-title").textContent).toBe("library-app");
     expect($("#ws-main-sub").textContent).toBe("6 branches, fetched 2 min ago");
@@ -277,19 +276,18 @@ describe("use case browse-workspace", () => {
     expect($("#ws-main-sub").textContent).toBe("Folder without git at ~/Sites/portfolio");
     expect(rowNames()).toEqual(["web", "blog"]);
     expect($("#ws-foot-note").textContent).toContain("Without git");
-    $("#ws-folder-new").click();
-    expect(newProjectDirs).toEqual(["/home/me/Sites/portfolio"]);
     row("web").querySelector(".ws-name").click();
     await flush();
     expect(opened).toEqual(["/home/me/Sites/portfolio/web"]);
   });
 
-  it("shows the header actions Add folder, Clone and New project", async () => {
+  it("puts Add folder and Clone at their headings and New project and New branch in the header", async () => {
     await show();
     $("#ws-add-folder").click();
     expect(addFolderClicks).toBe(1);
-    $("#ws-new-project").click();
-    expect(newProjectDirs).toEqual([""]);
+    expect($("#ws-add-folder").closest(".ws-group-head").textContent).toContain("Folders");
+    expect($("#ws-clone").closest(".ws-group-head").textContent).toContain("Repositories");
+    expect($$("#ws-repo-list [role=listbox] button:not([role=option])")).toEqual([]);
     $("#ws-clone").click();
     expect($("#ws-clone-dialog").hasAttribute("open")).toBe(true);
   });
@@ -351,19 +349,19 @@ describe("external checkouts", () => {
     branches: [branch("design/menu-page", { worktree: EXT, changes: 8, projects: [project(EXT)] }), branch("main"), branch("fix/opening-hours", { ahead: 2, behind: 1 })],
   });
 
-  it("is your checkout, with its path, checked out and not checked out, and no New branch", async () => {
+  it("is your checkout, with its path, checked out and not checked out", async () => {
     mount({ repos: [libraryApp(), cafe()] });
     await show();
     $(`#ws-repo-ext-_home_me_code_cafe-website`).click();
     await flush();
     expect($("#ws-checkout-chip").hidden).toBe(false);
-    expect($("#ws-new-branch").hidden).toBe(true);
+    expect($("#ws-new-branch").hidden).toBe(false);
     expect($("#ws-main-sub").textContent).toContain("3 branches in ~/code/cafe-website");
     expect(headings()).toEqual(["Checked out", "Not checked out"]);
-    expect($("#ws-foot-note").textContent).toContain("artisign works in the branch that is checked out here");
+    expect($("#ws-foot-note").textContent).toContain("This checkout stays on design/menu-page, and your files here are not touched.");
     row("fix/opening-hours").querySelector(".ws-name").click();
-    expect($(".ws-tray").textContent).toContain("git switch fix/opening-hours");
-    expect(callsOf("open_branch")).toEqual([]);
+    await flush();
+    expect(callsOf("open_branch")).toEqual([{ repo: EXT, branch: "fix/opening-hours" }]);
   });
 
   it("an origin artisign refuses says so", async () => {
@@ -490,7 +488,7 @@ describe("the row menu", () => {
     menuItem("New branch from here…").click();
     await flush();
     const dialog = $("#ws-branch-dialog");
-    expect(dialog.querySelector("select").value).toBe("feature/loan");
+    expect([...dialog.querySelectorAll("select")].map((el) => el.value)).toEqual(["library-app", "feature/loan"]);
     const input = dialog.querySelector("input");
     input.value = "design/search-filters";
     input.dispatchEvent(new Event("input"));
@@ -1192,9 +1190,9 @@ describe("review 2: every answer belongs to its click", () => {
     release();
     await flush();
     expect($("#ws-create-dir").value).toBe("typed");
-    expect($("#ws-notices").textContent).toContain("fix/search could not be opened");
+    expect($("#ws-notices").textContent).toContain("fix/search: The folder for this branch is already taken");
     byText("#ws-notices button", "Dismiss").click();
-    expect($("#ws-notices").textContent).not.toContain("could not be opened");
+    expect($("#ws-notices").textContent).not.toContain("already taken");
   });
 });
 
@@ -1533,5 +1531,272 @@ describe("CHR-1526: entered from the opened branch", () => {
     view.findBranch("library-app");
     await flush();
     expect(document.activeElement).toBe($("#ws-search"));
+  });
+});
+
+describe("use case create-project-from-workspace and create-branch-external-repository (CHR-1533)", () => {
+  const EXT = "/home/me/code/cafe-website";
+  const external = (over = {}) => ({
+    repo: EXT,
+    kind: "external",
+    name: "cafe-website",
+    url: "git@github.com:acme/cafe-website.git",
+    default_branch: "main",
+    fetchedAge: 60_000,
+    branches: [branch("design/menu-page", { worktree: EXT, changes: 1, projects: [project(EXT)], age: 2 * 60_000 }), branch("main")],
+    ...over,
+  });
+  const EXT_ROW = "#ws-repo-ext-_home_me_code_cafe-website";
+  const projectDialog = () => $("#ws-project-dialog");
+  const branchDialog = () => $("#ws-branch-dialog");
+  const select = async (el, value) => {
+    el.value = value;
+    el.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+  };
+  const typeInto = (el, value) => {
+    el.value = value;
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const selects = (dialog) => [...dialog.querySelectorAll("select")];
+  const press = async (dialog, label) => {
+    [...dialog.querySelectorAll("button")].find((b) => b.textContent.includes(label) && !b.closest("[hidden]")).click();
+    await flush();
+  };
+  const dirs = (over = {}) => (url) =>
+    new Response(JSON.stringify({ path: "/home/me/Sites", parent: "/home/me", home: "/home/me", repository: null, entries: [], ...over, url }), { status: 200 });
+  const withDirs = (answer) => {
+    const tools = daemon.fetchStub;
+    vi.stubGlobal("fetch", async (url, init) => (String(url).startsWith("/api/fs/dirs") ? answer(url) : tools(url, init)));
+  };
+
+  it("keeps both headings with their actions when a group is empty", async () => {
+    mount({ repos: [], folders: [{ project: "/home/me/notes", age: DAY }] });
+    await show();
+    expect($("#ws-repo-list").textContent).toContain("No repositories yet. Clone one to work on its branches.");
+    expect($("#ws-clone")).not.toBeNull();
+    expect($("#ws-add-folder")).not.toBeNull();
+    expect($('#ws-repo-list [role=listbox][aria-label="Repositories"]')).toBeNull();
+  });
+
+  it("has one tab stop per list and walks each list with the arrow keys", async () => {
+    mount({ repos: [libraryApp(), external()] });
+    await show();
+    const box = $('#ws-repo-list [role=listbox][aria-label="Repositories"]');
+    const rows = [...box.querySelectorAll("[role=option]")];
+    expect(rows.map((r) => r.querySelector(".ws-repo-name").textContent)).toEqual(["library-app", "cafe-website"]);
+    expect(rows.map((r) => r.tabIndex)).toEqual([0, -1]);
+    rows[0].focus();
+    rows[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(rows[1]);
+  });
+
+  it("New branch from Recently changed starts without a repository and creates nothing until one is chosen", async () => {
+    mount({ repos: [libraryApp(), external()] });
+    await show();
+    $("#ws-new-branch").click();
+    await flush();
+    const dialog = branchDialog();
+    const [repo, base] = selects(dialog);
+    expect(repo.value).toBe("");
+    expect(base.disabled).toBe(true);
+    expect([...repo.options].map((o) => o.textContent)).toEqual(["Choose a repository", "library-app", "cafe-website (your checkout)"]);
+    typeInto(dialog.querySelector("input"), "design/x");
+    expect(byText("#ws-branch-dialog button", "Create branch").disabled).toBe(true);
+    await select(repo, EXT);
+    expect(base.value).toBe("main");
+    expect(dialog.textContent).toContain("Your checkout stays on design/menu-page");
+    await press(dialog, "Create branch");
+    expect(callsOf("open_branch")).toEqual([{ repo: EXT, branch: "design/x", create: true }]);
+  });
+
+  it("keeps the default branch as base when the dialog was opened from it (regression: local commits were lost)", async () => {
+    await show();
+    openMenu("main");
+    menuItem("New branch from here…").click();
+    await flush();
+    typeInto(branchDialog().querySelector("input"), "design/x");
+    await press(branchDialog(), "Create branch");
+    expect(callsOf("open_branch")).toEqual([{ repo: "library-app", branch: "design/x", create: true, base: "main" }]);
+  });
+
+  it("New branch after a refused push starts from the branch that could not be pushed", async () => {
+    await show();
+    daemon.fail.push_branch = { status: 400, code: "validation_failed", reason: "protected_branch", message: "protected" };
+    await view.openPush("library-app", "main");
+    await flush();
+    await press($("#ws-push-dialog"), "Push");
+    await press($("#ws-push-dialog"), "New branch");
+    expect(selects(branchDialog())[1].value).toBe("main");
+    typeInto(branchDialog().querySelector("input"), "design/x");
+    await press(branchDialog(), "Create branch");
+    expect(callsOf("open_branch").at(-1)).toMatchObject({ base: "main" });
+  });
+
+  it("keeps a base that is gone selected and disabled, and sends nothing until another one is chosen", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("New branch from here…").click();
+    await flush();
+    const dialog = branchDialog();
+    typeInto(dialog.querySelector("input"), "design/x");
+    daemon.lib.branches.splice(1, 1);
+    daemon.fail.open_branch = { status: 404, code: "not_found", reason: "base_not_found", message: "x" };
+    await press(dialog, "Create branch");
+    const base = selects(dialog)[1];
+    expect(base.value).toBe("feature/loan");
+    expect(base.selectedOptions[0].disabled).toBe(true);
+    expect(base.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(base);
+    await press(dialog, "Create branch");
+    expect(callsOf("open_branch").length).toBe(1);
+    await select(base, "design/login");
+    expect([...base.options].map((o) => o.value)).not.toContain("feature/loan");
+    await press(dialog, "Create branch");
+    expect(callsOf("open_branch").at(-1)).toMatchObject({ base: "design/login" });
+  });
+
+  it("asks for a base when the default branch is unknown", async () => {
+    mount({ repos: [external({ default_branch: null })] });
+    await show();
+    $(EXT_ROW).click();
+    await flush();
+    $("#ws-new-branch").click();
+    await flush();
+    const dialog = branchDialog();
+    typeInto(dialog.querySelector("input"), "design/x");
+    expect(selects(dialog)[1].value).toBe("");
+    expect(byText("#ws-branch-dialog button", "Create branch").disabled).toBe(true);
+  });
+
+  it("offers to open an existing branch instead", async () => {
+    await show();
+    openMenu("feature/loan");
+    menuItem("New branch from here…").click();
+    await flush();
+    typeInto(branchDialog().querySelector("input"), "fix/search");
+    await press(branchDialog(), "Create branch");
+    expect(branchDialog().textContent).toContain("fix/search already exists");
+    await press(branchDialog(), "Open fix/search");
+    expect(branchDialog().open).toBe(false);
+    expect(callsOf("open_branch").at(-1)).toEqual({ repo: "library-app", branch: "fix/search" });
+  });
+
+  it.each(["folder_exists", "branch_checked_out", "branch_not_found", "workspace_root_invalid"])("shows the daemon's message for %s in the branch dialog", async (reason) => {
+    mount({ repos: [external()] });
+    await show();
+    $(EXT_ROW).click();
+    await flush();
+    $("#ws-new-branch").click();
+    await flush();
+    typeInto(branchDialog().querySelector("input"), "design/x");
+    daemon.fail.open_branch = { status: 409, code: "conflict", reason, message: "daemon says /home/me/x" };
+    await press(branchDialog(), "Create branch");
+    expect(branchDialog().querySelector(".ws-daemon-message").textContent).toBe("daemon says /home/me/x");
+    expect(branchDialog().textContent).not.toContain("prune");
+  });
+
+  it("New project in a branch creates only a folder inside the branch", async () => {
+    await show();
+    await openRepo();
+    $("#ws-new-project").click();
+    await flush();
+    const dialog = projectDialog();
+    const [repo, branchSelect] = selects(dialog);
+    expect(repo.value).toBe("library-app");
+    // The one changed last without an artisign project.
+    expect(branchSelect.value).toBe("design/login");
+    const folder = dialog.querySelector('input[type="text"]');
+    for (const value of [".", "./", "", "/tmp/x", "../x", "a/../.."]) {
+      typeInto(folder, value);
+      await press(dialog, "Create project");
+      expect(folder.getAttribute("aria-invalid"), value).toBe("true");
+      expect(document.activeElement).toBe(folder);
+    }
+    expect(initialised).toEqual([]);
+    typeInto(folder, "./site/design/");
+    expect(folder.hasAttribute("aria-invalid")).toBe(false);
+    await press(dialog, "Create project");
+    expect(initialised).toEqual([[`${wt("design/login")}/site/design`, ""]]);
+    expect(dialog.open).toBe(false);
+  });
+
+  it("says that the checked-out branch of an external repository creates in your checkout", async () => {
+    mount({ repos: [external()] });
+    await show();
+    $(EXT_ROW).click();
+    await flush();
+    $("#ws-new-project").click();
+    await flush();
+    expect(selects(projectDialog())[1].selectedOptions[0].textContent).toBe("design/menu-page (checked out)");
+    expect(projectDialog().textContent).toContain("The project is created in your checkout, in ~/code/cafe-website.");
+  });
+
+  it("offers to open a project that is already there", async () => {
+    mount({ extra: { initProject: async () => ({ ok: false, status: 409, message: "x" }) } });
+    await show();
+    await openRepo();
+    $("#ws-new-project").click();
+    await flush();
+    await press(projectDialog(), "Create project");
+    expect(projectDialog().textContent).toContain("design/ already holds an artisign project.");
+    await press(projectDialog(), "Open design/");
+    expect(opened).toEqual([`${wt("design/login")}/design`]);
+  });
+
+  it("switches between In a branch and In a folder with the arrow keys", async () => {
+    await show();
+    withDirs(dirs());
+    $("#ws-new-project").click();
+    await flush();
+    const [inBranch, inFolder] = [...projectDialog().querySelectorAll('[role="tab"]')];
+    inBranch.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    await flush();
+    expect(inFolder.getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(inFolder);
+    expect([inBranch.tabIndex, inFolder.tabIndex]).toEqual([-1, 0]);
+  });
+
+  it.each([
+    [null, "Creates ~/Sites/notes. It appears under Folders."],
+    [{ name: "cafe-website" }, "Creates ~/Sites/notes. It belongs to the git repository cafe-website."],
+  ])("New project in a folder creates without git (repository %j)", async (repository, hint) => {
+    await show();
+    withDirs(dirs({ repository }));
+    $("#ws-new-project").click();
+    await flush();
+    await press(projectDialog(), "In a folder");
+    const name = $("#ws-project-name");
+    typeInto(name, "notes");
+    await flush();
+    expect($("#ws-project-name-hint").textContent).toBe(hint);
+    name.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    await flush();
+    expect(initialised).toEqual([["/home/me/Sites/notes", "notes", { git: false }]]);
+  });
+
+  it("New project of a selected folder starts in the folder tab with that folder preselected", async () => {
+    mount({ folders: [{ project: "/home/me/Sites/portfolio/web", age: DAY }] });
+    await show();
+    withDirs(dirs({ entries: [{ name: "portfolio", path: "/home/me/Sites/portfolio", isArtisignProject: false, repository: null }] }));
+    $('#ws-repo-list [role=listbox][aria-label="Folders"] [role=option]').click();
+    await flush();
+    $("#ws-new-project").click();
+    await flush();
+    expect(projectDialog().querySelector('[role="tab"][aria-selected="true"]').textContent).toBe("In a folder");
+    expect(projectDialog().querySelector('[role="option"][aria-selected="true"]').textContent).toContain("portfolio");
+  });
+
+  it("the form below a branch refuses the top level before any call", async () => {
+    await show();
+    row("design/login").querySelector(".ws-name").click();
+    const field = $("#ws-create-dir");
+    typeInto(field, ".");
+    byText(".ws-tray button", "Create project").click();
+    await flush();
+    expect(initialised).toEqual([]);
+    expect(field.getAttribute("aria-invalid")).toBe("true");
+    expect($(".ws-tray").textContent).toContain("Enter a folder inside the branch, such as design.");
+    expect(document.activeElement).toBe(field);
   });
 });

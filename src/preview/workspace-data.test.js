@@ -4,7 +4,11 @@ import {
   branchStatus,
   ownerOfProject,
   cloneFolderName,
-  branchFolder,
+  folderInBranch,
+  samePath,
+  sendsBase,
+  startHint,
+  checkoutNote,
   shortenHome,
   sortBranches,
   cloneProblem,
@@ -56,9 +60,48 @@ describe("use case clone-repository and create-branch — names", () => {
     expect(cloneFolderName("https://github.com/acme/cafe-finder/")).toBe("cafe-finder");
     expect(cloneFolderName("")).toBe("");
   });
-  it("shows the branch folder with / encoded as %2F", () => {
-    expect(branchFolder("design/search-filters")).toBe("design%2Fsearch-filters");
-    expect(branchFolder("50%")).toBe("50%25");
+});
+
+describe("use case create-project-from-workspace: a folder inside the branch", () => {
+  it.each([["design", "design"], ["./design", "design"], ["design/", "design"], [" site/design ", "site/design"], ["a\\b", "a/b"]])("takes %j as %j", (value, dir) => {
+    expect(folderInBranch(value)).toBe(dir);
+  });
+  it.each(["", " ", ".", "./", "/", "/tmp/x", "C:\\x", "..", "../design", "design/../.."])("refuses %j", (value) => {
+    expect(folderInBranch(value)).toBeNull();
+  });
+});
+
+describe("use case create-branch-external-repository: base and checkout", () => {
+  it("sends the base it was opened from, also when that is the default branch", () => {
+    expect(sendsBase("main", "main", "main")).toBe(true);
+    expect(sendsBase("feature/a", null, "main")).toBe(true);
+    expect(sendsBase("main", null, "main")).toBe(false);
+    expect(sendsBase("", null, "main")).toBe(false);
+  });
+
+  it("compares paths without a trailing slash", () => {
+    expect(samePath("/a/b/", "/a/b")).toBe(true);
+    expect(samePath("/a/b", "/a/c")).toBe(false);
+  });
+
+  it("says where the branch starts", () => {
+    const detail = { repo: "library-app", default_branch: "main", branches: [] };
+    expect(startHint({ base: "main", openedFrom: null, detail, repoName: "library-app" })).toContain("main");
+    expect(startHint({ base: "", openedFrom: null, detail: { ...detail, default_branch: null }, repoName: "library-app" })).not.toBe("");
+  });
+
+  it.each([
+    [0, "Your checkout stays on menu"],
+    [1, "Your checkout stays on menu"],
+    [3, "Your checkout stays on menu"],
+  ])("names the checkout that stays, with %i uncommitted", (changes, title) => {
+    const note = checkoutNote({ repo: "/home/me/cafe", worktrees: [{ path: "/home/me/cafe", branch: "menu", changes }] });
+    expect(note.title).toBe(title);
+    expect(note.body).not.toBe("");
+  });
+
+  it("without a checked-out branch names none", () => {
+    expect(checkoutNote({ repo: "/home/me/cafe", worktrees: [] }).title).toBe("Your checkout stays as it is");
   });
 });
 
@@ -74,13 +117,26 @@ describe("reasons lead to states (tag note chr-1410)", () => {
   });
   it("create branch", () => {
     expect(branchProblem({ code: "validation_failed", reason: "invalid_branch" })).toMatchObject({ state: "invalid", field: "branch" });
-    expect(branchProblem({ code: "conflict", reason: "branch_exists" })).toMatchObject({ state: "exists", field: "branch" });
-    expect(branchProblem({ code: "not_found", reason: "base_not_found" }, { base: "main" })).toMatchObject({ field: "base", message: "main is no longer on origin. Pick another branch to start from." });
-    expect(branchProblem({ code: "conflict", reason: "folder_exists" }, { branch: "design/x", repo: "library-app" })).toMatchObject({ field: "branch", message: "A folder named design%2Fx is already in library-app." });
+    expect(branchProblem({ code: "conflict", reason: "branch_exists" }, { branch: "a" })).toMatchObject({ state: "exists", field: "branch", message: "a already exists. Open it instead, or pick another name." });
+    expect(branchProblem({ code: "conflict", reason: "branch_exists" }, { branch: "a", remoteOnly: true }).message).toContain("already exists on origin");
+    expect(branchProblem({ code: "not_found", reason: "base_not_found" }, { base: "main" })).toMatchObject({ state: "base", field: "base", message: "main no longer exists. Pick another branch to start from." });
+    expect(branchProblem({ code: "not_found", reason: "base_not_found" }, {})).toMatchObject({ state: "no-default", field: "base" });
+  });
+  it.each(["folder_exists", "branch_checked_out", "branch_not_found", "workspace_root_invalid"])("%s keeps the daemon's message and adds one next step, without prune", (reason) => {
+    const message = "git says: something is at /home/me/ws/x";
+    const create = branchProblem({ code: "conflict", reason, message }, { branch: "a", repo: "cafe", external: true });
+    const open = openBranchProblem({ code: "conflict", reason, message }, { repo: "cafe", external: true });
+    for (const problem of [create, open]) {
+      expect(problem.title).toBeTruthy();
+      expect(problem.detail).toBe(message);
+      expect(problem.next).toBeTruthy();
+      expect(`${problem.title} ${problem.next}`).not.toContain("prune");
+    }
   });
   it("open branch", () => {
     expect(openBranchProblem({ code: "not_found", reason: "branch_not_found" })).toMatchObject({ reload: true });
-    expect(openBranchProblem({ code: "conflict", reason: "folder_exists" })).toMatchObject({ reload: false });
+    expect(openBranchProblem({ code: "conflict", reason: "folder_exists" })).toMatchObject({ reload: false, retry: true });
+    expect(openBranchProblem({ code: "invalid_state", reason: "workspace_root_invalid" }, { external: true })).toMatchObject({ retry: false });
   });
   it("commit", () => {
     expect(commitProblem({ code: "invalid_state", reason: "operation_in_progress" }).message).toMatch(/merge or rebase/);

@@ -32,10 +32,18 @@ function failureMessage(err) {
 /**
  * Wires one dialog (open or init) to the shared `/api/fs/dirs` browsing logic.
  *
+ * The workspace's New project dialog (CHR-1533) reuses it for its "In a folder" panel: `describe` words the hint of the init mode, `onFailure` may show a failed create itself.
+ *
  * @param {HTMLElement} dialogEl
- * @param {{ mode: "open" | "init", onConfirm: (target: { dir: string, name?: string }, isCurrent: () => boolean) => Promise<{ ok: true } | { ok: false, message: string }>, onCancel: () => void }} options
+ * @param {{
+ *   mode: "open" | "init",
+ *   onConfirm: (target: { dir: string, name?: string }, isCurrent: () => boolean) => Promise<{ ok: true } | { ok: false, message: string }>,
+ *   onCancel: () => void,
+ *   describe?: (target: { parent: string, name: string, shown: string, repository: { name: string } | null }) => (Node | string)[],
+ *   onFailure?: (result: any, target: { dir: string, name?: string }) => boolean,
+ * }} options
  */
-function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
+export function createBrowser(dialogEl, { mode, onConfirm, onCancel, describe, onFailure }) {
   const quickChips = /** @type {HTMLElement[]} */ ([...dialogEl.querySelectorAll(".quick-chip")]);
   const breadcrumbsEl = /** @type {HTMLElement} */ (dialogEl.querySelector(".breadcrumb-list"));
   const dirListEl = /** @type {HTMLElement} */ (dialogEl.querySelector(".dir-list"));
@@ -53,6 +61,8 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
   let workspacePath = null; // ~/Workspace — null until checked, false once checked-and-absent
   let selectedProjectPath = null; // "open" mode only: a badged row the user picked
   let createdFolderPath = null; // the folder "New folder" just made: marked created and selected until the user navigates away
+  let chosenFolderPath = null; // a folder selected when the dialog opened: the parent of the new project until the user navigates
+  let listed = /** @type {{ repository: { name: string } | null, entries: Map<string, { name: string } | null> }} */ ({ repository: null, entries: new Map() });
   let newFolderRowEl = null; // the inline create row while it is open
   let busy = false; // an open / init request is in flight
   let loadSeq = 0; // a later load (or a close) supersedes an earlier one still in flight
@@ -72,7 +82,7 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
    */
   function initTargetDir(name) {
     if (!name) return null;
-    const parent = createdFolderPath ?? currentPath;
+    const parent = createdFolderPath ?? chosenFolderPath ?? currentPath;
     if (!parent) return null;
     // The parent is "/" at the filesystem root — joining naively would give "//name".
     return `${parent === "/" ? "" : parent}/${name}`;
@@ -108,9 +118,13 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
       return;
     }
     const name = nameInput?.value.trim() ?? "";
-    const parent = createdFolderPath ?? currentPath;
+    const parent = createdFolderPath ?? chosenFolderPath ?? currentPath;
     if (!parent) {
       setHint("", []);
+    } else if (describe) {
+      const repository = parent === currentPath ? listed.repository : (listed.entries.get(parent) ?? null);
+      const shown = `${displayPath(parent === "/" ? "" : parent)}/${name || NAME_PLACEHOLDER}`;
+      setHint(`${shown}|${repository?.name ?? ""}`, describe({ parent, name, shown, repository }));
     } else {
       const base = displayPath(parent === "/" ? "" : parent);
       // The placeholder stands in while the name is empty, as the design shows it; the typed name is the strong part.
@@ -174,7 +188,7 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
     }
     for (const entry of entries) {
       const created = entry.path === createdFolderPath;
-      const selected = created || (mode === "open" && entry.isArtisignProject && selectedProjectPath === entry.path);
+      const selected = created || entry.path === chosenFolderPath || (mode === "open" && entry.isArtisignProject && selectedProjectPath === entry.path);
       // A row is an option of the listbox; focus moves between them with the arrows (roving tab stop, set below).
       const row = el("div", "dir-row");
       row.setAttribute("role", "option");
@@ -341,8 +355,8 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
     input.focus();
   }
 
-  /** @param {string} [path] @param {{ created?: string }} [options] */
-  async function loadPath(path, { created = null } = {}) {
+  /** @param {string} [path] @param {{ created?: string, chosen?: string }} [options] */
+  async function loadPath(path, { created = null, chosen = null } = {}) {
     const seq = ++loadSeq;
     errorEl.hidden = true;
     try {
@@ -363,6 +377,8 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
       homePath = result.home;
       selectedProjectPath = null;
       createdFolderPath = created;
+      chosenFolderPath = chosen;
+      listed = { repository: result.repository ?? null, entries: new Map(result.entries.map((e) => [e.path, e.repository ?? null])) };
       // The new-folder row goes with the old folder; focus that was inside it must land on the new list, not on <body>.
       const rowHadFocus = Boolean(newFolderRowEl?.contains(document.activeElement));
       closeNewFolderRow();
@@ -434,16 +450,16 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
     }
     if (!isCurrent()) return; // the dialog was closed (and maybe reopened) meanwhile: nothing of this answer belongs in it
     updateHint();
-    if (!result.ok) {
+    if (!result.ok && !onFailure?.(result, /** @type {{ dir: string, name?: string }} */ (target))) {
       errorEl.textContent = result.message;
       errorEl.hidden = false;
     }
   });
 
-  /** Resets to a fresh browse, from home unless a folder is given. */
-  function reset(start = "") {
+  /** Resets to a fresh browse, from home unless a folder is given. `chosen`: a folder in it that starts out selected. */
+  function reset(start = "", chosen = null) {
     clear();
-    void loadPath(start || (homePath ?? undefined));
+    void loadPath(start || (homePath ?? undefined), { chosen });
   }
 
   /** Back to nothing: no stale folders, name, hint or message stay behind a closed dialog, and a request still in flight cannot paint into it. */
@@ -454,6 +470,7 @@ function createBrowser(dialogEl, { mode, onConfirm, onCancel }) {
     currentPath = null;
     selectedProjectPath = null;
     createdFolderPath = null;
+    chosenFolderPath = null;
     closeNewFolderRow();
     errorEl.hidden = true;
     errorEl.textContent = "";

@@ -3,7 +3,7 @@
 import { h, icon, fill } from "./usecases-dom.js";
 import { createModal } from "./float-dialog.js";
 import { callTool } from "./workspace-api.js";
-import { branchFolder, branchProblem, cloneFolderName, cloneProblem, commitProblem, pushProblem } from "./workspace-data.js";
+import { branchProblem, checkoutNote, cloneFolderName, cloneProblem, commitProblem, isExternal, pushProblem, repoName, sendsBase, startHint } from "./workspace-data.js";
 import { diffProblem, projectFoldersText, splitForCommit } from "./workspace-diff.js";
 import { countsEl, pathEl, statusChip } from "./workspace-file-dom.js";
 
@@ -25,10 +25,23 @@ export function notice(variant, title, text, actions = []) {
   );
 }
 
+/** A text whose backtick parts stand in the code font. */
+export const withCode = (text) => text.split("`").map((part, i) => (i % 2 ? h("code", { class: "ws-mono" }, part) : part));
+
+/** The daemon's message, unchanged, and the one next step the preview adds. */
+export const problemParts = ({ detail, next }) => [detail ? h("code", { class: "ws-notice-code ws-daemon-message" }, detail) : null, next ? h("span", { class: "ws-notice-text" }, withCode(next)) : null];
+
+/** An error notice with the daemon's message and the next step below its title. */
+export function problemNotice(problem) {
+  const box = notice("error", problem.title);
+  box.querySelector(".ws-notice-body").append(...problemParts(problem).filter(Boolean));
+  return box;
+}
+
 let sequence = 0;
 
 /** A form field: label, control, and a message slot that is wired to the control (`aria-invalid`, `aria-describedby`) only while it shows an error. */
-function field(label, control, hint) {
+export function field(label, control, hint) {
   const id = `ws-field-${++sequence}`;
   control.id = id;
   const message = h("p", { class: "text-field-hint ws-field-message", id: `${id}-message` }, hint ?? "");
@@ -41,8 +54,10 @@ function field(label, control, hint) {
       control.removeAttribute("aria-invalid");
       control.removeAttribute("aria-describedby");
     },
+    /** @param {string | (Node | null)[]} text */
     setError(text) {
-      message.textContent = text;
+      if (typeof text === "string") message.textContent = text;
+      else fill(message, ...text.filter(Boolean));
       message.classList.add("is-error");
       control.setAttribute("aria-invalid", "true");
       control.setAttribute("aria-describedby", message.id);
@@ -51,7 +66,7 @@ function field(label, control, hint) {
 }
 
 /** The dialog shell: head (title, sub, close), body, foot. */
-function shell(id, title, sub) {
+export function shell(id, title, sub) {
   const titleEl = h("h1", { class: "float-dialog-title", id: `${id}-title` }, title);
   const subEl = h("p", { class: "float-dialog-sub", id: `${id}-sub` }, sub);
   const body = h("div", { class: "float-dialog-body" });
@@ -66,10 +81,10 @@ function shell(id, title, sub) {
   return { dialog, modal, titleEl, subEl, body, foot };
 }
 
-const button = (label, { confirm = false, ...rest } = {}, onClick) => h("button", { type: "button", class: confirm ? "dialog-btn dialog-btn--confirm" : "dialog-btn", ...rest, onClick }, label);
+export const button = (label, { confirm = false, ...rest } = {}, onClick) => h("button", { type: "button", class: confirm ? "dialog-btn dialog-btn--confirm" : "dialog-btn", ...rest, onClick }, label);
 
 /**
- * @param {{ workspaceRoot: () => string | null, onCloned: (result: any, watched: boolean) => void, onBranchCreated: (result: any, repo: string, watched: boolean) => void, onCommitted: () => void, onPushed: () => void, onReload: (repo?: string) => void, onRootInvalid: (message: string) => void }} cb
+ * @param {{ workspaceRoot: () => string | null, repos: () => any[], readRepo: (repo: string) => Promise<{ ok: true, detail: any } | { ok: false, message: string }>, onOpenBranch: (repo: string, branch: string) => void, onCloned: (result: any, watched: boolean) => void, onBranchCreated: (result: any, repo: string, watched: boolean) => void, onCommitted: () => void, onPushed: () => void, onReload: (repo?: string) => void, onRootInvalid: (message: string) => void }} cb
  */
 export function createWorkspaceDialogs(cb) {
   const problem = createProblem();
@@ -184,71 +199,229 @@ function createClone(cb, report) {
   };
 }
 
+/** What a repository is called in a Repository select: an external one says that it is the human's own checkout. */
+export const repoOption = (repo) => (isExternal(repo) ? `${repoName(repo)} (your checkout)` : repo.repo);
+
+/**
+ * New branch (design `workspace-branch-dialog` and its variants): in a repository of the workspace or an external one, or
+ * started without a repository. The daemon's reasons map to states by `branchProblem`.
+ */
 function createBranch(cb, report) {
   let session = 0;
-  const s = shell("ws-branch-dialog", "New branch", "Starts a branch in its own folder in the workspace.");
-  const branch = h("input", { type: "text", class: "text-field-input ws-mono", placeholder: "design/search-filters", autocomplete: "off", spellcheck: "false", autofocus: true });
-  const base = h("select", { class: "text-field-input" });
+  /** Counts the reads of a repository: the answer of an earlier choice is dropped. */
+  let read = 0;
+  const s = shell("ws-branch-dialog", "New branch", "");
+  const repoSelect = h("select", { class: "text-field-input ws-mono" });
+  const branch = h("input", { type: "text", class: "text-field-input ws-mono", placeholder: "design/search-filters", autocomplete: "off", spellcheck: "false" });
+  const base = h("select", { class: "text-field-input ws-mono" });
+  const repoField = field("Repository", repoSelect, "");
   const branchField = field("Branch name", branch, "");
   const baseField = field("Start from", base, "");
+  const offer = h("div", { class: "ws-dialog-offer", hidden: true });
+  const checkout = h("div", { class: "ws-dialog-slot" });
   const slot = h("div", { class: "ws-dialog-slot" });
-  s.body.append(branchField.el, baseField.el, slot);
+  s.body.append(repoField.el, branchField.el, offer, baseField.el, checkout, slot);
   const create = button("Create branch", { confirm: true, disabled: true }, () => void run());
   s.foot.append(button("Cancel", {}, () => s.modal.hide()), create);
-  let ctx = { repo: "", defaultBranch: null };
+
+  /** `missing`: a chosen base that is gone, still selected until another one is chosen. */
+  let ctx = { repo: "", detail: /** @type {any} */ (null), openedFrom: /** @type {string | null} */ (null), missing: /** @type {string | null} */ (null), blocked: false };
   let busy = false;
 
+  const name = () => (ctx.detail ? repoName(ctx.detail) : "");
   const sync = () => {
-    create.disabled = busy || branch.value.trim() === "";
+    create.disabled = busy || ctx.blocked || !ctx.detail || branch.value.trim() === "" || !base.value;
   };
-  const folderHint = () => branchField.setHint(branch.value ? `Folder: ${cb.workspaceRoot() ?? ""}/${ctx.repo}/${branchFolder(branch.value.trim())}` : "");
+
+  function clearErrors() {
+    nameHint();
+    baseHint();
+    offer.hidden = true;
+    fill(offer);
+    fill(slot);
+  }
+
+  function nameHint() {
+    const root = cb.workspaceRoot();
+    branchField.setHint(ctx.detail && !isExternal(ctx.detail) && root ? `Gets its own folder in ${root}/${ctx.detail.repo}` : "");
+  }
+
+  function baseHint() {
+    baseField.setHint(ctx.detail ? startHint({ base: base.value, openedFrom: ctx.openedFrom, detail: ctx.detail, repoName: name() }) : "");
+  }
+
+  /** Start from as the repository and the choice say: nothing is preselected that the human did not choose or the default. */
+  function fillBase(selected) {
+    const detail = ctx.detail;
+    base.disabled = !detail;
+    if (!detail) return void fill(base, h("option", { value: "" }, "Choose a repository first"));
+    const names = (detail.branches ?? []).map((b) => b.branch);
+    const chosen = ctx.missing ?? (selected && names.includes(selected) ? selected : null);
+    const options = names.filter((b) => b !== ctx.missing).map((b) => h("option", { value: b, selected: b === chosen }, b === detail.default_branch ? `${b} (default branch)` : b));
+    if (ctx.missing) options.unshift(h("option", { value: ctx.missing, disabled: true, selected: true }, ctx.missing));
+    else if (!chosen) options.unshift(h("option", { value: "", disabled: true, selected: true }, "Choose a branch"));
+    fill(base, ...options);
+    base.value = chosen ?? "";
+  }
+
+  /** Everything that follows from the chosen repository. */
+  function showRepo() {
+    const detail = ctx.detail;
+    const external = !!detail && isExternal(detail);
+    s.subEl.textContent = !detail || external ? "It opens in its own folder in the workspace." : "It opens in its own folder, next to the other branches.";
+    repoField.setHint(ctx.repo ? "" : "Folders without git are not listed, because they have no branches.");
+    fill(checkout, external ? checkoutBox(checkoutNote(detail)) : null);
+    nameHint();
+  }
+
+  const checkoutBox = ({ title, body }) => notice("info", title, body);
+
+  async function choose(id, { from = null } = {}) {
+    const mine = ++read;
+    const at = session;
+    ctx = { repo: id, detail: null, openedFrom: from, missing: null, blocked: false };
+    showRepo();
+    fillBase(null);
+    clearErrors();
+    sync();
+    if (!id) return;
+    const res = await cb.readRepo(id);
+    if (mine !== read || at !== session || !s.dialog.open) return;
+    if (res.ok === false) return void fill(slot, notice("error", "Could not read the repository", res.message));
+    ctx.detail = res.detail;
+    showRepo();
+    fillBase(from ?? res.detail.default_branch);
+    baseHint();
+    sync();
+  }
+
+  repoSelect.addEventListener("change", () => void choose(repoSelect.value));
   branch.addEventListener("input", () => {
-    folderHint();
-    baseField.setHint("");
+    // The message of a gone base stays until another one is chosen.
+    nameHint();
+    offer.hidden = true;
+    fill(offer);
+    if (!ctx.blocked) fill(slot);
+    sync();
+  });
+  branch.addEventListener("keydown", (evt) => {
+    if (evt.key !== "Enter") return;
+    evt.preventDefault();
+    if (!create.disabled) void run();
+  });
+  base.addEventListener("change", () => {
+    if (ctx.missing) {
+      ctx.missing = null;
+      fillBase(base.value);
+    }
+    fill(slot);
+    baseHint();
     sync();
   });
 
   async function run() {
+    // The missing branch is still selected: nothing is created from a branch the human did not choose.
+    if (ctx.missing && base.value === ctx.missing) return void base.focus();
     busy = true;
     sync();
-    const name = branch.value.trim();
-    const input = { repo: ctx.repo, branch: name, create: true };
-    if (base.value && base.value !== ctx.defaultBranch) input.base = base.value;
+    const branchName = branch.value.trim();
+    const { repo, detail, openedFrom } = ctx;
+    const input = { repo, branch: branchName, create: true };
+    if (sendsBase(base.value, openedFrom, detail.default_branch)) input.base = base.value;
     const mine = session;
-    const repo = ctx.repo;
+    const readAt = read;
     const res = await callTool("open_branch", input);
     const watched = mine === session && s.dialog.open;
     if (!watched) {
       if (res.ok) return cb.onBranchCreated(res.data, repo, false);
-      return report(`Could not create ${name}`, res.error.message);
+      return report(`Could not create ${branchName}`, res.error.message);
     }
     busy = false;
+    // Another repository was chosen while the call ran: its state is not this answer's.
+    if (readAt !== read) {
+      if (res.ok) return cb.onBranchCreated(res.data, repo, false);
+      sync();
+      return report(`Could not create ${branchName}`, res.error.message);
+    }
     sync();
     if (res.ok) {
       s.modal.hide();
-      cb.onBranchCreated(res.data, ctx.repo, true);
+      cb.onBranchCreated(res.data, repo, true);
       return;
     }
-    const problem = branchProblem(res.error, { branch: name, base: base.value, repo: ctx.repo });
+    const existing = detail.branches?.find((b) => b.branch === branchName);
+    const problem = branchProblem(res.error, { branch: branchName, base: input.base, repo: repoName(detail), external: isExternal(detail), remoteOnly: !!existing && !existing.local && existing.remote });
     if (problem.reload) {
       s.modal.hide();
       cb.onReload();
-    } else if (problem.field === "branch") branchField.setError(problem.message);
-    else if (problem.field === "base") baseField.setError(problem.message);
-    else fill(slot, notice("error", problem.message));
+      return;
+    }
+    clearErrors();
+    if (problem.state === "base") return void goneBase(input.base, problem.message);
+    if (problem.state === "no-default") {
+      ctx.detail = { ...detail, default_branch: null };
+      ctx.openedFrom = null;
+      fillBase(null);
+      baseHint();
+      base.focus();
+    } else if (problem.field === "branch") {
+      branchField.setError(problem.title ? [h("span", { class: "ws-field-title" }, problem.title), ...problemParts(problem)] : problem.message);
+      if (problem.state === "exists") {
+        const open = button([icon("folder_open"), `Open ${branchName}`], {}, () => {
+          s.modal.hide();
+          cb.onOpenBranch(repo, branchName);
+        });
+        fill(offer, open);
+        offer.hidden = false;
+      }
+      branch.focus();
+    } else if (problem.title) {
+      fill(slot, problemNotice(problem));
+      ctx.blocked = problem.state === "root-inside";
+    } else fill(slot, notice("error", problem.message));
+    sync();
+  }
+
+  /** The base disappeared: it stays selected and disabled, the branches are read again and no other one is chosen. */
+  async function goneBase(gone, message) {
+    const { repo } = ctx;
+    ctx.missing = gone;
+    fillBase(null);
+    baseField.setError(message);
+    base.focus();
+    sync();
+    const mine = ++read;
+    const at = session;
+    const res = await cb.readRepo(repo);
+    if (mine !== read || at !== session || !res.ok || ctx.missing !== gone) return;
+    ctx.detail = res.detail;
+    fillBase(null);
+    sync();
   }
 
   return {
-    /** @param {{ repo: string, branches: string[], defaultBranch: string | null, base?: string }} opts `base`: preselected start ("New branch from here…") */
-    open({ repo, branches, defaultBranch, base: from = defaultBranch }) {
+    /**
+     * @param {{ repo?: string, detail?: any, base?: string | null }} [opts] without `repo` the human chooses one. `detail`: that
+     * repository as `list_repos {repo}` returns it. `base`: the branch the dialog was opened from.
+     */
+    open({ repo = "", detail = null, base: from = null } = {}) {
       session++;
+      read++;
       busy = false;
-      ctx = { repo, defaultBranch };
+      ctx = { repo, detail, openedFrom: from, missing: null, blocked: false };
       branch.value = "";
-      fill(slot);
-      fill(base, ...branches.map((b) => h("option", { value: b, selected: b === from }, b === defaultBranch ? `${b} (default branch)` : b)));
-      folderHint();
-      baseField.setHint("");
+      const repos = cb.repos();
+      fill(
+        repoSelect,
+        repo ? null : h("option", { value: "", disabled: true, selected: true }, "Choose a repository"),
+        repos.map((r) => h("option", { value: r.repo, selected: r.repo === repo }, repoOption(r))),
+      );
+      if (repo) repoSelect.value = repo;
+      showRepo();
+      fillBase(from ?? detail?.default_branch);
+      clearErrors();
+      branch.toggleAttribute("autofocus", !!repo);
+      repoSelect.toggleAttribute("autofocus", !repo);
       sync();
       s.modal.show();
     },

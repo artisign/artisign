@@ -79,11 +79,6 @@ export function cloneFolderName(url) {
   return last.replace(/\.git$/, "");
 }
 
-/** The folder a branch gets inside its repository: `/` is `%2F`. */
-export function branchFolder(branch) {
-  return branch.replace(/%/g, "%25").replace(/\//g, "%2F");
-}
-
 const firstLine = (message) => String(message ?? "").split("\n")[0];
 
 /** @typedef {{ code?: string, reason?: string, message?: string }} ToolFailure */
@@ -110,36 +105,113 @@ export function cloneProblem(err) {
   }
 }
 
-/** @param {ToolFailure} err @param {{ branch?: string, base?: string, repo?: string }} [ctx] */
+// `branch_checked_out`, `branch_not_found`, `folder_exists` and `workspace_root_invalid` have more than one cause each, and
+// the preview never parses a message: a neutral title, the daemon's message unchanged, one next step (tag note chr-1535).
+// Backticks in a next step are set in the code font.
+const CHECKED_OUT = {
+  title: "git is still using this branch or its folder",
+  next: "If a rebase or bisect is running on this branch, finish or abort it. If git still lists a folder that is gone and you no longer need it, run `git worktree remove` with its path in the repository. Then try again.",
+};
+const NOT_FOUND = { title: "artisign can't find this branch", next: "If origin could not be read, check the connection and git's access to it, then try again." };
+const FOLDER_TITLE = "The folder for this branch is already taken";
+const rootProblem = (name) => ({
+  title: `artisign can't use the workspace folder for ${name}`,
+  next: "Nothing was created. Set `workspaceRoot` in config.json, or the `ARTISIGN_WORKSPACE` environment variable, to a folder outside this repository where artisign can write. Then restart artisign.",
+});
+
+/**
+ * A new branch that `open_branch` refused. `detail` is the daemon's message, `next` the step the preview adds.
+ * @param {ToolFailure} err
+ * @param {{ branch?: string, base?: string, repo?: string, external?: boolean, remoteOnly?: boolean }} [ctx] `repo` is the repository's name; `base` the one that was sent
+ * @returns {{ state: string, field?: "branch" | "base", message?: string, title?: string, detail?: string, next?: string, reload?: boolean }}
+ */
 export function branchProblem(err, ctx = {}) {
+  const detail = String(err.message ?? "");
   switch (err.reason) {
     case "invalid_branch":
-      return { state: "invalid", field: "branch", message: "This is not a valid branch name. Avoid spaces, \"..\", \"~\", \"^\", \":\" and a trailing \"/\"." };
+      return { state: "invalid", field: "branch", message: "Not a valid branch name. Leave out spaces and ~ ^ : ? * [ \\, and don\u2019t start with a dash." };
     case "branch_exists":
-      return { state: "exists", field: "branch", message: `A branch named ${ctx.branch ?? "this"} already exists.` };
+      return { state: "exists", field: "branch", message: `${ctx.branch} already exists${ctx.remoteOnly ? " on origin" : ""}. Open it instead, or pick another name.` };
     case "base_not_found":
-      return { state: "base", field: "base", message: `${ctx.base ?? "The base branch"} is no longer on origin. Pick another branch to start from.` };
+      if (!ctx.base) return { state: "no-default", field: "base" };
+      return { state: "base", field: "base", message: `${ctx.base} no longer exists. Pick another branch to start from.` };
     case "folder_exists":
-      return { state: "folder", field: "branch", message: `A folder named ${branchFolder(ctx.branch ?? "")} is already in ${ctx.repo ?? "this repository"}.` };
+      return { state: "folder", field: "branch", title: FOLDER_TITLE, detail, next: "Pick another branch name, or move that folder and try again." };
+    case "branch_checked_out":
+      return { state: "checked-out", ...CHECKED_OUT, detail };
+    case "branch_not_found":
+      return { state: "not-found", ...NOT_FOUND, detail };
+    case "workspace_root_invalid":
+      if (ctx.external) return { state: "root-inside", ...rootProblem(ctx.repo), detail };
+      break;
     case "repo_not_found":
       return { state: "gone", reload: true, message: "This repository is no longer in the workspace." };
-    default:
-      return { state: "failed", message: firstLine(err.message) || "Could not create the branch." };
+    case "git_failed":
+      return { state: "git", title: "git could not create the branch", detail: firstLine(detail) };
   }
+  return { state: "failed", message: firstLine(err.message) || "Could not create the branch." };
 }
 
-/** @param {ToolFailure} err */
-export function openBranchProblem(err) {
+/**
+ * A click on (or Open of) an existing branch that `open_branch` refused.
+ * @param {ToolFailure} err
+ * @param {{ repo?: string, external?: boolean }} [ctx] `repo` is the repository's name
+ * @returns {{ title: string, message?: string, detail?: string, next?: string, reload: boolean, retry: boolean }}
+ */
+export function openBranchProblem(err, ctx = {}) {
+  const detail = String(err.message ?? "");
+  const title = "This branch could not be opened";
   switch (err.reason) {
     case "branch_not_found":
-      return { reload: true, message: "This branch is no longer on origin. The list was reloaded." };
+      return { ...NOT_FOUND, detail, reload: true, retry: true };
     case "folder_exists":
-      return { reload: false, message: "A folder that is not this branch is in the way. Move or delete it, then open the branch again." };
+      return { title: FOLDER_TITLE, detail, next: "Move or rename that folder, then try again.", reload: false, retry: true };
+    case "branch_checked_out":
+      return { ...CHECKED_OUT, detail, reload: false, retry: true };
+    case "workspace_root_invalid":
+      if (ctx.external) return { ...rootProblem(ctx.repo), detail, reload: false, retry: false };
+      break;
     case "repo_not_found":
-      return { reload: true, message: "This repository is no longer in the workspace." };
-    default:
-      return { reload: false, message: firstLine(err.message) || "Could not open the branch." };
+      return { title, message: "This repository is no longer in the workspace.", reload: true, retry: false };
   }
+  return { title, message: firstLine(err.message) || "Could not open the branch.", reload: false, retry: true };
+}
+
+/**
+ * The folder a project gets inside a branch, or null when the entry is not inside it: empty, the branch folder itself,
+ * absolute, or with a `..`. At the top level artisign would commit every uncommitted file of the human.
+ * @param {string} value
+ */
+export function folderInBranch(value) {
+  const text = value.trim();
+  if (/^([/\\]|[A-Za-z]:)/.test(text)) return null;
+  const parts = text.split(/[/\\]+/).filter((p) => p !== "" && p !== ".");
+  return parts.length === 0 || parts.includes("..") ? null : parts.join("/");
+}
+
+export const samePath = (a, b) => fold(slashed(a)) === fold(slashed(b));
+
+/** Whether Create branch sends `base`: always for the branch the dialog was opened from, else only for one that is not the default. */
+export const sendsBase = (base, openedFrom, defaultBranch) => !!base && (base === openedFrom || base !== defaultBranch);
+
+/**
+ * The hint of Start from: where the new branch starts. Only a fetched start is called the latest of origin.
+ * @param {{ base: string, openedFrom: string | null, detail: any, repoName: string }} model `detail`: the repository as `list_repos {repo}` returns it
+ */
+export function startHint({ base, openedFrom, detail, repoName: name }) {
+  if (!base) return detail.default_branch ? "" : `artisign doesn\u2019t know the default branch of ${name}, so pick the one to start from.`;
+  const local = detail.branches?.find((b) => b.branch === base)?.local;
+  if (sendsBase(base, openedFrom, detail.default_branch) && local) return `The branch starts from your local ${base}, including commits that are not on origin.`;
+  return detail.url ? `artisign fetches origin first, so the branch starts from the latest ${base}.` : `The branch starts from your local ${base}.`;
+}
+
+/** What New branch says about the human's checkout of an external repository. `repo` is its path. */
+export function checkoutNote(detail) {
+  const checkout = detail.worktrees?.find((w) => samePath(w.path, detail.repo));
+  if (!checkout) return { title: "Your checkout stays as it is", body: "Your files there are not touched." };
+  const n = checkout.changes ?? 0;
+  const body = n === 0 ? "Your files there are not touched." : n === 1 ? "The file you have not committed there stays as it is. It is not part of the new branch." : `The ${n} files you have not committed there stay as they are. They are not part of the new branch.`;
+  return { title: `Your checkout stays on ${checkout.branch}`, body };
 }
 
 /** @param {ToolFailure} err */

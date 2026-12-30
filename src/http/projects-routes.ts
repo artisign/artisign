@@ -91,6 +91,10 @@ export async function handleProjectsApi(req: IncomingMessage, res: ServerRespons
       sendJson(res, 400, { code: "validation_failed", message: "name must be a string" });
       return true;
     }
+    if (body.git !== undefined && typeof body.git !== "boolean") {
+      sendJson(res, 400, { code: "validation_failed", message: "git must be a boolean" });
+      return true;
+    }
 
     const dir = resolve(body.dir);
     const configPath = join(dir, CONFIG_FILENAME);
@@ -108,7 +112,7 @@ export async function handleProjectsApi(req: IncomingMessage, res: ServerRespons
     let result;
     try {
       result = await initProjectTool(
-        { dir, name: typeof body.name === "string" ? body.name : undefined, seed: { kind: "empty" } },
+        { dir, name: typeof body.name === "string" ? body.name : undefined, seed: { kind: "empty" }, git: body.git },
         { openProject: (d: string) => registry.open(d) },
       );
     } catch (err) {

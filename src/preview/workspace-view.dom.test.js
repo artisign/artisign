@@ -2021,3 +2021,100 @@ describe("review of PR 360 (CHR-1533)", () => {
     expect($("#ws-push-dialog .ws-summary-url").textContent.trim()).toBe(shown);
   });
 });
+
+describe("CHR-1566: the name and path of a folder", () => {
+  const NOTES = "/home/me/notes-app";
+  const DESIGN = "/home/me/Sites/portfolio/design";
+  const SITE = "/home/me/Sites/portfolio/site";
+  const BRAND = "/home/me/Sites/portfolio/brand";
+  const rows = () => $$('#ws-repo-list [role=listbox][aria-label="Folders"] [role=option]');
+  const names = () => rows().map((r) => r.querySelector(".ws-repo-name").textContent);
+  const header = () => [$("#ws-main-title").textContent, $("#ws-main-sub").textContent];
+  const agent = (path) => ({ agent: { id: "a1", name: "Dex", client: "Claude Code" }, last_at: Date.now(), tool: "write_html", kind: "write", ok: true, project: path, repo: null, branch: null });
+  const agentsText = () => $("#ws-agent-list").textContent;
+  const folders = (...projects) => projects.map((p, i) => ({ project: p, age: (i + 1) * DAY }));
+
+  it.each([
+    ["one project", [NOTES], "notes-app", "~/notes-app"],
+    ["one project called design", [DESIGN], "portfolio", "~/Sites/portfolio"],
+    ["several projects", [SITE, BRAND], "portfolio", "~/Sites/portfolio"],
+  ])("%s: the same name everywhere, the same path in tooltip and header", async (_case, projects, name, path) => {
+    mount({ repos: [], folders: folders(...projects) });
+    daemon.state.agents = [agent(projects[0])];
+    await show();
+    view.setAgents(daemon.state.agents);
+    await flush();
+    expect(names()).toEqual([name]);
+    expect(rows()[0].dataset.tooltip).toContain(`${path}, changed`);
+    expect(row(name).querySelector(".ws-name").textContent).toBe(name);
+    expect(agentsText()).toContain(`\u00b7 ${name}`);
+    await type(name);
+    expect(rowNames()).toEqual([name]);
+    await type("");
+    rows()[0].click();
+    await flush();
+    expect(header()).toEqual([name, `Folder without git at ${path}`]);
+  });
+
+  it("changes with the number of projects and keeps the selection", async () => {
+    mount({ repos: [], folders: folders(SITE) });
+    daemon.state.agents = [agent(SITE)];
+    await show();
+    view.setAgents(daemon.state.agents);
+    await flush();
+    expect(agentsText()).toContain("\u00b7 site");
+    rows()[0].click();
+    await flush();
+    expect(header()).toEqual(["site", "Folder without git at ~/Sites/portfolio/site"]);
+    rows()[0].focus();
+    daemon.state.folders = folders(SITE, BRAND);
+    await view.refresh();
+    expect(header()).toEqual(["portfolio", "Folder without git at ~/Sites/portfolio"]);
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+    expect(document.activeElement).toBe(rows()[0]);
+    expect(agentsText()).toContain("\u00b7 portfolio");
+    daemon.state.folders = folders(SITE);
+    await view.refresh();
+    expect(header()).toEqual(["site", "Folder without git at ~/Sites/portfolio/site"]);
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+    expect(agentsText()).toContain("\u00b7 site");
+  });
+
+  it.each([
+    ["whose name stays", [NOTES], "notes-app", "notes-app"],
+    ["whose name changes", [SITE, BRAND], "site", "portfolio"],
+  ])("an agent drawn before the first answer, in a folder %s, gets the folder's name and can be clicked", async (_case, projects, before, after) => {
+    mount({ repos: [], folders: folders(...projects) });
+    const list = daemon.handlers.list_repos;
+    let release;
+    const held = new Promise((r) => (release = r));
+    daemon.handlers.list_repos = async (input) => {
+      await held;
+      return list(input);
+    };
+    daemon.state.agents = [agent(projects[0])];
+    await show();
+    view.setAgents(daemon.state.agents);
+    await flush();
+    expect(agentsText()).toContain(`\u00b7 ${before}`);
+    expect($("#ws-agent-list button").disabled).toBe(true);
+    release();
+    await flush();
+    expect(agentsText()).toContain(`\u00b7 ${after}`);
+    $("#ws-agent-list button").click();
+    await flush();
+    expect(header()[0]).toBe(after);
+  });
+
+  it.each([
+    ["/home/me/Sites/other/app", "app"],
+    ["/home/me/Sites/other/design", "other"],
+  ])("names a project that is not in the list, %s, like a single one", async (path, name) => {
+    mount({ repos: [], folders: folders(NOTES) });
+    daemon.state.agents = [agent(path)];
+    await show();
+    view.setAgents(daemon.state.agents);
+    await flush();
+    expect(agentsText()).toContain(`\u00b7 ${name}`);
+  });
+});

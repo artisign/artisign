@@ -9,7 +9,7 @@ import { handleListArrowKeys } from "./menu-keys.js";
 import { callTool } from "./workspace-api.js";
 import { createWorkspaceDialogs, notice, problemNotice, problemParts } from "./workspace-dialogs.js";
 import { createProjectDialog } from "./workspace-project-dialog.js";
-import { baseOf, fetchRefused, folderInBranch, folderUnreadable, isExternal, openBranchProblem, parentOf, repoName, samePath, shortenHome } from "./workspace-data.js";
+import { baseOf, fetchRefused, folderInBranch, folderLabel, folderUnreadable, isExternal, openBranchProblem, parentOf, repoName, samePath, shortenHome } from "./workspace-data.js";
 import { createWorkspaceAgents, inBranch, inFolder } from "./workspace-agents.js";
 import { createChangesPanel } from "./workspace-changes.js";
 import { displayName, groupOf, partitionRepo, projectNotes, sharedPrefix, timeAgo, timeLabel, RECENT_MS, UNKNOWN_CHANGES } from "./workspace-list.js";
@@ -405,12 +405,16 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     const groups = new Map();
     for (const f of meta?.folders ?? []) {
       const path = parentOf(f.project);
-      if (!groups.has(path)) groups.set(path, { name: baseOf(path) || path, path, changed_at: null, projects: [] });
+      // `path` identifies the group; `name` and `shownPath` are what it is shown with.
+      if (!groups.has(path)) groups.set(path, { name: "", path, shownPath: "", changed_at: null, projects: [] });
       const group = groups.get(path);
       group.projects.push({ name: baseOf(f.project), root: f.project, changed_at: f.changed_at });
       if (f.changed_at && (!group.changed_at || f.changed_at > group.changed_at)) group.changed_at = f.changed_at;
     }
     for (const g of groups.values()) {
+      const label = folderLabel(g.projects.map((p) => p.root));
+      g.name = label.name;
+      g.shownPath = label.path;
       g.unreadable = folderUnreadable(meta?.warnings ?? [], g);
       g.projects.sort((a, b) => (b.changed_at ?? "").localeCompare(a.changed_at ?? ""));
     }
@@ -579,7 +583,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       sub = `${count} ${count === 1 ? "branch" : "branches"}${isExternal(repo) ? ` in ${shortenHome(repo.repo, home())}` : ""}`;
       sub += fetchFailures.has(repo.repo) && repo.last_fetched_at ? ` as of ${timeLabel(repo.last_fetched_at, now()).replace(/^Y/, "y")}` : `, ${fetched}`;
       if (fetching.has(repo.repo)) sub = "Fetching from origin…";
-    } else if (folder) sub = `Folder without git at ${shortenHome(folder.path, home())}`;
+    } else if (folder) sub = `Folder without git at ${shortenHome(folder.shownPath, home())}`;
     subEl.textContent = sub;
     subEl.hidden = !sub;
     // Cut at the end in a narrow window; the tooltip has all of it.
@@ -1295,7 +1299,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
 
   // ---- agents ------------------------------------------------------------------
 
-  const folderNameOf = (project) => folders().find((f) => f.projects.some((p) => p.root === project))?.name ?? baseOf(parentOf(project));
+  const folderNameOf = (project) => folders().find((f) => f.projects.some((p) => p.root === project))?.name ?? folderLabel([project]).name;
 
   function agentTarget(agent) {
     if (agent.repo !== null) return repoOf(agent.repo) ? () => goTo(agent.repo, agent.branch) : null;
@@ -1317,7 +1321,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       },
       folderName: folderNameOf,
     };
-    sidebar.renderAgents({ agents: list, now: now(), names, target: agentTarget, known: (meta?.repos ?? []).map((r) => r.repo).join(",") });
+    sidebar.renderAgents({ agents: list, now: now(), names, target: agentTarget });
   }
 
   /** The picture changes by itself while nothing arrives: an agent turns idle, one drops out, "just now" ages. */

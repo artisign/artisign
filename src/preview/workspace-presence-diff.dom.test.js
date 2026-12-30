@@ -162,11 +162,11 @@ describe("use case see-agent-presence", () => {
   const agents = () => [
     presence(),
     presence({ agent: { id: "b-coda", name: "Coda", client: "Codex" }, kind: "read", tool: "get_screen", last_at: clock - 40_000, branch: "design/login" }),
-    presence({ agent: undefined, last_at: clock - 4 * 60_000, repo: null, branch: null, project: "/home/me/Sites/portfolio/web", tool: "get_project", kind: "read" }),
+    presence({ agent: undefined, last_at: clock - 4 * 60_000, repo: null, branch: null, project: "/home/me/Sites/portfolio/design", tool: "get_project", kind: "read" }),
   ];
 
   it("says on the rows of Recently changed who is there and what they do now, never who made a change", async () => {
-    daemon.state.folders = [folder("/home/me/Sites/portfolio/web")];
+    daemon.state.folders = [folder("/home/me/Sites/portfolio/design")];
     daemon.setAgents(agents());
     await showView();
     expect(row("feature/loan-reminders").querySelector(".ws-presence").textContent).toBe("Dex is writing, last change 1 min ago");
@@ -179,7 +179,7 @@ describe("use case see-agent-presence", () => {
   });
 
   it("marks the repository and folder rows of the sidebar, and the branch rows of a repository", async () => {
-    daemon.state.folders = [folder("/home/me/Sites/portfolio/web")];
+    daemon.state.folders = [folder("/home/me/Sites/portfolio/design")];
     daemon.setAgents(agents());
     await showView();
     expect(byText(".ws-repo-row", "library-app").querySelectorAll(".agent-avatar").length).toBe(2);
@@ -219,9 +219,9 @@ describe("use case see-agent-presence", () => {
 
 describe("use case see-all-agents", () => {
   it("lists every agent below Folders, active first, with client, state and place, and counts them", async () => {
-    daemon.state.folders = [folder("/home/me/Sites/portfolio/web")];
+    daemon.state.folders = [folder("/home/me/Sites/portfolio/design")];
     daemon.setAgents([
-      presence({ agent: undefined, last_at: clock - 4 * 60_000, repo: null, branch: null, project: "/home/me/Sites/portfolio/web" }),
+      presence({ agent: undefined, last_at: clock - 4 * 60_000, repo: null, branch: null, project: "/home/me/Sites/portfolio/design" }),
       presence({ agent: { id: "b-coda", name: "Coda", client: "Codex" }, kind: "read", last_at: clock - 40_000, branch: "design/login" }),
       presence(),
     ]);
@@ -245,8 +245,8 @@ describe("use case see-all-agents", () => {
   });
 
   it("selecting an agent in a folder selects the folder", async () => {
-    daemon.state.folders = [folder("/home/me/Sites/portfolio/web")];
-    daemon.setAgents([presence({ repo: null, branch: null, project: "/home/me/Sites/portfolio/web" })]);
+    daemon.state.folders = [folder("/home/me/Sites/portfolio/design")];
+    daemon.setAgents([presence({ repo: null, branch: null, project: "/home/me/Sites/portfolio/design" })]);
     await showView();
     $("#ws-agent-list .ws-agent-row").click();
     await flush();

@@ -5,7 +5,8 @@
     "workspace",
     "chr-1514",
     "chr-1535",
-    "chr-1533"
+    "chr-1533",
+    "chr-1570"
   ],
   "variant_of": "app-shell-worktree",
   "variant_kind": "overlay"

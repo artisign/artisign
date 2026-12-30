@@ -2,7 +2,8 @@
   "notes": "The comparison with the default branch still runs. The project itself is usable: Screens and Mockups work and the first screen is shown. `progress-bar` without a value, `aria-busy` on the list, no live region. The footer is already known from `list_repos`. When the list arrives, the first changed screen is shown only if nothing else was picked meanwhile.",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1570"
   ],
   "variant_of": "app-shell-worktree",
   "variant_kind": "state"

@@ -2796,330 +2796,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "app-shell-worktree-no-changes.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-no-changes.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.btn-retry-changes",
-    "event": "tap",
-    "to": "app-shell-worktree-changes-loading",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-error.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.changed-progress",
-    "event": "tap",
-    "to": "app-shell-worktree",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-changes-loading.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-default-branch.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
     "from": "app-shell-branch-menu.branch-room-booking",
     "event": "tap",
     "to": "app-shell-worktree-pushed",
@@ -3171,90 +2847,6 @@
     "from": "app-shell-branch-menu.branch-push",
     "event": "tap",
     "to": "workspace-push-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.btn-review",
-    "event": "tap",
-    "to": "workspace-view-changes",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-pushed.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
     "to_kind": "screen"
   },
   {
@@ -9804,210 +9396,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "app-shell-worktree-outside-only.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.btn-review",
-    "event": "tap",
-    "to": "workspace-view-changes",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.btn-commit",
-    "event": "tap",
-    "to": "workspace-commit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-outside-only.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.row-reminder-card",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.row-tokens",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.row-send-reminder",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.row-other-files",
-    "event": "tap",
-    "to": "workspace-view-changes",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.btn-review",
-    "event": "tap",
-    "to": "workspace-view-changes",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.btn-commit",
-    "event": "tap",
-    "to": "workspace-commit-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
     "from": "workspace-branch-dialog.dialog-scrim",
     "event": "tap",
     "to": "workspace-view",
@@ -10299,114 +9687,6 @@
     "from": "workspace-branch-dialog-external-exists.branch-confirm",
     "event": "tap",
     "to": "workspace-branch-dialog-external",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.branch-picker",
-    "event": "tap",
-    "to": "app-shell-branch-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.settings-button",
-    "event": "tap",
-    "to": "shell-settings-menu",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.left-header",
-    "event": "tap",
-    "to": "sidebars-collapsed",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.row-fine-payment",
-    "event": "tap",
-    "to": "mockup-canvas",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.row-fine-summary",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.row-pay-fine",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.btn-review",
-    "event": "tap",
-    "to": "workspace-view-changes",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.btn-push",
-    "event": "tap",
-    "to": "workspace-push-dialog",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.toolbar-side-comment",
-    "event": "tap",
-    "to": "comments-mode-new",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.toolbar-side-inspect",
-    "event": "tap",
-    "to": "inspector-selected",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.toolbar-side-notes",
-    "event": "tap",
-    "to": "notes-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.comments-header",
-    "event": "tap",
-    "to": "comments-panel",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.toolbar-side-flow",
-    "event": "tap",
-    "to": "flow-mode",
-    "to_kind": "screen"
-  },
-  {
-    "from": "app-shell-worktree-committed.toolbar-side-design-system",
-    "event": "tap",
-    "to": "design-system-view",
     "to_kind": "screen"
   },
   {
@@ -14829,6 +14109,1008 @@
     "from": "workspace-branch-dialog-root-inside.branch-confirm",
     "event": "tap",
     "to": "workspace-branch-dialog-root-inside",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.row-reminder-card",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.row-tokens",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.row-send-reminder",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.row-other-files",
+    "event": "tap",
+    "to": "workspace-view-changes",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.btn-review",
+    "event": "tap",
+    "to": "workspace-view-changes",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.btn-commit",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.btn-retry-changes",
+    "event": "tap",
+    "to": "app-shell-worktree-changes-loading",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-error.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.changed-progress",
+    "event": "tap",
+    "to": "app-shell-worktree",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-changes-loading.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.row-fine-payment",
+    "event": "tap",
+    "to": "mockup-canvas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.row-fine-summary",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.row-pay-fine",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.btn-review",
+    "event": "tap",
+    "to": "workspace-view-changes",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.btn-push",
+    "event": "tap",
+    "to": "workspace-push-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-committed.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-default-branch.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-no-changes.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.btn-review",
+    "event": "tap",
+    "to": "workspace-view-changes",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.btn-commit",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-outside-only.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.btn-review",
+    "event": "tap",
+    "to": "workspace-view-changes",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-pushed.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.tab-screens",
+    "event": "tap",
+    "to": "app-shell-worktree",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.view-tab-personas",
+    "event": "tap",
+    "to": "usecases-personas",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.view-tab-world",
+    "event": "tap",
+    "to": "usecases-world",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.view-tab-data",
+    "event": "tap",
+    "to": "usecases-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.list-button",
+    "event": "tap",
+    "to": "usecases-storyboard-list",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.toolbar-side-coverage",
+    "event": "tap",
+    "to": "usecases-storyboard-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.uc-edit",
+    "event": "tap",
+    "to": "usecases-edit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.uc-more",
+    "event": "tap",
+    "to": "usecases-storyboard-more",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.step-1",
+    "event": "tap",
+    "to": "usecases-storyboard-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.step-2",
+    "event": "tap",
+    "to": "usecases-storyboard-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.step-3",
+    "event": "tap",
+    "to": "usecases-storyboard-drawer",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-usecases.zoom",
+    "event": "tap",
+    "to": "usecases-storyboard-zoomed-in",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.btn-review",
+    "event": "tap",
+    "to": "workspace-view-changes",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.btn-commit",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow-long-project.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.branch-picker",
+    "event": "tap",
+    "to": "app-shell-branch-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.settings-button",
+    "event": "tap",
+    "to": "shell-settings-menu",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.left-header",
+    "event": "tap",
+    "to": "sidebars-collapsed",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.btn-review",
+    "event": "tap",
+    "to": "workspace-view-changes",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.btn-commit",
+    "event": "tap",
+    "to": "workspace-commit-dialog",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.toolbar-side-comment",
+    "event": "tap",
+    "to": "comments-mode-new",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.toolbar-side-inspect",
+    "event": "tap",
+    "to": "inspector-selected",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.toolbar-side-notes",
+    "event": "tap",
+    "to": "notes-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.comments-header",
+    "event": "tap",
+    "to": "comments-panel",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.toolbar-side-flow",
+    "event": "tap",
+    "to": "flow-mode",
+    "to_kind": "screen"
+  },
+  {
+    "from": "app-shell-worktree-narrow.toolbar-side-design-system",
+    "event": "tap",
+    "to": "design-system-view",
     "to_kind": "screen"
   }
 ]

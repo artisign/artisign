@@ -3,7 +3,8 @@
   "tags": [
     "workspace",
     "chr-1514",
-    "empty-state"
+    "empty-state",
+    "chr-1570"
   ],
   "variant_of": "app-shell-worktree",
   "variant_kind": "state"

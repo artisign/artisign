@@ -1,0 +1,9 @@
+{
+  "notes": "The tightest case drawn (CHR-1570): project `interlibrary-loans` and a long branch name in a window of 1100px. The branch name is at its minimum of 8 characters, \"…\" and the last 7, the project name is cut at its end, and the branch icon is gone. Ticket id and end of the branch name stay readable. Tooltip and accessible name hold both names in full. The rule is in tag note `chr-1570`. Everything below the top bar follows `app-shell-worktree`.",
+  "tags": [
+    "chr-1570",
+    "workspace"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

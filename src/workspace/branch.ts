@@ -27,10 +27,23 @@ import type { OpenBranchResult, WorkspaceCallContext, WorkspaceWarning } from ".
 
 type Ensured = { path: string; created_branch: boolean; created_worktree: boolean };
 
-async function assertFolderFree(parent: string, folder: string, owner: string): Promise<string> {
+/** `owner` names the repository of a workspace folder; without it the message names the folder by its full path. */
+async function assertFolderFree(parent: string, folder: string, owner?: string): Promise<string> {
   const taken = (await readdir(parent)).some((entry) => entry.toLowerCase() === folder.toLowerCase());
-  if (taken) throw new ToolError("conflict", `the folder ${folder} already exists in ${owner} and is not that branch's worktree`, "folder_exists");
-  return join(parent, folder);
+  const path = join(parent, folder);
+  if (taken) {
+    const where = owner === undefined ? `${path} already exists` : `${folder} already exists in ${owner}`;
+    throw new ToolError("conflict", `the folder ${where} and is not that branch's worktree`, "folder_exists");
+  }
+  return path;
+}
+
+/** A branch found nowhere; after a fetch that failed or was refused, nothing is known about origin. */
+function branchNotFound(branch: string, warnings: WorkspaceWarning[]): ToolError {
+  const name = redactUserinfo(branch);
+  const unread = warnings.find((w) => w.kind === "fetch_failed");
+  const message = unread ? `branch "${name}" is not known locally, and origin could not be read: ${unread.message}` : `branch "${name}" exists neither locally nor on origin`;
+  return new ToolError("not_found", message, "branch_not_found");
 }
 
 async function resolveBase(env: Env, repo: Repo, base: string | undefined): Promise<string> {
@@ -45,7 +58,7 @@ async function resolveBase(env: Env, repo: Repo, base: string | undefined): Prom
 }
 
 /** The worktree of `branch`, created when it is not open yet (ADR-015 §6 steps 2 to 5). The caller holds the repository's queue. */
-export async function ensureWorktree(env: Env, repo: Repo, branch: string, create: boolean, base: string | undefined): Promise<Ensured> {
+export async function ensureWorktree(env: Env, repo: Repo, branch: string, create: boolean, base: string | undefined, warnings: WorkspaceWarning[] = []): Promise<Ensured> {
   const open = (await listWorktrees(env, repo.bare)).find((w) => w.branch === branch);
   if (open) {
     if (await exists(open.path)) return { path: open.path, created_branch: false, created_worktree: false };
@@ -73,7 +86,7 @@ export async function ensureWorktree(env: Env, repo: Repo, branch: string, creat
     await git(env, ["worktree", "add", "--track", "-b", branch, path, `origin/${branch}`], { cwd: repo.bare });
     return { path, created_branch: false, created_worktree: true };
   }
-  throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" exists neither locally nor on origin`, "branch_not_found");
+  throw branchNotFound(branch, warnings);
 }
 
 /** The real path of a path that need not exist: that of its nearest existing ancestor, plus the rest. */
@@ -238,10 +251,10 @@ async function openExternal(env: Env, repo: Repo, branch: string, create: boolea
   } else if (remote !== null) {
     args = (path) => [path, branch];
   } else {
-    throw new ToolError("not_found", `branch "${redactUserinfo(branch)}" exists neither locally nor on origin`, "branch_not_found");
+    throw branchNotFound(branch, warnings);
   }
 
-  const path = await assertFolderFree(await ensureExternalDir(env, repo.name), basename(target), repo.name);
+  const path = await assertFolderFree(await ensureExternalDir(env, repo.name), basename(target));
   if (!create && local === null && remote !== null) await createTrackingBranch(net, repo, branch, remote);
   // Hooks of the hooks folder and core.hooksPath are off: they are written for the human's checkout, and a failing post-checkout would look like a failed call.
   await git(net, [...transportFlags(env), "-c", "core.hooksPath=/dev/null", "worktree", "add", ...(force ? ["--force"] : []), ...args(path)], { cwd: repo.bare });
@@ -274,7 +287,7 @@ export async function openBranch(
         if (!(failure instanceof ToolError) || failure.code !== "git_error") throw failure;
         warnings.push({ kind: "fetch_failed", message: failure.message });
       }
-      ensured = await ensureWorktree(env, repo, input.branch, input.create === true, input.base);
+      ensured = await ensureWorktree(env, repo, input.branch, input.create === true, input.base, warnings);
     }
     return {
       repo: repo.name,

@@ -24,11 +24,12 @@ export async function realOrSelf(path: string): Promise<string> {
   return realpath(path).catch(() => path);
 }
 
+/** The first line of what git said, past the progress line `worktree add` writes before its error. */
 function firstLine(text: string): string {
-  return text.trim().split("\n")[0] ?? "";
+  return text.trim().split("\n").find((line) => !line.startsWith("Preparing worktree (")) ?? "";
 }
 
-/** A git failure as the tool error callers see: first stderr line only, user info redacted. */
+/** A git failure as the tool error callers see: first stderr line only (progress skipped), user info redacted. */
 export function toToolError(err: unknown): unknown {
   if (!(err instanceof GitFailure)) return err;
   if (err.timedOut) return new ToolError("git_error", "git did not finish in time and was stopped", "timeout");

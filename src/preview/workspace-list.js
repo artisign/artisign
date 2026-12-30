@@ -49,6 +49,19 @@ export function timeAgo(iso, now) {
   return timeLabel(iso, now).replace("Just", "just");
 }
 
+/** The time of a sidebar row, one line: "Just now", "3 h ago", "Yesterday", "Last week", "Last month"; `short` for a narrow window: "now", "3 h", "8 d". Empty when unknown. */
+export function sidebarTime(iso, now) {
+  if (!iso) return { long: "", short: "" };
+  const days = daysAgo(iso, now);
+  const diff = Math.max(0, now - Date.parse(iso));
+  const ago = days >= 30 && days < 60 ? "last month" : timeAgo(iso, now);
+  const long = ago.charAt(0).toUpperCase() + ago.slice(1);
+  if (diff < MINUTE) return { long, short: "now" };
+  if (diff < HOUR) return { long, short: `${Math.floor(diff / MINUTE)} min` };
+  if (days <= 0) return { long, short: `${Math.floor(diff / HOUR)} h` };
+  return { long, short: days < 60 ? `${days} d` : `${Math.floor(days / 30)} mo` };
+}
+
 /** The heading a row of Recently changed stands under, or null when it is more than 14 days old or has no time. */
 export function groupOf(iso, now) {
   if (!iso || now - Date.parse(iso) > RECENT_MS) return null;

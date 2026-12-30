@@ -1096,12 +1096,11 @@ const workspaceView = createWorkspaceView({
     const result = await openProject(dir);
     return result.ok ? { ok: true, apply: () => applyProjectsResult(result.projects) } : result;
   },
-  initProject: async (dir, name) => {
-    const result = await initProject(dir, name);
+  initProject: async (dir, name, options) => {
+    const result = await initProject(dir, name, options);
     return result.ok ? { ok: true, apply: () => applyProjectsResult(result.projects) } : result;
   },
   onAddFolder: () => projectDialogs.showOpenDialog(),
-  onNewProject: (dir) => projectDialogs.showInitDialog(dir),
   onShownChange: (shown) => {
     projectUI.setWorkspaceShown(shown);
     document.body.classList.toggle("in-workspace", shown);

@@ -144,6 +144,16 @@ describe("api.js project scoping (CHR-651)", () => {
     expect(globalThis.fetch).toHaveBeenCalledWith("/api/projects/init", expect.objectContaining({ method: "POST" }));
   });
 
+  it("initProject asks for no git only when told to, and reports the status of a refusal", async () => {
+    globalThis.fetch = vi.fn(async () => okJson({}));
+    await initProject("/tmp/some-dir", "notes", { git: false });
+    await initProject("/tmp/some-dir", "notes");
+    const bodies = globalThis.fetch.mock.calls.map((call) => JSON.parse(call[1].body));
+    expect(bodies).toEqual([{ dir: "/tmp/some-dir", name: "notes", git: false }, { dir: "/tmp/some-dir", name: "notes" }]);
+    globalThis.fetch = vi.fn(async () => ({ ok: false, status: 409, statusText: "Conflict", json: async () => ({ message: "exists" }), text: async () => "" }));
+    expect(await initProject("/tmp/some-dir")).toMatchObject({ ok: false, status: 409 });
+  });
+
   it("fetchFsDirs carries no ?project=", async () => {
     globalThis.fetch = vi.fn(async () => okJson({ path: "/", parent: null, entries: [], home: "/" }));
     await fetchFsDirs();

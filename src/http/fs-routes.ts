@@ -1,7 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { access, mkdir, readdir, stat } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { CONFIG_FILENAME } from "../init/artisign-config.js";
 import { sendJson, readJsonBody, PayloadTooLargeError } from "./json.js";
 
@@ -11,14 +11,46 @@ async function pathExists(path: string): Promise<boolean> {
     .catch(() => false);
 }
 
-type DirEntry = { name: string; path: string; isArtisignProject: boolean };
+type Repository = { name: string };
+
+type DirEntry = { name: string; path: string; isArtisignProject: boolean; repository: Repository | null };
+
+/** A linked worktree's `.git` file points into the repository it belongs to (`<repo>/.git|.bare/worktrees/<id>`). */
+const WORKTREE_GITDIR = /^(.*)[/\\]\.(?:git|bare)[/\\]worktrees[/\\][^/\\]+[/\\]?$/;
+
+/** The repository whose `.git` lies directly in `dir`. File system lookups only; anything unreadable counts as none. */
+async function repositoryAt(dir: string): Promise<Repository | null> {
+  try {
+    const dotGit = join(dir, ".git");
+    if ((await stat(dotGit)).isDirectory()) return { name: basename(dir) };
+    const gitdir = /^gitdir: (.+)/.exec(await readFile(dotGit, "utf-8"))?.[1]?.trim();
+    if (gitdir === undefined) return null;
+    const main = WORKTREE_GITDIR.exec(gitdir)?.[1];
+    return { name: basename(main === undefined ? dir : resolve(dir, main)) };
+  } catch {
+    return null;
+  }
+}
+
+/** The repository `dir` lies in: that of the nearest folder above it (symlinks resolved) holding a `.git`. */
+async function repositoryOf(dir: string): Promise<Repository | null> {
+  let current = await realpath(dir).catch(() => dir);
+  for (;;) {
+    const found = await repositoryAt(current);
+    if (found) return found;
+    const parent = dirname(current);
+    if (parent === current) return null;
+    current = parent;
+  }
+}
 
 /**
  * `GET /api/fs/dirs?path=<abs>` — directory listing for the preview's folder
  * browser. Directories only — including
  * symlinks that resolve to one — hidden dotdirs skipped; each entry
  * flags whether it already holds a readable `artisign.json` so the browser
- * can badge it. Project-independent, like
+ * can badge it. The listed folder and every entry name the git repository
+ * they lie in (`repository`, `null` for none). Project-independent, like
  * `/api/projects*` — no `Store` involved. `path` defaults to the user's
  * home directory when omitted, so the browser UI (which never knows an
  * absolute path up front, especially with zero projects open) can start
@@ -64,17 +96,25 @@ export async function handleFsApi(req: IncomingMessage, res: ServerResponse): Pr
       }),
     )
   ).filter((name): name is string => name !== null);
+  const repository = await repositoryOf(path);
+  const links = new Set(visible.filter((d) => d.isSymbolicLink()).map((d) => d.name));
   const entries: DirEntry[] = await Promise.all(
     dirNames
       .sort((a, b) => a.localeCompare(b))
       .map(async (name) => {
         const entryPath = join(path, name);
-        return { name, path: entryPath, isArtisignProject: await pathExists(join(entryPath, CONFIG_FILENAME)) };
+        return {
+          name,
+          path: entryPath,
+          isArtisignProject: await pathExists(join(entryPath, CONFIG_FILENAME)),
+          // A link can lead into another repository than the listed folder's.
+          repository: links.has(name) ? await repositoryOf(entryPath) : ((await repositoryAt(entryPath)) ?? repository),
+        };
       }),
   );
 
   const parent = dirname(path);
-  sendJson(res, 200, { path, parent: parent === path ? null : parent, entries, home: homedir() });
+  sendJson(res, 200, { path, parent: parent === path ? null : parent, entries, home: homedir(), repository });
   return true;
 }
 

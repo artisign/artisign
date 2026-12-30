@@ -37,18 +37,19 @@ export const stackSignature = (agents, where) => (agents.length === 0 ? "" : `${
 export function agentRow(agent, all, { now, names, onPick }) {
   const client = clientLine(agent, all);
   const place = placeText(agent, names);
+  const status = place ? `${stateWord(agent, now)} \u00b7 ${place}` : stateWord(agent, now);
   return h(
     "li",
     { class: "ws-agent-item", role: "none" },
     h(
       "button",
-      { type: "button", class: `ws-agent-row${agent.variant === "failed" ? " is-failed" : ""}${agent.active ? "" : " is-idle"}`, disabled: onPick === null, dataset: { agent: agent.key }, onClick: onPick ?? undefined },
+      { type: "button", class: `ws-agent-row${agent.variant === "failed" ? " is-failed" : ""}${agent.active ? "" : " is-idle"}`, disabled: onPick === null, title: [agent.name, client, status].filter(Boolean).join(", "), dataset: { agent: agent.key }, onClick: onPick ?? undefined },
       h("span", { class: "ws-agent-avatar" }, avatarOf(agent)),
       h(
         "span",
         { class: "ws-agent-text" },
         h("span", { class: "ws-agent-name" }, h("b", null, agent.name), client ? h("span", { class: "ws-agent-client" }, client) : null),
-        h("span", { class: "ws-agent-status" }, place ? `${stateWord(agent, now)} \u00b7 ${place}` : stateWord(agent, now)),
+        h("span", { class: "ws-agent-status" }, status),
       ),
     ),
   );

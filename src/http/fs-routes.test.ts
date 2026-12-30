@@ -51,8 +51,30 @@ describe("GET /api/fs/dirs", () => {
       name: "a-project",
       path: project,
       isArtisignProject: true,
+      repository: null,
     });
     expect(entries.find((e) => e.name === "plain-folder")?.isArtisignProject).toBe(false);
+  });
+
+  it("names the git repository a folder lies in, also for a linked worktree, and null outside", async () => {
+    const repo = join(root, "cafe-website");
+    await mkdir(join(repo, ".git"), { recursive: true });
+    await mkdir(join(repo, "site"));
+    const worktree = join(root, "checkout-of-cafe");
+    await mkdir(worktree);
+    await writeFile(join(worktree, ".git"), `gitdir: ${join(repo, ".git", "worktrees", "checkout-of-cafe")}\n`);
+    await mkdir(join(root, "plain"));
+    await symlink(join(repo, "site"), join(root, "link-into-repo"));
+
+    const list = async (path: string) => (await getJson(daemon.port, `/api/fs/dirs?path=${encodeURIComponent(path)}`)).json;
+    const top = await list(root);
+    const inside = await list(repo);
+
+    expect(top.repository).toBeNull();
+    const named = Object.fromEntries((top.entries as { name: string; repository: { name: string } | null }[]).map((e) => [e.name, e.repository?.name ?? null]));
+    expect(named).toEqual({ "cafe-website": "cafe-website", "checkout-of-cafe": "cafe-website", "link-into-repo": "cafe-website", plain: null });
+    expect(inside.repository).toEqual({ name: "cafe-website" });
+    expect((inside.entries as { repository: unknown }[])[0]?.repository).toEqual({ name: "cafe-website" });
   });
 
   it("follows symlinked directories, badges them, and ignores link cycles and file links", async () => {

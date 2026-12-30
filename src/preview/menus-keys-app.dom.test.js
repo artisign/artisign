@@ -139,11 +139,16 @@ describe("project dialogs", () => {
     expect($("#open-project-dialog").open).toBe(false);
     expect(document.activeElement).toBe(addFolder);
     trigger.focus();
-    $("#ws-new-project").click();
+    const newProject = $("#ws-new-project");
+    newProject.focus();
+    newProject.click();
     await flush();
-    expect(document.activeElement).toBe($("#init-name-input"));
-    $("#init-project-dialog .btn-cancel").click();
-    expect($("#init-project-dialog").open).toBe(false);
+    const dialog = $("#ws-project-dialog");
+    expect(dialog.tagName).toBe("DIALOG");
+    expect(document.activeElement).toBe(dialog.querySelector("select"));
+    expect(pressEscape(dialog)).toBe(true);
+    expect(dialog.open).toBe(false);
+    expect(document.activeElement).toBe(newProject);
   });
 });
 

@@ -1,5 +1,6 @@
-// The "Projects" column (CHR-1521, design `ws-repo-row`): Recently changed, repositories, folders without git and the Agents
-// section. The controller (workspace-view.js) says what is selected and what a repository's meta line says.
+// The "Projects" column (CHR-1521, CHR-1533; design `ws-repo-row` and `ws-group-head`): Recently changed, repositories, folders
+// without git and the Agents section. Three listboxes with the headings between them, because a listbox must not contain
+// buttons; each heading carries its action and stays in view. The controller (workspace-view.js) says what is selected.
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { setRovingTabindex } from "./menu-keys.js";
@@ -7,39 +8,65 @@ import { agentRow, agentStack } from "./workspace-agents-dom.js";
 import { countText, inFolder, inRepo } from "./workspace-agents.js";
 import { isExternal, repoName, shortenHome } from "./workspace-data.js";
 import { reconcile } from "./workspace-rows.js";
-import { timeAgo } from "./workspace-list.js";
+import { sidebarTime } from "./workspace-list.js";
 
 /**
- * @param {{ listEl: HTMLElement, agentListEl: HTMLElement, agentCountEl: HTMLElement, agentEmptyEl: HTMLElement }} els
+ * @param {{ listEl: HTMLElement, agentListEl: HTMLElement, agentCountEl: HTMLElement, agentEmptyEl: HTMLElement, onClone: () => void, onAddFolder: () => void }} els
  */
-export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agentEmptyEl }) {
+export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agentEmptyEl, onClone, onAddFolder }) {
   let agentSig = "";
 
   const slug = (text) => text.replace(/[^A-Za-z0-9_-]/g, "_");
 
-  function rowItem({ id, iconName, name, meta, selected, onPick, stack, warn, busy, title, external, disabled }) {
-    const sig = JSON.stringify([iconName, name, meta, selected, warn, busy, stack?.getAttribute("aria-label"), stack?.innerHTML]);
+  /** A heading with the number of its rows and its action; built once, so that its button keeps the focus. */
+  function groupHead(label, action, extra = "") {
+    const count = h("span", { class: "ws-head-count" });
+    return { el: h("div", { class: `ws-group-head ${extra}`.trim() }, h("h3", null, label), count, action), count };
+  }
+
+  const headAction = (id, iconName, label, onClick) => h("button", { type: "button", id, class: "ws-ghost-btn ws-head-action", onClick }, icon(iconName), label);
+  const repoHead = groupHead("Repositories", headAction("ws-clone", "download", "Clone\u2026", onClone));
+  const folderHead = groupHead("Folders", headAction("ws-add-folder", "create_new_folder", "Add folder\u2026", onAddFolder), "ws-group-head--second");
+
+  function rowItem({ id, iconName, name, time, state, selected, onPick, stack, warn, busy, title, external, disabled }) {
+    const sig = JSON.stringify([iconName, name, time, state, selected, warn, busy, title, stack?.getAttribute("aria-label"), stack?.innerHTML]);
     return {
       key: id,
       sig,
       build: () =>
         h(
           "button",
-          { type: "button", class: "ws-repo-row", role: "option", id, "aria-selected": String(selected), "aria-disabled": disabled ? "true" : undefined, "aria-busy": busy ? "true" : undefined, title, dataset: external ? { external: "true" } : {}, onClick: onPick },
+          { type: "button", class: `ws-repo-row${stack ? " has-agents" : ""}`, role: "option", id, "aria-selected": String(selected), "aria-disabled": disabled ? "true" : undefined, "aria-busy": busy ? "true" : undefined, title, dataset: external ? { external: "true" } : {}, onClick: onPick },
           icon(selected && iconName === "folder" ? "folder_open" : iconName, "ws-repo-icon"),
-          h("span", { class: "ws-repo-text" }, h("span", { class: "ws-repo-name" }, name), h("span", { class: "ws-repo-meta" }, meta)),
+          h("span", { class: "ws-repo-name" }, name),
           stack,
+          state
+            ? h("span", { class: "ws-repo-meta" }, state)
+            : h("span", { class: "ws-repo-meta ws-repo-time" }, h("span", { class: "ws-time-long" }, time?.long ?? ""), h("span", { class: "ws-time-short" }, time?.short ?? "")),
           busy ? h("span", { class: "icon ws-repo-status ws-spin", role: "img", "aria-label": "Fetching from origin" }, "progress_activity") : null,
           warn && !busy ? h("span", { class: "icon ws-repo-status ws-repo-warn", role: "img", "aria-label": warn }, "warning") : null,
         ),
     };
   }
 
-  const group = (key, label, items) => ({
+  /** A listbox with its rows; without rows the place says why instead, and there is no listbox. */
+  // `empty` is "" while no answer has said that there is nothing.
+  const list = (key, label, items, empty) => ({
     key,
-    sig: label,
-    build: () => h("div", { class: "ws-group", role: "group", "aria-label": label }, h("div", { class: "ws-group-label", role: "presentation" }, label), h("div", { class: "ws-group-rows", role: "presentation" })),
-    update: (node) => reconcile(/** @type {HTMLElement} */ (node.lastElementChild), items),
+    sig: `${label}|${items.length > 0}|${items.length === 0 ? empty : ""}`,
+    build: () => (items.length ? h("div", { class: "ws-group-rows", role: "listbox", "aria-label": label }) : empty ? h("p", { class: "ws-group-empty" }, empty) : h("div")),
+    update: (node) => {
+      if (items.length) reconcile(node, items);
+    },
+  });
+
+  const headItem = (key, head, count) => ({
+    key,
+    sig: key,
+    build: () => head.el,
+    update: () => {
+      head.count.textContent = count > 0 ? String(count) : "";
+    },
   });
 
   /**
@@ -53,64 +80,61 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
    */
   function renderList(model) {
     const { repos, folders, selected, agents, now, home, missing } = model;
-    const meta = (changed_at) => (changed_at ? `Changed ${timeAgo(changed_at, now)}` : "No changes yet");
-    const items = [
-      group("all", "All projects", [rowItem({ id: "ws-nav-recent", iconName: "schedule", name: "Recently changed", meta: "All repositories and folders", selected: selected.type === "recent", onPick: model.onRecent })]),
-    ];
-    if (repos.length + missing.length > 0) {
-      items.push(
-        group(
-          "repos",
-          "Repositories",
-          repos.map((r) => {
-            const busy = model.fetching.has(r.repo);
-            const warn = model.partly.has(r.repo) ? "Partly unreadable" : model.failed.has(r.repo) ? "Last fetch failed" : null;
-            return rowItem({
-              id: isExternal(r) ? `ws-repo-ext-${slug(r.repo)}` : `ws-repo-${r.repo}`,
-              iconName: isExternal(r) ? "source" : "folder",
-              name: repoName(r),
-              meta: busy ? "Fetching…" : (warn ?? (model.loading ? "Reading…" : meta(r.changed_at))),
-              selected: selected.type === "repo" && selected.repo === r.repo,
-              onPick: () => model.onRepo(r.repo),
-              stack: agentStack(agents.filter((a) => inRepo(a, r.repo)), repoName(r)),
-              warn,
-              busy,
-              title: isExternal(r) ? `Your checkout at ${shortenHome(r.repo, home)}` : undefined,
-              external: isExternal(r),
-            });
-          }).concat(
-            // A repository that cannot be read has no list to show: it is named, not selectable.
-            missing.map((r) => rowItem({ id: r.external ? `ws-repo-ext-${slug(r.repo)}` : `ws-repo-${r.repo}`, iconName: r.external ? "source" : "folder", name: r.name, meta: "Can't be read", selected: false, warn: "Can't be read", external: r.external, disabled: true })),
-          ),
-        ),
+    const changed = (title, time) => (time.long ? `${title}, changed ${time.long.toLowerCase()}` : title);
+    const repoRows = repos
+      .map((r) => {
+        const busy = model.fetching.has(r.repo);
+        const warn = model.partly.has(r.repo) ? "Partly unreadable" : model.failed.has(r.repo) ? "Last fetch failed" : null;
+        const time = sidebarTime(r.changed_at, now);
+        return rowItem({
+          id: isExternal(r) ? `ws-repo-ext-${slug(r.repo)}` : `ws-repo-${r.repo}`,
+          iconName: isExternal(r) ? "source" : "folder",
+          name: repoName(r),
+          time,
+          state: busy ? "Fetching\u2026" : (warn ?? (model.loading ? "Reading\u2026" : null)),
+          selected: selected.type === "repo" && selected.repo === r.repo,
+          onPick: () => model.onRepo(r.repo),
+          stack: agentStack(agents.filter((a) => inRepo(a, r.repo)), repoName(r)),
+          warn,
+          busy,
+          title: changed(isExternal(r) ? `Your checkout at ${shortenHome(r.repo, home)}` : repoName(r), time),
+          external: isExternal(r),
+        });
+      })
+      .concat(
+        // A repository that cannot be read has no list to show: it is named, not selectable.
+        missing.map((r) => rowItem({ id: r.external ? `ws-repo-ext-${slug(r.repo)}` : `ws-repo-${r.repo}`, iconName: r.external ? "source" : "folder", name: r.name, state: "Can't be read", selected: false, warn: "Can't be read", external: r.external, disabled: true, title: r.name })),
       );
-    }
-    if (folders.length > 0) {
-      items.push(
-        group(
-          "folders",
-          "Folders",
-          folders.map((f) =>
-            rowItem({
-              id: `ws-folder-${slug(f.path)}`,
-              iconName: "folder",
-              name: f.name,
-              meta: f.unreadable ? "Can't be read" : meta(f.changed_at),
-              selected: selected.type === "folder" && selected.path === f.path,
-              onPick: () => model.onFolder(f.path),
-              stack: agentStack(agents.filter((a) => inFolder(a, f)), f.name),
-              warn: f.unreadable ? "Can't read this checkout" : null,
-              title: shortenHome(f.path, home),
-            }),
-          ),
-        ),
-      );
-    }
+    const folderRows = folders.map((f) => {
+      const time = sidebarTime(f.changed_at, now);
+      return rowItem({
+        id: `ws-folder-${slug(f.path)}`,
+        iconName: "folder",
+        name: f.name,
+        time,
+        state: f.unreadable ? "Can't be read" : null,
+        selected: selected.type === "folder" && selected.path === f.path,
+        onPick: () => model.onFolder(f.path),
+        stack: agentStack(agents.filter((a) => inFolder(a, f)), f.name),
+        warn: f.unreadable ? "Can't read this checkout" : null,
+        title: changed(shortenHome(f.path, home), time),
+      });
+    });
+
     const focused = document.activeElement instanceof HTMLElement && listEl.contains(document.activeElement) ? document.activeElement.id : "";
-    reconcile(listEl, items);
-    if (focused && document.activeElement?.id !== focused) /** @type {HTMLElement | undefined} */ ([...listEl.querySelectorAll(".ws-repo-row")].find((r) => r.id === focused))?.focus({ preventScroll: true });
-    const rows = /** @type {HTMLElement[]} */ ([...listEl.querySelectorAll(".ws-repo-row")]);
-    setRovingTabindex(rows, rows.find((r) => r.getAttribute("aria-selected") === "true") ?? rows[0]);
+    reconcile(listEl, [
+      list("all", "All projects", [rowItem({ id: "ws-nav-recent", iconName: "schedule", name: "Recently changed", state: "", selected: selected.type === "recent", onPick: model.onRecent })], ""),
+      headItem("repos-head", repoHead, repoRows.length),
+      list("repos", "Repositories", repoRows, model.loading ? "" : "No repositories yet. Clone one to work on its branches."),
+      headItem("folders-head", folderHead, folderRows.length),
+      list("folders", "Folders", folderRows, model.loading ? "" : "No folders yet. Add one to work on a project outside git."),
+    ]);
+    if (focused && document.activeElement?.id !== focused) /** @type {HTMLElement | undefined} */ ([...listEl.querySelectorAll("button")].find((r) => r.id === focused))?.focus({ preventScroll: true });
+    // One tab stop per listbox.
+    for (const box of listEl.querySelectorAll('[role="listbox"]')) {
+      const rows = /** @type {HTMLElement[]} */ ([...box.querySelectorAll(".ws-repo-row")]);
+      setRovingTabindex(rows, rows.find((r) => r.getAttribute("aria-selected") === "true") ?? rows[0]);
+    }
   }
 
   /**

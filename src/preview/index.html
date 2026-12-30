@@ -461,15 +461,15 @@
           <header class="ws-col-head">
             <h2 id="ws-repos-title" class="ws-col-title">Projects</h2>
           </header>
-          <div class="ws-scroll">
-            <div id="ws-repo-list" class="ws-list" role="listbox" aria-label="Projects"></div>
+          <div class="ws-scroll ws-side-scroll">
+            <div id="ws-repo-list" class="ws-list" role="group" aria-label="Projects"></div>
+          </div>
             <!-- CHR-1453: every agent that called an artisign tool, with where it works (design `workspace-view`, section `agents`). -->
             <section id="ws-agents" class="ws-agents" aria-labelledby="ws-agents-title">
               <h3 id="ws-agents-title" class="ws-group-label ws-agents-head">Agents<span id="ws-agents-count" class="ws-agents-count"></span></h3>
               <ul id="ws-agent-list" class="ws-agent-list"></ul>
               <p id="ws-agents-empty" class="ws-agents-empty" hidden>No agent in the last 30 minutes. Agents appear here once they use the artisign tools.</p>
             </section>
-          </div>
           <footer class="ws-col-foot"><span class="ws-foot-label">Workspace folder</span><span id="ws-root-path" class="ws-mono"></span></footer>
         </section>
         <section id="ws-main" class="ws-col" aria-labelledby="ws-main-title">
@@ -480,13 +480,8 @@
             </div>
             <div id="ws-find"><span class="icon" aria-hidden="true">search</span><input type="search" id="ws-search" placeholder="Find a branch" aria-label="Find a branch" autocomplete="off" spellcheck="false" /><button type="button" id="ws-search-clear" aria-label="Clear search" hidden><span class="icon" aria-hidden="true">close</span></button></div>
             <button type="button" id="ws-refresh" class="float-icon-btn" data-tooltip="Fetch from origin" hidden><span class="icon" aria-hidden="true">refresh</span></button>
-            <button type="button" id="ws-new-branch" data-tooltip="New branch" class="ws-ghost-btn" hidden><span class="icon" aria-hidden="true">add</span>New branch…</button>
-            <button type="button" id="ws-folder-new" class="ws-ghost-btn" hidden><span class="icon" aria-hidden="true">add</span>New project…</button>
-            <div id="ws-recent-actions">
-              <button type="button" id="ws-add-folder" data-tooltip="Add folder" class="ws-ghost-btn"><span class="icon" aria-hidden="true">create_new_folder</span>Add folder…</button>
-              <button type="button" id="ws-clone" data-tooltip="Clone" class="ws-ghost-btn"><span class="icon" aria-hidden="true">download</span>Clone…</button>
-              <button type="button" id="ws-new-project" data-tooltip="New project" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>New project…</button>
-            </div>
+            <button type="button" id="ws-new-project" data-tooltip="New project" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>New project…</button>
+            <button type="button" id="ws-new-branch" data-tooltip="New branch" class="ws-ghost-btn"><span class="icon" aria-hidden="true">add</span>New branch…</button>
           </header>
           <div class="ws-scroll ws-main-scroll">
             <div id="ws-notices"></div>

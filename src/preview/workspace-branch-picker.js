@@ -4,7 +4,7 @@
 // opened branch's state (opened-branch.js): it asks nothing itself.
 
 import { h, icon, fill } from "./usecases-dom.js";
-import { isExternal, repoName } from "./workspace-data.js";
+import { repoName } from "./workspace-data.js";
 import { branchNow, isUnknown, menuRows } from "./opened-branch-model.js";
 
 /**
@@ -12,7 +12,7 @@ import { branchNow, isUnknown, menuRows } from "./opened-branch-model.js";
  *   rootEl: HTMLElement, triggerEl: HTMLElement, labelEl: HTMLElement, dirtyEl: HTMLElement, menuEl: HTMLElement,
  *   switchProject: (dir: string) => Promise<unknown>,
  *   refresh: () => Promise<unknown>,
- *   view: { showBranch: (repo: string, branch: string) => void, findBranch: (repo: string) => void, openFromMenu: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string, gone?: boolean) => void },
+ *   view: { findBranch: (repo: string) => void, openFromMenu: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string, gone?: boolean) => void },
  *   now?: () => number,
  * }} options
  */
@@ -87,14 +87,12 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
     const { owner, repo, rows } = state;
     const name = repo ? repoName(repo) : owner.repo;
     const problem = state.unreadable || state.failed ? unreadableNotice(name) : null;
-    const external = repo ? isExternal(repo) : false;
     const current = branchNow(state.row, state.compare.data);
     const uncommitted = current?.uncommitted ?? 0;
     const ahead = current?.ahead ?? 0;
     const gone = !!state.row?.gone && !!repo?.url;
     const isDefault = !!state.row?.default || repo?.default_branch === owner.branch;
-    const shown = external ? rows.filter((r) => r.branch === owner.branch) : rows;
-    const branches = menuRows(shown, owner.branch, now()).map(branchItem);
+    const branches = menuRows(rows, owner.branch, now()).map(branchItem);
     const total = repo?.branch_count ?? rows.length;
     const push = gone
       ? item("push", "Push to origin again…", { iconName: "upload", onClick: () => view.openPush(owner.repo, owner.branch, true) })
@@ -103,14 +101,12 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
       problem,
       h("div", { class: "ws-menu-label", role: "presentation" }, h("span", null, `Changed last in ${name}`), h("kbd", { "aria-hidden": "true" }, "B")),
       branches,
-      external
-        ? item("show", "Show in workspace", { iconName: "account_tree", onClick: () => view.showBranch(owner.repo, owner.branch) })
-        : item("find", !repo || total === 1 ? "Find a branch…" : `Find one of ${total} branches…`, {
-            iconName: "search",
-            onClick: () => view.findBranch(owner.repo),
-          }),
+      item("find", !repo || total === 1 ? "Find a branch…" : `Find one of ${total} branches…`, {
+        iconName: "search",
+        onClick: () => view.findBranch(owner.repo),
+      }),
       separator(),
-      external ? null : item("new", "New branch…", { iconName: "add", onClick: () => void view.openNewBranchFor(owner.repo) }),
+      item("new", "New branch…", { iconName: "add", onClick: () => void view.openNewBranchFor(owner.repo) }),
       item("commit", uncommitted > 0 ? `Commit ${uncommitted} ${uncommitted === 1 ? "file" : "files"}…` : "Commit…", { iconName: "commit", disabled: uncommitted === 0, onClick: () => view.openCommit(owner.repo, owner.branch) }),
       push,
     ];

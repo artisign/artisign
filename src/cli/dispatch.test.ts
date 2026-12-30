@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from "vitest";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { readFileSync } from "node:fs";
-import { dispatch, USAGE, COMMAND_HELP, type CliDeps } from "./dispatch.js";
+import { dispatch, defaultCliDeps, USAGE, COMMAND_HELP, type CliDeps } from "./dispatch.js";
 
 function fakeDeps() {
   const out: string[] = [];
@@ -281,5 +284,22 @@ describe("dispatch: the first-run offer", () => {
     const { deps } = fakeDeps();
     for (const argv of [["status"], ["stop"], ["serve"], ["init", "p"], ["mcp"], ["setup"], ["help"]]) await dispatch(argv, ENTRY, deps);
     expect(deps.offerSetup).not.toHaveBeenCalled();
+  });
+});
+
+describe("dispatch: init", () => {
+  it("refuses an existing project with exit code 1 and overwrites nothing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "artisign-cli-init-"));
+    try {
+      await writeFile(join(dir, "artisign.json"), "keep\n");
+      const { deps, err } = fakeDeps();
+
+      expect(await dispatch(["init", dir], ENTRY, { ...deps, initProject: defaultCliDeps.initProject })).toBe(1);
+
+      expect(err.join("\n")).toContain("a project already exists at");
+      expect(await readFile(join(dir, "artisign.json"), "utf-8")).toBe("keep\n");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

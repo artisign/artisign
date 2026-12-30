@@ -253,8 +253,9 @@ describe("MCP server — instructions budget", () => {
   // (+412 chars): 1217 to 1320.5, measured at 1320.5.
   // CHR-1450 (ADR-016): the WORKSPACE block names external repositories (+108 chars): 1320.5 to 1347.5, measured at 1347.5.
   // CHR-1451 (ADR-016): the WORKSPACE block names get_branch_diff (+66 chars): 1347.5 to 1364, measured at 1364.
+  // CHR-1538 (ADR-018): external repositories take open_branch too: 1364 to 1363.5 (-2 chars).
   it("pins the measured instructions size as information, not a limit (~1364 tokens, chars/4 heuristic)", () => {
-    expect(INSTRUCTIONS.length / 4).toBe(1364);
+    expect(INSTRUCTIONS.length / 4).toBe(1363.5);
   });
 });
 
@@ -317,9 +318,11 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1519 (ADR-017): get_branch_diff gains compare, list_repos says "files": 47,174 to 47,361 (+187 chars, ~+47 tokens).
   // CHR-1520 (ADR-017): list_repos gains recent, its description is shortened: 47,361 to 47,374 (+13 chars, ~+3 tokens).
   // CHR-1524 (ADR-017): get_branch_diff gains pushed: 47,374 to 47,467 (+93 chars, ~+23 tokens).
+  // CHR-1536 (ADR-018): list_repos says "known" project instead of "recent": 47,467 to 47,466 (-1 char).
+  // CHR-1538 (ADR-018): open_branch describes external repositories: 47,466 to 47,586 (+120 chars, ~+30 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (47,467 chars, ~11,867 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(47_467);
+  it("pins the measured tools/list size as information, not a limit (47,586 chars, ~11,897 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(47_586);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own

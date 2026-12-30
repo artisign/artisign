@@ -5,6 +5,8 @@ import { ToolError } from "../tools/index.js";
 import { redactUserinfo } from "./redact.js";
 import { decodeBranch, encodeBranch } from "./encode.js";
 import { deriveRepoName, validateCloneUrl, validateRepoName } from "./url.js";
+import { toToolError } from "./core.js";
+import { GitFailure } from "./git-run.js";
 
 function refusal(fn: () => void): { code: string; reason?: string } {
   try {
@@ -107,5 +109,19 @@ describe("clone URL validation (ADR-015 §5)", () => {
 
   it.each(["library-app", "a", "A1._-x", "9lives"])("accepts the repository name %s", (name) => {
     expect(() => validateRepoName(name)).not.toThrow();
+  });
+});
+
+describe("toToolError", () => {
+  const failure = (stderr: string): ToolError => toToolError(new GitFailure("git exited with code 128", stderr, 128, false)) as ToolError;
+
+  it("skips the progress line of worktree add and redacts the cause", () => {
+    const err = failure("Preparing worktree (checking out 'topic')\nfatal: unable to access 'https://user:secret@example.com/r.git/'\n");
+    expect(err).toMatchObject({ code: "git_error", reason: "git_failed", message: "fatal: unable to access 'https://***@example.com/r.git/'" });
+  });
+
+  it("keeps the first line of every other failure", () => {
+    expect(failure("error: first\nfatal: second\n").message).toBe("error: first");
+    expect(failure("Preparing worktree (new branch 'x')\n").message).toBe("git exited with code 128");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, rm, access, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, access, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { initProject } from "../init/init-project.js";
@@ -146,6 +146,17 @@ describe("/api/projects*", () => {
     expect(status).toBe(400);
     expect(json.code).toBe("validation_failed");
     expect(json.message).toContain(notAProject);
+  });
+
+  it("POST /api/projects/init answers 409 for a folder that already holds a project", async () => {
+    daemon = await startDaemon({ port: 0, projects: [dir] });
+    const before = await readFile(join(dir, "artisign.json"), "utf-8");
+
+    const { status, json } = await postJson(daemon.port, "/api/projects/init", { dir, name: "Other" });
+
+    expect(status).toBe(409);
+    expect(json.code).toBe("conflict");
+    expect(await readFile(join(dir, "artisign.json"), "utf-8")).toBe(before);
   });
 
   it("POST /api/projects/init scaffolds, opens and activates a new project", async () => {

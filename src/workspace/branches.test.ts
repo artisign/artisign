@@ -54,7 +54,22 @@ describe("use cases open-branch, create-branch, open-project-in-branch (ADR-015 
     });
 
     it("reports a missing branch as not_found / branch_not_found", async () => {
-      expect(await refusal(ws.openBranch({ repo: "library-app", branch: "nope" }))).toMatchObject({ code: "not_found", reason: "branch_not_found" });
+      expect(await refusal(ws.openBranch({ repo: "library-app", branch: "nope" }))).toMatchObject({ code: "not_found", reason: "branch_not_found", message: 'branch "nope" exists neither locally nor on origin' });
+    });
+
+    it("says that origin could not be read for an unknown branch when the fetch fails", async () => {
+      await rename(remote.bare, `${remote.bare}.moved`);
+      const res = await refusal(ws.openBranch({ repo: "library-app", branch: "nope" }));
+      expect(res).toMatchObject({ code: "not_found", reason: "branch_not_found" });
+      expect(res.message).toMatch(/^branch "nope" is not known locally, and origin could not be read: fatal: /);
+    });
+
+    it.skipIf(WINDOWS)("redacts credentials git names in the failed fetch", async () => {
+      const gitBinary = await fakeGit(fx, "leaky-fetch", '*" fetch "*', `echo "fatal: unable to access 'https://user:secret@example.com/r.git/'" >&2; exit 128`);
+      const leaky = await newWorkspace({ allowLocalRemotes: true, gitBinary });
+      const res = await refusal(leaky.openBranch({ repo: "library-app", branch: "nope" }));
+      expect(res.message).toContain("origin could not be read: fatal: unable to access 'https://***@example.com/r.git/'");
+      expect(res.message).not.toContain("secret");
     });
 
     it("reports an unknown repository as not_found / repo_not_found", async () => {
@@ -64,7 +79,7 @@ describe("use cases open-branch, create-branch, open-project-in-branch (ADR-015 
     it("refuses a target folder that is not that branch's worktree, also on a case-insensitive match", async () => {
       await pushToRemote(remote, "taken", { "t.txt": "1" }, "taken");
       await mkdir(join(fx.root, "library-app", "TAKEN"));
-      expect(await refusal(ws.openBranch({ repo: "library-app", branch: "taken" }))).toMatchObject({ code: "conflict", reason: "folder_exists" });
+      expect(await refusal(ws.openBranch({ repo: "library-app", branch: "taken" }))).toMatchObject({ code: "conflict", reason: "folder_exists", message: "the folder taken already exists in library-app and is not that branch's worktree" });
     });
 
     it.each(["-x", "--upload-pack=x", "HEAD", "a..b", "a b", "x.lock", "a~1", "", "@{-1}"])("refuses the branch name %j as invalid_branch", async (branch) => {

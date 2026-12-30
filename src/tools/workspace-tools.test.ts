@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -155,6 +155,18 @@ describe("workspace tools over MCP and /api/tools", () => {
     const pushed = await api("push_branch", { repo: "library-app", branch: "feature/x" });
     expect(pushed.json).toMatchObject({ result: "pushed", commits: 1 });
     expect(git(remote.bare, "branch", "--list", "feature/x")).toContain("feature/x");
+  });
+
+  it("opens a new branch of an external repository over POST /api/tools", async () => {
+    const checkout = join(fx.remotes, "..", "checkout");
+    git(fx.remotes, "clone", "-q", remote.url, checkout);
+    const id = await realpath(checkout);
+    await daemon.registry.open(join(id, "design"));
+    const opened = await api("open_branch", { repo: id, branch: "feature/x", create: true });
+    expect(opened.status, JSON.stringify(opened.json)).toBe(200);
+    expect(opened.json).toMatchObject({ repo: id, created_branch: true, created_worktree: true });
+    expect(opened.json.path as string).toContain(join(fx.root, "_external"));
+    expect(git(id, "status", "--porcelain")).toBe("");
   });
 
   it("reports the project an opened worktree holds as open once the daemon has it open", async () => {

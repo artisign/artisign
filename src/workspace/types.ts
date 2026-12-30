@@ -6,7 +6,7 @@ export type WorkspaceCallContext = {
   source?: "agent" | "human";
   clientName?: string;
   listProjects?: () => Promise<{ name: string; root: string; open: boolean }[]>;
-  /** The Folders set of the Open view: roots of open projects plus recent ones that still exist (ADR-016 §2). */
+  /** The Folders set: roots of open projects and of every known project that still exists (ADR-018 §4). */
   listFolderRoots?: () => Promise<string[]>;
   /** The daemon's agent presence with `active` (ADR-016 §6). */
   listAgents?: () => AgentPresence[];

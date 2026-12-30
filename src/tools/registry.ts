@@ -454,7 +454,7 @@ export const TOOLS: ToolDefinition[] = [
   // Workspace (ADR-015) -----------------------------------------------------
   tool(
     "list_repos",
-    "Lists the workspace's repositories and external ones (kind external: checkouts outside it holding an open or recent project; repo is an absolute path) with last_fetched_at and open worktrees (changes = uncommitted files); repo adds all branches and worktree projects (pass a project path as project input), fetch: true fetches first. recent: N instead lists the N branches changed last with what they change. agents: who called artisign lately.",
+    "Lists the workspace's repositories and external ones (kind external: checkouts outside it holding an open or known project; repo is an absolute path) with last_fetched_at and open worktrees (changes = uncommitted files); repo adds all branches and worktree projects (pass a project path as project input), fetch: true fetches first. recent: N instead lists the N branches changed last with what they change. agents: who called artisign lately.",
     { repo: z.string().optional(), fetch: z.boolean().optional(), recent: z.number().int().min(1).max(5000).optional() },
     (_store, input, ctx) => listRepos(input, ctx),
     { requiresProject: false },
@@ -468,7 +468,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "open_branch",
-    "Opens a branch of a workspace repository (not an external one) in its own worktree and returns its path and projects; create: true starts a new branch from base (default: the remote's default branch). Work only inside the returned path.",
+    "Opens a branch (repo as in list_repos) in its own worktree and returns its path and projects; a branch already checked out is returned where it is. An external repository's new worktree lies in the workspace, its checkout stays as it is. create: true starts a new branch from base (default: the remote's default branch). Work only inside the returned path.",
     { repo: z.string(), branch: z.string(), create: z.boolean().optional(), base: z.string().optional() },
     (_store, input, ctx) => openBranch(input, ctx),
     { requiresProject: false },

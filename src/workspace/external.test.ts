@@ -238,7 +238,8 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       const dir = external("cased");
       const first = await open(dir, "probe", { create: true });
       await mkdir(join(dirname(first.path), "TAKEN"));
-      expect(await refusal(open(dir, "taken", { create: true }))).toMatchObject({ reason: "folder_exists" });
+      const message = `the folder ${join(dirname(first.path), "taken")} already exists and is not that branch's worktree`;
+      expect(await refusal(open(dir, "taken", { create: true }))).toMatchObject({ reason: "folder_exists", message });
     });
 
     it("refuses a workspace root inside the repository as workspace_root_invalid and creates nothing", async () => {
@@ -413,6 +414,20 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       expect(git((await open(dir, "feature/remote")).path, "rev-parse", "HEAD")).toBe(tip);
     });
 
+    it("says that another worktree uses a branch a bisect holds", async () => {
+      const dir = external("bisecting");
+      const linked = join(outside, "bisecting-tree");
+      git(dir, "worktree", "add", "-q", "-b", "feature/a", linked);
+      for (const n of ["1", "2", "3"]) {
+        await writeFile(join(linked, "README.md"), `${n}\n`);
+        git(linked, "commit", "-q", "-am", n);
+      }
+      git(linked, "bisect", "start", "HEAD", "HEAD~3");
+      const res = await refusal(open(dir, "feature/a"));
+      expect(res).toMatchObject({ code: "git_error", reason: "git_failed" });
+      expect(res.message).toMatch(/^fatal: 'feature\/a' is already .*bisecting-tree/);
+    });
+
     it("answers git_failed for a branch a rebase holds", async () => {
       const dir = external("rebasing");
       const linked = join(outside, "rebasing-tree");
@@ -423,7 +438,26 @@ describe("use case external repositories (ADR-016 §2, §3)", () => {
       await writeFile(join(dir, "README.md"), "theirs\n");
       git(dir, "commit", "-q", "-am", "theirs");
       expect(() => git(linked, "rebase", "theirs")).toThrow();
-      expect(await refusal(open(dir, "feature/a"))).toMatchObject({ code: "git_error", reason: "git_failed" });
+      const res = await refusal(open(dir, "feature/a"));
+      expect(res).toMatchObject({ code: "git_error", reason: "git_failed" });
+      expect(res.message).toMatch(/^fatal: 'feature\/a' is already .*rebasing-tree/);
+    });
+
+    it("says that origin could not be read for an unknown branch when the fetch fails", async () => {
+      const dir = external("offline-unknown");
+      await rename(remote.bare, `${remote.bare}.moved`);
+      const res = await refusal(open(dir, "nope"));
+      expect(res).toMatchObject({ code: "not_found", reason: "branch_not_found" });
+      expect(res.message).toMatch(/^branch "nope" is not known locally, and origin could not be read: fatal: /);
+    });
+
+    it("says that origin could not be read for an unknown branch when the origin URL is refused, redacted", async () => {
+      const dir = external("refused-unknown");
+      git(dir, "remote", "set-url", "origin", "https://user:secret@example.com/org/repo.git");
+      const res = await refusal(open(dir, "nope", {}, await newWorkspace({})));
+      expect(res).toMatchObject({ code: "not_found", reason: "branch_not_found" });
+      expect(res.message).toContain("origin could not be read: the repository's origin URL https://***@example.com/org/repo.git");
+      expect(res.message).not.toContain("secret");
     });
 
     it.skipIf(WINDOWS)("neither fetches nor warns without an origin, and asks for a base", async () => {

@@ -1,0 +1,20 @@
+{
+  "variants": [
+    {
+      "id": "1-menu-open",
+      "title": "1 Your checkout selected, menu open",
+      "description": "One New button next to Projects holds all five actions, in every selection. The header of the selection has none."
+    },
+    {
+      "id": "2-narrow-window",
+      "title": "2 Narrow window, no folders yet",
+      "description": "900 by 640, menu closed. The header of the selection keeps its room for name, search and fetch. Folders is empty here."
+    }
+  ],
+  "tags": [
+    "chr-1535",
+    "workspace"
+  ],
+  "title": "Open and create B: one New button",
+  "description": "One New button next to Projects opens a menu with all five actions. It never moves; only its first group follows the selection."
+}

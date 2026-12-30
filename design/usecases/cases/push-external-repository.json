@@ -4,7 +4,8 @@
   "group": "workspace",
   "tags": [
     "chr-1448",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535"
   ],
   "status": "ready",
   "personas": [
@@ -124,7 +125,7 @@
         {
           "id": "refuse-default",
           "actor": "system",
-          "action": "Refuses: main is never pushed from Artisign; says to create a branch with git in the checkout",
+          "action": "Refuses: main is never pushed from Artisign; offers a new branch from main, which takes the commit along and gets its own folder in the workspace",
           "target": {
             "screen": "workspace-push-dialog-protected",
             "node": "push-refused"

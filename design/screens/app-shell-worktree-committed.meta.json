@@ -1,8 +1,10 @@
 {
-  "notes": "Everything is committed, two commits are not on origin. The Changed list is the same as before the commit. Footer: \"2 commits to push\", Review code, Push… (→ `workspace-push-dialog`). No dot on the branch button. No agent works here, so the Agent card says so.\n\nAll screens are committed, so they stand in the order of their names. Drawn after a click on `fines`; right after opening, the first entry (`account`) is selected.\n\nThis screen also shows a changed pattern (group Design system) and a changed use case (group Use cases). A branch that only changes a use case shows just that group; it never says that nothing changed.",
+  "notes": "Everything is committed, two commits are not on origin. The Changed list is the same as before the commit. Footer: \"2 commits to push\", Review code, Push… (→ `workspace-push-dialog`). No dot on the branch button. No agent works here, so the Agent card says so.\n\nAll screens are committed, so they stand in the order of their names. Drawn after a click on `fines`; right after opening, the first entry (`account`) is selected.\n\n**This screen draws both groups, Screens and Mockups** (Christian, 2026-12-30). A changed mockup is one row, whichever of its variants changed: icon `view_column` as in the Mockups tab, name, New or Edited; a click opens it in the Mockups tab (`mockup-canvas`). Order inside the group as in Screens. A removed mockup stands under Removed. Without a changed mockup the group is left out, as in `app-shell-worktree`.\n\nThis screen also shows a changed pattern (group Design system) and a changed use case (group Use cases). A branch that only changes a use case shows just that group; it never says that nothing changed.",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "app-shell-worktree",
   "variant_kind": "state"

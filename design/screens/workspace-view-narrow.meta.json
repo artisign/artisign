@@ -1,0 +1,10 @@
+{
+  "notes": "The workspace in a narrow window, drawn at 900 x 640 with an external repository selected (the widest header). Applies below 1100px, the breakpoint `workspace.css` already has. Nothing disappears: all four actions keep their words.\n\n| Part | Narrow |\n|---|---|\n| Projects column | `size.ws-col-repos-narrow` (220px) instead of 300px |\n| Time in a project row | short: \"3 h\", \"1 d\", \"14 d\"; a full date stays in the tooltip. \"Just now\" becomes \"now\" |\n| Agents in a project row | the avatars take the place of the time |\n| Search field | 110px, \"Find\"; the accessible name stays complete |\n| Header line below the name | ends with an ellipsis, complete in the tooltip |\n| Branch rows | `ws-change-row#single-narrow`: changed screens and state share one column. In Recently changed the sub line with the repository stays below the name |\n| Footer | only the path, the label moves to the tooltip |\n\nBoth group headings stay in view as in `workspace-view-many-projects`.",
+  "tags": [
+    "workspace",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

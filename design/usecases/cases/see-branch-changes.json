@@ -3,7 +3,8 @@
   "title": "See which screens a branch changed",
   "group": "workspace",
   "tags": [
-    "chr-1514"
+    "chr-1514",
+    "chr-1535"
   ],
   "status": "ready",
   "personas": [
@@ -53,7 +54,7 @@
     {
       "id": "list-changed",
       "actor": "system",
-      "action": "Opens it on the Changed tab: screens, design system, use cases and removed items that differ from main, each marked New or Edited, then the number of other changed files, with the commit and push state below",
+      "action": "Opens it on the Changed tab: screens, mockups, design system, use cases and removed items that differ from main, each marked New or Edited, then the number of other changed files, with the commit and push state below",
       "target": {
         "screen": "app-shell-worktree",
         "node": "changed-list"
@@ -68,7 +69,7 @@
           }
         }
       ],
-      "note": "While the comparison runs the tab shows its progress (app-shell-worktree-changes-loading). Drawn with feature/loan-reminders; a changed pattern is drawn in app-shell-worktree-committed. The line of other files (row-other-files) opens Review code."
+      "note": "While the comparison runs the tab shows its progress (app-shell-worktree-changes-loading). Drawn with feature/loan-reminders; a group without changes is left out. A changed mockup and a changed pattern are drawn in app-shell-worktree-committed. The line of other files (row-other-files) opens Review code."
     },
     {
       "id": "pick-changed",

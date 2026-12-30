@@ -1,9 +1,11 @@
 {
-  "notes": "The opened branch has no artisign project (`projects: []`). A form opens below its row: **Folder in the branch** (default `design`, relative to the worktree, `.` for the top level) and **Create project** → `POST /api/projects/init {dir}` → the new, empty project (`shell-empty-project`). Init errors reuse the init-project messages. Esc or a click on another row closes the form. The focus moves to the folder field.",
+  "notes": "The opened branch has no artisign project (`projects: []`). A form opens below its row: **Folder in the branch** (default `design`, relative to the worktree) and **Create project** → `POST /api/projects/init {dir}` → the new, empty project (`shell-empty-project`). The field takes only a folder inside the branch; `.`, an empty value, absolute paths and `..` are refused with the text and the check from `workspace-project-dialog`: \"Enter a folder inside the branch, such as design.\" It takes the place of the hint below the field. Init errors reuse the init-project messages. Esc or a click on another row closes the form. The focus moves to the folder field.",
   "tags": [
     "chr-1410",
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

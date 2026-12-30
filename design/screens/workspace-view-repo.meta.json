@@ -1,8 +1,10 @@
 {
-  "notes": "One repository of the workspace selected. Header: name, number of branches, time of the last fetch (`last_fetched_at`), search, Fetch (`list_repos {repo, fetch:true}`), New branch… . Same rows as `workspace-view` without the repository name.\n\n**Order:** last changed first; the default branch stands at the end of the recent group with the chip \"default\". Branches without a change in the last 14 days are one collapsed line with their number (`group-older-toggle`, `aria-expanded`). A branch with uncommitted files, commits to push or an agent in it never goes into the collapsed group.\n\nThe search covers collapsed branches too (`-repo-search`). Also reached from \"Show repository\" in the row menu, from \"Find one of 60 branches…\" in `app-shell-branch-menu` and from an agent in the sidebar.",
+  "notes": "One repository of the workspace selected. Header: name, number of branches, time of the last fetch (`last_fetched_at`), search, Fetch (`list_repos {repo, fetch:true}`), New project… and New branch… (CHR-1535; both dialogs open with this repository preselected). Same rows as `workspace-view` without the repository name.\n\n**Order:** last changed first; the default branch stands at the end of the recent group with the chip \"default\". Branches without a change in the last 14 days are one collapsed line with their number (`group-older-toggle`, `aria-expanded`). A branch with uncommitted files, commits to push or an agent in it never goes into the collapsed group.\n\nThe search covers collapsed branches too (`-repo-search`). Also reached from \"Show repository\" in the row menu, from \"Find one of 60 branches…\" in `app-shell-branch-menu` and from an agent in the sidebar.",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

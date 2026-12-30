@@ -111,7 +111,7 @@
       "id": "repo-cafe-website",
       "name": "cafe-website",
       "type": "Repository",
-      "description": "A git checkout outside the workspace, at /home/fin/code/cafe-website on the host. Fin also edits its code by hand there. Its Artisign project lies in design/ and was opened before, so the folder was listed under Folders. Artisign never creates branches or worktrees in it.",
+      "description": "A git checkout outside the workspace, at /home/fin/code/cafe-website on the host. Fin also edits its code by hand there. Its Artisign project lies in design/ and was opened before, so the folder was listed under Folders. Artisign never switches the branch of the checkout; its other branches, new or existing, get their own folder in the workspace.",
       "avatar": {
         "emoji": "🧁"
       },
@@ -155,7 +155,7 @@
       "id": "project-cafe-website-design",
       "name": "cafe-website/design",
       "type": "Artisign project",
-      "description": "The Artisign project in the design/ folder of the cafe-website checkout, among the recent projects.",
+      "description": "The Artisign project in the design/ folder of the cafe-website checkout, among the projects Artisign knows.",
       "avatar": {
         "emoji": "🎨"
       },
@@ -428,7 +428,7 @@
     {
       "id": "founder-agents-and-checkouts",
       "name": "Founder with agents in workspace branches, a checkout outside the workspace and a plain folder",
-      "description": "Fin's central Artisign holds acme/library-app in the workspace, and knows the cafe-website checkout outside the workspace and the portfolio folder (not in git) from recent projects. Dex, Coda and an agent without a name use the artisign tools in them.",
+      "description": "Fin's central Artisign holds acme/library-app in the workspace, and knows the cafe-website checkout outside the workspace and the portfolio folder (not in git), because their projects were opened before. Dex, Coda and an agent without a name use the artisign tools in them.",
       "traits": {},
       "relationships": [
         {

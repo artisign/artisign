@@ -1,0 +1,196 @@
+{
+  "id": "create-project-from-workspace",
+  "title": "Create a project from the workspace",
+  "group": "workspace",
+  "tags": [
+    "chr-1535"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin wants to start a design in design/login of library-app, which holds no Artisign project yet.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "A new, empty Artisign project exists where Fin wants it and is open.",
+  "outcome": "library-app has an Artisign project in design/ on the branch design/login. It is open in the tab and not committed yet.",
+  "state": [
+    {
+      "subject": "branch-design-login",
+      "property": "artisign_project_count",
+      "value": 0
+    }
+  ],
+  "inputs": [
+    {
+      "object": "branch",
+      "source": "Repository and Branch in the New project dialog",
+      "example": {
+        "name": "design/login",
+        "repository": "acme/library-app",
+        "artisign_project_count": 0
+      }
+    },
+    {
+      "object": "project",
+      "source": "Folder in the branch, design suggested",
+      "example": {
+        "root": "/srv/artisign/worktrees/library-app/design-login/design"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "project",
+      "target": "Tab state",
+      "example": {
+        "root": "/srv/artisign/worktrees/library-app/design-login/design",
+        "open": true,
+        "screen_count": 0
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-project",
+      "actor": "founder-fin",
+      "action": "Chooses New project in Recently changed",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-new-project"
+      },
+      "note": "It stands in the header of every selection. A selected repository or folder is preselected in the dialog."
+    },
+    {
+      "id": "choose-repository",
+      "actor": "founder-fin",
+      "action": "Chooses library-app as the repository",
+      "target": {
+        "screen": "workspace-project-dialog-choose",
+        "node": "project-repo"
+      }
+    },
+    {
+      "id": "choose-branch",
+      "actor": "founder-fin",
+      "action": "Chooses design/login and keeps the folder design",
+      "target": {
+        "screen": "workspace-project-dialog",
+        "node": "project-branch"
+      },
+      "note": "Only branches that already have a folder are offered. In a repository outside the workspace that includes the checkout itself, and the dialog says that the project is created there."
+    },
+    {
+      "id": "confirm",
+      "actor": "founder-fin",
+      "action": "Creates the project",
+      "target": {
+        "screen": "workspace-project-dialog",
+        "node": "project-confirm"
+      }
+    },
+    {
+      "id": "scaffold",
+      "actor": "system",
+      "action": "Creates the project in that folder",
+      "data": [
+        {
+          "object": "project",
+          "after": {
+            "open": true,
+            "screen_count": 0
+          }
+        }
+      ],
+      "note": "An existing .gitignore is kept. Nothing is committed."
+    },
+    {
+      "id": "project-opens",
+      "actor": "system",
+      "action": "Opens the empty project in the tab",
+      "target": {
+        "screen": "shell-empty-project"
+      }
+    }
+  ],
+  "branches": [
+    {
+      "id": "in-a-folder",
+      "title": "The project does not belong to a repository",
+      "from": "start-project",
+      "when": [
+        {
+          "subject": "founder-fin",
+          "property": "project_place",
+          "value": "folder"
+        }
+      ],
+      "steps": [
+        {
+          "id": "switch-to-folder",
+          "actor": "founder-fin",
+          "action": "Switches to In a folder and picks the parent folder",
+          "target": {
+            "screen": "workspace-project-dialog-folder",
+            "node": "project-dirs"
+          }
+        },
+        {
+          "id": "enter-project-name",
+          "actor": "founder-fin",
+          "action": "Enters the project name",
+          "target": {
+            "screen": "workspace-project-dialog-folder",
+            "node": "project-name"
+          }
+        },
+        {
+          "id": "confirm-folder",
+          "actor": "founder-fin",
+          "action": "Creates the project",
+          "target": {
+            "screen": "workspace-project-dialog-folder",
+            "node": "project-confirm"
+          }
+        },
+        {
+          "id": "scaffold-folder",
+          "actor": "system",
+          "action": "Creates the project folder without git, lists it under Folders and opens the project",
+          "note": "Init runs with git: false, so there is no git init, no first commit and no automatic commit later. The init route does not take this yet; CHR-1533 passes it through. If the parent folder already lies in a git repository, that repository stays as it is, and the dialog names it instead of promising a place under Folders."
+        }
+      ],
+      "outcome": "The project is open and stands under Folders. No branch is involved and no git repository was created."
+    },
+    {
+      "id": "already-a-project",
+      "title": "The folder already holds a project",
+      "from": "confirm",
+      "when": [
+        {
+          "subject": "system",
+          "property": "target_folder_has_project",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "offer-existing",
+          "actor": "system",
+          "action": "Creates nothing, says that the folder already holds a project and offers to open it",
+          "target": {
+            "screen": "workspace-project-dialog-exists",
+            "node": "project-open-existing"
+          },
+          "note": "Drawn with cafe-website. Happens when an agent created a project there after the dialog was opened, or when Fin entered the folder of an existing project."
+        }
+      ],
+      "outcome": "Fin opens the existing project or picks another folder."
+    }
+  ]
+}

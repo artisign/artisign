@@ -2,7 +2,9 @@
   "notes": "The opened branch holds several artisign projects (`projects[]` with more than one entry). They open as a tray below the row, listed by folder; a click opens that one. The focus moves to the first project; Esc closes the tray.",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-view",
   "variant_kind": "state"

@@ -1,0 +1,11 @@
+{
+  "notes": "New project… started from Recently changed, so no repository is known. Repository is empty and has the focus, Branch waits for it, Create project is disabled until both are chosen. In a folder is one click away and starts at the home folder.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-project-dialog",
+  "variant_kind": "state"
+}

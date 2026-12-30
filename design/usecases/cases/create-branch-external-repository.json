@@ -1,0 +1,356 @@
+{
+  "id": "create-branch-external-repository",
+  "title": "Create a branch in a checkout outside the workspace",
+  "group": "workspace",
+  "tags": [
+    "chr-1535"
+  ],
+  "status": "ready",
+  "personas": [
+    "founder-fin"
+  ],
+  "constellations": [
+    "founder-agents-and-checkouts"
+  ],
+  "trigger": {
+    "text": "Fin wants to start the summer menu in cafe-website, while his checkout is still on design/menu-page with files he has not committed.",
+    "actor": "founder-fin",
+    "via": "browser preview"
+  },
+  "goal": "A new branch of cafe-website is open for design work, and Fin's own checkout is as he left it.",
+  "outcome": "design/summer-menu is open in its own folder in the workspace and listed under cafe-website. The checkout is still on design/menu-page with its 8 uncommitted files.",
+  "state": [
+    {
+      "subject": "branch-menu-page",
+      "property": "uncommitted_changes",
+      "value": 8
+    }
+  ],
+  "inputs": [
+    {
+      "object": "repository",
+      "source": "Repository field of the New branch dialog",
+      "example": {
+        "name": "cafe-website",
+        "kind": "external",
+        "path": "/home/fin/code/cafe-website"
+      }
+    },
+    {
+      "object": "branch",
+      "source": "Branch name and Start from",
+      "example": {
+        "name": "design/summer-menu"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "branch",
+      "target": "Workspace on the host",
+      "example": {
+        "name": "design/summer-menu",
+        "state": "open",
+        "ahead": 0,
+        "upstream": null
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-branch",
+      "actor": "founder-fin",
+      "action": "Chooses New branch in Recently changed, without selecting a repository",
+      "target": {
+        "screen": "workspace-view",
+        "node": "btn-new-branch"
+      },
+      "note": "With cafe-website selected (workspace-view-external) the dialog opens with it preselected."
+    },
+    {
+      "id": "choose-repository",
+      "actor": "founder-fin",
+      "action": "Chooses cafe-website as the repository",
+      "target": {
+        "screen": "workspace-branch-dialog-choose",
+        "node": "branch-repo"
+      }
+    },
+    {
+      "id": "explain-checkout",
+      "actor": "system",
+      "action": "Says that the branch gets its own folder in the workspace, that the checkout stays on design/menu-page and that its 8 uncommitted files stay as they are and are not part of the new branch",
+      "target": {
+        "screen": "workspace-branch-dialog-external",
+        "node": "branch-checkout-note"
+      },
+      "note": "No folder path is shown."
+    },
+    {
+      "id": "enter-name",
+      "actor": "founder-fin",
+      "action": "Enters the branch name design/summer-menu",
+      "target": {
+        "screen": "workspace-branch-dialog-external",
+        "node": "branch-name"
+      },
+      "note": "Start from is preselected with the default branch when artisign knows it."
+    },
+    {
+      "id": "confirm",
+      "actor": "founder-fin",
+      "action": "Creates the branch",
+      "target": {
+        "screen": "workspace-branch-dialog-external",
+        "node": "branch-confirm"
+      }
+    },
+    {
+      "id": "create",
+      "actor": "system",
+      "action": "Checks the name and the workspace folder, fetches origin and creates the branch in its own folder in the workspace",
+      "data": [
+        {
+          "object": "branch",
+          "after": {
+            "name": "design/summer-menu",
+            "state": "open",
+            "ahead": 0
+          }
+        }
+      ],
+      "note": "Without an origin nothing is fetched and no warning is shown. A failed fetch only warns; the branch then starts from the last known state."
+    },
+    {
+      "id": "show-new",
+      "actor": "system",
+      "action": "Opens the new branch's design project and says that nothing changed yet",
+      "target": {
+        "screen": "app-shell-worktree-no-changes",
+        "node": "changed-empty"
+      },
+      "note": "Drawn with design/onboarding."
+    }
+  ],
+  "branches": [
+    {
+      "id": "default-branch-unknown",
+      "title": "Default branch not known",
+      "from": "choose-repository",
+      "when": [
+        {
+          "subject": "system",
+          "property": "default_branch_known",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "ask-base",
+          "actor": "system",
+          "action": "Preselects no base and says that artisign does not know the default branch",
+          "target": {
+            "screen": "workspace-branch-dialog-no-default",
+            "node": "branch-base"
+          },
+          "note": "Drawn with style-guide."
+        },
+        {
+          "id": "choose-base",
+          "actor": "founder-fin",
+          "action": "Chooses the branch to start from",
+          "target": {
+            "screen": "workspace-branch-dialog-no-default",
+            "node": "branch-base"
+          }
+        }
+      ],
+      "rejoin": "explain-checkout"
+    },
+    {
+      "id": "name-exists",
+      "title": "Branch name already exists",
+      "from": "confirm",
+      "when": [
+        {
+          "subject": "system",
+          "property": "branch_name_exists",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "name-in-use",
+          "actor": "system",
+          "action": "Says that the branch exists already, locally or on origin, offers to open it instead and keeps the name for editing",
+          "target": {
+            "screen": "workspace-branch-dialog-external-exists",
+            "node": "branch-open-existing"
+          },
+          "note": "Drawn with design/gallery. Taking the offer opens the existing branch like a click on its row, in its own folder in the workspace (see-external-repository)."
+        }
+      ],
+      "rejoin": "enter-name"
+    },
+    {
+      "id": "workspace-folder-not-usable",
+      "title": "Workspace folder lies inside this repository or cannot be created",
+      "from": "confirm",
+      "when": [
+        {
+          "subject": "system",
+          "property": "workspace_root_usable_for_repository",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "root-refused",
+          "actor": "system",
+          "action": "Creates nothing, says that the workspace folder cannot be used for cafe-website, shows the reason the daemon gives and how to set another folder",
+          "target": {
+            "screen": "workspace-branch-dialog-root-inside",
+            "node": "branch-error"
+          },
+          "note": "Same title and next step for both causes; only the daemon's message differs. Drawn with a workspace folder inside the repository."
+        }
+      ],
+      "outcome": "Nothing was created. Fin changes the setting and restarts artisign."
+    }
+  ],
+  "variants": [
+    {
+      "id": "agent",
+      "title": "Agent creates the branch through MCP",
+      "description": "The agent addresses the checkout by its absolute path and works only in the folder it gets back.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "personas": [
+        "design-agent-dex"
+      ],
+      "trigger": {
+        "text": "Dex gets the task to design the summer menu in cafe-website.",
+        "actor": "design-agent-dex",
+        "via": "MCP"
+      },
+      "steps": [
+        {
+          "op": "remove",
+          "step_id": "start-branch"
+        },
+        {
+          "op": "remove",
+          "step_id": "choose-repository"
+        },
+        {
+          "op": "remove",
+          "step_id": "explain-checkout"
+        },
+        {
+          "op": "remove",
+          "step_id": "enter-name"
+        },
+        {
+          "op": "replace",
+          "step_id": "confirm",
+          "step": {
+            "id": "confirm",
+            "actor": "design-agent-dex",
+            "action": "Calls open_branch with the absolute path of the checkout, the name design/summer-menu and create",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "show-new",
+          "step": {
+            "id": "show-new",
+            "actor": "system",
+            "action": "Returns the new branch with the path of its folder in the workspace"
+          }
+        },
+        {
+          "op": "replace_branch",
+          "branch_id": "default-branch-unknown",
+          "branch": {
+            "id": "default-branch-unknown",
+            "title": "Default branch not known",
+            "from": "confirm",
+            "when": [
+              {
+                "subject": "system",
+                "property": "default_branch_known",
+                "value": false
+              }
+            ],
+            "steps": [
+              {
+                "id": "ask-base",
+                "actor": "system",
+                "action": "Refuses with base_not_found, because no base was given and the default branch is not known"
+              },
+              {
+                "id": "choose-base",
+                "actor": "design-agent-dex",
+                "action": "Names the branch to start from as base",
+                "via": "MCP"
+              }
+            ],
+            "rejoin": "confirm"
+          }
+        },
+        {
+          "op": "replace_branch",
+          "branch_id": "name-exists",
+          "branch": {
+            "id": "name-exists",
+            "title": "Branch name already exists",
+            "from": "confirm",
+            "when": [
+              {
+                "subject": "system",
+                "property": "branch_name_exists",
+                "value": true
+              }
+            ],
+            "steps": [
+              {
+                "id": "name-in-use",
+                "actor": "system",
+                "action": "Refuses with branch_exists"
+              }
+            ],
+            "rejoin": "confirm"
+          }
+        },
+        {
+          "op": "replace_branch",
+          "branch_id": "workspace-folder-not-usable",
+          "branch": {
+            "id": "workspace-folder-not-usable",
+            "title": "Workspace folder lies inside this repository or cannot be created",
+            "from": "confirm",
+            "when": [
+              {
+                "subject": "system",
+                "property": "workspace_root_usable_for_repository",
+                "value": false
+              }
+            ],
+            "steps": [
+              {
+                "id": "root-refused",
+                "actor": "system",
+                "action": "Refuses with workspace_root_invalid, says in the message which of the two it is, and creates nothing"
+              }
+            ],
+            "outcome": "Nothing was created."
+          }
+        }
+      ]
+    }
+  ]
+}

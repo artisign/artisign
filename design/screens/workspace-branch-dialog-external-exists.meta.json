@@ -1,0 +1,11 @@
+{
+  "notes": "`conflict` / `branch_exists` in an external repository. The name counts as taken when it exists locally or on origin, also when it is checked out somewhere. \"already exists on origin\" when the branch is remote-only in the last list, \"already exists\" otherwise.\n\n**Offer Open design/gallery** (Christian, 2026-12-30), as in `workspace-branch-dialog-exists`. It closes the dialog and does what a click on the branch's row does: with a worktree or in the checkout itself its project opens at once; without one `open_branch {repo: <absolute path>, branch}` runs without `create`, and the branch opens in its own folder in the workspace (`workspace-view-opening`, drawn here). The checkout stays as it is.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

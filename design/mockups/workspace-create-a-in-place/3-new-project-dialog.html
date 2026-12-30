@@ -1,0 +1,17 @@
+<div id="app" class="app">
+<style>
+.app{--field:#efede9;--ink:#1d1c1a;--ink2:#6b6863;--acc:#0f8a7e;--rs:0 0 0 1px rgba(0,0,0,.06),0 1px 3px rgba(40,30,20,.12);width:720px;height:600px;padding:40px 80px;font:13px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);background:#a5a5a3}
+.app *{box-sizing:border-box}.app .icon{font-size:16px;line-height:1;flex:none;font-style:normal}.app button{font:inherit;color:inherit;border:0;background:none;margin:0}
+.dlg{width:560px;border-radius:20px;background:#fafafa;box-shadow:0 0 0 1px rgba(0,0,0,.05),0 8px 30px rgba(40,30,20,.1);padding:24px;display:flex;flex-direction:column;gap:14px}.dh{display:flex;align-items:center;justify-content:space-between}.app h1{margin:0;font-size:16px;font-weight:600}
+.seg{display:grid;grid-template-columns:1fr 1fr;padding:3px;border-radius:99px;background:var(--field)}.seg span{height:28px;border-radius:99px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink2)}.seg .on{background:#fff;box-shadow:var(--rs);color:var(--ink);font-weight:500}
+.f{display:flex;flex-direction:column;gap:6px}.f label{font-size:11.5px;font-weight:600;color:var(--ink2)}.in{height:32px;border-radius:10px;background:var(--field);padding:0 12px;display:flex;align-items:center;gap:8px;font-size:12px}.in.fo{background:#fff;box-shadow:0 0 0 1px var(--acc),0 0 0 4px rgba(15,138,126,.35)}.in .icon:last-child{margin-left:auto}.hint{font-size:11.5px;color:var(--ink2)}.mono{font-family:ui-monospace,Menlo,monospace}
+.ft{display:flex;justify-content:flex-end;gap:6px}.app .btn{height:32px;padding:0 16px;border-radius:99px;background:#fff;box-shadow:var(--rs)}.app .btn.p{background:var(--ink);color:#fbfaf9;box-shadow:none}
+</style>
+<dialog id="project-dialog" class="dlg" open aria-labelledby="project-title" style="position:static;margin:0;border:0;color:inherit">
+<div class="dh"><h1 id="project-title">New project</h1><button aria-label="Close"><i class="icon">close</i></button></div>
+<div id="project-where" class="seg" role="radiogroup" aria-label="Where"><span class="on" role="radio" aria-checked="true">In a branch</span><span role="radio" aria-checked="false">In a folder</span></div>
+<div class="f"><label>Repository</label><div class="in"><i class="icon">source</i>cafe-website<span style="color:var(--ink2)">your checkout</span><i class="icon">unfold_more</i></div></div>
+<div id="project-branch" class="f"><label>Branch</label><div class="in mono">design/menu-page (checked out)<i class="icon">unfold_more</i></div></div>
+<div class="f"><label>Folder in the branch</label><div class="in fo mono">design</div><span class="hint">Creates design/ in ~/code/cafe-website. You commit it with the branch.</span></div>
+<div class="ft"><button class="btn">Cancel</button><button class="btn p">Create project</button></div>
+</dialog></div>

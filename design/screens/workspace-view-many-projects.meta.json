@@ -1,0 +1,10 @@
+{
+  "notes": "Many projects: 15 repositories and 5 folders. Every known repository and folder that still exists is listed, without a cap; missing ones are left out silently.\n\n- One line per row (28px), last changed first within the group, workspace and external repositories mixed. The `source` icon marks an external one, the tooltip has its path.\n- Only the list scrolls. The Agents section and the footer stay in place.\n- Both group headings are `position: sticky`. Repositories sticks to the top. Folders (`ws-group-head#second`) sticks to the bottom and, at the top, one heading height lower (`size.row-section`, 32px), so it stops below Repositories instead of covering it. Clone… and Add folder… are therefore reachable at every scroll position, also at the end of a long folder list.\n- The number next to a heading counts its rows.",
+  "tags": [
+    "workspace",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

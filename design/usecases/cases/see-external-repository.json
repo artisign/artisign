@@ -4,7 +4,8 @@
   "group": "workspace",
   "tags": [
     "chr-1448",
-    "chr-1514"
+    "chr-1514",
+    "chr-1535"
   ],
   "status": "ready",
   "personas": [
@@ -23,7 +24,7 @@
   "inputs": [
     {
       "object": "project",
-      "source": "Open and recent Artisign projects outside the workspace root (the Folders list)",
+      "source": "All known Artisign projects outside the workspace root that still exist (the Folders list)",
       "example": {
         "name": "design",
         "root": "/home/fin/code/cafe-website/design",
@@ -58,7 +59,7 @@
       "id": "detect",
       "actor": "system",
       "action": "Checks every folder of the Folders list: cafe-website/design lies in the git checkout /home/fin/code/cafe-website on branch design/menu-page; portfolio is not in git",
-      "note": "Only open and recent projects are checked, never arbitrary paths. Two projects in one checkout give one repository. A project in a linked worktree belongs to its main checkout. A git-ignored artisign.json counts as not in git."
+      "note": "Only projects Artisign knows are checked, never arbitrary paths, and folders that no longer exist are left out. Two projects in one checkout give one repository. A project in a linked worktree belongs to its main checkout. A git-ignored artisign.json counts as not in git."
     },
     {
       "id": "list-external",
@@ -82,11 +83,12 @@
     {
       "id": "list-branches",
       "actor": "system",
-      "action": "Lists its branches: the checked-out design/menu-page (and any linked worktree of the checkout) with changed screens, uncommitted changes and commits to push or pull, then the branches that are not checked out; New branch is not offered for this repository",
+      "action": "Lists its branches: the checked-out design/menu-page (and any linked worktree of the checkout) with changed screens, uncommitted changes and commits to push or pull, then the branches that are not checked out",
       "target": {
         "screen": "workspace-view-external",
         "node": "branch-list"
-      }
+      },
+      "note": "New branch and New project stand in the header as for every repository (create-branch-external-repository)."
     },
     {
       "id": "refresh",
@@ -171,33 +173,59 @@
           }
         },
         {
-          "id": "no-open",
+          "id": "open-in-workspace",
           "actor": "system",
-          "action": "Does not open it: says below the row that artisign does not create branches or worktrees outside the workspace, and shows the git command that checks the branch out",
+          "action": "Opens it at once in its own folder in the workspace, without a question first; the checkout stays on design/menu-page with its files untouched",
           "target": {
-            "screen": "workspace-view-external-branch",
-            "node": "ext-branch-hint"
-          }
+            "screen": "workspace-view-opening",
+            "node": "opening-status"
+          },
+          "data": [
+            {
+              "object": "branch",
+              "before": {
+                "name": "design/gallery",
+                "state": "remote-only"
+              },
+              "after": {
+                "name": "design/gallery",
+                "state": "open"
+              }
+            }
+          ],
+          "note": "The same as for a workspace repository (open-branch); drawn with fix/search-paging. While the folder exists, git refuses to check out design/gallery in Fin's own checkout; the line below the branch list says so (ext-foot)."
+        },
+        {
+          "id": "show-other",
+          "actor": "system",
+          "action": "Opens the design project of design/gallery on its Changed tab",
+          "target": {
+            "screen": "app-shell-worktree",
+            "node": "changed-list"
+          },
+          "note": "Drawn with feature/loan-reminders."
         }
       ],
-      "outcome": "Nothing changes in the checkout."
+      "outcome": "design/gallery is open in its own folder in the workspace and stands under Checked out. The checkout is still on design/menu-page."
     }
   ],
   "variants": [
     {
       "id": "agent",
-      "title": "Agent lists an external checkout and is refused a new worktree there",
-      "description": "The agent addresses the checkout by its absolute path. open_branch is refused with external_repo before any git call; the agent works in the folder that is already checked out.",
+      "title": "Agent lists an external checkout and opens a branch of it",
+      "description": "The agent addresses the checkout by its absolute path. It works in the folder that is already checked out, or opens another branch with open_branch, which gets its own folder in the workspace. New branches: create-branch-external-repository.",
       "when": {
         "actor-type": [
           "agent"
         ]
       },
-      "actors": {
-        "founder-fin": "design-agent-dex"
+      "personas": [
+        "design-agent-dex"
+      ],
+      "trigger": {
+        "text": "Dex is asked to design in cafe-website and looks for the branch to work in."
       },
-      "trigger": "Dex is asked to design in cafe-website and looks for the branch to work in.",
-      "outcome": "Dex knows cafe-website by its path and works in the checked-out branch; it creates no branch or worktree there.",
+      "outcome": "Dex knows cafe-website by its path and works in the checked-out branch.",
       "steps": [
         {
           "op": "replace",
@@ -267,7 +295,7 @@
           "branch_id": "branch-not-checked-out",
           "branch": {
             "id": "branch-not-checked-out",
-            "title": "Agent tries to open another branch of the checkout",
+            "title": "Agent opens another branch of the checkout",
             "from": "list-branches",
             "when": [
               {
@@ -280,15 +308,15 @@
               {
                 "id": "pick-other",
                 "actor": "design-agent-dex",
-                "action": "Calls open_branch with repo /home/fin/code/cafe-website and branch design/about-page"
+                "action": "Calls open_branch with repo /home/fin/code/cafe-website and branch design/gallery"
               },
               {
                 "id": "no-open",
                 "actor": "system",
-                "action": "Refuses with validation_failed, reason external_repo: Artisign does not create branches or worktrees in an external repository; check the branch out with git"
+                "action": "Creates a folder for the branch in the workspace and returns its path; the checkout stays on design/menu-page"
               }
             ],
-            "outcome": "Nothing changes in the checkout; the agent asks the human to check the branch out."
+            "outcome": "Dex works in the returned folder. Nothing changes in the checkout."
           }
         }
       ]

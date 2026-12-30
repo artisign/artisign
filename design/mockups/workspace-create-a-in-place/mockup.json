@@ -1,0 +1,30 @@
+{
+  "variants": [
+    {
+      "id": "1-checkout-selected",
+      "title": "1 Your checkout selected",
+      "description": "Clone and Add folder stand at the group they fill. New project and New branch stand in the header of every selection."
+    },
+    {
+      "id": "2-new-branch-dialog",
+      "title": "2 New branch in your checkout",
+      "description": "The dialog after New branch…, with cafe-website already picked. It says what happens to the checkout. The same dialog serves variants B and C."
+    },
+    {
+      "id": "3-new-project-dialog",
+      "title": "3 New project, in a branch or a folder",
+      "description": "One dialog for both places. It starts with the selection of the left column. The same dialog serves variants B and C."
+    },
+    {
+      "id": "4-narrow-window",
+      "title": "4 Narrow window, no folders yet",
+      "description": "900 by 640. The repositories scroll, both group headings stay in view with their buttons. Folders is empty here."
+    }
+  ],
+  "tags": [
+    "chr-1535",
+    "workspace"
+  ],
+  "title": "Open and create A: where it belongs",
+  "description": "Every action is a visible button at the place it fills: Clone at Repositories, Add folder at Folders, New project and New branch in the header of every selection. No menu."
+}

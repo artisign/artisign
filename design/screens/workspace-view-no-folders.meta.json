@@ -1,0 +1,11 @@
+{
+  "notes": "Repositories exist, but no folder is known. The Folders group stays with its heading and **Add folder…**; one line takes the place of the rows, and no count is shown. The other way round (folders, but no repository) the Repositories group stays with **Clone…** and the line \"No repositories yet. Clone one to work on its branches.\" (not drawn).\n\nNeither repositories nor folders → `workspace-view-empty`.",
+  "tags": [
+    "workspace",
+    "empty-state",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-view",
+  "variant_kind": "state"
+}

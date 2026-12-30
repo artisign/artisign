@@ -1,0 +1,11 @@
+{
+  "notes": "The default branch of the repository is not known (`default_branch: null`, typical for a checkout without an origin or without `origin/HEAD`). **No base is preselected and none is guessed**: Start from shows \"Choose a branch\", the hint says why, and Create branch stays disabled until one is chosen. The chosen branch is always sent as `base`.\n\nIf the call still goes out without a base, the answer is `not_found` / `base_not_found`; the dialog then returns to this state.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

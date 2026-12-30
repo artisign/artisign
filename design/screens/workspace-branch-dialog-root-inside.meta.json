@@ -1,0 +1,11 @@
+{
+  "notes": "`invalid_state` / `workspace_root_invalid` from `open_branch` on an external repository. The reason has two causes: the workspace folder lies inside this repository, or it cannot be created. The preview does not parse the message and names no cause itself. The error notice (`role=alert`) above the actions has three parts, the same for both causes:\n\n1. Title: \"artisign can't use the workspace folder for cafe-website\"\n2. The daemon's message, unchanged, in the code font. Long paths wrap.\n3. \"Nothing was created. Set `workspaceRoot` in config.json, or the `ARTISIGN_WORKSPACE` environment variable, to a folder outside this repository where artisign can write. Then restart artisign.\"\n\nDrawn with the message for a workspace folder inside the repository. The other one reads \"workspace root /srv/artisign-workspace is not usable: it cannot be created\".\n\nCreate branch is disabled, because the next step needs a restart. Other repositories keep working as far as they can, so the workspace does **not** switch to `workspace-view-root-invalid`; that state is for a workspace folder that no call can use. For a click on an existing branch the same three parts stand below its row, `workspace-view-open-failed`.",
+  "tags": [
+    "workspace",
+    "dialog",
+    "chr-1535",
+    "chr-1533"
+  ],
+  "variant_of": "workspace-branch-dialog",
+  "variant_kind": "state"
+}

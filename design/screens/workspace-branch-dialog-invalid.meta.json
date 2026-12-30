@@ -3,7 +3,9 @@
   "tags": [
     "chr-1410",
     "workspace",
-    "dialog"
+    "dialog",
+    "chr-1535",
+    "chr-1533"
   ],
   "variant_of": "workspace-branch-dialog",
   "variant_kind": "state"

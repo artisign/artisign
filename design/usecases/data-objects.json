@@ -619,7 +619,7 @@
     {
       "id": "repository",
       "name": "Repository",
-      "description": "A git repository Artisign lists: cloned into the central workspace (kind workspace, each open branch in its own worktree), or a checkout outside the workspace that holds an open or recent Artisign project (kind external, identified by its absolute path; viewed, fetched, committed and pushed, never given new branches or worktrees).",
+      "description": "A git repository Artisign lists: cloned into the central workspace (kind workspace, each open branch in its own worktree), or a checkout outside the workspace that holds a known Artisign project (kind external, identified by its absolute path). An external repository is viewed, fetched, committed and pushed; its other branches, new or existing, get their own worktree in the workspace, and the checkout itself keeps its branch and its files.",
       "fields": [
         {
           "name": "name",

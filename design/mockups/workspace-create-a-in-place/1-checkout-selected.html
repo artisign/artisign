@@ -1,0 +1,58 @@
+<div id="app" class="app">
+<style>
+.app{--field:#efede9;--hover:#ebe9e5;--line:#e3e0db;--ink:#1d1c1a;--ink2:#6b6863;--acc:#0f8a7e;--accs:#dcf0ed;--warn:#d97706;--card:0 0 0 1px rgba(0,0,0,.05),0 8px 30px rgba(40,30,20,.1);--rs:0 0 0 1px rgba(0,0,0,.06),0 1px 3px rgba(40,30,20,.12);position:relative;width:1440px;height:900px;overflow:hidden;font:13px/1.3 system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);background:#f3f3f1 radial-gradient(#d3d1cc 1.1px,transparent 1.2px) 0 0/22px 22px}
+.app *{box-sizing:border-box}.app .icon{font-size:16px;line-height:1;flex:none;font-style:normal}.app button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;text-align:left}
+.bar{position:absolute;left:16px;right:16px;top:16px;display:flex;gap:12px}.pill{display:flex;align-items:center;gap:2px;height:42px;padding:4px;border-radius:999px;background:rgba(255,255,255,.92);box-shadow:var(--card)}.logo{font-size:14px;font-weight:600;padding:0 6px 0 12px}
+.app .b{height:34px;padding:0 13px;border-radius:999px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;flex:none}.app .b.on{background:var(--ink);color:#fbfaf9}.app .b.q{height:32px;padding:0 10px;color:var(--ink2)}.app .b.i{width:32px;height:32px;padding:0;justify-content:center;color:var(--ink2)}.app .b.s{height:24px;padding:0 8px;gap:5px;font-size:12px;font-weight:500;color:var(--ink)}
+.ws{position:absolute;left:16px;right:16px;top:72px;bottom:16px;border-radius:20px;background:#fefefe;box-shadow:var(--card);display:grid;grid-template-columns:300px minmax(0,1fr);overflow:hidden}
+.col{display:flex;flex-direction:column;min-height:0;min-width:0}.side{border-right:1px solid var(--line)}.head{height:52px;display:flex;align-items:center;gap:4px;padding:0 12px 0 24px;border-bottom:1px solid var(--line);flex:none}.app h2,.app h3{margin:0;font-weight:600;font-size:14px}
+.list{flex:1;min-height:0;overflow:hidden;padding:0 8px}.gh{position:sticky;top:0;bottom:0;z-index:1;background:#fefefe;height:32px;display:flex;align-items:center;gap:6px;padding:0 0 0 8px;font-size:11px;font-weight:600;color:var(--ink2)}.gh span{font-weight:500;flex:1}
+.app .r{height:28px;width:100%;border-radius:8px;padding:0 8px;display:flex;align-items:center;gap:9px}.app .r .icon{color:var(--ink2)}.r b{font-weight:500;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.r small{font-size:11.5px;color:var(--ink2);white-space:nowrap}.app .r.s{background:var(--accs);color:var(--acc)}.app .r.s .icon{color:var(--acc)}.r.s b{font-weight:600}
+.av{width:18px;height:18px;border-radius:99px;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:600;color:#fff;background:#6a4bd6;box-shadow:0 0 0 2px #fff;flex:none}.av.c{background:#0f8a7e}.av.a{background:#2a3edb}.av+.av{margin-left:-13px}
+.ags{border-top:1px solid var(--line);padding:4px 8px 8px;flex:none}.ags .r b{flex:none}.ags .r small{flex:1;overflow:hidden;text-overflow:ellipsis}
+.foot{border-top:1px solid var(--line);height:36px;padding:0 16px;display:flex;align-items:center;justify-content:space-between;font-size:11px;color:var(--ink2);flex:none}.mono{font-family:ui-monospace,Menlo,monospace}
+.find{width:220px;height:32px;border-radius:10px;background:var(--field);display:flex;align-items:center;gap:8px;padding:0 12px;color:var(--ink2);font-size:12px;margin-right:8px}
+.chip{height:17px;padding:0 8px;border-radius:99px;font-size:10.5px;font-weight:500;display:inline-flex;align-items:center;background:var(--field);color:var(--ink2);white-space:nowrap}
+.t{flex:1;min-width:0}.t h2{display:flex;gap:8px;align-items:center}.t div{font-size:11.5px;color:var(--ink2);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rows{padding:6px 12px}.g{font-size:11.5px;font-weight:600;color:var(--ink2);padding:8px 12px 4px}.g+.li,.li{display:grid;grid-template-columns:minmax(0,1fr) 270px 168px 104px 28px;column-gap:16px;align-items:center;height:52px;padding:0 12px;font-size:12px}.li+.li{border-top:1px solid var(--line)}.li .mono{font-size:13px;font-weight:600}.li b{font-weight:600}.st{display:flex;gap:7px;align-items:center;color:var(--ink2)}.tm{text-align:right;color:var(--ink2)}.dot{width:7px;height:7px;border-radius:9px;background:var(--warn)}
+.note{font-size:12px;line-height:1.5;color:var(--ink2);margin:12px;max-width:600px}
+</style>
+<header class="bar"><div class="pill"><b class="logo">artisign</b><button class="b on"><i class="icon">folder_open</i>Workspace</button></div><div class="pill"><button class="b"><i class="icon">arrow_back</i>Back to Example project</button></div><div class="pill" style="margin-left:auto"><button class="b i" aria-label="Settings"><i class="icon">settings</i></button></div></header>
+<main class="ws">
+<section id="projects" class="col side"><div class="head"><h2>Projects</h2></div>
+<div id="project-list" class="list">
+<button class="r" style="margin-top:8px"><i class="icon">schedule</i><b>Recently changed</b></button>
+<div id="group-repos" class="gh">Repositories<span>15</span><button id="btn-clone" class="b s"><i class="icon">download</i>Clone…</button></div>
+<button class="r"><i class="icon">folder</i><b>library-app</b><span class="av c">C</span><span class="av">D</span><small>Just now</small></button>
+<button id="repo-cafe-website" class="r s"><i class="icon">source</i><b>cafe-website</b><small>3 h ago</small></button>
+<button class="r"><i class="icon">folder</i><b>marketing-site</b><small>Yesterday</small></button>
+<button class="r"><i class="icon">folder</i><b>booking-service</b><small>2 days ago</small></button>
+<button class="r"><i class="icon">source</i><b>style-guide</b><small>4 days ago</small></button>
+<button class="r"><i class="icon">folder</i><b>member-portal</b><small>6 days ago</small></button>
+<button class="r"><i class="icon">folder</i><b>event-calendar</b><small>Last week</small></button>
+<button class="r"><i class="icon">folder</i><b>reading-room-kiosk</b><small>Last week</small></button>
+<button class="r"><i class="icon">source</i><b>docs-site</b><small>2 weeks ago</small></button>
+<button class="r"><i class="icon">folder</i><b>newsletter-tool</b><small>3 weeks ago</small></button>
+<button class="r"><i class="icon">folder</i><b>loan-scanner</b><small>Last month</small></button>
+<button class="r"><i class="icon">folder</i><b>help-center</b><small>Last month</small></button>
+<button class="r"><i class="icon">folder</i><b>admin-console</b><small>2 months ago</small></button>
+<button class="r"><i class="icon">folder</i><b>partner-portal</b><small>4 months ago</small></button>
+<button class="r"><i class="icon">folder</i><b>price-list</b><small>5 months ago</small></button>
+<div id="group-folders" class="gh">Folders<span>5</span><button id="btn-add-folder" class="b s"><i class="icon">create_new_folder</i>Add folder…</button></div>
+<button class="r"><i class="icon">folder</i><b>notes-app</b><small>2 days ago</small></button>
+<button class="r"><i class="icon">folder</i><b>portfolio</b><span class="av a">A</span><small>Last week</small></button>
+<button class="r"><i class="icon">folder</i><b>icon-set</b><small>Last month</small></button>
+<button class="r"><i class="icon">folder</i><b>workshop-demo</b><small>3 months ago</small></button>
+<button class="r"><i class="icon">folder</i><b>sketches</b><small>5 months ago</small></button>
+</div>
+<div id="agents" class="ags"><div class="gh">Agents<span></span><span style="flex:none;padding-right:8px">2 active, 1 idle</span></div>
+<button class="r"><span class="av">D</span><b>Dex</b><small>Writing in feature/loan-reminders</small></button><button class="r"><span class="av c">C</span><b>Coda</b><small>Reading in design/login</small></button><button class="r"><span class="av a">A</span><b>Agent</b><small>Idle for 4 min in portfolio</small></button></div>
+<div class="foot"><span>Workspace folder</span><span class="mono">/srv/artisign-workspace</span></div></section>
+<section class="col"><div id="main-head" class="head"><div class="t"><h2>cafe-website<span class="chip">Your checkout</span></h2><div>4 branches in ~/code/cafe-website, fetched 20 min ago</div></div><div class="find"><i class="icon">search</i>Find one of 4 branches</div><button class="b i" aria-label="Fetch from origin"><i class="icon">refresh</i></button><button id="btn-new-project" class="b q"><i class="icon">add</i>New project…</button><button id="btn-new-branch" class="b q"><i class="icon">add</i>New branch…</button></div>
+<div class="rows"><div class="g">Checked out</div>
+<div class="li"><span class="mono">design/menu-page</span><span><b>menu, menu-item</b> and 1 more</span><span class="st" style="color:var(--warn)"><i class="dot"></i>8 files not committed</span><span class="tm">3 h ago</span><i class="icon">more_horiz</i></div>
+<div class="g" style="padding-top:16px">Not checked out</div>
+<div class="li"><span class="mono">design/gallery</span><b>gallery, photo-detail</b><span class="st"><i class="icon">cloud</i>Only on origin</span><span class="tm">3 days ago</span><i class="icon">more_horiz</i></div>
+<div class="li"><span><span class="mono">main</span> <span class="chip">default</span></span><span class="st">Everything merged so far</span><span class="st"><i class="icon">cloud_done</i>Pushed</span><span class="tm">5 days ago</span><i class="icon">more_horiz</i></div>
+<div class="li"><span class="mono">fix/opening-hours</span><b>opening-hours</b><span class="st" style="color:var(--ink)"><i class="icon">upload</i>2 commits to push</span><span class="tm">9 days ago</span><i class="icon">more_horiz</i></div>
+<p id="checkout-note" class="note">This checkout stays on design/menu-page. A new branch gets its own folder in the workspace, and your files here are not touched.</p></div></section></main></div>

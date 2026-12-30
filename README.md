@@ -8,7 +8,7 @@ Your agent writes use case specs and designs screens through MCP, you review bot
 
 One Node process on `127.0.0.1`. No database, no accounts, no hosting.
 
-**Status:** Stable (`2.4.1`) — CLI, store, parser/model, the MCP surface (37 tools, including the use-case and workspace tools), browser preview with live reload/flows/comments, screen variants with side-by-side compare, the design system (tokens, variants, drift warnings, `promote_to_system`), and packaging are all implemented. artisign designs its own browser preview — see [Designed with itself](#designed-with-itself).
+**Status:** Stable (`2.5.0`) — CLI, store, parser/model, the MCP surface (37 tools, including the use-case and workspace tools), browser preview with live reload/flows/comments, screen variants with side-by-side compare, the design system (tokens, variants, drift warnings, `promote_to_system`), and packaging are all implemented. artisign designs its own browser preview — see [Designed with itself](#designed-with-itself).
 
 ## Why
 

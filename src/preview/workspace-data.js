@@ -50,6 +50,16 @@ export const parentOf = (path) => {
   return /^[A-Za-z]:$/.test(parent) ? path.slice(0, at + 1) : parent;
 };
 export const baseOf = (path) => path.slice(lastSep(path) + 1);
+/**
+ * What a folder without git is shown with (CHR-1566): a single project lends it its own folder, unless that is called `design`;
+ * otherwise it is the parent. A parent without a name, a drive root, shows its path.
+ * @param {string[]} roots the roots of the folder's projects, which share their parent
+ */
+export function folderLabel(roots) {
+  const path = roots.length === 1 && baseOf(roots[0]) !== "design" ? roots[0] : parentOf(roots[0]);
+  return { name: baseOf(path) || path, path };
+}
+
 export const inside = (path, dir) => {
   const p = fold(slashed(path));
   const d = fold(slashed(dir));

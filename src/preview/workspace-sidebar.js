@@ -71,7 +71,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
 
   /**
    * @param {{
-   *   repos: any[], folders: { name: string, path: string, changed_at: string | null, projects: any[], unreadable: boolean }[],
+   *   repos: any[], folders: { name: string, path: string, shownPath: string, changed_at: string | null, projects: any[], unreadable: boolean }[],
    *   selected: { type: string, repo?: string, path?: string }, agents: import("./workspace-agents.js").AgentEntry[],
    *   now: number, home: string, loading: boolean, fetching: Set<string>, failed: Set<string>, partly: Set<string>,
    *   missing: { repo: string, name: string, external: boolean }[],
@@ -117,7 +117,7 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
         onPick: () => model.onFolder(f.path),
         stack: agentStack(agents.filter((a) => inFolder(a, f)), f.name),
         warn: f.unreadable ? "Can't read this checkout" : null,
-        title: changed(shortenHome(f.path, home), time),
+        title: changed(shortenHome(f.shownPath, home), time),
       });
     });
 

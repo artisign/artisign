@@ -5,6 +5,7 @@ import {
   ownerOfProject,
   cloneFolderName,
   folderInBranch,
+  folderLabel,
   samePath,
   sendsBase,
   startHint,
@@ -179,5 +180,19 @@ describe("folderUnreadable (CHR-1453)", () => {
   });
   it("does not mark a folder that merely contains the checkout somewhere below it", () => {
     expect(folderUnreadable(warnings, { path: "/home/me/code", projects: [{ root: "/home/me/code/other/design" }] })).toBe(false);
+  });
+});
+
+describe("CHR-1566: the name and path a folder is shown with", () => {
+  it.each([
+    [["/home/me/notes-app"], "notes-app", "/home/me/notes-app"],
+    [["/home/me/portfolio/design"], "portfolio", "/home/me/portfolio"],
+    [["/home/me/portfolio/site", "/home/me/portfolio/brand"], "portfolio", "/home/me/portfolio"],
+    [["C:\\Users\\me\\notes-app"], "notes-app", "C:\\Users\\me\\notes-app"],
+    [["C:\\Users\\me\\portfolio\\design"], "portfolio", "C:\\Users\\me\\portfolio"],
+    [["D:\\design"], "D:\\", "D:\\"],
+    [["D:\\site", "D:\\brand"], "D:\\", "D:\\"],
+  ])("%j", (roots, name, path) => {
+    expect(folderLabel(roots)).toEqual({ name, path });
   });
 });

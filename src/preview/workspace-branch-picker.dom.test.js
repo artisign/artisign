@@ -61,10 +61,20 @@ describe("branch picker", () => {
     await show(at("feature/loan"));
     expect($("#ws-branch-label").textContent).toBe("feature/loan");
     expect($("#ws-branch-dirty").hidden).toBe(false);
-    expect($("#ws-branch-label").dataset.tooltip).toBe("feature/loan, 12 files not committed");
-    expect($("#ws-branch-trigger").getAttribute("aria-label")).toBe("Branch feature/loan of library-app, 12 files not committed");
+    expect($("#ws-branch-trigger").dataset.tooltip).toBe("feature/loan, 12 files not committed");
+    expect($("#ws-branch-trigger").getAttribute("aria-label")).toBe("Branch feature/loan, 12 files not committed");
     await show(at("main"));
     expect($("#ws-branch-dirty").hidden).toBe(true);
+  });
+
+  it("leaves out the prefix most branches share, but names the branch in full", async () => {
+    const wt = `${ROOT}/library-app/marlow%2Floans`;
+    repo.branches = [branch("main", { default: true }), branch("marlow/loans", { worktree: wt, projects: [project(wt)] }), branch("marlow/fines")];
+    await show(`${wt}/design`);
+    expect($("#ws-branch-label").textContent).toBe("loans");
+    expect($("#ws-branch-label").dataset.name).toBe("loans");
+    expect($("#ws-branch-trigger").dataset.tooltip).toBe("marlow/loans");
+    expect($("#ws-branch-trigger").getAttribute("aria-label")).toBe("Branch marlow/loans");
   });
 
   it("lists the current branch, the others by last change and the default branch, without fetching", async () => {

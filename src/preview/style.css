@@ -7238,7 +7238,7 @@ body {
   right: var(--space-xl);
   left: var(--space-xl);
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); /* no column is narrower than its pill: the tabs never cover the branch name */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); /* equal columns: the tabs are centred in the window; the left pill fits its column (topbar-fit.js) */
   align-items: start;
   column-gap: var(--space-lg);
   pointer-events: none;
@@ -7258,6 +7258,25 @@ body {
   align-items: flex-start;
   gap: var(--space-lg);
   justify-self: start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* The workspace has no tabs: its pills take the width they need. */
+body.in-workspace #topbar {
+  grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
+}
+
+#topbar-brand {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* topbar-fit.js measures the pill as wide as its content would be. */
+#topbar-brand.is-measuring {
+  flex: none;
+  width: max-content;
+  max-width: none;
 }
 
 #view-tabs {
@@ -7269,28 +7288,12 @@ body {
   justify-self: end;
 }
 
-@media (max-width: 1100px) {
-  #project-button-repo {
-    display: none;
-  }
-
-  #project-button-name {
-    max-width: 120px;
-  }
-
-  #ws-branch-trigger .ws-branch-label {
-    max-width: 150px;
-  }
-
-  #view-tabs .view-tab {
-    padding: 0 var(--space-md);
-  }
-}
-
 #app-title {
-  padding: 0 var(--space-pad) 0 var(--space-lg);
+  flex: none;
+  padding: 0 var(--space-sm) 0 var(--space-lg);
   font-size: var(--ui-md, 14px);
   font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 /* CHR-1521 — the project button: the open project (and its repository), or "Workspace"; one click to every project. */
@@ -7348,6 +7351,11 @@ body {
   display: none;
 }
 
+#project-button.is-fit-no-repo #project-button-repo,
+#project-button.is-fit-no-name #project-button-name {
+  display: none;
+}
+
 #ws-back-pill[hidden] {
   display: none;
 }
@@ -7401,6 +7409,22 @@ body.in-workspace #no-project-state {
 
 .view-tab:hover {
   color: var(--chrome-text);
+}
+
+/* The compact top bar (tag note `chr-1570`): less room inside the buttons, no repository name. */
+@media (max-width: 1240px) {
+  #project-button-repo {
+    display: none;
+  }
+
+  #project-button {
+    gap: var(--space-xs);
+    padding: 0 var(--space-md);
+  }
+
+  #view-tabs .view-tab {
+    padding: 0 var(--space-md);
+  }
 }
 
 .view-tab[aria-pressed="true"] {

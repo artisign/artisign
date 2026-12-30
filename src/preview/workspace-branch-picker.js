@@ -6,6 +6,7 @@
 import { h, icon, fill } from "./usecases-dom.js";
 import { repoName } from "./workspace-data.js";
 import { branchNow, isUnknown, menuRows } from "./opened-branch-model.js";
+import { displayName, sharedPrefix } from "./workspace-list.js";
 
 /**
  * @param {{
@@ -13,10 +14,11 @@ import { branchNow, isUnknown, menuRows } from "./opened-branch-model.js";
  *   switchProject: (dir: string) => Promise<unknown>,
  *   refresh: () => Promise<unknown>,
  *   view: { findBranch: (repo: string) => void, openFromMenu: (repo: string, branch: string) => void, openNewBranchFor: (repo: string) => void, openCommit: (repo: string, branch: string) => void, openPush: (repo: string, branch: string, gone?: boolean) => void },
+ *   onDraw?: () => void,
  *   now?: () => number,
  * }} options
  */
-export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl, switchProject, refresh, view, now = () => Date.now() }) {
+export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl, switchProject, refresh, view, onDraw = () => {}, now = () => Date.now() }) {
   /** @type {any} the opened branch's state */ let state = null;
   let key = "";
   let drawn = "";
@@ -28,6 +30,8 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
   menuEl.addEventListener("toggle", () => triggerEl.setAttribute("aria-expanded", String(isOpen())));
 
   function close({ focus = false } = {}) {
+    // Back to the button before the popover hides: its tooltip cannot open while the popover itself restores the focus.
+    if (menuEl.contains(document.activeElement)) triggerEl.focus();
     if (native) {
       if (isOpen()) menuEl.hidePopover();
     } else menuEl.hidden = true;
@@ -185,7 +189,7 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
     /** The opened branch changed (opened-branch.js). */
     update(next) {
       state = next;
-      const { owner, repo } = state;
+      const { owner } = state;
       const nextKey = owner ? `${owner.repo}\n${owner.branch}` : "";
       if (nextKey !== key) {
         key = nextKey;
@@ -193,15 +197,18 @@ export function createBranchPicker({ rootEl, triggerEl, labelEl, dirtyEl, menuEl
         close();
       }
       rootEl.hidden = !owner;
-      if (!owner) return;
-      labelEl.textContent = owner.branch;
+      if (!owner) return onDraw();
+      const names = state.rows.map((r) => r.branch);
+      labelEl.dataset.name = displayName(owner.branch, sharedPrefix(names, state.rows.find((r) => r.default)?.branch));
+      labelEl.textContent = labelEl.dataset.name;
       // Unknown shows no dot, as the footer then names no state.
       const uncommitted = isUnknown(state) ? 0 : (branchNow(state.row, state.compare.data)?.uncommitted ?? 0);
       const files = uncommitted > 0 ? `${uncommitted} ${uncommitted === 1 ? "file" : "files"} not committed` : "";
       dirtyEl.hidden = !files;
-      // On the label, not the button: closing the menu focuses the button, and a tooltip of its own would open inside that close.
-      labelEl.dataset.tooltip = [owner.branch, files].filter(Boolean).join(", ");
-      triggerEl.setAttribute("aria-label", [`Branch ${owner.branch} of ${repo ? repoName(repo) : owner.repo}`, files].filter(Boolean).join(", "));
+      // On the button, so keyboard focus opens it too.
+      triggerEl.dataset.tooltip = [owner.branch, files].filter(Boolean).join(", ");
+      triggerEl.setAttribute("aria-label", [`Branch ${owner.branch}`, files].filter(Boolean).join(", "));
+      onDraw();
       if (isOpen()) draw();
     },
   };

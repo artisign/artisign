@@ -1285,17 +1285,19 @@
   display: none;
 }
 
+#ws-branch-picker {
+  display: flex;
+  min-width: 0;
+}
+
+/* One line; topbar-fit.js cuts a long name in the middle, so one character is one `ch`. */
 #ws-branch-trigger .ws-branch-label {
-  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  line-height: 1.2;
-  text-align: left;
-  overflow-wrap: anywhere;
-  white-space: normal;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2; /* a long name takes two lines before it is cut; the tooltip has all of it */
+  font-size: var(--ui-sm);
+  font-weight: 500;
+  white-space: pre;
 }
 
 #ws-branch-menu {
@@ -2198,10 +2200,30 @@ button.ws-file-row:hover {
 
 /* The branch button sits in the top bar's pill like the project button beside it (design: a `float-btn` field). */
 #ws-branch-trigger {
+  flex: 0 1 auto;
+  min-width: 0;
+  white-space: nowrap;
   height: var(--size-float-control);
+  padding: 0 var(--space-lg);
   border: none;
   border-radius: var(--radius-pill);
   background: var(--chrome-field);
+}
+
+@media (max-width: 1240px) {
+  #ws-branch-trigger {
+    gap: var(--space-xs);
+    padding: 0 var(--space-md);
+  }
+}
+
+#ws-branch-trigger .icon,
+#ws-branch-dirty {
+  flex: none;
+}
+
+#ws-branch-trigger.is-fit-no-icon #ws-branch-icon {
+  display: none;
 }
 
 #ws-branch-trigger:hover {

@@ -161,10 +161,11 @@
         {
           "id": "scaffold-folder",
           "actor": "system",
-          "action": "Creates the project folder, lists it under Folders and opens the project"
+          "action": "Creates the project folder without git, lists it under Folders and opens the project",
+          "note": "Init runs with git: false, so there is no git init, no first commit and no automatic commit later. The init route does not take this yet; CHR-1533 passes it through. If the parent folder already lies in a git repository, that repository stays as it is, and the dialog names it instead of promising a place under Folders."
         }
       ],
-      "outcome": "The project is open and stands under Folders. No branch is involved."
+      "outcome": "The project is open and stands under Folders. No branch is involved and no git repository was created."
     },
     {
       "id": "already-a-project",

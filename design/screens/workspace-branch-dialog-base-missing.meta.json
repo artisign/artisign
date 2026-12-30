@@ -1,5 +1,5 @@
 {
-  "notes": "`not_found` / `base_not_found` for a base that was chosen: the branch disappeared between the last list and the call. Error on Start from (`form-field#select-error`, `aria-invalid`), the focus moves there, the list of branches is read again and the missing one is no longer an option. The name stays. Same wording for workspace and external repositories. Without a chosen base → `workspace-branch-dialog-no-default`.",
+  "notes": "`not_found` / `base_not_found` for a base that was chosen: the branch disappeared between the last list and the call. Error on Start from (`form-field#select-error`, `aria-invalid`), the focus moves there and the list of branches is read again. The name stays.\n\n**The missing branch stays in the select as a `disabled`, selected option** until another one is chosen, because a native select can only show a value that is an option. After that it is gone from the list. No other branch is preselected, not even the default branch.\n\n**Create branch** never starts from a branch the human did not choose: while the missing one is selected, a click sends nothing, keeps the error and moves the focus to Start from. Choosing another branch clears the error.\n\nSame wording for workspace and external repositories. Without a chosen base → `workspace-branch-dialog-no-default`.",
   "tags": [
     "workspace",
     "dialog",

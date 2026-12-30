@@ -1321,7 +1321,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       },
       folderName: folderNameOf,
     };
-    sidebar.renderAgents({ agents: list, now: now(), names, target: agentTarget, known: (meta?.repos ?? []).map((r) => r.repo).join(",") });
+    sidebar.renderAgents({ agents: list, now: now(), names, target: agentTarget });
   }
 
   /** The picture changes by itself while nothing arrives: an agent turns idle, one drops out, "just now" ages. */

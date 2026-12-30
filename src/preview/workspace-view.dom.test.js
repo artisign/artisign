@@ -2058,7 +2058,11 @@ describe("CHR-1566: the name and path of a folder", () => {
 
   it("changes with the number of projects and keeps the selection", async () => {
     mount({ repos: [], folders: folders(SITE) });
+    daemon.state.agents = [agent(SITE)];
     await show();
+    view.setAgents(daemon.state.agents);
+    await flush();
+    expect(agentsText()).toContain("\u00b7 site");
     rows()[0].click();
     await flush();
     expect(header()).toEqual(["site", "Folder without git at ~/Sites/portfolio/site"]);
@@ -2068,10 +2072,38 @@ describe("CHR-1566: the name and path of a folder", () => {
     expect(header()).toEqual(["portfolio", "Folder without git at ~/Sites/portfolio"]);
     expect(rows()[0].getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(rows()[0]);
-    daemon.state.folders = folders(BRAND);
+    expect(agentsText()).toContain("\u00b7 portfolio");
+    daemon.state.folders = folders(SITE);
     await view.refresh();
-    expect(header()).toEqual(["brand", "Folder without git at ~/Sites/portfolio/brand"]);
+    expect(header()).toEqual(["site", "Folder without git at ~/Sites/portfolio/site"]);
     expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+    expect(agentsText()).toContain("\u00b7 site");
+  });
+
+  it.each([
+    ["whose name stays", [NOTES], "notes-app", "notes-app"],
+    ["whose name changes", [SITE, BRAND], "site", "portfolio"],
+  ])("an agent drawn before the first answer, in a folder %s, gets the folder's name and can be clicked", async (_case, projects, before, after) => {
+    mount({ repos: [], folders: folders(...projects) });
+    const list = daemon.handlers.list_repos;
+    let release;
+    const held = new Promise((r) => (release = r));
+    daemon.handlers.list_repos = async (input) => {
+      await held;
+      return list(input);
+    };
+    daemon.state.agents = [agent(projects[0])];
+    await show();
+    view.setAgents(daemon.state.agents);
+    await flush();
+    expect(agentsText()).toContain(`\u00b7 ${before}`);
+    expect($("#ws-agent-list button").disabled).toBe(true);
+    release();
+    await flush();
+    expect(agentsText()).toContain(`\u00b7 ${after}`);
+    $("#ws-agent-list button").click();
+    await flush();
+    expect(header()[0]).toBe(after);
   });
 
   it.each([

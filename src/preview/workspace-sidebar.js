@@ -5,7 +5,7 @@
 import { h, icon, fill } from "./usecases-dom.js";
 import { setRovingTabindex } from "./menu-keys.js";
 import { agentRow, agentStack } from "./workspace-agents-dom.js";
-import { countText, inFolder, inRepo } from "./workspace-agents.js";
+import { countText, inFolder, inRepo, placeText } from "./workspace-agents.js";
 import { isExternal, repoName, shortenHome } from "./workspace-data.js";
 import { reconcile } from "./workspace-rows.js";
 import { sidebarTime } from "./workspace-list.js";
@@ -138,13 +138,14 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
   }
 
   /**
-   * @param {{ agents: import("./workspace-agents.js").AgentEntry[], now: number, names: any, target: (a: any) => (() => void) | null, known: string }} model
+   * @param {{ agents: import("./workspace-agents.js").AgentEntry[], now: number, names: any, target: (a: any) => (() => void) | null }} model
    */
-  function renderAgents({ agents, now, names, target, known }) {
+  function renderAgents({ agents, now, names, target }) {
     const count = countText(agents);
     agentCountEl.textContent = agents.length === 0 ? "" : count.replace(" · ", ", ");
     agentEmptyEl.hidden = agents.length > 0;
-    const sig = agents.map((a) => `${a.key}:${a.variant}:${a.active}:${a.repo}:${a.branch}:${a.project}:${a.tool}:${Math.floor((now - a.last_at) / 60_000)}`).join("|") + `|${known}`;
+    // The place's name and whether it can be clicked come from the list, which may change while the agent does not.
+    const sig = JSON.stringify(agents.map((a) => [a.key, a.variant, a.active, a.repo, a.branch, a.project, a.tool, Math.floor((now - a.last_at) / 60_000), placeText(a, names), target(a) !== null]));
     if (sig === agentSig) return;
     agentSig = sig;
     const focused = document.activeElement instanceof HTMLElement && agentListEl.contains(document.activeElement) ? document.activeElement.closest("[data-agent]")?.getAttribute("data-agent") : null;

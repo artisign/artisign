@@ -126,11 +126,11 @@ export function createOpenedBranchUi({ titleEl, headEl, tabsRowEl, tabsEl, chang
     }
   }
 
-  /** An opened branch starts with its first changed screen, once, unless the person was quicker. */
+  /** An opened branch starts with its first changed screen or mockup, once, unless the person was quicker. */
   function start(model) {
     if (started || !model || !booted || picked || app.tab() !== "changed") return;
     started = true;
-    const first = model.groups.find((g) => g.id === "screens")?.rows[0];
+    const first = model.groups.find((g) => g.id === "screens" || g.id === "mockups")?.rows[0];
     // Only the selection: the view the person is on stays, and follow goes on.
     if (first && first.key !== app.selected()) app.select(first);
   }

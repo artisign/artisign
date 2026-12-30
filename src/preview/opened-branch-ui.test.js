@@ -79,6 +79,13 @@ describe("opened branch in the project view", () => {
     expect(ui.chipEl.textContent).toBe("New");
   });
 
+  it("starts with the first changed mockup when no screen changed", async () => {
+    repo.branches[1].items = [screen("fine-payment", { kind: "mockup" })];
+    await show(at("feature/loan"));
+    expect(opened).toEqual(["fine-payment"]);
+    expect(selected).toBe("mockup:fine-payment");
+  });
+
   it("waits for the project's screens before it picks one", async () => {
     await show(at("feature/loan"), { boot: false });
     expect(opened).toEqual([]);

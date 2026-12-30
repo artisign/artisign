@@ -50,10 +50,11 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
   }
 
   /** A listbox with its rows; without rows the place says why instead, and there is no listbox. */
+  // `empty` is "" while no answer has said that there is nothing.
   const list = (key, label, items, empty) => ({
     key,
-    sig: `${label}|${items.length === 0 ? empty : ""}`,
-    build: () => (items.length ? h("div", { class: "ws-group-rows", role: "listbox", "aria-label": label }) : h("p", { class: "ws-group-empty" }, empty)),
+    sig: `${label}|${items.length > 0}|${items.length === 0 ? empty : ""}`,
+    build: () => (items.length ? h("div", { class: "ws-group-rows", role: "listbox", "aria-label": label }) : empty ? h("p", { class: "ws-group-empty" }, empty) : h("div")),
     update: (node) => {
       if (items.length) reconcile(node, items);
     },
@@ -124,9 +125,9 @@ export function createWorkspaceSidebar({ listEl, agentListEl, agentCountEl, agen
     reconcile(listEl, [
       list("all", "All projects", [rowItem({ id: "ws-nav-recent", iconName: "schedule", name: "Recently changed", state: "", selected: selected.type === "recent", onPick: model.onRecent })], ""),
       headItem("repos-head", repoHead, repoRows.length),
-      list("repos", "Repositories", repoRows, "No repositories yet. Clone one to work on its branches."),
+      list("repos", "Repositories", repoRows, model.loading ? "" : "No repositories yet. Clone one to work on its branches."),
       headItem("folders-head", folderHead, folderRows.length),
-      list("folders", "Folders", folderRows, "No folders yet. Add one to work on a project outside git."),
+      list("folders", "Folders", folderRows, model.loading ? "" : "No folders yet. Add one to work on a project outside git."),
     ]);
     if (focused && document.activeElement?.id !== focused) /** @type {HTMLElement | undefined} */ ([...listEl.querySelectorAll("button")].find((r) => r.id === focused))?.focus({ preventScroll: true });
     // One tab stop per listbox.

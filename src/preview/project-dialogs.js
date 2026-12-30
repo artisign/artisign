@@ -43,7 +43,7 @@ function failureMessage(err) {
  *   onFailure?: (result: any, target: { dir: string, name?: string }) => boolean,
  * }} options
  */
-export function createBrowser(dialogEl, { mode, onConfirm, onCancel, describe, onFailure }) {
+export function createBrowser(dialogEl, { mode, onConfirm, onCancel, describe, onFailure, onNavigate }) {
   const quickChips = /** @type {HTMLElement[]} */ ([...dialogEl.querySelectorAll(".quick-chip")]);
   const breadcrumbsEl = /** @type {HTMLElement} */ (dialogEl.querySelector(".breadcrumb-list"));
   const dirListEl = /** @type {HTMLElement} */ (dialogEl.querySelector(".dir-list"));
@@ -374,6 +374,7 @@ export function createBrowser(dialogEl, { mode, onConfirm, onCancel, describe, o
         workspacePath = check.ok ? candidate : false;
       }
       currentPath = result.path;
+      onNavigate?.();
       homePath = result.home;
       selectedProjectPath = null;
       createdFolderPath = created;

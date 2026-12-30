@@ -713,7 +713,7 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
       agents: list,
       now: now(),
       home: home(),
-      loading: false,
+      loading: meta === null,
       fetching,
       failed: new Set(fetchFailures.keys()),
       partly: new Set((meta?.repos ?? []).filter((r) => warningFor(r).length > 0).map((r) => r.repo)),
@@ -1162,10 +1162,11 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
     void refresh().then(render);
   }
 
-  const externalInfo = (detail) => (isExternal(detail) ? { name: repoName(detail), path: shortenHome(detail.repo, home()) } : null);
+  /** An external repository's branch is in the human's checkout or in a folder of its own in the workspace: `path` is that folder. */
+  const externalInfo = (detail, wt) => (isExternal(detail) ? { name: repoName(detail), path: shortenHome(wt.path, home()), checkout: samePath(wt.path, detail.repo) } : null);
 
   function openCommitDialog(detail, wt) {
-    const ext = externalInfo(detail);
+    const ext = externalInfo(detail, wt);
     dialogs.commit.open({
       repo: detail.repo,
       branch: wt.branch,
@@ -1177,12 +1178,23 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   }
 
   function openPushDialog(detail, wt, gone = rowsOfRepo(detail.repo).some((r) => r.branch === wt.branch && r.gone)) {
-    const ext = externalInfo(detail);
+    const ext = externalInfo(detail, wt);
     dialogs.push.open({ repo: detail.repo, name: ext?.name, path: ext?.path, url: detail.url, branch: wt.branch, ahead: wt.ahead ?? 0, changes: wt.changes ?? 0, gone, onCommit: () => void withBranch(detail.repo, wt.branch, openCommitDialog), onNewBranch: () => void openNewBranch(detail.repo, wt.branch) });
+  }
+
+  /** The repositories and the workspace folder, for a dialog that opens before any answer told them. Answers the read's error. */
+  async function ensureMeta() {
+    if (meta) return null;
+    const res = await list({ recent: 1 }, { always: true });
+    if (!res.ok) return res.error;
+    if (!meta) takeMeta(res.data);
+    return null;
   }
 
   async function openNewBranch(repo, base) {
     const asked = supersede();
+    // Without it the dialog only lacks the other repositories and the folder hint, so a failure does not stop it.
+    await ensureMeta();
     const res = await list({ repo }, { always: true });
     if (latestOpen !== asked) return;
     if (!res.ok) return void dialogs.problem.open("Could not start a new branch", res.error.message);
@@ -1191,14 +1203,24 @@ export function createWorkspaceView({ rootEl, home = () => "", openProject, init
   }
 
   /** New branch… and New project… of the header: preselected from what is selected. */
-  function newBranch() {
+  async function newBranch() {
     if (selected.type === "repo") return void openNewBranch(selected.repo);
-    supersede();
+    const asked = supersede();
+    if (!meta) {
+      const error = await ensureMeta();
+      if (latestOpen !== asked) return;
+      if (error) return void dialogs.problem.open("Could not start a new branch", error.message);
+    }
     dialogs.branch.open();
   }
 
-  function newProject() {
-    supersede();
+  async function newProject() {
+    const asked = supersede();
+    if (!meta) {
+      // Without an answer "In a folder" still works, so the dialog opens either way.
+      await ensureMeta();
+      if (latestOpen !== asked) return;
+    }
     projectDialog.open(selected.type === "repo" ? { repo: selected.repo } : selected.type === "folder" ? { folder: selected.path } : {});
   }
 

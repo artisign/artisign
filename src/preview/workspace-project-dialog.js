@@ -126,14 +126,18 @@ export function createProjectDialog(cb) {
   /** The branches that have a folder; preselected is the one changed last that has no artisign project. */
   function fillBranches() {
     const rows = ctx.rows.filter((r) => r.worktree).sort((a, b) => (b.changed_at ?? "").localeCompare(a.changed_at ?? ""));
-    const chosen = rows.find((r) => !r.projects?.length) ?? rows[0];
-    branchSelect.disabled = !chosen;
-    if (!chosen) return void fill(branchSelect, h("option", { value: "" }, !ctx.repo ? "Choose a repository first" : ctx.detail ? "No branch has a folder yet" : "Reading branches\u2026"));
+    // As a click on the row: a folder that was not read shows no project, and nothing is created in it.
+    const unread = (r) => r.changed === null && !r.projects?.length;
+    const readable = rows.filter((r) => !unread(r));
+    const chosen = readable.find((r) => !r.projects?.length) ?? readable[0];
+    branchSelect.disabled = !rows.length;
+    if (!rows.length) return void fill(branchSelect, h("option", { value: "" }, !ctx.repo ? "Choose a repository first" : ctx.detail ? "No branch has a folder yet" : "Reading branches\u2026"));
     fill(
       branchSelect,
-      rows.map((r) => h("option", { value: r.branch, selected: r === chosen }, isCheckout(r) ? `${r.branch} (checked out)` : r.branch)),
+      chosen ? null : h("option", { value: "", disabled: true, selected: true }, "Choose a branch"),
+      rows.map((r) => h("option", { value: r.branch, selected: r === chosen, disabled: unread(r) }, `${r.branch}${isCheckout(r) ? " (checked out)" : ""}${unread(r) ? " (can't be read)" : ""}`)),
     );
-    branchSelect.value = chosen.branch;
+    branchSelect.value = chosen?.branch ?? "";
   }
 
   async function choose(id) {
@@ -234,6 +238,8 @@ export function createProjectDialog(cb) {
 
   const browser = createBrowser(place.panel, {
     mode: "init",
+    // The refusal and its Open button belong to the folder that was shown.
+    onNavigate: clearFolderError,
     onCancel: () => s.modal.hide(),
     onConfirm: async ({ dir, name }) => {
       clearFolderError();

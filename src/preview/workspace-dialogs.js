@@ -314,7 +314,7 @@ function createBranch(cb, report) {
       ctx.missing = null;
       fillBase(base.value);
     }
-    fill(slot);
+    if (!ctx.blocked) fill(slot);
     baseHint();
     sync();
   });
@@ -410,7 +410,9 @@ function createBranch(cb, report) {
       busy = false;
       ctx = { repo, detail, openedFrom: from, missing: null, blocked: false };
       branch.value = "";
-      const repos = cb.repos();
+      const listed = cb.repos();
+      // The repository the dialog was opened for is offered also when the list is older than it.
+      const repos = !detail || listed.some((r) => r.repo === detail.repo) ? listed : [...listed, detail];
       fill(
         repoSelect,
         repo ? null : h("option", { value: "", disabled: true, selected: true }, "Choose a repository"),
@@ -546,7 +548,7 @@ function createCommit(cb, report) {
     outside = split.outside;
     const outsideBlock =
       outside.length > 0
-        ? [h("div", { class: "ws-commit-head" }, h("span", null, "Not included"), h("span", { class: "ws-commit-count" }, `${fileCount(outside.length)} outside the project folders`)), fileRows(outside, { muted: true }), h("p", { class: "ws-hint" }, "These stay uncommitted in your checkout. Commit them with git when you're ready.")]
+        ? [h("div", { class: "ws-commit-head" }, h("span", null, "Not included"), h("span", { class: "ws-commit-count" }, `${fileCount(outside.length)} outside the project folders`)), fileRows(outside, { muted: true }), h("p", { class: "ws-hint" }, `These stay uncommitted in ${ctx.checkout ? "your checkout" : "this branch's folder"}. Commit them with git when you're ready.`)]
         : [];
     // A list cut at the cap may hide files inside the project folders: never conclude "nothing to commit" from it. The server commits the project folders as before.
     cut = res.data.truncated === true;
@@ -565,10 +567,10 @@ function createCommit(cb, report) {
   }
 
   return {
-    /** @param {{ repo: string, branch: string, changes: number, ahead?: number, onPush?: () => void, external?: { path: string, name: string, projectDirs: string[] } }} opts */
+    /** @param {{ repo: string, branch: string, changes: number, ahead?: number, onPush?: () => void, external?: { path: string, name: string, checkout: boolean, projectDirs: string[] } }} opts `path` is the folder the branch is in, `checkout` whether that is the human's checkout */
     open(opts) {
       const external = opts.external;
-      ctx = { ahead: 0, ...opts, external: !!external, projectDirs: external?.projectDirs ?? [], folders: external ? projectFoldersText(external.projectDirs) : "" };
+      ctx = { ahead: 0, ...opts, external: !!external, checkout: !!external?.checkout, projectDirs: external?.projectDirs ?? [], folders: external ? projectFoldersText(external.projectDirs) : "" };
       busy = false;
       loading = false;
       included = 0;
@@ -636,7 +638,7 @@ function createPush(cb, report) {
   }
 
   return {
-    /** @param {{ repo: string, name?: string, path?: string, url: string | null, branch: string, ahead: number, changes: number, gone?: boolean, onCommit?: () => void, onNewBranch?: () => void }} opts `name` and `path` only for a checkout outside the workspace (`repo` is then its path) */
+    /** @param {{ repo: string, name?: string, path?: string, url: string | null, branch: string, ahead: number, changes: number, gone?: boolean, onCommit?: () => void, onNewBranch?: () => void }} opts `name` and `path` only for a checkout outside the workspace (`repo` is then its path, `path` the folder the branch is in) */
     open(opts) {
       session++;
       ctx = opts;

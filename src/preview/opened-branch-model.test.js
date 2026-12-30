@@ -8,10 +8,11 @@ const item = (kind, name, status = "modified", over = {}) => ({ project: "design
 const diff = (items, over = {}) => ({ base: "abc", compared_to: "origin/main", uncommitted_files: 0, ahead: 0, behind: 0, items, other_files: 0, truncated: false, warnings: [], ...over });
 
 describe("changedModel", () => {
-  it("groups Screens, Design system, Use cases and Removed, counts rows and leaves other files out of the count", () => {
+  it("groups Screens, Mockups, Design system, Use cases and Removed, counts rows and leaves other files out of the count", () => {
     const m = changedModel(diff([item("use_case", "send-reminder"), item("screen", "gone", "deleted"), item("token", "color.a"), item("token", "color.b"), item("component", "card", "added"), item("mockup", "flow-a", "added"), item("screen", "home")], { other_files: 3 }), { dir: "design" });
     expect(m.groups.map((g) => [g.label, g.rows.map((r) => `${r.name}:${r.status}`)])).toEqual([
-      ["Screens", ["flow-a:added", "home:modified"]],
+      ["Screens", ["home:modified"]],
+      ["Mockups", ["flow-a:added"]],
       ["Design system", ["card:added", "2 tokens:modified"]],
       ["Use cases", ["send-reminder:modified"]],
       ["Removed", ["gone:deleted"]],
@@ -24,6 +25,26 @@ describe("changedModel", () => {
     const items = [item("screen", "b", "modified", { changed_at: ago(1000) }), item("screen", "z", "modified", { changed_at: ago(5000) }), item("screen", "y", "modified", { changed_at: ago(2000) }), item("screen", "a", "modified", { changed_at: ago(9_000_000) })];
     const m = changedModel(diff(items), { dir: "design", uncommitted: new Set(["screen:z", "screen:y"]) });
     expect(m.groups[0].rows.map((r) => r.name)).toEqual(["y", "z", "a", "b"]);
+  });
+
+  const shape = (items, options = {}) => changedModel(diff(items), { dir: "design", ...options }).groups.map((g) => [g.label, g.rows.map((r) => r.name)]);
+
+  it("lists only Mockups for a branch that changed only mockups", () => {
+    expect(shape([item("mockup", "b"), item("mockup", "a", "added")])).toEqual([["Mockups", ["a", "b"]]]);
+  });
+
+  it("lists only Screens for a branch that changed only screens", () => {
+    expect(shape([item("screen", "b"), item("screen", "a", "added")])).toEqual([["Screens", ["a", "b"]]]);
+  });
+
+  it("orders each of Screens and Mockups for itself, uncommitted first, and keeps a removed mockup under Removed", () => {
+    const items = [item("mockup", "a"), item("screen", "b"), item("mockup", "z", "added"), item("screen", "y"), item("mockup", "gone", "deleted")];
+    expect(shape(items, { uncommitted: new Set(["screen:y", "mockup:z"]) })).toEqual([
+      ["Screens", ["y", "b"]],
+      ["Mockups", ["z", "a"]],
+      ["Removed", ["gone"]],
+    ]);
+    expect(changedModel(diff(items), { dir: "design" }).count).toBe(5);
   });
 
   it("keeps the items of other projects out of the list and names them by project", () => {

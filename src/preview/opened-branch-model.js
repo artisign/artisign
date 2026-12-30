@@ -57,12 +57,15 @@ export function changedModel(data, { dir, uncommitted = new Set() }) {
   if (tokens) rows.push(tokens);
 
   const present = rows.filter((r) => r.status !== "deleted");
-  const screens = present.filter((r) => r.kind === "screen" || r.kind === "mockup");
-  const inFlux = screens.filter((r) => uncommitted.has(r.key)).sort(newest);
-  const settled = screens.filter((r) => !uncommitted.has(r.key)).sort(byName);
+  // Screens and mockups order alike: not committed first, newest first, then the others by name.
+  const views = (kind) => {
+    const of = present.filter((r) => r.kind === kind);
+    return [...of.filter((r) => uncommitted.has(r.key)).sort(newest), ...of.filter((r) => !uncommitted.has(r.key)).sort(byName)];
+  };
   const system = ["component", "pattern", "token"].flatMap((kind) => present.filter((r) => r.kind === kind).sort(byName));
   const groups = [
-    { id: "screens", label: "Screens", rows: [...inFlux, ...settled] },
+    { id: "screens", label: "Screens", rows: views("screen") },
+    { id: "mockups", label: "Mockups", rows: views("mockup") },
     { id: "system", label: "Design system", rows: system },
     { id: "usecases", label: "Use cases", rows: present.filter((r) => r.kind === "use_case").sort(byName) },
     { id: "removed", label: "Removed", rows: rows.filter((r) => r.status === "deleted").sort(byName) },

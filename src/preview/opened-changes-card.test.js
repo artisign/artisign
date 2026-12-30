@@ -46,6 +46,17 @@ describe("changed list", () => {
     expect(handlers.onReview).toHaveBeenCalled();
   });
 
+  it("lists a changed mockup under Mockups with the icon of the mockup view", () => {
+    show(state({ data: data([item("screen", "loan"), item("mockup", "fine-payment", "added")]) }));
+    const groups = [...panel.querySelectorAll('[role="group"]')];
+    expect(groups.map((g) => g.querySelector(".opened-group-label").textContent)).toEqual(["Screens", "Mockups"]);
+    const row = groups[1].querySelector('[role="option"]');
+    expect(row.querySelector(".opened-row-icon").textContent).toBe("view_column");
+    expect(row.querySelector(".opened-row-name").textContent).toBe("fine-payment");
+    row.click();
+    expect(handlers.onSelect).toHaveBeenCalledWith(expect.objectContaining({ kind: "mockup", name: "fine-payment" }));
+  });
+
   it("walks the rows with the arrow keys and opens with Enter, and keeps the focused row across a rebuild", () => {
     show(state({ data: data([item("screen", "a"), item("screen", "b")]) }));
     rows()[0].focus();

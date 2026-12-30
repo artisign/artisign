@@ -1,0 +1,9 @@
+{
+  "notes": "A long branch name in Use Cases at 1440px, the view with two centred bars (CHR-1570). The view tabs and the view switch below them keep their common centre. The branch name `marlow/lib-231-fines-page-says-when-the-payment-service-cant-be-reached` is shown without the shared prefix and cut in the middle; the repository name stays, because the branch name keeps more than its minimum. The rule is in tag note `chr-1570`. Everything below the top bar follows `usecases-storyboard`, which is authoritative for it.",
+  "tags": [
+    "chr-1570",
+    "workspace"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

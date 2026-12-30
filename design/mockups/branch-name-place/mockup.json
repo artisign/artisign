@@ -1,0 +1,25 @@
+{
+  "variants": [
+    {
+      "id": "b-own-pill-below",
+      "title": "B Own pill below the project",
+      "description": "Recommended. The branch gets its own pill directly below the project. In Use Cases it shares the row of the second bar. For: the whole name is readable in Screens at 1440 px, and about 40 characters stay in Use Cases even at 1100 px; project and branch stay together. Against: the left column starts 44 px lower while a branch is open, and in Use Cases the name is cut in the middle, because the pill ends before the second bar."
+    },
+    {
+      "id": "a-in-project-pill",
+      "title": "A In the project pill, shortened",
+      "description": "The branch stays in the top left pill and takes only the room up to the view tabs. The name is cut in the middle, so the ticket id and the end stay. For: nothing else on the page moves, and the branch stays where it is today. Against: it shows the least of the name (about 26 of 64 characters at 1440 px, 15 at 1100 px, where the branch icon goes too), and a longer project name takes that room away as well."
+    },
+    {
+      "id": "c-status-bar",
+      "title": "C Status bar at the bottom",
+      "description": "The branch leaves the top bar and stands at the left of a thin bar along the bottom edge; its menu opens upwards. For: the whole name fits in every view, also at 1100 px, and the top stays calm. Against: a new bar takes 30 px of height in every view for one control, the cards and the zoom pill move up, and the branch is far from the project button it belongs to and easier to miss."
+    }
+  ],
+  "title": "A place for the branch name",
+  "description": "Three positions for the branch button, so that a long name never moves the view tabs. Each variant shows Use Cases and Screens at 1440 px and Use Cases at 1100 px. In all three the shared prefix is left out, the full name is the tooltip and accessible name, and the orange dot marks files not committed. Recommended: B.",
+  "tags": [
+    "chr-1570",
+    "workspace"
+  ]
+}

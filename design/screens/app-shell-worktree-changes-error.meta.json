@@ -2,7 +2,8 @@
   "notes": "The comparison failed, the project itself is open. `inline-notice` error (`role=alert`) with the reason and **Try again**. Drawn: git cannot find the default branch on origin. Never shown as \"nothing changed\". The Changed tab has no count.",
   "tags": [
     "workspace",
-    "chr-1514"
+    "chr-1514",
+    "chr-1570"
   ],
   "variant_of": "app-shell-worktree",
   "variant_kind": "state"

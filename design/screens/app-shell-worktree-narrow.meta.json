@@ -1,0 +1,9 @@
+{
+  "notes": "A long branch name in a window of 1100px (CHR-1570), compact layout: tabs and the two buttons have less space at the sides, the repository name is not shown. The branch icon stays, because the name still keeps 16 characters. The tooltip of the project button names the repository. The rule is in tag note `chr-1570`. Everything below the top bar follows `app-shell-worktree`.",
+  "tags": [
+    "chr-1570",
+    "workspace"
+  ],
+  "variant_of": "app-shell-worktree",
+  "variant_kind": "state"
+}

@@ -406,15 +406,10 @@ describe("journeys as project files", () => {
     const broken = "{ not JSON";
     await writeFile(file(path), broken);
     const read = await list();
-    const warning = read.warnings?.find((w) => w.kind === "invalid_file");
-    expect(warning).toBeDefined();
+    const target = path === "stages.json" ? "stages" : "journey:reader";
+    expect(read.warnings).toContainEqual(expect.objectContaining({ kind: "invalid_file", target }));
     expect(read.journeys).toEqual([host]);
-    if (path === "stages.json") {
-      expect(read.stages).toEqual([]);
-    } else {
-      expect(warning?.target).toBe("journey:reader");
-      expect(read.stages).toEqual([sessionStage]);
-    }
+    expect(read.stages).toEqual(path === "stages.json" ? [] : [sessionStage]);
     const patch = path === "stages.json" ? { stages: [sessionStage] } : { journeys: [reader] };
     await expect(write(patch)).rejects.toMatchObject({
       code: "invalid_state",
@@ -423,12 +418,15 @@ describe("journeys as project files", () => {
     expect(await readFile(file(path), "utf8")).toBe(broken);
   });
 
-  it("identifies an unreadable stage by its id when the JSON still supplies one", async () => {
+  it.each([
+    { entry: { id: "shelf", title: 7 }, target: "stage:shelf" },
+    { entry: { title: "At the shelf" }, target: "stage:#0" },
+  ])("identifies an unreadable stage as $target", async ({ entry, target }) => {
     await mkdir(file(""), { recursive: true });
-    await writeFile(file("stages.json"), JSON.stringify({ stages: [{ id: "shelf", title: 7 }] }));
+    await writeFile(file("stages.json"), JSON.stringify({ stages: [entry] }));
     const read = await list();
     expect(read.stages).toEqual([]);
-    expect(read.warnings).toContainEqual(expect.objectContaining({ kind: "invalid_file", target: "stage:shelf" }));
+    expect(read.warnings).toContainEqual(expect.objectContaining({ kind: "invalid_file", target }));
   });
 
   it.each(["daily", "weekly", "monthly", "seasonal", "once"])("round-trips cross_cutting and frequency %s", async (frequency) => {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Visit } from "../usecases/journey-schema.js";
 import { deleteEntity } from "./lifecycle.js";
 import { circleCase, circleJourney, sessionStage, setupProject, type JourneyWrite, type ProjectFixture } from "./test-fixtures.js";
-import { setUseCases } from "./usecases.js";
+import { getUseCase, setUseCases } from "./usecases.js";
 
 const first = { id: "open", stage: "schedule", start: "self" } satisfies Visit;
 const last = { id: "read", stage: "schedule", end: true };
@@ -147,10 +147,35 @@ describe("set_use_cases — journey and stage validation (Journeys §5)", () => 
       );
     });
 
-    it("rejects a submitted stage naming a deleted case alongside the journey visiting it", async () => {
+    const missingCase = '.stage: stage "schedule" names use case "view-session", which does not exist';
+
+    it.each([
+      { visits: circleJourney("reader").visits },
+      { visits: [{ ...first, id: "start" }, last] },
+    ])("reports one problem per visit after forced case deletion (count $visits.length)", async ({ visits }) => {
       await deleteEntity(fx.store, { kind: "use_case", name: "view-session", force: true });
-      await expect(write({ stages: [sessionStage], journeys: [circleJourney("reader")] })).rejects.toMatchObject(
-        invalid('stages[0] (schedule).use_case: use case "view-session" does not exist'),
+      const problems = visits.map(({ id }) => `journeys[0] (reader).visits.${id}${missingCase}`);
+      await expect(write({ journeys: [{ id: "reader", visits }] })).rejects.toMatchObject(invalid(problems.join("; ")));
+      await expect(stat(join(fx.dir, "usecases/journeys/reader.json"))).rejects.toMatchObject({ code: "ENOENT" });
+    });
+
+    it("accepts a journey when the same call repoints its stage after a forced case deletion", async () => {
+      await deleteEntity(fx.store, { kind: "use_case", name: "view-session", force: true });
+      await write({
+        use_cases: [circleCase("plan", "Plan a session")],
+        stages: [{ id: "schedule", use_case: "plan" }],
+        journeys: [circleJourney("reader")],
+      });
+      expect((await getUseCase(fx.store, { id: "plan" })).journeys).toContainEqual({ persona: "reader", visit: "read", stage: "schedule" });
+    });
+
+    it("reports the stage first, then both journeys in submission order", async () => {
+      await deleteEntity(fx.store, { kind: "use_case", name: "view-session", force: true });
+      await expect(write({ journeys: [circleJourney("reader"), circleJourney("guest")], stages: [sessionStage] })).rejects.toMatchObject(
+        invalid(
+          'stages[0] (schedule).use_case: use case "view-session" does not exist; ' +
+            `journeys[0] (reader).visits.read${missingCase}; journeys[1] (guest).visits.read${missingCase}`,
+        ),
       );
     });
 
@@ -197,19 +222,13 @@ describe("set_use_cases — journey and stage validation (Journeys §5)", () => 
       end: i === count - 1,
     }));
     const problems = visits.map(({ id, stage }) => `journeys[0] (reader).visits.${id}.stage: stage "${stage}" does not exist`);
-    const error: unknown = await write({
-      personas: [{ id: "reader", name: "Reader" }],
-      journeys: [{ id: "reader", visits }],
-    }).catch((err: unknown) => err);
-    expect(error).toMatchObject({ code: "validation_failed" });
-    if (!(error instanceof Error)) throw error;
     const suffix = count > 10 ? ` (+${count - 10} more)` : "";
-    expect(error.message.startsWith("nothing written — ")).toBe(true);
-    expect(error.message.endsWith(suffix)).toBe(true);
-    const shown = error.message.slice("nothing written — ".length, error.message.length - suffix.length).split("; ");
-    expect(new Set(shown).size).toBe(10);
-    expect(shown).toHaveLength(10);
-    for (const problem of shown) expect(problems).toContain(problem);
+    await expect(
+      write({
+        personas: [{ id: "reader", name: "Reader" }],
+        journeys: [{ id: "reader", visits }],
+      }),
+    ).rejects.toMatchObject(invalid(problems.slice(0, 10).join("; ") + suffix));
   });
 
   it("writes none of the project files when only the last journey is invalid", async () => {

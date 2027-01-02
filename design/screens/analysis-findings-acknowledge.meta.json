@@ -1,0 +1,9 @@
+{
+  "notes": "**Acknowledge dialog.** Native `<dialog>` with `showModal()` and `closedby=\"any\"`, pattern `float-dialog`. Same dialog from the list, the stage panel and the \"On no journey\" panel; it opens over the view it was called from.\n\n- The reason is required, 1 to 500 characters after trimming. Focus starts in the field. Cmd or Ctrl + Enter confirms.\n- The button is never disabled; an empty reason shows the error state (`-invalid`).\n- While saving the button says \"Acknowledging\" and ignores clicks. On success the dialog closes, the row leaves, all counts drop by one. On a server error the dialog stays, the reason is kept, the message stands in place of the hint.\n- The finding disappeared meanwhile: the dialog says \"This finding no longer occurs\" and offers only Close.\n- Closing with a typed reason asks nothing; the text is kept for this finding until the page is reloaded.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings",
+  "variant_kind": "overlay"
+}

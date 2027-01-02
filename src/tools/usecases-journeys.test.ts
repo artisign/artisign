@@ -327,6 +327,15 @@ describe("journeys as project files", () => {
       expect(await list()).toMatchObject({ stages: [], journeys: [] });
     });
 
+    it("deletes an unreadable journey by its filename", async () => {
+      await write(library);
+      const path = file("journeys/reader.json");
+      await writeFile(path, "{ not JSON");
+      await remove("journey", "reader");
+      await expect(stat(path)).rejects.toMatchObject({ code: "ENOENT" });
+      expect((await list()).journeys).toEqual([host]);
+    });
+
     it("names the visited stage and both journeys, then force leaves their visits intact", async () => {
       await write(library);
       const refused = remove("stage", "schedule");
@@ -400,16 +409,18 @@ describe("journeys as project files", () => {
     }
   });
 
-  it.each(["journeys/reader.json", "stages.json"])("skips an unreadable %s but refuses to overwrite it", async (path) => {
-    await write({ ...library, journeys: [host] });
-    await mkdir(file("journeys"), { recursive: true });
-    const broken = "{ not JSON";
+  it.each([
+    { path: "journeys/reader.json", issue: "invalid JSON", broken: "{ not JSON" },
+    { path: "journeys/reader.json", issue: "a mismatched journey id", broken: JSON.stringify(circleJourney("guest")) },
+    { path: "stages.json", issue: "invalid JSON", broken: "{ not JSON" },
+  ])("skips $path with $issue and refuses to overwrite it", async ({ path, broken }) => {
+    await write({ ...library, personas: [...library.personas, { id: "guest", name: "Guest" }], journeys: [host] });
     await writeFile(file(path), broken);
     const read = await list();
     const target = path === "stages.json" ? "stages" : "journey:reader";
-    expect(read.warnings).toContainEqual(expect.objectContaining({ kind: "invalid_file", target }));
     expect(read.journeys).toEqual([host]);
     expect(read.stages).toEqual(path === "stages.json" ? [] : [sessionStage]);
+    expect(read.warnings ?? []).toContainEqual(expect.objectContaining({ kind: "invalid_file", target }));
     const patch = path === "stages.json" ? { stages: [sessionStage] } : { journeys: [reader] };
     await expect(write(patch)).rejects.toMatchObject({
       code: "invalid_state",

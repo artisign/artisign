@@ -38,11 +38,14 @@ export async function handleValidationRoute(
     sendJson(res, 404, { code: "not_found", message: `use case "${id}" was not found` });
     return;
   }
-  res.setHeader("etag", etag);
-  if (req.headers["if-none-match"] === etag) {
-    res.writeHead(304);
-    res.end();
-    return;
+  // No tag for a result that rests on a read error (C37).
+  if (etag !== undefined) {
+    res.setHeader("etag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
   }
 
   const warnings = [...invalidFileWarnings(unreadable), ...validationWarnings(invalid)];

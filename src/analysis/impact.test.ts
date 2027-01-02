@@ -23,7 +23,13 @@ describe("impact of complete snapshot changes", () => {
     });
     const original = structuredClone(before);
     const changes = {
-      useCases: [analysisCase({ id: "view-session", personas: ["reader"], reads: ["session"] })],
+      useCases: [
+        analysisCase({
+          id: "view-session",
+          personas: ["reader"],
+          steps: [analysisStep("look", { data: [{ object: "session" }] })],
+        }),
+      ],
       stages: [sessionStage],
       journeys: [circleJourney("reader")],
     };
@@ -52,7 +58,7 @@ describe("impact of complete snapshot changes", () => {
         {
           id: "lifecycle.data_object.never_read|data_object:notice",
           check: "lifecycle.data_object.never_read",
-          severity: "gap",
+          severity: "hint",
           refs: ["data_object:notice"],
           related: ["use_case:view-session"],
           message: 'data object "notice" is created but never read',
@@ -64,7 +70,8 @@ describe("impact of complete snapshot changes", () => {
   });
 
   it("keeps a finding with the same id when a second reader changes its severity", () => {
-    const before = analysisSnapshot({ useCases: [{ id: "renew", reads: ["loan"] }] });
+    const look = analysisStep("look", { data: [{ object: "loan" }] });
+    const before = analysisSnapshot({ useCases: [{ id: "renew", steps: [look] }] });
     const after = applyChanges(before, {
       useCases: [analysisCase({ id: "return", reads: ["loan"] })],
     });

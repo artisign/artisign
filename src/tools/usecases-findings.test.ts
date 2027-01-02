@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as engine from "../analysis/engine.js";
-import { TOKEN_BUDGETS, WRITE_FINDINGS_LIMIT, type Finding } from "../analysis/index.js";
+import { loadSnapshot } from "../analysis/load.js";
+import { analyzeSnapshot, TOKEN_BUDGETS, WRITE_FINDINGS_LIMIT, type Finding } from "../analysis/index.js";
 import * as parser from "../model/parser.js";
 import type { Acknowledgement, ValidationResult } from "../usecases/journey-schema.js";
 import {
@@ -75,25 +76,43 @@ describe("set_use_cases findings", () => {
   });
 
   it("compares ids even when the severity, message and related cases change", async () => {
-    await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", reads: ["loan"] }] });
+    const look = analysisStep("look", { data: [{ object: "loan" }] });
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", steps: [look] }] });
     const result = await write({ use_cases: [analysisCase({ id: "renew", reads: ["loan"] })] });
     expect(result.findings).toEqual({ ...noChanges, open: 1 });
   });
 
   it("sorts compact findings by severity before id and omits not_checkable entries", async () => {
-    await plan();
-    const result = await write({
-      personas: [{ ...persona("guest"), generated: true }, reader],
-      use_cases: [{ ...browse, state: [{ subject: "system", property: "online", value: true }] }],
+    await writeAnalysisPlan(fx.store, {
+      personas: [persona("host")],
+      entities: [{ id: "hall" }],
+      useCases: [{ ...browse, personas: ["host"] }],
     });
+    const result = await write({
+      dimensions: [{ id: "age", name: "Age", values: [{ id: "child", label: "Child" }] }],
+      personas: [reader],
+      use_cases: [
+        { ...browse, personas: ["host"], state: [{ subject: "hall", property: "online", value: true }] },
+      ],
+    });
+    // The hint's id sorts before the gap's, so severity has to decide the order.
     expect(result.findings).toEqual({
-      introduced: [uncovered("reader"), { ...uncovered("guest"), severity: "hint" }],
+      introduced: [
+        uncovered("reader"),
+        {
+          id: "coverage.dimension|dimension:age/child",
+          check: "coverage.dimension",
+          severity: "hint",
+          refs: ["dimension:age/child"],
+          message: expect.stringContaining("child"),
+        },
+      ],
       resolved: [],
       open: 2,
     });
   });
 
-  it("keeps on_journey but omits related when a case on the journey introduces a gap", async () => {
+  it("keeps on_journey but omits related when a case on the journey introduces a finding", async () => {
     await writeAnalysisPlan(fx.store, {
       personas: [reader],
       useCases: [{ ...browse, personas: ["reader"] }],
@@ -111,7 +130,7 @@ describe("set_use_cases findings", () => {
         {
           id: "lifecycle.data_object.never_read|data_object:note",
           check: "lifecycle.data_object.never_read",
-          severity: "gap",
+          severity: "hint",
           refs: ["data_object:note"],
           on_journey: true,
           message: expect.stringContaining("note"),
@@ -257,6 +276,44 @@ describe("set_use_cases findings", () => {
     expect(result.warnings).toContainEqual(expect.objectContaining({ kind: "analysis_failed" }));
     expect(result).not.toHaveProperty("findings");
     expect((await fx.store.readPersonaPool()).personas).toMatchObject([reader]);
+  });
+
+  it("leaves journey.off_journey.screen out of introduced, resolved and open, not the use case (C38.2)", async () => {
+    await fx.store.writeScreen("desk", '<main id="root"></main>');
+    await writeAnalysisPlan(fx.store, {
+      personas: [reader],
+      useCases: [{ ...browse, personas: ["reader"] }],
+    });
+    await write({
+      stages: [{ id: "choose", title: "Choose a book", use_case: "browse" }],
+      journeys: [{ id: "reader", visits: [{ id: "open", stage: "choose", start: "self", end: true }] }],
+    });
+    const show = { ...analysisStep("show", { actor: "reader" }), target: { screen: "desk" } };
+    const edit = analysisCase({ id: "edit", personas: ["reader"], steps: [show] });
+    const offScreen = "journey.off_journey.screen|screen:desk";
+    const offCase = "journey.off_journey.use_case|use_case:edit";
+
+    const added = (await write({ use_cases: [edit] })).findings as {
+      introduced: Finding[];
+      open: number;
+    };
+    const ids = added.introduced.map((f) => f.id);
+    expect(ids).toContain(offCase);
+    expect(ids).not.toContain(offScreen);
+    const all = analyzeSnapshot(await loadSnapshot(fx.store)).findings.map((f) => f.id);
+    expect(all).toContain(offScreen);
+    expect(added.open).toBe(all.length - 1);
+
+    const acknowledged = await write({ acknowledgements: [{ id: offScreen, reason: "Staff only" }] });
+    expect(acknowledged.warnings ?? []).not.toContainEqual(
+      expect.objectContaining({ kind: "unknown_finding" }),
+    );
+
+    const removed = (await write({ use_cases: [{ ...edit, cross_cutting: true }] })).findings as {
+      resolved: string[];
+    };
+    expect(removed.resolved).toContain(offCase);
+    expect(removed.resolved).not.toContain(offScreen);
   });
 
   it("leaves mapping.missing_screen out of introduced, resolved and open (C3)", async () => {

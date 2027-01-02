@@ -59,7 +59,7 @@ describe(`${CHECK}: paths within a journey`, () => {
   const missingDay = {
     check: CHECK,
     id: "journey.state_missing_on_path|journey:reader/next|data_object:opening-day",
-    severity: "gap",
+    severity: "hint",
     refs: ["journey:reader/next", "data_object:opening-day"],
     related: ["persona:reader", "use_case:plan"],
     on_journey: true,
@@ -410,7 +410,7 @@ describe(`${CHECK}: meetings`, () => {
       {
         check: CHECK,
         id: "journey.state_missing_on_path|journey:host/receive|data_object:reply",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:host/receive", "data_object:reply"],
         related: ["persona:host", "use_case:host"],
         on_journey: true,

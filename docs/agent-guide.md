@@ -1177,9 +1177,9 @@ in a state ref when it has no object.
    ones. A severity change alone appears in neither list. Each stops at ten.
    `introduced_count` and `resolved_count` give the totals when cut.
 2. `findings.open` counts all unacknowledged findings left in the project.
-   Both writes and impact omit `mapping.missing_screen` from the comparison
-   and the count. Writes also omit `journey.off_journey.screen`, because the
-   finding of its use case says the same. Check `mapping_stale` warnings and run `analyze` for the
+   Both writes and impact omit `mapping.missing_screen` and
+   `journey.off_journey.screen` from the comparison and the count, because
+   `mapping_stale` and the finding of the use case say the same. Check `mapping_stale` warnings and run `analyze` for the
    full picture. A write with only acknowledgements or validation results
    returns no `findings`. If you see `analysis_failed`, the write succeeded.
    Rerun analysis before editing again.

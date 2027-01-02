@@ -9,7 +9,7 @@ import { atomicWrite, ensureCacheGitignore } from "./atomic-write.js";
 import { autoCommit, autoCommitPaths, getHeadCommit } from "./git.js";
 import { watchProject } from "./watcher.js";
 import { InvalidFileError, constellationSchema, dataObjectSchema, dataObjectsDocSchema, describeIssues, dimensionSchema, entitySchema, isValidId, personaPoolSchema, personaSchema, relationshipTypeSchema, useCaseSchema, worldSchema, type DataObject, type PersonaPool, type UseCase, type World } from "../usecases/schema.js";
-import { acknowledgementsDocSchema, journeySchema, stageSchema, stagesDocSchema, type Acknowledgement, type Journey, type Stage } from "../usecases/journey-schema.js";
+import { acknowledgementSchema, acknowledgementsDocSchema, journeySchema, stageSchema, stagesDocSchema, validationsDocSchema, type Acknowledgement, type Journey, type Stage, type ValidationResult } from "../usecases/journey-schema.js";
 import type { Store, UseCaseFileIssue, PoolEntryIssue, PoolList, TokensDocument, FlowRecord, ProjectChangeEvent, ScreenMeta, VariantKind, TagMeta, DesignSystemMeta, DesignDecision, CommitResult, HeadCommitResult, MockupMeta, MockupVariantMeta } from "./types.js";
 
 type PoolListSpec = { key: PoolList; schema: { safeParse: (value: unknown) => { success: true; data: { id: string } } | { success: false; error: ZodError } } };
@@ -649,10 +649,6 @@ export class FsStore implements Store {
     this.caseCache.delete(id);
   }
 
-  async readAcknowledgements(): Promise<Acknowledgement[]> {
-    return (await this.readUseCaseDocument("acknowledgements.json", (v) => acknowledgementsDocSchema.safeParse(v), { acknowledgements: [] })).acknowledgements;
-  }
-
   async readStages(): Promise<Stage[]> {
     return (await this.readUseCaseDocument("stages.json", (v) => stagesDocSchema.safeParse(v), { stages: [] })).stages;
   }
@@ -671,6 +667,67 @@ export class FsStore implements Store {
     const checked = stagesDocSchema.safeParse({ stages });
     if (!checked.success) throw new InvalidFileError("usecases/stages.json", `refusing to write: ${describeIssues(checked.error)}`);
     await atomicWrite(this.path("usecases", "stages.json"), `${JSON.stringify(checked.data, null, 2)}\n`);
+  }
+
+  async readAcknowledgements(): Promise<Acknowledgement[]> {
+    return (await this.readUseCaseDocument("acknowledgements.json", (v) => acknowledgementsDocSchema.safeParse(v), { acknowledgements: [] })).acknowledgements;
+  }
+
+  async readAcknowledgementsLenient(): Promise<{ acknowledgements: Acknowledgement[]; invalid: PoolEntryIssue[]; unreadable?: string }> {
+    try {
+      const { kept, invalid } = await this.readPoolEntries("acknowledgements.json", [{ key: "acknowledgements", schema: acknowledgementSchema }]);
+      return { acknowledgements: kept.acknowledgements as Acknowledgement[], invalid };
+    } catch (err) {
+      if (!(err instanceof InvalidFileError)) throw err;
+      return { acknowledgements: [], invalid: [], unreadable: err.message };
+    }
+  }
+
+  async writeAcknowledgements(acknowledgements: Acknowledgement[]): Promise<void> {
+    const checked = acknowledgementsDocSchema.safeParse({ acknowledgements });
+    if (!checked.success) throw new InvalidFileError("usecases/acknowledgements.json", `refusing to write: ${describeIssues(checked.error)}`);
+    await atomicWrite(this.path("usecases", "acknowledgements.json"), `${JSON.stringify(checked.data, null, 2)}\n`);
+  }
+
+  private validationsPath(useCaseId: string): string {
+    if (!isValidId(useCaseId)) throw new Error(`invalid use case id "${useCaseId}": must be lowercase kebab-case`);
+    return this.path("usecases", "validations", `${useCaseId}.json`);
+  }
+
+  async readValidations(useCaseId: string): Promise<ValidationResult[]> {
+    this.validationsPath(useCaseId);
+    return (await this.readUseCaseDocument(`validations/${useCaseId}.json`, (v) => validationsDocSchema.safeParse(v), { results: [] })).results;
+  }
+
+  async readAllValidations(): Promise<{ results: ValidationResult[]; invalid: UseCaseFileIssue[] }> {
+    const ids = await listEntries(this.path("usecases", "validations"), (entry) => (entry.isFile() && entry.name.endsWith(".json") ? entry.name.slice(0, -".json".length) : undefined));
+    const results: ValidationResult[] = [];
+    const invalid: UseCaseFileIssue[] = [];
+    for (const id of ids.filter(isValidId)) {
+      try {
+        results.push(...(await this.readValidations(id)));
+      } catch (err) {
+        if (!(err instanceof InvalidFileError)) throw err;
+        invalid.push({ id, error: err.message });
+      }
+    }
+    return { results, invalid };
+  }
+
+  async writeValidations(useCaseId: string, results: ValidationResult[]): Promise<void> {
+    const checked = validationsDocSchema.safeParse({ results });
+    if (!checked.success) throw new InvalidFileError(`usecases/validations/${useCaseId}.json`, `refusing to write: ${describeIssues(checked.error)}`);
+    await atomicWrite(this.validationsPath(useCaseId), `${JSON.stringify(checked.data, null, 2)}\n`);
+  }
+
+  async deleteValidations(useCaseId: string): Promise<boolean> {
+    try {
+      await rm(this.validationsPath(useCaseId));
+      return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+      throw err;
+    }
   }
 
   private journeyPath(id: string): string {

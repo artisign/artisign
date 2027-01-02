@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FsStore } from "../store/index.js";
 import { initProject } from "../init/init-project.js";
 import type { Edge, Finding, NotCheckable, ScreenInfo, Snapshot } from "../analysis/types.js";
-import { journeySchema, stageSchema, type Journey, type Stage, type Visit } from "../usecases/journey-schema.js";
+import { journeySchema, stageSchema, type Journey, type Stage, type ValidationResult, type Visit } from "../usecases/journey-schema.js";
 import { objectIdsOf } from "../usecases/query.js";
 import {
   constellationSchema,
@@ -293,4 +294,82 @@ export async function writeInvalidCases(dir: string, ids: string[]): Promise<voi
   const cases = join(dir, "usecases", "cases");
   await mkdir(cases, { recursive: true });
   await Promise.all(ids.map((id) => writeFile(join(cases, `${id}.json`), "{")));
+}
+
+// --- App validation (ADR-019 §11) --------------------------------------------
+
+export type ValidationWrite = SetUseCasesInput & { validations: Raw[] };
+export type PlanStep = {
+  id: string;
+  spec: string;
+  last?: Pick<ValidationResult, "at" | "result"> & { stale?: ("step" | "screen")[] };
+};
+export type PlanPage = {
+  total_steps: number;
+  segments: { steps: PlanStep[]; visit?: string }[];
+  gaps: string[];
+  next_cursor?: string;
+};
+
+export async function readValidationPlan(
+  store: FsStore,
+  scope: string,
+  page: { cursor?: string; limit?: number } = {},
+): Promise<PlanPage> {
+  const { analyze } = await import("./analyze.js");
+  return (await analyze(store, { mode: "validation_plan", scope, ...page })) as PlanPage;
+}
+
+/** Callers supply literal canonical JSON or the original HTML, independent of production code. */
+export function specPart(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 12);
+}
+
+export const sessionPass = {
+  id: "use_case:view-session/show",
+  result: "pass",
+  spec: specPart('{"action":"Shows the session","actor":"system"}'),
+} as const;
+
+export function answerCase() {
+  return analysisCase({
+    id: "answer",
+    title: "Answer a reading circle invitation",
+    personas: ["reader"],
+    constellations: ["west"],
+    state: [{ subject: "system", property: "online", value: true }],
+    inputs: [{ object: "invitation", source: "Host", example: { book: "Emma" } }],
+    outcome: "The host receives an answer",
+    outputs: [{ object: "reply", target: "Host", example: { attending: true } }],
+    steps: [
+      { id: "open", actor: "reader", action: "Opens the invitation" },
+      {
+        id: "accept", actor: "reader", action: "Accepts", note: "One seat",
+        target: { screen: "invitation", node: "join" },
+        data: [{ object: "reply", before: { attending: null }, after: { attending: true } }],
+      },
+      { id: "send", actor: "system", action: "Sends the answer", via: "email" },
+    ],
+    branches: [
+      {
+        id: "full", title: "No seats", from: "open",
+        when: [{ subject: "system", property: "seats", value: 0 }],
+        steps: [{ id: "wait", actor: "reader", action: "Joins the waiting list" }],
+        outcome: "On the waiting list",
+      },
+      {
+        id: "busy", title: "Cannot attend", from: "open", rejoin: "send",
+        when: [{ subject: "reader", property: "busy", value: true }],
+        steps: [{ id: "decline", actor: "reader", action: "Declines" }],
+      },
+    ],
+    variants: [{
+      id: "guest", title: "Guest", when: { membership: ["guest"] },
+      actors: { reader: "visitor" },
+      steps: [
+        { op: "remove", step_id: "accept" },
+        { op: "insert_after", step_id: "open", step: { id: "ask", actor: "visitor", action: "Requests a seat" } },
+      ],
+    }],
+  });
 }

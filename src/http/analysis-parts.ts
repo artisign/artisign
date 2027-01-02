@@ -1,4 +1,4 @@
-import type { TaggedAnalysis } from "../analysis/cache.js";
+import type { Reviewed } from "../analysis/cache.js";
 import { dimensionCoverage } from "../analysis/checks/coverage.js";
 import {
   FREQUENCY_FACTORS,
@@ -13,7 +13,7 @@ function byId(a: { id: string }, b: { id: string }): number {
   return compareText(a.id, b.id);
 }
 
-export function coverage({ snapshot, model }: TaggedAnalysis): Record<string, unknown> {
+export function coverage({ snapshot, model }: Reviewed): Record<string, unknown> {
   const cases = new Map(snapshot.personas.map(({ id }) => [id, new Array<string>()]));
   for (const base of snapshot.useCases) {
     for (const id of personasOf(base)) cases.get(id)?.push(base.id);
@@ -43,7 +43,7 @@ export function coverage({ snapshot, model }: TaggedAnalysis): Record<string, un
   return { personas: personas.sort(byId), dimensions: dimensions.sort(byId) };
 }
 
-export function lifecycle({ model }: TaggedAnalysis): Record<string, unknown> {
+export function lifecycle({ model }: Reviewed): Record<string, unknown> {
   const data_objects = Array.from(model.crud, ([id, row]) => ({
     id,
     create: [...row.create].sort(),
@@ -55,7 +55,7 @@ export function lifecycle({ model }: TaggedAnalysis): Record<string, unknown> {
   return { data_objects: data_objects.sort(byId) };
 }
 
-export function cost({ snapshot, result }: TaggedAnalysis): Record<string, unknown> {
+export function cost({ snapshot, result }: Reviewed): Record<string, unknown> {
   return {
     metrics: result.metrics,
     frequency: Object.fromEntries(
@@ -68,7 +68,7 @@ export function cost({ snapshot, result }: TaggedAnalysis): Record<string, unkno
 
 type Link = { from: string; to: string; kind: "uses" | "flow" | "provides"; items: Set<string> };
 
-export function graph({ snapshot, model }: TaggedAnalysis): Record<string, unknown> {
+export function graph({ snapshot, model }: Reviewed): Record<string, unknown> {
   const nodes = [
     ...snapshot.useCases.map(({ id, title }) => ({ ref: useCaseRef(id), title })),
     ...Array.from(model.families.keys(), (title) => ({ ref: `screen:${title}`, title })),

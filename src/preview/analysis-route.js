@@ -3,7 +3,12 @@
 import { EMPTY_FILTERS } from "./analysis-findings-data.js";
 
 /** The views that exist, in the order of the switch. A view that ships later adds its entry here (order of the design: journey map, findings, coverage, data objects, cost, graph). */
-export const ANALYSIS_VIEWS = /** @type {const} */ ([{ id: "findings", label: "Findings", route: "findings" }]);
+export const ANALYSIS_VIEWS = /** @type {const} */ ([
+  { id: "journey", label: "Journey map", route: "" },
+  { id: "findings", label: "Findings", route: "findings" },
+]);
+/** The journey map's own query: its mode and its selection. */
+const JOURNEY_KEYS = ["view", "stage", "visit"];
 
 const LIST_FILTERS = ["severity", "check"];
 
@@ -12,7 +17,11 @@ const LIST_FILTERS = ["severity", "check"];
  * @param {Partial<typeof EMPTY_FILTERS>} [filters] the findings' filters; empty ones are left out
  */
 export function analysisRouteFor(view, filters = {}) {
-  const route = (ANALYSIS_VIEWS.find((v) => v.id === view) ?? ANALYSIS_VIEWS[0]).route;
+  const { id, route } = ANALYSIS_VIEWS.find((v) => v.id === view) ?? ANALYSIS_VIEWS[0];
+  if (id === "journey") {
+    const own = new URLSearchParams(JOURNEY_KEYS.filter((key) => filters[key]).map((key) => [key, filters[key]])).toString();
+    return `#/analysis${own ? `?${own}` : ""}`;
+  }
   const f = { ...EMPTY_FILTERS, ...filters };
   const values = { q: f.q, severity: f.severity.join(","), check: f.check.join(","), group: f.group ?? "", persona: f.persona ?? "", on_journey: f.onJourney ? "1" : "", acknowledged: f.acknowledged ? "1" : "", use_case: f.useCase ?? "", finding: f.finding ?? "" };
   const query = Object.entries(values)
@@ -29,6 +38,7 @@ export function analysisFromRoute(hash) {
   const view = ANALYSIS_VIEWS.find((v) => v.route === (match[1] ?? ""));
   if (!view) return null;
   const params = new URLSearchParams(match[2] ?? "");
+  if (view.id === "journey") return { view: view.id, filters: Object.fromEntries(JOURNEY_KEYS.filter((key) => params.get(key)).map((key) => [key, params.get(key)])) };
   const filters = { ...EMPTY_FILTERS, q: params.get("q") ?? "", group: params.get("group") || null, persona: params.get("persona") || null, onJourney: params.get("on_journey") === "1", acknowledged: params.get("acknowledged") === "1" };
   for (const key of LIST_FILTERS) filters[key] = (params.get(key) ?? "").split(",").filter(Boolean);
   for (const [key, name] of [["use_case", "useCase"], ["finding", "finding"]]) if (params.get(key)) filters[name] = params.get(key);

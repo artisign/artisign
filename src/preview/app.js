@@ -851,13 +851,20 @@ const analysis = createAnalysisView({
     if (currentView !== "analysis" || location.hash === hash) return;
     history[replace ? "replaceState" : "pushState"](null, "", location.pathname + location.search + hash);
   },
-  canGo: (target) => target.section !== "journey", // the journey map is not built yet (CHR-1246): its places are named, not linked
+  onFold: (fold) => agentBar.setAutoFolded(fold), // CHR-1246: beside the journey map's panel and split view
+  prefs: prefsStorage,
   hasScreens: () => screens.length > 0,
 });
 
 /** One click from a finding to its place. It is a step of its own in the history, so Back returns to the filtered findings. */
 async function openAnalysisTarget(target) {
   pauseFollow();
+  if (target.section === "journey") {
+    const filters = target.stage ? { stage: target.stage } : target.visit ? { visit: `${target.journey}/${target.visit}` } : {};
+    history.pushState(null, "", location.pathname + location.search + analysisRouteFor("journey", filters));
+    analysis.setView("journey", filters);
+    return void analysis.refresh();
+  }
   // Coverage and data objects views are not built yet: their places open in the Use Cases pools.
   const section = target.view === "usecases" ? "cases" : target.section === "objects" ? "objects" : "personas";
   const toUseCases = target.view !== "screens";

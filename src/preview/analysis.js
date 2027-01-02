@@ -4,9 +4,10 @@
 import { h, icon } from "./usecases-dom.js";
 import { ANALYSIS_VIEWS, analysisRouteFor } from "./analysis-route.js";
 import { createFindingsView } from "./analysis-findings.js";
+import { createJourneyView } from "./analysis-journey.js";
 
-const VIEW_FACTORIES = { findings: createFindingsView };
-const VIEW_ICONS = { findings: "checklist" };
+const VIEW_FACTORIES = { journey: createJourneyView, findings: createFindingsView };
+const VIEW_ICONS = { journey: "route", findings: "checklist" };
 /** The body stays empty this long before it says that it is working. */
 const SLOW_MS = 300;
 

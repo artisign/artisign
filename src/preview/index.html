@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="/usecases-drawer.css" />
     <link rel="stylesheet" href="/usecases-view-switch.css" />
     <link rel="stylesheet" href="/workspace.css" />
+    <link rel="stylesheet" href="/analysis.css" />
     <!-- CHR-910: resolve the chrome theme before first paint so a dark hard reload never flashes light. Mirrors theme.js (same key, same values, "system" = OS preference); app.js re-applies it with the full module afterwards. -->
     <script>
       (function () {
@@ -56,6 +57,7 @@
           <button type="button" class="view-tab" data-view="board" aria-pressed="false"><span class="view-tab-label">Board</span></button>
           <button type="button" class="view-tab" data-view="design-system" aria-pressed="false"><span class="view-tab-label">Design System</span></button>
           <button type="button" class="view-tab" data-view="usecases" aria-pressed="false"><span class="view-tab-label">Use Cases</span><span class="chrome-badge"><span class="visually-hidden">, </span>Beta</span></button>
+          <button type="button" class="view-tab" data-view="analysis" aria-pressed="false"><span class="view-tab-label">Analysis</span><span class="chrome-badge"><span class="visually-hidden">, </span>Beta</span></button>
         </nav>
         <div id="topbar-end" class="float-pill">
           <!-- CHR-1269: the Design System view and Use Cases have no Agent bar; their top bar carries the Live chip and the Follow control instead (shown by style.css only there). Same state as the Agent bar's, drawn by agent-bar.js. -->
@@ -276,6 +278,8 @@
           <div id="design-system-view" class="main-view" hidden></div>
           <!-- CHR-1345: the agent avatars at the entries of the Design System view, clipped to the view (a sibling: the view rebuilds its own content). -->
           <div id="design-system-agent-clip" class="agent-clip" hidden><div id="design-system-agent-outlines" class="agent-outlines"></div><div id="design-system-agent-layer"></div></div>
+          <!-- Analysis tab (CHR-1226): built by analysis.js, filled only while the tab is open. -->
+          <div id="analysis-view" class="main-view" hidden></div>
           <!-- Use Cases tab (see the use-case spec): built by usecases.js, filled only after the tab is first opened. Its own list panel lives inside; the Screens card is hidden while it shows. -->
           <div id="usecases-view" class="main-view" hidden>
             <!-- CHR-1328: comments on the cards of the four Use Cases views — pins, count dots, the popover and the hover outline in the PARENT document, over the canvas, placed from each card's own rect (usecases-comments.js); comment mode's banner is added here too. -->

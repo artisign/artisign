@@ -23,15 +23,21 @@ const BAR_GAP = 8;
 const OWN_LAYERS = "#analysis-ack-dialog, [data-popover]";
 /** A click follows its release at once; a release without a click (a drag) waits no longer than this. */
 const CLICK_MS = 20;
+const TEXT_FIELDS = "textarea, input:not([type=checkbox], [type=radio], [type=button], [type=submit]), [contenteditable]";
+const CONTROLS = "button, a[href], summary, select, input, [role=button], [tabindex]";
 
 /**
- * A press is never lost (CHR-1246): from pointerdown inside the tab until its click is handled, new data waits, so that
- * what is pressed is not redrawn under the pointer. `waiting()` is a promise while a press is held, else null.
+ * A press is never lost (CHR-1246): from pointerdown, or Space going down on a control, inside the tab until its click is
+ * handled, new data waits, so that what is pressed is not redrawn under it. `waiting()` is a promise while a press is held,
+ * else null.
  */
 function pressHold(doc, rootEl) {
   let press = null;
   let timer;
+  /** The control Space is held on: a button acts only when it goes up. */
+  let spaced = null;
   const end = () => {
+    spaced = null;
     clearTimeout(timer);
     press?.resolve();
     press = null;
@@ -42,21 +48,34 @@ function pressHold(doc, rootEl) {
     timer = setTimeout(end, CLICK_MS);
   };
   const on = (type, handle) => doc.addEventListener(type, handle, true);
-  on("pointerdown", (event) => {
-    const inside = rootEl.contains(event.target) || event.target.closest?.(OWN_LAYERS);
-    if (!inside || event.button !== 0) return end();
+  const inside = (target) => rootEl.contains(target) || target.closest?.(OWN_LAYERS);
+  const begin = () => {
     clearTimeout(timer); // the release of an earlier click must not end this press
     if (!press) {
       let resolve;
       const promise = new Promise((done) => (resolve = done));
       press = { promise, resolve };
     }
+  };
+  on("pointerdown", (event) => {
+    if (!inside(event.target) || event.button !== 0) return end();
+    spaced = null;
+    begin();
   });
   on("pointerup", release);
   on("pointercancel", release);
   // A pointer that was lost shows with the next move without a button, or with the next key.
   on("pointermove", (event) => event.buttons === 0 && release());
-  on("keydown", end);
+  on("keydown", (event) => {
+    const { target, key } = event;
+    if (key === " " && event.repeat && spaced) return; // the same press
+    end();
+    if (key !== " " || !inside(target) || target.closest?.(TEXT_FIELDS) || !target.closest?.(CONTROLS)) return;
+    spaced = target;
+    begin();
+  });
+  on("keyup", (event) => event.key === " " && spaced && release());
+  on("focusout", (event) => event.target === spaced && end());
   return { waiting: () => press?.promise ?? null, end };
 }
 

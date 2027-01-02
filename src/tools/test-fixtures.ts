@@ -3,6 +3,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FsStore } from "../store/index.js";
 import { initProject } from "../init/init-project.js";
+import type { Edge, Finding, NotCheckable, ScreenInfo, Snapshot } from "../analysis/types.js";
+import { journeySchema, stageSchema } from "../usecases/journey-schema.js";
+import { objectIdsOf } from "../usecases/query.js";
+import {
+  constellationSchema,
+  dataObjectSchema,
+  dimensionSchema,
+  entitySchema,
+  personaSchema,
+  useCaseSchema,
+  type UseCase,
+} from "../usecases/schema.js";
 
 export type ProjectFixture = {
   dir: string;
@@ -112,4 +124,94 @@ export async function setupArtisignHome(): Promise<ArtisignHomeFixture> {
       await rm(home, { recursive: true, force: true });
     },
   };
+}
+
+// --- Plan analysis (ADR-019): in-memory snapshots ------------------------------
+
+type Raw = Record<string, unknown>;
+
+/** Every case needs an input and an output; this object is an entity instance that is only ever read and updated. */
+export const BASELINE_OBJECT = "shelf";
+
+export type CaseSpec = Raw & { id: string; reads?: string[]; creates?: string[] };
+
+/** A valid use case; `reads` become inputs and `creates` outputs next to the baseline object. */
+export function analysisCase({ reads = [], creates = [], ...rest }: CaseSpec): UseCase {
+  const example = { code: "a" };
+  return useCaseSchema.parse({
+    title: rest.id,
+    inputs: [BASELINE_OBJECT, ...reads].map((object) => ({ object, example })),
+    outputs: [BASELINE_OBJECT, ...creates].map((object) => ({ object, example })),
+    ...rest,
+  });
+}
+
+export function analysisStep(id: string, extra: Raw = {}): Raw {
+  return { id, actor: "system", action: "Continues", ...extra };
+}
+
+export type SnapshotSpec = {
+  useCases?: CaseSpec[];
+  dimensions?: Raw[];
+  personas?: Raw[];
+  entities?: Raw[];
+  constellations?: Raw[];
+  dataObjects?: Raw[];
+  stages?: Raw[];
+  journeys?: Raw[];
+  screens?: ScreenInfo[];
+  edges?: Edge[];
+  invalid?: string[];
+};
+
+/** Parses every entry; data objects the cases use are declared (named like their id) unless given. */
+export function analysisSnapshot(spec: SnapshotSpec = {}): Snapshot {
+  const useCases = (spec.useCases ?? []).map(analysisCase).sort((a, b) => (a.id < b.id ? -1 : 1));
+  const declared = (spec.dataObjects ?? []).map((o) => dataObjectSchema.parse(o));
+  const known = new Set(declared.map((o) => o.id));
+  const used = [...new Set(useCases.flatMap((c) => [...objectIdsOf(c)]))].filter(
+    (id) => !known.has(id),
+  );
+  const named = (o: Raw): Raw => ({ name: o["id"], ...o });
+  return {
+    useCases,
+    dimensions: (spec.dimensions ?? []).map((d) => dimensionSchema.parse(named(d))),
+    personas: (spec.personas ?? []).map((p) => personaSchema.parse(named(p))),
+    entities: [{ id: "main-shelf", object: BASELINE_OBJECT }, ...(spec.entities ?? [])].map((e) =>
+      entitySchema.parse(named(e)),
+    ),
+    constellations: (spec.constellations ?? []).map((c) =>
+      constellationSchema.parse(named({ relationships: [], ...c })),
+    ),
+    // Used ids are free strings, so the undeclared remainder bypasses the id schema.
+    dataObjects: [
+      ...declared,
+      ...used
+        .filter((id) => /^[a-z0-9-]+$/.test(id))
+        .map((id) => dataObjectSchema.parse({ id, name: id })),
+    ],
+    stages: (spec.stages ?? []).map((s) => stageSchema.parse({ title: s["id"], ...s })),
+    journeys: (spec.journeys ?? []).map((j) => journeySchema.parse(j)),
+    screens: spec.screens ?? [],
+    edges: spec.edges ?? [],
+    invalid: spec.invalid ?? [],
+  };
+}
+
+/** Findings of one check, optionally only those naming `ref` in their identity. Keeps tests independent of other checks. */
+export function findingsOf(
+  result: { findings: Finding[] },
+  check: string,
+  ref?: string,
+): Finding[] {
+  return result.findings.filter(
+    (f) => f.check === check && (ref === undefined || f.refs.includes(ref)),
+  );
+}
+
+export function notCheckableOf(
+  result: { not_checkable: NotCheckable[] },
+  check: string,
+): NotCheckable[] {
+  return result.not_checkable.filter((n) => n.check === check);
 }

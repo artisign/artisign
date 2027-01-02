@@ -50,6 +50,7 @@ function baseName(path: string): string {
   if (segments[0] === "mockups" && segments[1]) return segments[1];
   // A case is named "cases/<id>" so a case with the id "personas" cannot be mistaken for the pool file.
   if (segments[0] === "usecases" && segments[1] === "cases" && segments[2]) return `cases/${segments[2].replace(/\.json$/, "")}`;
+  if (segments[0] === "usecases" && segments[1] === "journeys" && segments[2]) return `journeys/${segments[2].replace(/\.json$/, "")}`;
   const stem = segments.pop() ?? path;
   if (stem.endsWith(".meta.json")) return stem.slice(0, -".meta.json".length);
   return stem.replace(/\.(html|json|jsonl)$/, "");

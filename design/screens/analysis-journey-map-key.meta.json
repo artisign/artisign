@@ -1,0 +1,10 @@
+{
+  "notes": "**Key to the marks.** Popover of the last tool in the tool bar. Native `popover`, anchored to the tool, closes with Escape or a click outside, focus returns to the tool. Shortcut `?` is not used, the tool is enough.\n\nSame content on every Analysis view; views without lines and stages (Findings, Coverage, Data objects, Cost) show only the groups Open findings and Checked in the running app. The other tools of the bar stay greyed on Analysis: they act on a canvas.",
+  "tags": [
+    "chr-1244",
+    "chr-1621",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "overlay"
+}

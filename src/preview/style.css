@@ -13732,6 +13732,15 @@ dialog.uc-float-dialog[data-dialog="object"] {
   margin-right: auto;
 }
 
+.sb-lane-step .an-validation {
+  align-self: flex-start;
+}
+
+.sd-check,
+.sd-note {
+  margin: 0;
+}
+
 .sd-check {
   display: flex;
   flex-wrap: wrap;

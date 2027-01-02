@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Features
+
+- **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
+
 ### Bugfixes
 
 - Screens, components and deletes written in parallel no longer lose each other's flow edges.

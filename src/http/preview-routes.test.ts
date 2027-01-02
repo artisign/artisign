@@ -69,6 +69,15 @@ describe("preview HTTP routes (/api/screens, /api/render/*, /api/design-system)"
     expect(json).toEqual({ screens: [{ name: "home", tags: [], notes: "" }] });
   });
 
+  it("GET /api/screens includes flow_role only on marked screens", async () => {
+    await store.writeScreen("receipt", `<div id="n1">Loan receipt</div>`);
+    await store.writeScreenMeta("receipt", { notes: "", tags: [], flow_role: "terminal" });
+    const { json } = await getJson("/api/screens");
+    const screens = json.screens as { name: string }[];
+    expect(screens.find((s) => s.name === "receipt")).toHaveProperty("flow_role", "terminal");
+    expect(screens.find((s) => s.name === "home")).not.toHaveProperty("flow_role");
+  });
+
   it("GET /api/screens carries variant fields on variants only, and treats a dangling parent as absent", async () => {
     await store.writeScreen("home-empty", `<div id="n1"></div>`);
     await store.writeScreen("orphan", `<div id="n1"></div>`);

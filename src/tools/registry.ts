@@ -302,7 +302,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "set_meta",
-    "Set handoff metadata by target; a target's fields combine per call: screen → notes, tags, variant_of + variant_kind (state|overlay|step; variant_of null clears); mockup → tags, title, description; design_system → idea, decisions; component/pattern {name} → usage; tag {tag} → notes (cross-screen spec). tags and decisions replace the whole list — read first to append.",
+    "Set handoff metadata by target, fields combine: screen → notes, tags, variant_of + variant_kind, flow_role (null clears variant_of or flow_role); mockup → tags, title, description; design_system → idea, decisions; component/pattern → usage; tag → notes (cross-screen spec). tags and decisions replace the whole list: read first to append.",
     {
       target: metaTargetSchema,
       notes: z.string().optional(),
@@ -314,6 +314,7 @@ export const TOOLS: ToolDefinition[] = [
       usage: z.string().optional(),
       variant_of: z.string().nullable().optional(),
       variant_kind: z.enum(["state", "overlay", "step"]).optional(),
+      flow_role: z.enum(["start", "terminal"]).nullable().optional(),
     },
     (store, input) => setMeta(store, input as never),
   ),

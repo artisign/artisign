@@ -114,7 +114,7 @@ export interface Store {
   lastWriteAt(): Promise<string | undefined>;
 
   /** Missing sidecar file yields `{ notes: "", tags: [] }`, never an error. */
-  readScreenMeta(name: string): Promise<ScreenMeta>;
+  readScreenMeta(name: string, options?: { strict?: boolean }): Promise<ScreenMeta>;
   writeScreenMeta(name: string, meta: ScreenMeta): Promise<void>;
 
   /**
@@ -228,6 +228,12 @@ export interface Store {
   writeJourney(journey: Journey): Promise<void>;
   /** No-op if the journey does not exist. */
   deleteJourney(id: string): Promise<void>;
+
+  /**
+   * Project-relative path to `ino:mtimeMs:size` of every file plan analysis is computed from: `usecases/**` (JSON), `flows.json`,
+   * `screens/*.html`, `screens/*.meta.json` and `design-system/tokens.json`. Reads no content; a missing file is left out.
+   */
+  sourceSignatures(): Promise<Map<string, string>>;
 
   /** Derived cache under `.artisign/`. `undefined` when no cache exists yet. */
   readCacheIndex(): Promise<unknown | undefined>;

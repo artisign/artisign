@@ -85,6 +85,7 @@ stage/journey.
 
 USE CASES (optional): personas, data objects, use cases (steps mapped to
 screens/nodes); get_use_case reads, set_use_cases writes; shapes: get_guide.
+analyze reports gaps and contradictions.
 
 MOCKUPS: several options of one screen, or early directions before a design
 system exists — raw HTML, outside the ref model, no drift warnings.

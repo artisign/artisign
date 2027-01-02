@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FsStore } from "../store/index.js";
@@ -264,4 +264,33 @@ export function notCheckableOf(
   check: string,
 ): NotCheckable[] {
   return result.not_checkable.filter((n) => n.check === check);
+}
+
+/** Write the same cases and pools as the engine fixtures, without warming the analysis cache. */
+export async function writeAnalysisPlan(
+  store: FsStore,
+  spec: Pick<
+    SnapshotSpec,
+    "useCases" | "dimensions" | "personas" | "entities" | "constellations" | "dataObjects"
+  >,
+): Promise<Snapshot> {
+  const plan = analysisSnapshot(spec);
+  const { dimensions, personas, entities, constellations, dataObjects, useCases } = plan;
+  await store.writePersonaPool({ dimensions, personas });
+  await store.writeWorld({ entities, constellations, relationship_types: [] });
+  await store.writeDataObjects(dataObjects);
+  for (let i = 0; i < useCases.length; i += 64) {
+    await Promise.all(useCases.slice(i, i + 64).map((entry) => store.writeUseCase(entry)));
+  }
+  return plan;
+}
+
+export function numberedIds(prefix: string, count: number): string[] {
+  return Array.from({ length: count }, (_, i) => `${prefix}-${String(i).padStart(3, "0")}`);
+}
+
+export async function writeInvalidCases(dir: string, ids: string[]): Promise<void> {
+  const cases = join(dir, "usecases", "cases");
+  await mkdir(cases, { recursive: true });
+  await Promise.all(ids.map((id) => writeFile(join(cases, `${id}.json`), "{")));
 }

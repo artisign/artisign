@@ -11,6 +11,7 @@ import { readAllFlows, toPublicFlowRecord } from "../tools/flows.js";
 import { compareScreens } from "../tools/compare.js";
 import { ToolError } from "../tools/types.js";
 import { poolEntryWarnings } from "../tools/usecases.js";
+import { handleAnalysisRoute } from "./analysis-route.js";
 import { InvalidFileError, isValidId } from "../usecases/index.js";
 import {
   parseScreen,
@@ -60,6 +61,11 @@ type PatternDefinitionJson = {
 export async function handlePreviewRoutes(req: IncomingMessage, res: ServerResponse, store: Store, boardState: BoardStateStore): Promise<boolean> {
   if (req.method !== "GET") return false;
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
+
+  if (url.pathname === "/api/analysis") {
+    await handleAnalysisRoute(req, res, store, url);
+    return true;
+  }
 
   if (url.pathname === "/api/board-state") {
     sendJson(res, 200, boardState.get());

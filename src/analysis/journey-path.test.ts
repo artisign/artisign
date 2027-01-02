@@ -4,24 +4,13 @@ import {
   analysisStep,
   findingsOf,
   notCheckableOf,
-  readerJourney as anyJourney,
+  readerJourney,
   type CaseSpec,
   type SnapshotSpec,
 } from "../tools/test-fixtures.js";
 import { analyzeSnapshot, type Snapshot } from "./index.js";
 
 const CHECK = "journey.state_missing_on_path";
-// A `handoff` start is checked like any visit; a `self` start is given what it requires (C38.6, less-noise.test.ts).
-const readerJourney = (
-  useCases: CaseSpec[],
-  visits: Parameters<typeof anyJourney>[1] = useCases.map(({ id }, index) => ({
-    id,
-    stage: id,
-    ...(index === 0 ? { start: "handoff" } : {}),
-    ...(index === useCases.length - 1 ? { end: true } : {}),
-  })),
-  extra?: SnapshotSpec,
-) => anyJourney(useCases, visits, extra);
 const add = {
   id: "add",
   steps: [
@@ -50,7 +39,7 @@ describe(`${CHECK}: paths within a journey`, () => {
         {
           id: "choose",
           stage: "welcome",
-          start: "handoff",
+          start: "self",
           next: [
             { to: "now", kind: "alternative", label: "Add opening days" },
             { to: "later", kind: "alternative", label: "Later" },
@@ -92,8 +81,8 @@ describe(`${CHECK}: paths within a journey`, () => {
     const snapshot = readerJourney(
       [add, plan],
       [
-        { id: "now", stage: "add", start: "handoff" },
-        { id: "next", stage: "plan", start: "handoff", end: true },
+        { id: "now", stage: "add", start: "self" },
+        { id: "next", stage: "plan", start: "self", end: true },
       ],
     );
     expect(gaps(snapshot)).toEqual([
@@ -115,14 +104,14 @@ describe(`${CHECK}: paths within a journey`, () => {
       const snapshot = readerJourney(
         [add, plan, { id: "skip" }],
         [
-          { id: "now", stage: now, start: "handoff", next: [{ to: "next", kind: "sequence" }] },
+          { id: "now", stage: now, start: "self", next: [{ to: "next", kind: "sequence" }] },
           {
             id: "postpone",
             stage: postpone,
-            start: "handoff",
+            start: "self",
             next: [{ to: "next", kind: "alternative" }],
           },
-          { id: "defer", stage: defer, start: "handoff", next: [{ to: "next", kind: "wait" }] },
+          { id: "defer", stage: defer, start: "self", next: [{ to: "next", kind: "wait" }] },
           { id: "next", stage: "plan", end: true },
         ],
       );
@@ -148,7 +137,7 @@ describe(`${CHECK}: paths within a journey`, () => {
         {
           id: "start",
           stage: "begin",
-          start: "handoff",
+          start: "self",
           next: [
             { to: "days", kind: "sequence" },
             { to: "people", kind: "sequence" },
@@ -169,7 +158,7 @@ describe(`${CHECK}: paths within a journey`, () => {
     const snapshot = readerJourney(
       [{ id: "welcome" }, plan, add, unknown],
       [
-        { id: "start", stage: "welcome", start: "handoff" },
+        { id: "start", stage: "welcome", start: "self" },
         { id: "next", stage: "plan" },
         { id: "save", stage: "add" },
         { id: "edit", stage: "save", end: true, next: [{ to: "next", kind: "loop" }] },
@@ -203,8 +192,8 @@ describe(`${CHECK}: paths within a journey`, () => {
     const snapshot = readerJourney(
       [unknown, plan, add],
       [
-        { id: "save", stage: "save", start: "handoff", end: true },
-        { id: "next", stage: "plan", start: "handoff", end: true },
+        { id: "save", stage: "save", start: "self", end: true },
+        { id: "next", stage: "plan", start: "self", end: true },
       ],
     );
     expect(gaps(snapshot).map((f) => f.refs)).toEqual([
@@ -243,7 +232,7 @@ describe(`${CHECK}: meetings`, () => {
         {
           id: "reader",
           visits: [
-            { id: "prepare", stage: "add", start: "handoff" },
+            { id: "prepare", stage: "add", start: "self" },
             { id: "check", stage: "review", end: true },
           ],
         },
@@ -253,7 +242,7 @@ describe(`${CHECK}: meetings`, () => {
             {
               id: "send",
               stage: id,
-              start: "handoff",
+              start: "self",
               end: true,
               meets: [{ journey: "reader", visit: "check", kind }],
             },
@@ -277,7 +266,7 @@ describe(`${CHECK}: meetings`, () => {
             {
               id: "save",
               stage: "add",
-              start: "handoff",
+              start: "self",
               end: true,
               meets: [{ journey: "reader", visit: "check", kind: "joint" }],
             },
@@ -286,7 +275,7 @@ describe(`${CHECK}: meetings`, () => {
         {
           id: "reader",
           visits: [
-            { id: "open", stage: "begin", start: "handoff" },
+            { id: "open", stage: "begin", start: "self" },
             { id: "check", stage: "plan", end: true },
           ],
         },

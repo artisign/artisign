@@ -9,9 +9,10 @@ import {
   type SnapshotSpec,
 } from "../tools/test-fixtures.js";
 import { analyzeSnapshot } from "./engine.js";
+import { buildModel, dependencyIndex } from "./model.js";
 import type { Edge, ScreenInfo } from "./types.js";
 
-// ADR-019 C38: fewer findings nobody acts on. Every rule has a counter-row: a real gap is still reported.
+// ADR-019 C38, narrowed by C39: fewer findings nobody acts on. Every rule has a counter-row: a real gap is still reported.
 const analyze = (useCases: CaseSpec[], spec: SnapshotSpec = {}) =>
   analyzeSnapshot(analysisSnapshot({ ...spec, useCases }));
 
@@ -102,6 +103,22 @@ describe("C38.4: an object that one case only takes as input", () => {
       "gap",
     ],
     ["the one case reads it in a step only", [{ id: "register", steps: [look] }], "hint"],
+    ["the one case also reads it in a step", [{ ...typed, steps: [look] }], "hint"],
+    [
+      "the one case also changes it in a step",
+      [
+        {
+          ...typed,
+          steps: [dataStep("edit", "card-number", { before: { n: 1 }, after: { n: 2 } })],
+        },
+      ],
+      "hint",
+    ],
+    [
+      "the one case also removes it in a step",
+      [{ ...typed, steps: [dataStep("drop", "card-number", { before: { n: 1 } })] }],
+      "hint",
+    ],
     ["the one case gives it out again", [{ ...typed, creates: ["card-number"] }], "hint"],
   ])("stays a finding when %s", (_how, useCases, severity) => {
     expect(found(useCases).map((f) => f.severity)).toEqual([severity]);
@@ -139,6 +156,49 @@ describe("C38.5: a required absence needs no producer", () => {
     expect(findingsOf(analyze([{ id: "collect", ...extra }], copy), PRODUCER)).toEqual([]);
   });
 
+  const asked = (op: string | undefined, value: unknown) => ({
+    id: "collect",
+    trigger: { text: "Asked", state: [{ ...need(value), ...(op ? { op } : {}) }] },
+  });
+
+  it.each([undefined, "eq"])("asks for nothing when op %s wants it absent", (op) => {
+    const found = result(asked(op, 0));
+    expect(findingsOf(found, PRODUCER)).toEqual([]);
+    expect(findingsOf(found, ON_PATH)).toEqual([]);
+  });
+
+  it.each([
+    ["gt", 0],
+    ["gte", 0],
+    ["lt", 0],
+    ["ne", null],
+    ["ne", false],
+    ["ne", ""],
+    ["in", [false]],
+  ])("still requires what %s %j asks for", (op, value) => {
+    const found = result(asked(op, value));
+    expect(findingsOf(found, PRODUCER).map((f) => f.refs)).toEqual([["state:copy.reserved"]]);
+    expect(pathRefs(found)).toEqual([["journey:reader/collect-1", "state:copy.reserved"]]);
+  });
+
+  it("keeps the absent state visible to the vocabulary check", () => {
+    const found = analyze(
+      [{ id: "collect", state: [need(false, "hold"), need(true, "hold-list")] }],
+      copy,
+    );
+    expect(findingsOf(found, "vocabulary.near_duplicate").map((f) => f.refs)).toEqual([
+      ["state:copy.hold", "state:copy.hold-list"],
+    ]);
+  });
+
+  it("keeps the absent state visible to the dependencies of context", () => {
+    const release = { id: "release", outputs: [{ object: "copy", example: { reserved: false } }] };
+    const model = buildModel(
+      analysisSnapshot({ ...copy, useCases: [{ id: "collect", state: [need(false)] }, release] }),
+    );
+    expect([...dependencyIndex(model)("collect").upstream.keys()]).toEqual(["release"]);
+  });
+
   it("names only the cases that need something to be there", () => {
     const found = analyze(
       [
@@ -151,13 +211,14 @@ describe("C38.5: a required absence needs no producer", () => {
   });
 });
 
-describe("C38.6: what a self start requires is given", () => {
+describe("C38.6: the state a self start requires is given", () => {
   const collect = { id: "collect", steps: [dataStep("look", "loan")], state: [need(true)] };
   const again = { ...collect, id: "return" };
+  const loanAt = (visit: string) => [visit, "data_object:loan"];
 
-  it("reports nothing at the start and has it from there on", () => {
+  it("reports the data object there, not the state, and has the state from there on", () => {
     const result = onPath([collect, again, loanCreator], visits("self", "collect", "return"), copy);
-    expect(findingsOf(result, ON_PATH)).toEqual([]);
+    expect(pathRefs(result)).toEqual([loanAt("journey:reader/collect-0")]);
     expect(notCheckableOf(result, ON_PATH)).toEqual([]);
   });
 
@@ -166,13 +227,19 @@ describe("C38.6: what a self start requires is given", () => {
       { id: "enter", stage: "enter", start: "self", end: true },
       { id: "collect", stage: "collect", start: "self", end: true },
     ];
-    expect(pathRefs(onPath([{ id: "enter" }, collect, loanCreator], list, copy))).toEqual([]);
+    const result = onPath([{ id: "enter" }, collect, loanCreator], list, copy);
+    expect(pathRefs(result)).toEqual([loanAt("journey:reader/collect")]);
+  });
+
+  it("still leaves a state nobody produces to state.producer", () => {
+    const result = onPath([collect, loanCreator], visits("self", "collect"), copy);
+    expect(findingsOf(result, PRODUCER).map((f) => f.refs)).toEqual([["state:copy.reserved"]]);
   });
 
   it("still reports what a handoff start requires and nobody brings", () => {
     const result = onPath([collect, loanCreator], visits("handoff", "collect"), copy);
     expect(pathRefs(result).sort()).toEqual([
-      ["journey:reader/collect-0", "data_object:loan"],
+      loanAt("journey:reader/collect-0"),
       ["journey:reader/collect-0", "state:copy.reserved"],
     ]);
   });
@@ -185,6 +252,7 @@ describe("C38.6: what a self start requires is given", () => {
       copy,
     );
     expect(pathRefs(result).sort()).toEqual([
+      loanAt("journey:reader/collect-0"),
       ["journey:reader/return-1", "data_object:fee"],
       ["journey:reader/return-1", "state:copy.paid"],
     ]);
@@ -247,6 +315,55 @@ describe("C38.7: one gap, one finding", () => {
     ]);
   });
 
+  const across = (kind: string, sender: CaseSpec) =>
+    analyze([{ id: "enter" }, sender, using("return"), loanCreator], {
+      ...copy,
+      personas: [{ id: "reader" }, { id: "volunteer" }],
+      stages: ["enter", "collect", "return"].map((id) => ({ id, use_case: id })),
+      journeys: [
+        {
+          id: "reader",
+          visits: [
+            { id: "enter", stage: "enter", start: "self" },
+            {
+              id: "ask",
+              stage: "collect",
+              end: true,
+              meets: [{ journey: "volunteer", visit: "answer", kind }],
+            },
+          ],
+        },
+        {
+          id: "volunteer",
+          visits: [
+            { id: "open", stage: "enter", start: "self" },
+            { id: "answer", stage: "return", end: true },
+          ],
+        },
+      ],
+    });
+
+  it.each(["invitation", "request", "answer"])(
+    "does not hand what is missing to another journey through a %s",
+    (kind) => {
+      expect(pathRefs(across(kind, using("collect"))).sort()).toEqual([
+        ...both("journey:reader/ask"),
+        ...both("journey:volunteer/answer"),
+      ]);
+    },
+  );
+
+  it("still hands over what the sender really produces", () => {
+    const sender = {
+      id: "collect",
+      steps: [
+        dataStep("save", "loan", { after: { status: "new" } }),
+        dataStep("hold", "copy", { after: { reserved: true } }),
+      ],
+    };
+    expect(pathRefs(across("request", sender))).toEqual([]);
+  });
+
   it("still reports the visit after a join that one of the paths reaches without it", () => {
     const list: Visits = [
       {
@@ -293,6 +410,52 @@ describe("C38.8: a step that sets a value for the first time creates the object"
   );
 
   const save = dataStep("save", "loan", { after: { status: "new" } });
+  const creators: [string, CaseSpec][] = [
+    ["a case gives it out", loanCreator],
+    ["a step writes it without a before", { id: "lend", steps: [save] }],
+    [
+      "a step says it did not exist",
+      {
+        id: "lend",
+        steps: [dataStep("make", "loan", { before: { exists: false }, after: { exists: true } })],
+      },
+    ],
+  ];
+
+  it.each(creators)("is an update when %s elsewhere", (_how, creator) => {
+    const result = analyze([{ id: "borrow", steps: [set({ status: null })] }, creator]);
+    expect(findingsOf(result, NEVER_READ, "data_object:loan")).toEqual([]);
+    const path = onPath(
+      [{ id: "borrow", steps: [set({ status: null })] }, creator],
+      visits("handoff", "borrow"),
+    );
+    expect(pathRefs(path)).toEqual([["journey:reader/borrow-0", "data_object:loan"]]);
+  });
+
+  it("creates with a before that says it did not exist, not with one that says it did", () => {
+    const made = (exists: boolean) =>
+      analyze([
+        {
+          id: "borrow",
+          steps: [dataStep("make", "loan", { before: { exists }, after: { status: "open" } })],
+        },
+        reader,
+      ]);
+    expect(findingsOf(made(false), NEVER_CREATED)).toEqual([]);
+    expect(findingsOf(made(true), NEVER_CREATED, "data_object:loan")).toHaveLength(1);
+  });
+
+  it.each([
+    ["reads", {}],
+    ["updates", { before: { status: "a" }, after: { status: "b" } }],
+    ["deletes", { before: { status: "a" } }],
+  ])("still requires the input when a step %s it before one creates it", (_how, change) => {
+    const result = onPath(
+      [{ id: "borrow", reads: ["loan"], steps: [dataStep("first", "loan", change), save] }],
+      visits("handoff", "borrow"),
+    );
+    expect(pathRefs(result)).toEqual([["journey:reader/borrow-0", "data_object:loan"]]);
+  });
 
   it.each([
     ["sets it for the first time", set({ status: null })],
@@ -364,8 +527,13 @@ describe("C38.9: a state variant counts as its screen inside a family too", () =
 });
 
 describe("C38.10: a step without a target between two mapped steps", () => {
-  const screens = ["catalog", "detail", "x", "y"].map((name) => ({ name }));
-  const spec = { personas, screens, edges: edges("x>y") };
+  const screens: ScreenInfo[] = [
+    ...["catalog", "detail", "x", "y"].map((name) => ({ name })),
+    { name: "x-empty", variant_of: "x", variant_kind: "state" },
+  ];
+  /** There is a way from catalog to detail, but not the flow itself. */
+  const around = edges("catalog>x", "x>detail");
+  const spec = { personas, screens, edges: around };
   const run = (...steps: unknown[]) => analyze([{ id: "borrow", steps }], spec);
   const from = by("reader", "a", "catalog");
   const to = by("reader", "c", "detail");
@@ -377,6 +545,40 @@ describe("C38.10: a step without a target between two mapped steps", () => {
     expect(notCheckableOf(result, MISSING)).toEqual([
       { check: MISSING, ref: "use_case:borrow/choose", data_needed: "target on the step" },
     ]);
+  });
+
+  const untargeted = [from, by("reader", "choose"), to];
+  const through = (...pairs: string[]) =>
+    analyze([{ id: "borrow", steps: untargeted }], { ...spec, edges: edges(...pairs) });
+
+  it("counts a route over a state variant", () => {
+    const result = through("catalog>x-empty", "x>detail");
+    expect(findingsOf(result, MISSING)).toEqual([]);
+    expect(notCheckableOf(result, MISSING)).toHaveLength(1);
+  });
+
+  it.each([
+    ["no flow leads on from the first", ["x>y"]],
+    ["the only route runs the other way", ["detail>x", "x>catalog"]],
+    ["the route stops halfway", ["catalog>x", "detail>y"]],
+  ])("keeps the finding when %s", (_why, pairs) => {
+    const result = through(...pairs);
+    expect(findingsOf(result, MISSING)).toMatchObject(pair);
+    expect(notCheckableOf(result, MISSING)).toEqual([]);
+  });
+
+  it("keeps the finding of a path that maps every step", () => {
+    const result = analyze(
+      [
+        { id: "borrow", steps: untargeted },
+        { id: "renew", steps: [from, to] },
+      ],
+      spec,
+    );
+    expect(findingsOf(result, MISSING)).toMatchObject([
+      { ...pair[0], related: ["use_case:renew/c"] },
+    ]);
+    expect(notCheckableOf(result, MISSING).map((n) => n.ref)).toEqual(["use_case:borrow/choose"]);
   });
 
   it.each([

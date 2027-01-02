@@ -1,0 +1,9 @@
+{
+  "notes": "**Everything nobody passes.** Opens from \"Show\" in the strip, in the same place as the stage panel; only one of the two is open.\n\n- Use cases: `journey.off_journey.use_case`, each with Acknowledge. Screens: `journey.off_journey.screen` (\"Only used off any journey\") and `screen.unused` (\"No use case touches it\"). The two kinds of screens are never merged, because the cure differs.\n- Cross-cutting use cases are listed for completeness. They are no finding.\n- The prompt names the first 5 ids. Humans cannot mark a use case as cross-cutting here; agents write journeys and the flag.\n- Lists longer than 20 end with \"Show all in Findings\", filtered to the check.\n- Nothing left: the sections disappear and one line says \"Every use case is on a journey or cross-cutting\".",
+  "tags": [
+    "chr-1244",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "overlay"
+}

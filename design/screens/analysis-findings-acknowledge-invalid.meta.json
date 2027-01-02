@@ -1,0 +1,9 @@
+{
+  "notes": "**Reason missing.** Shown only after the first attempt to confirm, not while typing. It disappears with the first character. Focus returns to the field, the message is announced (`role=\"alert\"`). Above 500 characters the count turns to the error colour and the message says \"Shorten it by n characters\"; typing is not cut off.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings-acknowledge",
+  "variant_kind": "state"
+}

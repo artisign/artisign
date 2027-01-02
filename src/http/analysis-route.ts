@@ -38,11 +38,13 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
     return;
   }
   const { revision, snapshot, result, unreadable, acknowledgements, etag } = await analyzeReviewed(store);
-  res.setHeader("etag", etag);
-  if (req.headers["if-none-match"] === etag) {
-    res.writeHead(304);
-    res.end();
-    return;
+  if (etag !== undefined) {
+    res.setHeader("etag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
   }
   const { entries, invalid, unreadable: brokenAcknowledgements } = acknowledgements;
   const findings = result.findings.map((finding) => {

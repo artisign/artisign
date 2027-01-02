@@ -299,7 +299,10 @@ export function createJourneyMap({
     const root = project();
     if (!root) return;
     if (loadedFor !== root) {
+      // A place asked for before the first load (a finding, a reloaded link) is still wanted.
+      const wanted = loadedFor === null ? pendingSelect : undefined;
       forget();
+      pendingSelect = wanted;
       loadedFor = root;
       mode = readMode();
       render();

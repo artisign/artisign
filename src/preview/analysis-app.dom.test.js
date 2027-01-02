@@ -192,8 +192,11 @@ describe("Analysis in the preview", () => {
         await traverse("forward");
         expect(location.hash).toBe("#/usecases/personas");
       }
+      // Use Cases reads the findings for its own marks; no other tab asks for the analysis.
+      if (view !== "usecases") expect(requests).toEqual([]);
+      else expect(requests.map(({ part }) => part)).toEqual(requests.map(() => "findings"));
+      requests.length = 0;
     }
-    expect(requests).toEqual([]);
   });
 });
 

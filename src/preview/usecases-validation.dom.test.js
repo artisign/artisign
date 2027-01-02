@@ -353,6 +353,24 @@ describe("list", () => {
     expect(document.body.textContent).not.toContain("Not validated");
   });
 
+  it("shows findings and their filter in a project nobody has validated yet", async () => {
+    for (const id of Object.keys(summaryValidation))
+      summaryValidation[id] = { status: "open", counts: { passed: 0, total: 1 } };
+    caseValidation = {};
+    await open();
+    expect($$("[data-validation]")).toHaveLength(0);
+    expect(filterControl("validation")).toBeNull();
+    const one = row("Take a book home");
+    expect(severities(one)).toEqual(["inconsistency", "gap"]);
+    expect(one.getAttribute("aria-label").toLowerCase()).toContain("1 inconsistency");
+    expect(text(one)).toContain("Ready");
+    filterControl("has-findings").click();
+    await flush();
+    expect(rows().length).toBeLessThan(3);
+    expect(row("Take a book home")).toBeDefined();
+    expect(row("Hold a copy")).toBeUndefined();
+  });
+
   it("marks arrive without the list waiting for them", async () => {
     failing.add("/api/validation");
     failing.add("/api/analysis");

@@ -13756,3 +13756,14 @@ dialog.uc-float-dialog[data-dialog="object"] {
 .sd-capture {
   font-family: ui-monospace, Menlo, monospace;
 }
+
+/* CHR-1621: `an-severity` outside the Analysis tab, which defines this colour for itself only (analysis.css). */
+.uc-list-meta,
+.sb-findings {
+  --an-warning-text: #92520a;
+}
+
+:root[data-theme="dark"] .uc-list-meta,
+:root[data-theme="dark"] .sb-findings {
+  --an-warning-text: #fbbf24;
+}

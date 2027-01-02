@@ -46,10 +46,10 @@ describe("MCP server — protocol-level", () => {
     expect(client.getServerVersion()).toMatchObject({ name: "artisign", version });
   });
 
-  it("lists all 37 tools", async () => {
+  it("lists all 38 tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort());
-    expect(tools).toHaveLength(37);
+    expect(tools).toHaveLength(38);
   });
 
   it("successfully calls every one of the 27 tools that don't need a browser or daemon board-state context (get_screenshot/inspect_node/set_board_state excluded)", async () => {
@@ -255,8 +255,11 @@ describe("MCP server — instructions budget", () => {
   // CHR-1451 (ADR-016): the WORKSPACE block names get_branch_diff (+66 chars): 1347.5 to 1364, measured at 1364.
   // CHR-1538 (ADR-018): external repositories take open_branch too: 1364 to 1363.5 (-2 chars).
   // CHR-1243 (ADR-019): stages and journeys join the LIFECYCLE delete kinds: 1363.5 to 1367.25 (+15 chars).
-  it("pins the measured instructions size as information, not a limit (~1367 tokens, chars/4 heuristic)", () => {
-    expect(INSTRUCTIONS.length / 4).toBe(1367.25);
+  // CHR-1216 (ADR-019): the USE CASES block points to analyze: 1367.25 to 1377.5 (+41 chars).
+  // CHR-1218 (ADR-019): the LIFECYCLE line names the acknowledgement kind of delete_entity: 1377.5 to 1381.5 (+16 chars).
+  // CHR-1217 (ADR-019): the USE CASES block names the findings a write returns: 1381.5 to 1409.25 (+111 chars).
+  it("pins the measured instructions size as information, not a limit (~1409 tokens, chars/4 heuristic)", () => {
+    expect(INSTRUCTIONS.length / 4).toBe(1409.25);
   });
 });
 
@@ -324,19 +327,24 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1216 (ADR-019): frequency and cross_cutting on a use case: 47,586 to 47,761 (+175 chars, ~+44 tokens).
   // CHR-1219 (ADR-019): flow_role on set_meta and in the get_screen fields: 47,761 to 47,829 (+68 chars, ~+17 tokens).
   // CHR-1243 (ADR-019): stages and journeys in the use-case tools and delete_entity: 47,829 to 49,926 (+2,097 chars, ~+524 tokens).
+  // CHR-1216 (ADR-019): the new tool analyze: 49,926 to 51,738 (+1,812 chars, ~+453 tokens).
+  // CHR-1218 (ADR-019): acknowledgements on set_use_cases and delete_entity: 51,738 to 52,106 (+368 chars, ~+92 tokens).
+  // CHR-1217 (ADR-019): set_use_cases says it returns findings: 52,106 to 52,144 (+38 chars, ~+10 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (49,926 chars, ~12,482 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(49_926);
+  it("pins the measured tools/list size as information, not a limit (52,144 chars, ~13,036 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(52_144);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own
   // (information, not a limit) instead of the 2,000 char guard of the other tools.
   // CHR-1243 (ADR-019): stages and journeys added to set_use_cases: 18,339 to 20,469 (+2,130 chars, ~+533 tokens).
+  // CHR-1218 (ADR-019): acknowledgements added to set_use_cases: 20,469 to 20,789 (+320 chars, ~+80 tokens).
+  // CHR-1217 (ADR-019): set_use_cases says it returns findings: 20,789 to 20,827 (+38 chars, ~+10 tokens).
   it("keeps every other advertised tool entry within 2,000 chars and pins the set_use_cases entry", () => {
     for (const tool of tools.filter((t) => t.name !== "set_use_cases")) {
       expect(JSON.stringify(tool).length, tool.name).toBeLessThanOrEqual(2_000);
     }
-    expect(JSON.stringify(tools.find((t) => t.name === "set_use_cases")).length).toBe(20_469);
+    expect(JSON.stringify(tools.find((t) => t.name === "set_use_cases")).length).toBe(20_827);
   });
 
   it("keeps every description within 500 chars", () => {
@@ -346,7 +354,7 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   });
 
   it("advertises no $schema key on any inputSchema", () => {
-    expect(tools).toHaveLength(37);
+    expect(tools).toHaveLength(38);
     for (const tool of tools) {
       expect(tool.inputSchema, tool.name).not.toHaveProperty("$schema");
     }

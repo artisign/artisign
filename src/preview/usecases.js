@@ -53,7 +53,7 @@ import { actorKind } from "./usecases-world-parts.js";
 import { renderLoadProblem, renderEntryNotice, savingPausedReason } from "./usecases-problem.js";
 import { createWorldPool } from "./usecases-world-pool.js";
 import { createMarks } from "./usecases-validation.js";
-import { VALIDATION_LABELS, VALIDATION_ORDER, projectValidates, caseValidates, flowSentence, matchesMarks } from "./usecases-validation-data.js";
+import { VALIDATION_LABELS, VALIDATION_ORDER, projectValidates, caseValidates, flowSentence, firstStepToOpen, matchesMarks } from "./usecases-validation-data.js";
 import { flowOrder } from "./usecases-drawer-data.js";
 import { avatarOf } from "./usecases-data.js";
 
@@ -1397,6 +1397,15 @@ export function createUseCasesView(options) {
       loadedFor = project;
       await Promise.all([loadPool(), loadList()]);
       renderAll();
+    },
+    /** CHR-1226: opens one use case, its variant and the named step (the tab itself is shown by the caller). */
+    async showStep(id, variantId, stepId) {
+      await this.showTarget({ kind: "use_case", name: id, variant: variantId });
+      // Where the case failed in the app comes before the step Analysis named.
+      await marks.showCase(id);
+      const steps = detail?.id === id ? caseMarks()?.steps : null;
+      const open = steps ? firstStepToOpen(steps, stepId) : stepId;
+      if (open) storyboard.select(open, { reveal: true });
     },
     /** Opens one use case in the tab (the tab itself is shown by the caller). */
     async showCase(id) {

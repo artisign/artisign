@@ -98,6 +98,9 @@ import { createBoardView } from "./board-view.js";
 import { createBoardComments } from "./board-comments.js";
 import { createUseCaseComments, itemOf } from "./usecases-comments.js";
 import { createUseCasesView } from "./usecases.js";
+import { createAnalysisView } from "./analysis.js";
+import { analysisFromRoute, analysisRouteFor } from "./analysis-route.js";
+import * as analysisApi from "./analysis-api.js";
 import { routeFor, sectionFromRoute } from "./usecases-view-switch.js";
 import {
   MIN_BOARD_ZOOM,
@@ -207,6 +210,7 @@ const screensViewEl = document.getElementById("screens-view");
 const designSystemViewEl = document.getElementById("design-system-view");
 const boardViewEl = document.getElementById("board-view");
 const usecasesViewEl = document.getElementById("usecases-view");
+const analysisViewEl = document.getElementById("analysis-view");
 const usecasesCommentLayerEl = document.getElementById("usecases-comment-layer");
 const usecasesCommentBannerEl = document.getElementById("usecases-comment-banner");
 const boardSurfaceEl = document.getElementById("board-surface");
@@ -826,14 +830,52 @@ const useCases = createUseCasesView({
   fetchRender,
   fetchScreenNodes,
   onOpenFindings: (id) => openFindings(id),
-  openScreen: async (screen, node) => {
-    pauseFollow();
-    setView("screens");
-    if (screen !== currentScreen || currentMockup !== null) await selectScreen(screen);
-    if (node) handleInspectSelect(node, node); // an element-mapped frame opens the screen with that element selected (canvas outline)
-  },
+  openScreen: (screen, node) => openScreenPlace(screen, node),
 });
 useCasesReady = true;
+
+/** Opens a screen in the Screens view, with an element selected when one is named. */
+async function openScreenPlace(screen, node) {
+  pauseFollow();
+  setView("screens");
+  if (screen !== currentScreen || currentMockup !== null) await selectScreen(screen);
+  if (node) handleInspectSelect(node, node); // an element-mapped frame opens the screen with that element selected (canvas outline)
+}
+
+// Analysis tab (CHR-1226): nothing is fetched until the tab is shown.
+const analysis = createAnalysisView({
+  rootEl: analysisViewEl,
+  project: () => activeProjectRoot,
+  api: analysisApi,
+  onGo: (target) => void openAnalysisTarget(target),
+  onRoute: (hash, { replace }) => {
+    if (currentView !== "analysis" || location.hash === hash) return;
+    history[replace ? "replaceState" : "pushState"](null, "", location.pathname + location.search + hash);
+  },
+  canGo: (target) => target.section !== "journey", // the journey map is not built yet (CHR-1246): its places are named, not linked
+  hasScreens: () => screens.length > 0,
+});
+
+/** One click from a finding to its place. It is a step of its own in the history, so Back returns to the filtered findings. */
+async function openAnalysisTarget(target) {
+  pauseFollow();
+  // Coverage and data objects views are not built yet: their places open in the Use Cases pools.
+  const section = target.view === "usecases" ? "cases" : target.section === "objects" ? "objects" : "personas";
+  const toUseCases = target.view !== "screens";
+  history.pushState(null, "", location.pathname + location.search + (toUseCases ? routeFor(section) : ""));
+  if (!toUseCases) return openScreenPlace(target.screen, target.node);
+  useCases.setSection(section, { focus: false });
+  setView("usecases");
+  if (target.useCase) await useCases.showStep(target.useCase, target.variant, target.step);
+}
+
+let analysisRefreshTimer = null;
+/** The plan changed: the open Analysis tab reads it again, once per burst. */
+function scheduleAnalysisRefresh() {
+  if (currentView !== "analysis") return;
+  clearTimeout(analysisRefreshTimer);
+  analysisRefreshTimer = setTimeout(() => void analysis.refresh(), 300);
+}
 
 /**
  * Pin/unpin one screen (CHR-624) — shared by the sidebar's pin button and
@@ -1279,6 +1321,8 @@ function resetProjectState() {
   screenFrame.srcdoc = "";
   board.setScreens([], [], activeProjectRoot);
   useCases.reset();
+  clearTimeout(analysisRefreshTimer);
+  analysis.reset();
   screenUseCasesRequest++; // an answer still on its way belongs to the project we just left
   screenUseCasesEl.hidden = true;
   iframeRenderedScreen = null;
@@ -1477,6 +1521,7 @@ async function resyncCurrentProject() {
   if (boardBuilt) loadBoard();
   useCases.resync();
   if (currentView === "usecases") loadUseCaseComments();
+  scheduleAnalysisRefresh();
 }
 
 /** Falls back from a currentMockup selection that no longer exists (deleted on disk) to the first available screen — same as boot's "nothing persisted" path — or, if the project has no screens either, just refreshes the sidebar/main state around the now-empty selection. Shared by the SSE mockup handler and resyncCurrentProject. */
@@ -1501,9 +1546,12 @@ async function loadScreensSelectingFirst() {
   if (currentScreen === null && currentMockup === null && screens.length > 0) await selectScreen(pickInitialScreen(screens, null));
 }
 
-/** The storyboard's findings chip: Analysis, Findings, filtered to this use case. */
+/** The storyboard's findings chip: Analysis, Findings, filtered to this use case. A step of its own in the history. */
 function openFindings(useCaseId) {
-  history.pushState(null, "", `${location.pathname}${location.search}#/analysis/findings?use_case=${encodeURIComponent(useCaseId)}`);
+  pauseFollow();
+  analysis.setView("findings", { useCase: useCaseId });
+  history.pushState(null, "", location.pathname + location.search + analysisRouteFor("findings", analysis.filters()));
+  setView("analysis");
 }
 
 /** Change events besides `usecases` that the plan analysis and the validation state depend on. */
@@ -1512,6 +1560,7 @@ const PLAN_EVENTS = new Set(["screen", "flows", "tokens", "component", "pattern"
 async function handleChangeEvent(event) {
   branchUi.changed(); // the open project's files changed: the comparison with the default branch is read again (CHR-1526)
   if (PLAN_EVENTS.has(event.kind)) useCases.onPlanChange(); // findings and outdated checks follow the screens and the design system
+  if (event.kind === "usecases" || event.kind === "flows" || event.kind === "screen") scheduleAnalysisRefresh();
   if (event.kind === "screen") {
     const previousScreens = screens;
     await loadScreensSelectingFirst();
@@ -3217,7 +3266,7 @@ function syncToolStates() {
       ? { commentsOn: boardCommentsOn, tileCount: boardNow.shownCount, openCount: boardComments.summary(boardNow.visibleNames).open, edgesOn: boardEdgesVisible, clustersOn: boardClustersOn, anyExpanded: expandedClusters.length > 0 }
       : undefined,
   });
-  document.getElementById("tool-bar").setAttribute("aria-label", onBoard ? "Board tools" : showMockup ? "Mockup tools" : currentView === "usecases" ? "Use case tools" : "Screen tools"); // design: the bar is named for what it works on
+  document.getElementById("tool-bar").setAttribute("aria-label", onBoard ? "Board tools" : showMockup ? "Mockup tools" : currentView === "usecases" ? "Use case tools" : currentView === "analysis" ? "Analysis tools" : "Screen tools"); // design: the bar is named for what it works on
   // CHR-1283: a tool without a function in this view is hidden, not greyed (tool-states.js, TOOLS); the bar shrinks with it and the roving tab stop follows what shows. The divider stays only between two groups that both have a tool.
   for (const [key, el] of Object.entries(TOOL_BUTTONS)) el.hidden = !toolShown(key, currentView);
   // A divider sits in front of a group that shows, when an earlier group shows too (CHR-1327: the tab's section tools are the last group).
@@ -3599,6 +3648,7 @@ setupCardFold(sidebarScreensEl, sidebarScreensCollapseBtn, "artisign.sidebar-scr
 // The grip moves the card; where it was left is remembered per viewer.
 makeCardDraggable({ cardEl: sidebarScreensEl, gripEl: sidebarScreensGripEl, storage: prefsStorage, key: "artisign.sidebar-screens.position", label: "Screens card", liveEl: document.getElementById("sidebar-screens-live") });
 // CHR-1305: the Use Cases tab's list card moves and resizes like it (its own remembered place, the one shared width).
+makeCardDraggable({ ...analysis.card(), storage: prefsStorage, key: "artisign.analysis-card.position", label: "Findings card" });
 makeCardDraggable({ cardEl: useCases.listCard.cardEl, gripEl: useCases.listCard.gripEl, storage: prefsStorage, key: "artisign.uc-list-card.position", label: "Use cases card", liveEl: useCases.listCard.liveEl });
 
 // CHR-1281 — the panels' widths. The width is a CSS variable on #app; only the cards and the tool bar beside the left card follow it. The Screens, Mockups and Board canvases keep their constant pad (style.css `--canvas-pad-left`), so a resize never moves them or the breadcrumb: a wider panel simply floats over more of the canvas until the next Fit, which measures the cards as they are.
@@ -4002,8 +4052,9 @@ function applyMainVisibility() {
   designSystemViewEl.hidden = currentView !== "design-system";
   boardViewEl.hidden = currentView !== "board";
   usecasesViewEl.hidden = currentView !== "usecases";
-  // The Use Cases tab brings its own list panel: the Screens card makes way for it.
-  sidebarScreensEl.hidden = currentView === "usecases";
+  analysisViewEl.hidden = currentView !== "analysis";
+  // The Use Cases and Analysis tabs bring their own list panel: the Screens card makes way for it.
+  sidebarScreensEl.hidden = currentView === "usecases" || currentView === "analysis";
   // The shell lays the canvas and the full-height views out per view and per compare state (style.css).
   appEl.dataset.shellView = currentView;
   appEl.dataset.comparing = String(comparing);
@@ -4059,7 +4110,7 @@ function setView(view) {
   // The Flow tool is the flow arrows on the Board: the flow mode does not come along.
   if (view === "board" && activeMode === "flow") setMode("flow");
   // None of the three modes has a Use Cases or Design System counterpart either (their tools are greyed out there): leaving them also closes inspect's panel.
-  if ((view === "usecases" && activeMode !== "none" && activeMode !== "comment") || (view === "design-system" && activeMode !== "none")) setMode(activeMode);
+  if ((view === "usecases" && activeMode !== "none" && activeMode !== "comment") || ((view === "design-system" || view === "analysis") && activeMode !== "none")) setMode(activeMode);
   if (view === "design-system") loadDesignSystem();
   if (view === "usecases") useCases.show();
   else useCases.hide();
@@ -4069,7 +4120,12 @@ function setView(view) {
     void loadUseCaseComments();
     syncUseCaseCommentsView();
   } else useCaseComments.canvas.dismiss();
-  if (view === "usecases") syncRoute({ replace: true });
+  if (view === "analysis") void analysis.show();
+  else {
+    clearTimeout(analysisRefreshTimer);
+    analysis.hide();
+  }
+  if (view === "usecases" || view === "analysis") syncRoute({ replace: true });
   else clearRoute();
   if (view === "screens") updateScreenUseCases(); // the reverse entry may have use cases to show now
   if (view === "board") commentCanvas.dismiss(); // the Screens popover must not stay open (and take Esc) behind the Board
@@ -4098,22 +4154,29 @@ function setView(view) {
  * @param {{ replace?: boolean }} [opts] `replace`: a view change of the tabs above, not a step of its own in the history
  */
 function syncRoute({ replace = false } = {}) {
-  const next = routeFor(useCases.section());
+  const next = currentView === "analysis" ? analysisRouteFor(analysis.view(), analysis.filters()) : routeFor(useCases.section());
   if (location.hash === next) return;
   history[replace ? "replaceState" : "pushState"](null, "", location.pathname + location.search + next);
 }
 
-/** Leaving the Use Cases tab takes its route out of the URL. */
+/** Leaving the Use Cases or Analysis tab takes its route out of the URL. */
 function clearRoute() {
-  if (sectionFromRoute(location.hash) === null) return;
+  if (sectionFromRoute(location.hash) === null && analysisFromRoute(location.hash) === null) return;
   history.replaceState(null, "", location.pathname + location.search);
 }
 
 // Back and forward between the Use Cases views. An entry that is not a Use Cases route (the one a tab switch replaced) leaves the tab where it is and writes its own route back into the URL, so the address always names what is on screen.
 window.addEventListener("popstate", () => {
+  const analysisRoute = analysisFromRoute(location.hash);
+  if (analysisRoute !== null) {
+    if (currentView !== "analysis") pauseFollow();
+    analysis.setView(analysisRoute.view, analysisRoute.filters);
+    if (currentView !== "analysis") setView("analysis");
+    return;
+  }
   const section = sectionFromRoute(location.hash);
   if (section === null) {
-    if (currentView === "usecases") syncRoute({ replace: true });
+    if (currentView === "usecases" || currentView === "analysis") syncRoute({ replace: true });
     return;
   }
   if (currentView !== "usecases") pauseFollow(); // ADR-005 pause rule 1: a human navigation, like a tab click
@@ -4377,7 +4440,9 @@ async function boot() {
     // A Use Cases route in the URL (a reload on a view, a shared link) wins over the last viewed tab.
     const routed = sectionFromRoute(location.hash);
     if (routed !== null) useCases.setSection(routed, { focus: false });
-    const persistedView = routed !== null ? "usecases" : parseEnumPref(readStringPref(prefsStorage, "artisign.view", null), allowedViews, currentView);
+    const analysisRoute = analysisFromRoute(location.hash);
+    if (analysisRoute !== null) analysis.setView(analysisRoute.view, analysisRoute.filters);
+    const persistedView = routed !== null ? "usecases" : analysisRoute !== null ? "analysis" : parseEnumPref(readStringPref(prefsStorage, "artisign.view", null), allowedViews, currentView);
     if (persistedView !== currentView) setView(persistedView);
     restoreCompare();
     branchUi.booted();

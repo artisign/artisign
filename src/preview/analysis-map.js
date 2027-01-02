@@ -491,6 +491,7 @@ export function createJourneyMap({
     const persona = before.closest("[data-map-persona]");
     const at = persona ? [...toggles.children].indexOf(persona) : -1;
     const emptied = empty.contains(before);
+    const word = before.matches("button[data-map-label]") ? before.word.key : null;
     return () => {
       const active = document.activeElement;
       if (el.contains(active) && !active.closest("[hidden]")) return;
@@ -501,6 +502,10 @@ export function createJourneyMap({
           (panelKind === "stage" && stationNode(cursor)) ||
           candidates.map(stationNode).find(Boolean);
       else if (persona) next = toggles.children[Math.min(at, toggles.children.length - 1)];
+      else if (word)
+        next = [...labelLayer.querySelectorAll('button[data-map-label]:not([data-label-state="hidden"])')].find(
+          (node) => node.word.key === word,
+        );
       next ??= emptied || viewport.hidden ? firstControl() : viewport;
       next?.focus({ preventScroll: true });
     };

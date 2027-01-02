@@ -2194,6 +2194,86 @@ describe("the focus never falls to the body (40)", () => {
   );
 });
 
+describe("the word button on a connection keeps its focus (42)", () => {
+  const without = finding(
+    "t1",
+    "journey.transition_without_flow",
+    "gap",
+    ["journey:p1/a"],
+    "no flow leads on",
+  );
+  const first = { to: "b", kind: "wait", label: "first answer" };
+  const late = { to: "c", kind: "wait", label: "late answer" };
+  /** From stage a, two waits lead on; both words are buttons while the finding is open. */
+  const plan = ({ next = [first, late], title = "Stage b" } = {}) => {
+    const stages = ["a", ...next.map((n) => n.to)].map((id) => ({
+      id,
+      title: id === "b" ? title : `Stage ${id}`,
+      use_case: `case-${id}`,
+    }));
+    const visits = [
+      { id: "a", stage: "a", start: "self", next },
+      ...next.map((n) => ({ id: n.to, stage: n.to, end: true })),
+    ];
+    return journeysResponse({
+      stages,
+      journeys: [{ id: "p1", visits }],
+      findings: { "journey:p1/a": ["t1"] },
+    });
+  };
+  const word = (label) => $$("button[data-map-label]").find((el) => text(el).includes(label));
+  async function write(map, data) {
+    journeys = data;
+    api.fetchJourneys.mockImplementation(ok(data, "j2"));
+    await map.refresh();
+    await tick();
+  }
+
+  describe.each([
+    ["merged", () => {}],
+    ["split", () => toSplit()],
+  ])("%s view", (_mode, enter) => {
+    const start = async () => {
+      const map = await open({ data: plan(), found: [without] });
+      enter();
+      word("late answer").focus();
+      expect(document.activeElement).toBe(word("late answer"));
+      return map;
+    };
+    function expectMapRegion() {
+      const active = document.activeElement;
+      expect(active).not.toBe(document.body);
+      expect(root.contains(active)).toBe(true);
+      expect(active.querySelector("[data-map-stage], [data-map-visit]")).not.toBeNull();
+    }
+
+    it("on the button of the same transition after a redraw", async () => {
+      const map = await start();
+      await write(map, plan({ title: "Stage b, renamed" }));
+      expect(word("late answer")).toBeDefined();
+      expect(document.activeElement).toBe(word("late answer"));
+    });
+
+    it("on the map when the transition is gone", async () => {
+      const map = await start();
+      await write(map, plan({ next: [first] }));
+      expect(word("late answer")).toBeUndefined();
+      expectMapRegion();
+    });
+
+    it("on the map when the word is no button any more", async () => {
+      const map = await start();
+      findings = { ...findings, findings: [] };
+      api.fetchAnalysis.mockImplementation((_project, part) =>
+        ok(part === "graph" ? graph : findings, `${part}-2`)(),
+      );
+      await write(map, plan());
+      expect(word("late answer")).toBeUndefined();
+      expectMapRegion();
+    });
+  });
+});
+
 describe("live updates of the off-journey panel and the strip (33)", () => {
   const cases = (ids) =>
     ids.map((id) =>

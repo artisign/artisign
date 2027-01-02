@@ -5,6 +5,7 @@
 import { h, icon } from "./usecases-dom.js";
 import { ANALYSIS_VIEWS, analysisRouteFor } from "./analysis-route.js";
 import { createFindingsView } from "./analysis-findings.js";
+import { clampBarCenter } from "./canvas-insets.js";
 import { TABLE_VIEW_FACTORIES } from "./analysis-adapters.js";
 
 const VIEW_FACTORIES = { findings: createFindingsView, ...TABLE_VIEW_FACTORIES };
@@ -13,6 +14,9 @@ const VIEW_ICONS = { findings: "checklist", coverage: "grid_on", objects: "datab
 const partsOf = (view) => (view.part === "findings" ? ["findings"] : [view.part, "findings"]);
 /** The body stays empty this long before it says that it is working. */
 const SLOW_MS = 300;
+/** The floating bars the view switch has to keep clear of, and the room it leaves beside them. */
+const BARS = "#tool-bar, #agent-bar, .an-card";
+const BAR_GAP = 8;
 
 /**
  * @param {{
@@ -86,6 +90,59 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     tabs[id].el.focus();
   });
 
+  const barEl = switchEl.firstElementChild;
+
+  /**
+   * As the Use Cases switch (CHR-1365): when the full switch would meet a bar, the tabs other than the selected one are their
+   * icon alone. It stays centred on the window while it fits there, else it moves into the room between the bars.
+   */
+  function layoutSwitch() {
+    const compact = (on) => {
+      barEl.classList.toggle("is-compact", on);
+      for (const v of ANALYSIS_VIEWS) {
+        const { el, count } = tabs[v.id];
+        if (on && v.id !== current) {
+          el.dataset.tooltip = count.textContent ? `${v.label}, ${count.textContent}` : v.label;
+          el.setAttribute("aria-label", el.dataset.tooltip);
+        } else {
+          delete el.dataset.tooltip;
+          el.removeAttribute("aria-label");
+        }
+      }
+    };
+    compact(false);
+    switchEl.style.left = "";
+    const own = barEl.getBoundingClientRect();
+    const frame = rootEl.getBoundingClientRect();
+    if (!own.width || !frame.width) return; // not on screen
+    const centre = frame.left + frame.width / 2;
+    let left = frame.left + BAR_GAP;
+    let right = frame.right - BAR_GAP;
+    for (const bar of rootEl.ownerDocument.querySelectorAll(BARS)) {
+      const box = bar.getBoundingClientRect();
+      if (!box.width || box.bottom <= own.top || box.top >= own.bottom) continue;
+      if (box.left + box.right < 2 * centre) left = Math.max(left, box.right + BAR_GAP);
+      else right = Math.min(right, box.left - BAR_GAP);
+    }
+    const room = 2 * Math.min(centre - left, right - centre);
+    if (own.width <= room) return;
+    compact(true);
+    const { width } = barEl.getBoundingClientRect();
+    if (width > room) switchEl.style.left = `${clampBarCenter(centre, width, left, right) - frame.left}px`;
+  }
+
+  const view = rootEl.ownerDocument.defaultView;
+  view.addEventListener("resize", layoutSwitch);
+  view.document.fonts?.ready?.then(layoutSwitch); // the icon font changes the widths once loaded
+  // The bars fold, are dragged and come and go with the view.
+  const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layoutSwitch);
+  const moved = new view.MutationObserver(layoutSwitch);
+  resized?.observe(barEl);
+  for (const bar of view.document.querySelectorAll(BARS)) {
+    resized?.observe(bar);
+    moved.observe(bar, { attributes: true, attributeFilter: ["style", "hidden", "data-collapsed"] });
+  }
+
   function select(id) {
     if (id === current) return;
     setView(id);
@@ -124,6 +181,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       tabs[v.id].el.tabIndex = selected ? 0 : -1;
       tabs[v.id].count.textContent = count === null ? "" : String(count);
     }
+    layoutSwitch();
   }
 
   const state = (extra = {}) => ({
@@ -137,6 +195,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   function paint(view, extra) {
     drawn.set(view, partsOf(view).map((part) => cache.get(part)));
     view.render(state(extra));
+    layoutSwitch(); // the view's own card comes with what it draws
   }
 
   async function refresh() {

@@ -660,3 +660,20 @@ dialog.float-dialog.an-dialog {
     left: var(--space-xl);
   }
 }
+
+/* No room left beside the view switch for the folded card: it goes under the switch, and what stands under the card with it. */
+@media (max-width: 819px) {
+  .an-card {
+    top: calc(var(--shell-top) + 40px);
+    max-height: calc(100% - var(--shell-top) - 40px - var(--space-xl));
+  }
+
+  .an-column,
+  .an-findings[data-card="none"] .an-column {
+    top: calc(var(--shell-top) + 96px);
+  }
+
+  #app[data-shell-view="analysis"]:has(.an-findings[data-card="shown"]) #tool-bar {
+    top: calc(var(--shell-top) + 96px);
+  }
+}

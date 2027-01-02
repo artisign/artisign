@@ -20,6 +20,8 @@ Use cases say what the product must do, for whom, with which data, on which scre
 - `inputs` and `outputs` are required, with concrete `example` values.
 - Reuse the data objects, fields, state properties and persona ids that exist before you invent new ones. The vocabulary check is a safety net, not the rule.
 - Every step that creates, changes or deletes data needs `data: [{object, before?, after?}]`: only `after` = created, `before` and `after` = changed, only `before` = deleted. The lifecycle check depends on it. A read is `{object}` or equal `before` and `after`.
+- Conditions (`state`, `trigger.state`, a branch `when`): `subject` is a persona, an entity or `"system"`, never a data object; what a step does to data goes into its `data`. For the state of a data object, add an entity with `object: "<data object id>"` (`set_use_cases {entities}`) and use it as `subject`: the checks then look for the `property` in that object's step `after` and output examples.
+- A message to a person without a screen (e-mail, push): a step with actor `"system"`, its `data` and no `target`; on the journeys a `meets` with the kind that fits best and a `label`.
 - Map a step with `target: {screen, node?}` once the screen exists; give the node an authored `id` first.
 
 ## Journeys
@@ -50,7 +52,7 @@ Then check the journeys once: `analyze {scope: "journey:<persona id>"}`. `not_ch
 
 - Do not fix findings your write did not introduce, unless you were asked to.
 - Never acknowledge a finding on the human's behalf. Propose it with a reason; only after their yes: `set_use_cases {acknowledgements: [{id, reason}]}`.
-- Do not bend the plan to silence a finding that is right.
+- Do not bend the plan to silence a finding that is right, for example by removing a `target` or changing the `kind` of a transition only to lose it.
 
 ## Hand over
 

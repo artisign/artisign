@@ -42,13 +42,14 @@ export async function latestAgentNote(project, useCase) {
  *   onFilters: (filters: Record<string, string>) => void, now?: () => number,
  *   onFold?: (fold: boolean) => void, prefs: { getItem: Function, setItem: Function } }} args
  */
-export function createJourneyView({ project, onGo, onFilters, onCount, now, onFold, prefs }) {
+export function createJourneyView({ project, projectName, onGo, onFilters, onCount, now, onFold, prefs }) {
   const el = h("div", { class: "an-journey" });
   const drafts = new Map();
   let filters = {};
   const map = createJourneyMap({
     rootEl: el,
     project,
+    projectName,
     api: { fetchJourneys, fetchAnalysis },
     onGo,
     onRoute: (hash) => {

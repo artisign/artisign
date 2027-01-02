@@ -10,6 +10,8 @@ import {
   personaOrder,
   visibleData,
   mergedMeetings,
+  fitView,
+  revealPan,
   splitMeetings,
   interpolate,
   fadeAt,
@@ -110,6 +112,7 @@ const faded = (el) => {
 export function createJourneyMap({
   rootEl,
   project,
+  projectName: displayName,
   api,
   onGo,
   onRoute,
@@ -135,6 +138,8 @@ export function createJourneyMap({
   let graph = null;
   let graphError = null;
   let etags = {};
+  /** Why the last refetch of the journeys failed, while the map shows the older ones. */
+  let staleError = null;
   let loadError = null;
   /** The findings could not be loaded: nothing may then read as "nothing found". */
   let findingsFailed = false;
@@ -167,7 +172,9 @@ export function createJourneyMap({
     return people.has(id) ? found : { ...found, text: personaName(id).slice(0, 1).toUpperCase() };
   };
   const colour = (id) => av(id).color || "var(--chrome-text-tertiary)";
-  const projectName = () => (project() ?? "").split(/[/\\]/).filter(Boolean).pop() ?? "";
+  /** The display name the shell gives, else the folder's. */
+  const projectName = () =>
+    displayName?.() || ((project() ?? "").split(/[/\\]/).filter(Boolean).pop() ?? "");
   const stageTitle = (id) => data.stages.find((s) => s.id === id)?.title ?? id;
   const modeKey = () => `artisign.analysis.map-mode:${project()}`;
   const readMode = () => (prefs.getItem(modeKey()) === "split" ? "split" : "merged");
@@ -261,7 +268,8 @@ export function createJourneyMap({
   const rowLayer = h("div", { class: "jm-rows" });
   const viewport = h("div", { class: "jm-viewport", "data-map-viewport": "" }, world, rowLayer);
 
-  const strip = h("div", { class: "jm-strip", "data-map-strip": "" });
+  const strip = h("div", { class: "jm-strip", "data-map-strip": "", tabindex: "-1" });
+  const notice = h("p", { class: "an-page-notice", role: "alert", hidden: true });
   const zoomValue = h("span", { class: "jm-zoom-value" });
   const zoomButton = (action, name, label, onClick) =>
     h(
@@ -312,14 +320,19 @@ export function createJourneyMap({
     offPanel,
     lists,
     empty,
+    notice,
   );
   rootEl.append(el);
 
   /** The Agent bar folds beside a panel, in the split view and on a narrow window (design). */
-  const fold = () =>
+  const fold = () => {
+    // From 1000 px on an open panel stands beside the map; header, strip and zoom end before it.
+    if (panelKind !== null && (rootEl.clientWidth || Infinity) >= 1000) el.dataset.panel = "open";
+    else delete el.dataset.panel;
     onFold(
       shown && (panelKind !== null || mode === "split" || (rootEl.clientWidth || Infinity) < 1100),
     );
+  };
 
   // ---- loading ---------------------------------------------------------
 
@@ -334,6 +347,7 @@ export function createJourneyMap({
     graphError = null;
     etags = {};
     loadError = null;
+    staleError = null;
     findingsFailed = false;
     held = null;
     selected = cursor = activePersona = panelKind = hovered = null;
@@ -395,6 +409,12 @@ export function createJourneyMap({
       people = who;
       changed = true;
     }
+    // A failed refetch keeps the map and says so, until the next good answer.
+    const stale = !journeys.ok && data ? journeys.message : null;
+    if (stale !== staleError) {
+      staleError = stale;
+      changed = true;
+    }
     const error = journeys.ok || data ? null : journeys.message;
     if (error !== loadError) {
       loadError = error;
@@ -435,12 +455,15 @@ export function createJourneyMap({
   };
 
   function render({ animate = false } = {}) {
+    notice.textContent = staleError ?? "";
+    notice.hidden = !staleError;
     const kind = emptyKind();
     header.hidden = viewport.hidden = strip.hidden = zoomPill.hidden = lists.hidden = kind !== null;
     empty.hidden = kind === null;
     if (kind !== null) {
       stagePanel.hidden = offPanel.hidden = true;
       panelKind = null;
+      delete el.dataset.panel;
       fill(stationLayer);
       fill(labelLayer);
       fill(linesLayer);
@@ -449,6 +472,8 @@ export function createJourneyMap({
     }
     fill(empty);
     keepSelection();
+    pruneHidden();
+    const lost = findingsFailed && panelKind === "off" && offPanel.contains(document.activeElement);
     if (findingsFailed && panelKind === "off") panelKind = null; // its lists would read as "nothing"
     drawHeader();
     const before = animate && !reducedMotion() ? stations : null;
@@ -466,6 +491,7 @@ export function createJourneyMap({
     fold();
     applyHover();
     placeWords();
+    if (lost) strip.focus();
     if (before) glide(before);
   }
 
@@ -778,7 +804,12 @@ export function createJourneyMap({
 
   /** The width the columns may use: the last station ends beside the header's right edge, clear of the Agent bar. */
   function mergedWidth() {
-    return header.offsetWidth ? header.offsetLeft + header.offsetWidth + 84 : undefined;
+    // Measured without the panel's share: opening it moves no station.
+    const beside = el.dataset.panel;
+    delete el.dataset.panel;
+    const width = header.offsetWidth ? header.offsetLeft + header.offsetWidth + 84 : undefined;
+    if (beside) el.dataset.panel = beside;
+    return width;
   }
 
   function stageStation(id, place) {
@@ -1224,7 +1255,7 @@ export function createJourneyMap({
         icon(SEVERITY_ICONS[severity]),
         `${n} ${word}${n === 1 ? "" : "s"}`,
       );
-    fill(
+    keepingPlace(() => fill(
       strip,
       h(
         "div",
@@ -1297,18 +1328,24 @@ export function createJourneyMap({
             `${data.cross_cutting.length - 3} more`,
           ),
       ),
-    );
+    ), strip);
   }
+
+  const meetingsFrom = new WeakMap();
 
   /** Every word that stands on a way from a visit: where its transitions and meetings lead. */
   function wordsFrom(ref) {
     const stageOf = stagesOfVisits(data);
+    if (!meetingsFrom.has(data)) {
+      const byVisit = new Map();
+      for (const link of splitMeetings(data))
+        byVisit.set(link.from, [...(byVisit.get(link.from) ?? []), link]);
+      meetingsFrom.set(data, byVisit);
+    }
     const ways = neighbours(data, ref)
       .next.filter((next) => next.label)
       .map((next) => ({ to: stageTitle(stageOf[next.visit]), word: next.label }));
-    const meetings = splitMeetings(data)
-      .filter((link) => link.from === ref)
-      .map((link) => ({
+    const meetings = (meetingsFrom.get(data).get(ref) ?? []).map((link) => ({
         to: stageTitle(stageOf[link.to]),
         word: link.label ?? MEETING_WORDS[link.kind] ?? link.kind,
       }));
@@ -1386,12 +1423,11 @@ export function createJourneyMap({
         acknowledge: onAcknowledge,
         copy,
       });
-      const at = offPanel.querySelector(".jm-panel-body")?.scrollTop ?? 0;
-      fill(
+      keepingPlace(
+        () =>
+          fill(offPanel, panelShell("On no journey", () => closePanel(), parts.body, parts.foot)),
         offPanel,
-        panelShell("On no journey", () => closePanel(), parts.body, parts.foot),
       );
-      offPanel.querySelector(".jm-panel-body").scrollTop = at;
     }
     if (panelKind === "stage") drawStagePanel();
   }
@@ -1399,7 +1435,7 @@ export function createJourneyMap({
   const nextOptions = () =>
     selected?.visit ? neighbours(data, selected.visit) : { previous: [], next: [] };
 
-  /** What a control in the panel is, so that the same one can be found after a redraw. */
+  /** What a control is, so that the same one can be found after a redraw. */
   const controlKey = (node) =>
     [
       node.tagName,
@@ -1408,22 +1444,43 @@ export function createJourneyMap({
       node.dataset.place,
       node.closest("[data-finding]")?.getAttribute("data-finding"),
       node.closest("[data-section]")?.getAttribute("data-section"),
+      node.closest("[data-map-count]")?.getAttribute("data-map-count"),
       node.dataset.action ? "" : node.textContent,
     ].join("|");
+  /** The list a control stands in: the controls of one kind in one section. */
+  const listKey = (node) =>
+    [
+      node.closest("[data-section]")?.getAttribute("data-section"),
+      node.closest("[data-map-count]")?.getAttribute("data-map-count"),
+      node.dataset.action,
+      node.className,
+    ].join("|");
+  const controls = (box) => [...box.querySelectorAll("button, a, [tabindex]")];
 
-  /** Redraws a part of the panel and keeps scroll position and focus. */
-  function keepingPlace(draw) {
+  /**
+   * Redraws a panel or the strip and keeps scroll position and focus. When the focused control is gone, the next one of
+   * its list takes the focus, else the heading or the box itself.
+   */
+  function keepingPlace(draw, box = stagePanel) {
     const active = document.activeElement;
-    const focused = stagePanel.contains(active) ? controlKey(active) : null;
-    const at = stagePanel.querySelector(".jm-panel-body")?.scrollTop ?? 0;
-    draw();
-    if (focused !== null && !stagePanel.contains(document.activeElement)) {
-      const same = [...stagePanel.querySelectorAll("button, a, [tabindex]")].find(
-        (node) => controlKey(node) === focused,
-      );
-      same?.focus({ preventScroll: true });
+    let held = null;
+    if (box.contains(active) && active !== box) {
+      const list = listKey(active);
+      const at = controls(box).filter((node) => listKey(node) === list).indexOf(active);
+      held = { key: controlKey(active), list, at };
     }
-    const body = stagePanel.querySelector(".jm-panel-body");
+    const at = box.querySelector(".jm-panel-body")?.scrollTop ?? 0;
+    draw();
+    if (held && !box.contains(document.activeElement)) {
+      const now = controls(box);
+      const next =
+        now.find((node) => controlKey(node) === held.key) ??
+        now.filter((node) => listKey(node) === held.list)[held.at] ??
+        box.querySelector("[data-panel-heading]") ??
+        box;
+      next.focus({ preventScroll: true });
+    }
+    const body = box.querySelector(".jm-panel-body");
     if (body) body.scrollTop = at;
   }
 
@@ -1633,7 +1690,9 @@ export function createJourneyMap({
     const persona =
       here.includes(activePersona) && !off.has(activePersona)
         ? activePersona
-        : (here.find((p) => !off.has(p)) ?? here[0]);
+        : here.find((p) => !off.has(p));
+    // Nobody visible passes it: merged keeps the stage without a persona, split has no station for it.
+    if (!persona) return mode === "split" ? null : { stage: id, persona: null, visit: undefined };
     const journey = data.journeys.find((j) => j.id === persona);
     const visit = journey?.visits.find((v) => v.stage === id);
     return { stage: id, persona, visit: visit && visitRef(persona, visit.id) };
@@ -1717,8 +1776,29 @@ export function createJourneyMap({
   function setHidden(next) {
     finish();
     filters.set(project(), next);
-    if (selected && next.has(selected.persona) && mode === "split") closePanel({ focus: false });
+    reselect();
     render();
+  }
+
+  /** A selection on a hidden persona moves to the first visible one of its stage. */
+  function reselect() {
+    if (!selected || (selected.persona && !hidden().has(selected.persona))) return;
+    const moved = selectionOf(selected.stage);
+    if (!moved) return closePanel({ focus: false });
+    selected = moved;
+    activePersona = moved.persona;
+    cursor = mode === "merged" ? moved.stage : moved.visit;
+    route();
+  }
+
+  /** Hidden personas without a journey do not count, and one persona is visible always. */
+  function pruneHidden() {
+    const off = hidden();
+    if (!off.size) return;
+    const ids = data.journeys.map(({ id }) => id);
+    const kept = ids.filter((id) => off.has(id));
+    if (kept.length === off.size && kept.length < ids.length) return;
+    filters.set(project(), new Set(kept.length < ids.length ? kept : []));
   }
 
   function choosePersona(id, only) {
@@ -1757,39 +1837,74 @@ export function createJourneyMap({
     applyView();
   }
 
+  /** A station with its title and marks, in map units; at small zoom the title stands a little taller. */
+  const boxOf = (place) => ({
+    left: place.x - STATION_BOX / 2,
+    right: place.x + STATION_BOX / 2,
+    top: place.top - HEAD - 16,
+    bottom: place.top + place.height,
+  });
+
+  /** The room the header, the strip, the row heads and an open panel take at the edges of the window. */
+  function insets() {
+    const heads =
+      mode === "split"
+        ? [...rowLayer.children].map((node) => node.offsetLeft + node.offsetWidth + 8)
+        : [];
+    const left = Math.max(header.offsetLeft, ...heads);
+    // The panel and its gap to the edge. One that lies over the whole map leaves nothing to keep free beside it.
+    const panel = panelKind === "off" ? offPanel : stagePanel;
+    const taken = panelKind !== null && panel.offsetWidth ? panel.offsetWidth + 16 : 0;
+    const beside = taken > 0 && viewport.clientWidth - taken > left + STATION_BOX;
+    return {
+      left,
+      top: headerBottom(),
+      right: beside ? taken : 0,
+      bottom: strip.offsetTop ? viewport.clientHeight - strip.offsetTop + 10 : 0,
+    };
+  }
+
+  const windowSize = () => ({ width: viewport.clientWidth, height: viewport.clientHeight });
+
   function fit() {
     finish();
-    const all = Object.values(stations);
-    const top = headerBottom();
-    const width = Math.max(...all.map((s) => s.x)) + STATION_BOX;
-    const height = Math.max(...all.map((s) => s.top + s.height)) + 60;
-    // The room ends above the strip.
-    const room = {
-      width: viewport.clientWidth,
-      height: (strip.offsetTop || viewport.clientHeight) - top - 10,
-    };
-    view.zoom =
-      room.width && room.height > 0
-        ? Math.min(1, Math.max(MIN_FIT, Math.min(room.width / width, room.height / height)))
-        : 1;
-    view.x = 0;
-    view.y = view.top = top;
+    const boxes = Object.values(stations).map(boxOf);
+    if (!boxes.length) return;
+    const edge = (pick, side) => pick(...boxes.map((box) => box[side]));
+    const size = windowSize();
+    view.top = headerBottom();
+    if (size.width && size.height) {
+      const fitted = fitView({
+        bounds: {
+          left: edge(Math.min, "left"),
+          top: edge(Math.min, "top"),
+          right: edge(Math.max, "right"),
+          bottom: edge(Math.max, "bottom") + 60, // loops run below their stations
+        },
+        viewport: size,
+        insets: insets(),
+        min: MIN_FIT,
+        max: 1,
+      });
+      Object.assign(view, { zoom: fitted.zoom, x: fitted.panX, y: fitted.panY });
+    } else Object.assign(view, { zoom: 1, x: 0, y: view.top });
     applyView();
   }
 
   function ensureVisible(id) {
     const place = stations[id];
-    const width = viewport.clientWidth;
-    const height = viewport.clientHeight;
-    if (!place || !width || !height) return;
-    const panelWidth = panelKind ? stagePanel.offsetWidth : 0;
-    const x = view.x + place.x * view.zoom;
-    const y = view.y + place.y * view.zoom;
-    const top = header.offsetTop + header.offsetHeight + 60;
-    if (x < 80) view.x += 80 - x;
-    else if (x > width - panelWidth - 80) view.x -= x - (width - panelWidth - 80);
-    if (y < top) view.y += top - y;
-    else if (y > height - 100) view.y -= y - (height - 100);
+    const size = windowSize();
+    if (!place || !size.width || !size.height) return;
+    const moved = revealPan({
+      box: boxOf(place),
+      pan: view,
+      zoom: view.zoom,
+      viewport: size,
+      insets: insets(),
+      margin: 12,
+    });
+    view.x = moved.panX;
+    view.y = moved.panY;
     applyView();
   }
 
@@ -2156,7 +2271,13 @@ export function createJourneyMap({
     }
     mode = next;
     if (next === previous) return;
-    if (selected && next === "split" && !selected.visit) selected = null;
+    if (selected && next === "split" && !selected.visit) {
+      selected = null;
+      panelKind = null;
+      stagePanel.hidden = true;
+      fill(stagePanel);
+      fold();
+    }
     cursor = selected
       ? next === "merged"
         ? selected.stage

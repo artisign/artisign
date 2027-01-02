@@ -124,13 +124,23 @@ export function stageFindings(data, findingsById, stageId) {
   return findingsOf(data, findingsById, [`stage:${stageId}`], stage?.use_case);
 }
 
+const visitsByRef = new WeakMap();
+
 /** The journey and the visit a visit ref names. */
 function visitOf(data, ref) {
-  for (const journey of data.journeys) {
-    const index = journey.visits.findIndex((visit) => visitRef(journey.id, visit.id) === ref);
-    if (index >= 0) return { journey, index, visit: journey.visits[index] };
+  let byRef = visitsByRef.get(data.journeys);
+  if (!byRef) {
+    byRef = new Map(
+      data.journeys.flatMap((journey) =>
+        journey.visits.map((visit, index) => [
+          visitRef(journey.id, visit.id),
+          { journey, index, visit },
+        ]),
+      ),
+    );
+    visitsByRef.set(data.journeys, byRef);
   }
-  return undefined;
+  return byRef.get(ref);
 }
 
 /**
@@ -151,9 +161,16 @@ export function visitMarks(data, findingsById, ref) {
   return marks(data, stage, ref, found);
 }
 
+const validated = new WeakMap();
+
 /** @param {JourneysData} data */
 export function showValidation(data) {
-  return Object.values(data.validation).some(({ status }) => status !== "open");
+  let shown = validated.get(data.validation);
+  if (shown === undefined) {
+    shown = Object.values(data.validation).some(({ status }) => status !== "open");
+    validated.set(data.validation, shown);
+  }
+  return shown;
 }
 
 /** Where a visit leads: its `next`, or else the following visit of the list. */

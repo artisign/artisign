@@ -824,6 +824,11 @@ step_op remove_branch: op branch_id |
 (`unset: true` replaces `value` in a
 variant state entry. `inputs`/`outputs` need at least one entry; a case's `status` defaults to `draft`.)
 
+A case's optional `frequency` (`daily`, `weekly`, `monthly`, `seasonal`, `once`; absent
+means unknown) says how often it runs. The weighted step cost is user steps times a
+factor per year (`daily` 365, `weekly` 52, `monthly` 12, `seasonal` 4, `once` 1), so its unit
+is user steps per year: an estimate for comparing use cases, not a measurement.
+
 Writing: `set_use_cases` takes `{dimensions?, personas?, entities?,
 relationship_types?, constellations?, data_objects?, use_cases?}`, each a list of entities with an `id` (lowercase kebab-case,
 chosen by you, stable — a use case id is its filename). It upserts by id; an

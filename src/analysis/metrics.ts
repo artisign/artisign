@@ -1,3 +1,4 @@
+import { FREQUENCY_FACTORS } from "./constants.js";
 import { caseEntries } from "./model.js";
 import { compareText } from "./refs.js";
 import type { Metrics, Model } from "./types.js";
@@ -15,6 +16,12 @@ export function metrics(model: Model): Metrics {
       branches: branches.length,
       entry_depth: entries.get(item)?.depth ?? null,
       basis: "proxy",
+      ...(useCase.frequency !== undefined && {
+        weighted_cost: {
+          value: userSteps * FREQUENCY_FACTORS[useCase.frequency],
+          basis: "estimate" as const,
+        },
+      }),
     });
   }
   const families = [...model.families].map(([screen, family]) => ({

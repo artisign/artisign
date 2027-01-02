@@ -33,15 +33,16 @@ export const STALE_ACKNOWLEDGEMENTS_LIMIT = 20;
 export const METRICS_LIMIT = 20;
 export const INVALID_FILE_WARNINGS_LIMIT = 10;
 
-export const CONTEXT_RELATED_LIMIT = 10;
-export const CONTEXT_SCREENS_LIMIT = 20;
-export const CONTEXT_DATA_OBJECTS_LIMIT = 20;
-export const CONTEXT_CASES_PER_OPERATION_LIMIT = 5;
-export const CONTEXT_FINDINGS_LIMIT = 10;
-export const CONTEXT_USE_CASES_LIMIT = 20;
-export const CONTEXT_FLOWS_LIMIT = 20;
-export const CONTEXT_MISSING_EDGES_LIMIT = 10;
-export const CONTEXT_VARIANTS_LIMIT = 20;
+export const CONTEXT_RELATED_LIMIT = 5;
+export const CONTEXT_SCREENS_LIMIT = 10;
+export const CONTEXT_DATA_OBJECTS_LIMIT = 5;
+export const CONTEXT_USE_CASES_LIMIT = 5;
+export const CONTEXT_FLOWS_LIMIT = 5;
+export const CONTEXT_VARIANTS_LIMIT = 5;
+export const CONTEXT_MISSING_EDGES_LIMIT = 5;
+export const CONTEXT_FINDINGS_LIMIT = 5;
+/** Every list inside an entry of a `context` response, also the `related` of a finding (C44.1). */
+export const CONTEXT_ENTRY_LIMIT = 2;
 
 export const IMPACT_AFFECTED_LIMIT = 50;
 export const IMPACT_DEPENDENCIES_LIMIT = 20;

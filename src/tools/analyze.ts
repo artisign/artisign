@@ -4,6 +4,16 @@ import {
   ANALYZE_MAX_LIMIT,
   buildModel,
   CHECK_IDS,
+  CONTEXT_DATA_OBJECTS_LIMIT,
+  CONTEXT_ENTRY_LIMIT,
+  CONTEXT_FINDINGS_LIMIT,
+  CONTEXT_FLOWS_LIMIT,
+  CONTEXT_MISSING_EDGES_LIMIT,
+  CONTEXT_RELATED_LIMIT,
+  CONTEXT_SCREENS_LIMIT,
+  CONTEXT_USE_CASES_LIMIT,
+  CONTEXT_VARIANTS_LIMIT,
+  contextOf,
   FAMILY_CASES_LIMIT,
   FINDINGS_DEFAULT_LIMIT,
   INVALID_FILE_WARNINGS_LIMIT,
@@ -15,14 +25,25 @@ import {
   STALE_ACKNOWLEDGEMENTS_LIMIT,
   staleIds,
   compareText,
+  applyChanges,
+  applyRename,
+  IMPACT_AFFECTED_LIMIT,
+  IMPACT_DEPENDENCIES_LIMIT,
+  impactOf,
+  stateSpellings,
+  WRITE_FINDINGS_LIMIT,
+  type Analysis,
+  type ImpactChange,
   type Finding,
   type Metrics,
   type NotCheckable,
   type Snapshot,
 } from "../analysis/index.js";
 import type { Store } from "../store/index.js";
+import { isValidId } from "../usecases/schema.js";
+import { assertValidEntityName } from "./name-validation.js";
 import { ToolError, type Warning } from "./types.js";
-import { poolEntryWarnings } from "./usecases.js";
+import { poolEntryWarnings, previewUseCases, SET_KEYS, type SetUseCasesInput, type ReportedWarnings } from "./usecases.js";
 import type { Acknowledgements } from "../analysis/load.js";
 import { invalidFileWarnings, validationPlan } from "./validation-plan.js";
 
@@ -97,11 +118,11 @@ function capped<T>(name: string, singular: string, value: T[], limit: number): R
   return { [name]: value.slice(0, limit), ...(value.length > limit ? { [`${singular}_count`]: value.length } : {}) };
 }
 
-function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements): Record<string, unknown> {
+function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements, relatedLimit = RELATED_LIMIT): Record<string, unknown> {
   const accepted = entries.get(rest.id);
   return {
     ...rest,
-    ...capped("related", "related", related, RELATED_LIMIT),
+    ...capped("related", "related", related, relatedLimit),
     ...(accepted ? { acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at } } : {}),
   };
 }
@@ -109,6 +130,11 @@ function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgem
 function acknowledgementWarnings({ invalid, unreadable }: Acknowledgements): Warning[] {
   const file = "usecases/acknowledgements.json";
   return [...(unreadable === undefined ? [] : [{ kind: "invalid_file", target: file, message: `${file} is not loaded: ${unreadable}` } satisfies Warning]), ...poolEntryWarnings(invalid)];
+}
+
+/** The warnings about files that are not loaded, the same in every mode that reads the plan (ADR-019 C36). */
+function planWarnings(unreadable: string[], acknowledgements: Acknowledgements): Warning[] {
+  return [...invalidFileWarnings(unreadable), ...acknowledgementWarnings(acknowledgements)];
 }
 
 function groupNotCheckable(items: NotCheckable[]): { check: string; data_needed: string; refs: string[]; count: number }[] {
@@ -160,7 +186,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const counts: Record<string, number> = {};
   for (const { check } of open) counts[check] = (counts[check] ?? 0) + 1;
   const groups = groupNotCheckable(result.not_checkable.filter(({ check, ref }) => ref === "project" || (wanted(check) && inScope(ref))));
-  const warnings = [...invalidFileWarnings(unreadable), ...acknowledgementWarnings(acknowledgements)];
+  const warnings = planWarnings(unreadable, acknowledgements);
   const stale = staleIds(result, acknowledgements.entries.keys()).filter((id) => wanted(id.split("|", 1)[0]!));
   return {
     ...page,
@@ -174,11 +200,151 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   };
 }
 
+/** What set_use_cases gets from its input schema: the proposal is advertised as an open object, so the shape is checked here. */
+function parseProposal(proposal: Record<string, unknown>): SetUseCasesInput {
+  for (const key of ["acknowledgements", "validations"]) {
+    if (proposal[key] !== undefined) throw invalid(`proposal.${key} does not apply to mode "impact"`);
+  }
+  for (const key of SET_KEYS) {
+    const items = proposal[key];
+    if (items !== undefined && !(Array.isArray(items) && items.every((item) => typeof item === "object" && item !== null && !Array.isArray(item)))) {
+      throw invalid(`proposal.${key}: expected an array of objects`);
+    }
+  }
+  return proposal as SetUseCasesInput;
+}
+
+/** Refuses a rename whose source does not exist or whose new name is taken or not a bare name. */
+function checkRename({ ref, to }: { ref: string; to: string }, snapshot: Snapshot): void {
+  const [, kind, name] = /^(data_object|screen|state):(.+)$/.exec(ref) ?? [];
+  if (kind === undefined || name === undefined) throw invalid(`rename.ref "${ref}" must be data_object:, state: or screen:`);
+  const missing = (): ToolError => new ToolError("not_found", `"${ref}" was not found`);
+  const taken = (): ToolError => invalid(`rename.to "${to}" already exists`);
+  const malformed = (): ToolError => invalid(`rename.to "${to}" is not a ${kind === "state" ? "property" : kind === "screen" ? "screen" : "data object"} name`);
+  if (kind === "state") {
+    const sources = stateSpellings(snapshot, ref);
+    if (!sources.size) throw missing();
+    if (!to.trim() || /^(data_object|screen|state):/.test(to)) throw malformed();
+    for (const [prefix, spellings] of sources) {
+      // A new spelling of the same property is allowed, the authored name or another property is taken.
+      const targets = stateSpellings(snapshot, `state:${prefix}.${to}`).get(prefix) ?? new Set<string>();
+      if (ref === `state:${prefix}.${to}` || [...targets].some((property) => !spellings.has(property))) throw taken();
+    }
+    return;
+  }
+  const objects = kind === "data_object" ? buildModel(snapshot).crud : undefined;
+  const exists = (id: string): boolean => (objects ? objects.has(id) : snapshot.screens.some((screen) => screen.name === id));
+  if (!exists(name)) throw missing();
+  if (objects) {
+    if (!isValidId(to)) throw malformed();
+  } else {
+    if (!to) throw malformed();
+    assertValidEntityName("screen", to);
+  }
+  if (exists(to)) throw taken();
+}
+
+/** Plan files first, then those of the proposal; the count is the full one, though the proposal's list arrives cut (C40.2). */
+function impactWarnings(files: Warning[], { warnings, warning_count = warnings.length }: ReportedWarnings): Record<string, unknown> {
+  const total = files.length + warning_count;
+  return {
+    warnings: [...files, ...warnings].slice(0, INVALID_FILE_WARNINGS_LIMIT),
+    ...(total > INVALID_FILE_WARNINGS_LIMIT ? { warning_count: total } : {}),
+  };
+}
+
+function compareImpact(
+  { snapshot, result, unreadable, acknowledgements }: Analysis & { acknowledgements: Acknowledgements },
+  after: Snapshot,
+  change: ImpactChange,
+  proposed: ReportedWarnings,
+): Record<string, unknown> {
+  const { affected, findings, upstream, downstream } = impactOf(snapshot, after, change, {
+    previous: result.findings,
+    acknowledged: new Set(acknowledgements.entries.keys()),
+  });
+  return {
+    affected: {
+      ...capped("use_cases", "use_case", affected.use_cases, IMPACT_AFFECTED_LIMIT),
+      ...capped("screens", "screen", affected.screens, IMPACT_AFFECTED_LIMIT),
+      ...capped("data_objects", "data_object", affected.data_objects, IMPACT_AFFECTED_LIMIT),
+      ...capped("journeys", "journey", affected.journeys, IMPACT_AFFECTED_LIMIT),
+    },
+    findings: {
+      ...capped("introduced", "introduced", findings.introduced.map(({ related: _related, ...finding }) => finding), WRITE_FINDINGS_LIMIT),
+      ...capped("resolved", "resolved", findings.resolved, WRITE_FINDINGS_LIMIT),
+      open: findings.open,
+    },
+    ...capped("upstream", "upstream", upstream, IMPACT_DEPENDENCIES_LIMIT),
+    ...capped("downstream", "downstream", downstream, IMPACT_DEPENDENCIES_LIMIT),
+    ...impactWarnings(planWarnings(unreadable, acknowledgements), proposed),
+  };
+}
+
+/** A dry run (ADR-019 §10): nothing is written or committed. */
+async function impact(store: Store, { proposal, rename }: AnalyzeInput): Promise<Record<string, unknown>> {
+  if ((proposal === undefined) === (rename === undefined)) throw invalid('mode "impact" takes exactly one of proposal and rename');
+  if (rename) {
+    const analysis = await analyzeReviewed(store);
+    checkRename(rename, analysis.snapshot);
+    return compareImpact(analysis, applyRename(analysis.snapshot, rename), { rename }, { warnings: [] });
+  }
+  const input = parseProposal(proposal!);
+  return previewUseCases(store, input, async (changes, warnings) => {
+    const analysis = await analyzeReviewed(store);
+    return compareImpact(analysis, applyChanges(analysis.snapshot, changes), { proposal: input }, warnings);
+  });
+}
+
+/** Cuts the list `name` and every array inside its entries (C13). */
+function cutList(name: string, entries: unknown, limit: number): Record<string, unknown> {
+  const rows = (entries as object[]).map((row) =>
+    Object.fromEntries(
+      Object.entries(row).flatMap(([key, value]) =>
+        Array.isArray(value) ? Object.entries(capped(key, key.replace(/s$/, ""), value, CONTEXT_ENTRY_LIMIT)) : [[key, value]],
+      ),
+    ),
+  );
+  return capped(name, name.replace(/s$/, ""), rows, limit);
+}
+
+/** Every list of `source` named in `limits`, cut; the other entries as they are. */
+function cutLists(source: Record<string, unknown>, limits: Record<string, number>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(source).flatMap(([name, value]) => (name in limits ? Object.entries(cutList(name, value, limits[name]!)) : [[name, value]])),
+  );
+}
+
+async function context(store: Store, { scope }: AnalyzeInput): Promise<Record<string, unknown>> {
+  if (scope === undefined) throw invalid(`mode "context" needs a scope`);
+  if (!/^(use_case|screen):[^#/]+$/.test(scope)) throw invalid(`scope "${scope}" does not fit mode "context": use use_case: or screen:`);
+  const { snapshot, result, unreadable, acknowledgements } = await analyzeReviewed(store);
+  const inScope = scopeFilter(scope, snapshot);
+  const open = result.findings.filter(({ id, refs, related }) => !acknowledgements.entries.has(id) && (refs.some(inScope) || related.some(inScope)));
+  const { findings, related, flows, ...rest } = contextOf(snapshot, { ...result, findings: open }, scope);
+  const warnings = planWarnings(unreadable, acknowledgements);
+  const lists = ["shares_screens", "shares_objects", "upstream", "downstream"];
+  return {
+    ...cutLists(rest, {
+      screens: CONTEXT_SCREENS_LIMIT,
+      data_objects: CONTEXT_DATA_OBJECTS_LIMIT,
+      use_cases: CONTEXT_USE_CASES_LIMIT,
+      variants: CONTEXT_VARIANTS_LIMIT,
+      missing_edges: CONTEXT_MISSING_EDGES_LIMIT,
+    }),
+    ...(related ? { related: cutLists(related as Record<string, unknown>, Object.fromEntries(lists.map((name) => [name, CONTEXT_RELATED_LIMIT]))) } : {}),
+    ...(flows ? { flows: cutLists(flows as Record<string, unknown>, { in: CONTEXT_FLOWS_LIMIT, out: CONTEXT_FLOWS_LIMIT }) } : {}),
+    ...capped("findings", "finding", (findings as Finding[]).map((finding) => presentFinding(finding, { entries: new Map(), invalid: [] }, CONTEXT_ENTRY_LIMIT)), CONTEXT_FINDINGS_LIMIT),
+    ...(warnings.length ? capped("warnings", "warning", warnings, INVALID_FILE_WARNINGS_LIMIT) : {}),
+  };
+}
+
 export async function analyze(store: Store, input: AnalyzeInput): Promise<Record<string, unknown>> {
   const mode = input.mode ?? "findings";
   const unfit = FIELDS.find((field) => input[field] !== undefined && !MODE_FIELDS[mode].includes(field));
   if (unfit) throw invalid(`${unfit} does not apply to mode "${mode}"`);
+  if (mode === "context") return context(store, input);
+  if (mode === "impact") return impact(store, input);
   if (mode === "validation_plan") return validationPlan(store, input.scope, offsetOf(input.cursor), input.limit);
-  if (mode !== "findings") throw invalid(`mode "${mode}" is not available yet`);
   return findings(store, input);
 }

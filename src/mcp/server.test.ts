@@ -260,8 +260,9 @@ describe("MCP server — instructions budget", () => {
   // CHR-1218 (ADR-019): the LIFECYCLE line names the acknowledgement kind of delete_entity: 1377.5 to 1381.5 (+16 chars).
   // CHR-1217 (ADR-019): the USE CASES block names the findings a write returns: 1381.5 to 1409.25 (+111 chars).
   // CHR-1619 (ADR-019): the LIFECYCLE line names the validation kind of delete_entity: 1409.25 to 1412 (+11 chars).
-  it("pins the measured instructions size as information, not a limit (~1412 tokens, chars/4 heuristic)", () => {
-    expect(INSTRUCTIONS.length / 4).toBe(1412);
+  // CHR-1224: the USE CASES block names the two task skills: 1412 to 1428 (+64 chars, one line).
+  it("pins the measured instructions size as information, not a limit (~1428 tokens, chars/4 heuristic)", () => {
+    expect(INSTRUCTIONS.length / 4).toBe(1428);
   });
 });
 

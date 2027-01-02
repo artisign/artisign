@@ -541,11 +541,20 @@ describe("persona filter at the 720 px breakpoint", () => {
 
   async function showAt(width) {
     const observers = new Set();
-    vi.stubGlobal("ResizeObserver", class {
-      constructor(callback) { this.callback = callback; }
-      observe(target) { if (target === root) observers.add(this); }
-      disconnect() { observers.delete(this); }
-    });
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(callback) {
+          this.callback = callback;
+        }
+        observe(target) {
+          if (target === root) observers.add(this);
+        }
+        disconnect() {
+          observers.delete(this);
+        }
+      },
+    );
     const map = prepare();
     Object.defineProperty(root, "clientWidth", { get: () => width });
     await map.show();
@@ -576,16 +585,19 @@ describe("persona filter at the 720 px breakpoint", () => {
     expect(ids(visibleToggles())).toEqual(personas);
   }
 
-  it.each(["merged", "split"])("replaces the header toggles at 719 px in %s and restores them at 720 px", async (mode) => {
-    const resize = await showAt(719);
-    if (mode === "split") toSplit();
-    expectChip("Personas, 4");
-    expect(chip().getAttribute("aria-expanded")).toBe("false");
-    expect(visibleToggles()).toHaveLength(0);
-    resize(720);
-    expect(shown('[data-action="personas"]')).toHaveLength(0);
-    expect(ids(visibleToggles().filter((el) => el.closest("header")))).toEqual(personas);
-  });
+  it.each(["merged", "split"])(
+    "replaces the header toggles at 719 px in %s and restores them at 720 px",
+    async (mode) => {
+      const resize = await showAt(719);
+      if (mode === "split") toSplit();
+      expectChip("Personas, 4");
+      expect(chip().getAttribute("aria-expanded")).toBe("false");
+      expect(visibleToggles()).toHaveLength(0);
+      resize(720);
+      expect(shown('[data-action="personas"]')).toHaveLength(0);
+      expect(ids(visibleToggles().filter((el) => el.closest("header")))).toEqual(personas);
+    },
+  );
 
   it("opens the list with Enter and returns focus to the chip on Escape from a toggle", async () => {
     await showAt(719);
@@ -624,8 +636,9 @@ describe("persona filter at the 720 px breakpoint", () => {
     const remaining = mergedEdges(journeys, ["volunteer", "late-volunteer"]);
     expect(drawnEdges()).toEqual(remaining);
     resize(720);
-    expect(ids(visibleToggles().filter((el) => el.getAttribute("aria-pressed") === "true")))
-      .toEqual(["co-organiser", "organiser"]);
+    expect(
+      ids(visibleToggles().filter((el) => el.getAttribute("aria-pressed") === "true")),
+    ).toEqual(["co-organiser", "organiser"]);
     expect(drawnEdges()).toEqual(remaining);
   });
 
@@ -642,7 +655,12 @@ describe("persona filter at the 720 px breakpoint", () => {
     listed("volunteer").click();
     settle();
     expectChip("Personas, 1 of 4");
-    expect(drawnEdges()).toEqual(mergedEdges(journeys, personas.filter((id) => id !== "volunteer")));
+    expect(drawnEdges()).toEqual(
+      mergedEdges(
+        journeys,
+        personas.filter((id) => id !== "volunteer"),
+      ),
+    );
   });
 });
 
@@ -1063,7 +1081,7 @@ describe("the agent's note", () => {
   };
 
   it("opens the thread for the stage's use case and drops the link on a stage without a comment", async () => {
-    calls.agentNote = vi.fn(async (id) => id === "view-session" ? note : null);
+    calls.agentNote = vi.fn(async (id) => (id === "view-session" ? note : null));
     const map = prepare();
     await map.show();
     // The stage and case have different ids. Follow each note request to its answer.
@@ -1650,7 +1668,9 @@ describe("findings unavailable on the journey map", () => {
         el.getAttribute("aria-label"),
         el.getAttribute("aria-description"),
         el.getAttribute("title"),
-        ...(el.getAttribute("aria-describedby") ?? "").split(/\s+/).map((id) => text(document.getElementById(id))),
+        ...(el.getAttribute("aria-describedby") ?? "")
+          .split(/\s+/)
+          .map((id) => text(document.getElementById(id))),
       ]),
     ];
     expect(words.join(" ")).toContain(error);
@@ -1690,5 +1710,75 @@ describe("arrow keys between the strands of a single persona", () => {
     key(document.activeElement, arrow);
     expect(document.activeElement.dataset.mapVisit).toBe(`journey:reader/${to}`);
     expect($$('[data-map-visit][tabindex="0"]')).toEqual([document.activeElement]);
+  });
+});
+
+describe("words on the map", () => {
+  // One visit with two ways on (the menu "Next stages"), one with a single way on, and a meeting with its own words.
+  const worded = () =>
+    journeysResponse({
+      // A project without use cases shows its empty state, so every stage has one.
+      stages: ["ask", "read", "wait", "done", "answer"].map((id) => ({ id, use_case: id })),
+      journeys: [
+        {
+          id: "host",
+          visits: [
+            {
+              id: "ask",
+              stage: "ask",
+              start: "self",
+              next: [
+                { to: "read", kind: "wait", label: "first answer" },
+                { to: "wait", kind: "wait", label: "late answer" },
+              ],
+              meets: [
+                { journey: "guest", visit: "answer", kind: "request", label: "ask for a host" },
+              ],
+            },
+            {
+              id: "read",
+              stage: "read",
+              next: [{ to: "done", kind: "sequence", label: "all settled" }],
+            },
+            { id: "wait", stage: "wait", next: [{ to: "done", kind: "merge" }] },
+            { id: "done", stage: "done", end: true },
+          ],
+        },
+        line("guest", ["answer"], "handoff"),
+      ],
+    });
+  const WORDS = ["all settled", "ask for a host", "first answer", "late answer"];
+  const words = () => $$("[data-map-label]");
+
+  it.each(["merged", "split"])(
+    "marks every word with its state and keeps it whole, %s view",
+    async (mode) => {
+      await open({ data: worded() });
+      if (mode === "split") toSplit();
+
+      expect(words().map(controlText).sort()).toEqual(WORDS);
+      for (const label of words()) {
+        expect(label.title).toBe(controlText(label));
+        expect(["full", "short", "icon", "hidden"]).toContain(label.dataset.labelState);
+      }
+    },
+  );
+
+  // A word may be hidden when there is no room: it has to be readable elsewhere, whether it is drawn or not.
+  it("names every word of a journey in its hidden list", async () => {
+    await open({ data: worded() });
+    const listed = text($('[data-map-list="host"]'));
+    for (const word of WORDS) expect.soft(listed).toContain(word);
+  });
+
+  it.each([
+    ["ask", ["first answer", "late answer", "ask for a host"]],
+    ["read", ["all settled"]],
+  ])("names the words that leave the stage %s in its panel", async (id, expected) => {
+    await open({ data: worded() });
+    await openStage(id);
+    const next = action("next", panel());
+    if (next.getAttribute("aria-haspopup") === "menu") next.click();
+    for (const word of expected) expect.soft(text(panel())).toContain(word);
   });
 });

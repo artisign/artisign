@@ -1,4 +1,4 @@
-import { stat, writeFile } from "node:fs/promises";
+import { stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -252,6 +252,37 @@ describe("analyze", () => {
     ]);
     for (const id of ["copies", "copy"]) expect(page.findings[0]!.message).toContain(id);
   });
+
+  it.each(["unreadable", "missing"])(
+    "keeps the never_read gap with %s tokens.json and warns only for an unreadable file",
+    async (state) => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", creates: ["note"] }] });
+      const before = await run();
+      expect(before.findings).toMatchObject([
+        {
+          id: note,
+          check: READ,
+          severity: "gap",
+          refs: ["data_object:note"],
+          related: ["use_case:borrow"],
+          message: expect.stringContaining("note"),
+        },
+      ]);
+
+      const path = join(fx.dir, "design-system/tokens.json");
+      if (state === "missing") await unlink(path);
+      else await writeFile(path, "{");
+      const page = await run();
+      if (state === "missing") {
+        expect(page.warnings ?? []).toEqual([]);
+      } else {
+        expect(page.warnings).toMatchObject([{ kind: "invalid_file" }]);
+        expect(JSON.stringify(page.warnings)).toContain("tokens.json");
+      }
+      expect(page.findings).toEqual(before.findings);
+      expect(page.not_checkable).toEqual([]);
+    },
+  );
 
   async function lending() {
     await writeAnalysisPlan(fx.store, {

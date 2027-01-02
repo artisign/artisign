@@ -125,7 +125,7 @@ describe("analyze", () => {
       {
         mode: "impact",
         valid: { proposal },
-        forbidden: ["scope", "checks", "include", "cursor", "limit"],
+        forbidden: ["scope", "checks", "include", "limit"],
       },
       {
         mode: "validation_plan",

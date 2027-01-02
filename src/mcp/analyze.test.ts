@@ -79,7 +79,13 @@ describe("analyze over MCP", () => {
     expect(tools[index]?.description).toBe(description);
     const expected = z.toJSONSchema(schema, { target: "draft-7", io: "input" });
     delete expected.$schema;
-    expect(tools[index]?.inputSchema).toEqual(expected);
+    // The wording of `cursor` is free; it has to say that impact takes it too (C46).
+    const advertised = structuredClone(tools[index]!.inputSchema) as {
+      properties: Record<string, { description?: string }>;
+    };
+    expect(advertised.properties["cursor"]!.description).toContain("impact");
+    delete advertised.properties["cursor"]!.description;
+    expect(advertised).toEqual(expected);
   });
 
   it("explains what analyze reports in the server instructions", () => {

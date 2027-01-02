@@ -64,7 +64,7 @@ export type AnalyzeInput = {
 const MODE_FIELDS: Record<Mode, readonly Field[]> = {
   findings: ["scope", "checks", "include", "cursor", "limit"],
   context: ["scope"],
-  impact: ["proposal", "rename"],
+  impact: ["proposal", "rename", "cursor"],
   validation_plan: ["scope", "cursor", "limit"],
 };
 const FIELDS: readonly Field[] = ["scope", "checks", "include", "proposal", "rename", "cursor", "limit"];
@@ -116,6 +116,12 @@ function scopeFilter(scope: string | undefined, snapshot: Snapshot): (ref: strin
 /** `value` under `name`, cut to `limit`; a cut list carries its full length as `<singular>_count`. */
 function capped<T>(name: string, singular: string, value: T[], limit: number): Record<string, unknown> {
   return { [name]: value.slice(0, limit), ...(value.length > limit ? { [`${singular}_count`]: value.length } : {}) };
+}
+
+/** One page of an `affected` list from `offset` on; the count is there whenever the page does not hold all entries (C46.1). */
+function pageOf(name: string, singular: string, value: string[], offset: number): Record<string, unknown> {
+  const page = value.slice(offset, offset + IMPACT_AFFECTED_LIMIT);
+  return { [name]: page, ...(page.length < value.length ? { [`${singular}_count`]: value.length } : {}) };
 }
 
 function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements, relatedLimit = RELATED_LIMIT): Record<string, unknown> {
@@ -258,18 +264,27 @@ function compareImpact(
   after: Snapshot,
   change: ImpactChange,
   proposed: ReportedWarnings,
+  cursor: string | undefined,
 ): Record<string, unknown> {
+  const offset = offsetOf(cursor);
   const { affected, findings, upstream, downstream } = impactOf(snapshot, after, change, {
     previous: result.findings,
     acknowledged: new Set(acknowledgements.entries.keys()),
   });
-  return {
+  const page = {
     affected: {
-      ...capped("use_cases", "use_case", affected.use_cases, IMPACT_AFFECTED_LIMIT),
-      ...capped("screens", "screen", affected.screens, IMPACT_AFFECTED_LIMIT),
-      ...capped("data_objects", "data_object", affected.data_objects, IMPACT_AFFECTED_LIMIT),
-      ...capped("journeys", "journey", affected.journeys, IMPACT_AFFECTED_LIMIT),
+      ...pageOf("use_cases", "use_case", affected.use_cases, offset),
+      ...pageOf("screens", "screen", affected.screens, offset),
+      ...pageOf("data_objects", "data_object", affected.data_objects, offset),
+      ...pageOf("journeys", "journey", affected.journeys, offset),
     },
+    ...(Object.values(affected).some((list) => list.length > offset + IMPACT_AFFECTED_LIMIT) ? { next_cursor: String(offset + IMPACT_AFFECTED_LIMIT) } : {}),
+  };
+  const warned = impactWarnings(planWarnings(unreadable, acknowledgements), proposed);
+  // Findings and dependencies come with the first answer only (C46.3).
+  if (cursor !== undefined) return { ...page, ...warned };
+  return {
+    ...page,
     findings: {
       ...capped("introduced", "introduced", findings.introduced.map(({ related: _related, ...finding }) => finding), WRITE_FINDINGS_LIMIT),
       ...capped("resolved", "resolved", findings.resolved, WRITE_FINDINGS_LIMIT),
@@ -277,22 +292,23 @@ function compareImpact(
     },
     ...capped("upstream", "upstream", upstream, IMPACT_DEPENDENCIES_LIMIT),
     ...capped("downstream", "downstream", downstream, IMPACT_DEPENDENCIES_LIMIT),
-    ...impactWarnings(planWarnings(unreadable, acknowledgements), proposed),
+    ...warned,
   };
 }
 
 /** A dry run (ADR-019 §10): nothing is written or committed. */
-async function impact(store: Store, { proposal, rename }: AnalyzeInput): Promise<Record<string, unknown>> {
+async function impact(store: Store, { proposal, rename, cursor }: AnalyzeInput): Promise<Record<string, unknown>> {
   if ((proposal === undefined) === (rename === undefined)) throw invalid('mode "impact" takes exactly one of proposal and rename');
+  offsetOf(cursor);
   if (rename) {
     const analysis = await analyzeReviewed(store);
     checkRename(rename, analysis.snapshot);
-    return compareImpact(analysis, applyRename(analysis.snapshot, rename), { rename }, { warnings: [] });
+    return compareImpact(analysis, applyRename(analysis.snapshot, rename), { rename }, { warnings: [] }, cursor);
   }
   const input = parseProposal(proposal!);
   return previewUseCases(store, input, async (changes, warnings) => {
     const analysis = await analyzeReviewed(store);
-    return compareImpact(analysis, applyChanges(analysis.snapshot, changes), { proposal: input }, warnings);
+    return compareImpact(analysis, applyChanges(analysis.snapshot, changes), { proposal: input }, warnings, cursor);
   });
 }
 

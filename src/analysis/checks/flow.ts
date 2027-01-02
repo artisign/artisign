@@ -1,4 +1,4 @@
-import { caseEntries, familyGraph, screenRoots, viewerTransitions } from "../model.js";
+import { allSteps, caseEntries, familyGraph, screenRoots, viewerTransitions } from "../model.js";
 import { useCaseRef } from "../refs.js";
 import type { Check, CheckResult, Model } from "../types.js";
 
@@ -98,12 +98,33 @@ function checkReachability(model: Model): CheckResult {
   return result;
 }
 
+/** Per family the steps that target it; a variant's step only when its base case does not have it (C26). */
+function targetingSteps({ cases, familyOf }: Model): Map<string, string[]> {
+  const steps = new Map<string, string[]>();
+  const baseSteps = new Set<string>();
+  for (const { useCase, variant } of cases) {
+    if (variant === undefined) baseSteps.clear();
+    for (const { id, target } of allSteps(useCase)) {
+      const root = target && familyOf.get(target.screen);
+      if (root === undefined) continue;
+      const key = JSON.stringify([root, id]);
+      if (variant === undefined) baseSteps.add(key);
+      else if (baseSteps.has(key)) continue;
+      const refs = steps.get(root) ?? [];
+      refs.push(`${useCaseRef(useCase.id, variant)}/${id}`);
+      steps.set(root, refs);
+    }
+  }
+  return steps;
+}
+
 function checkDeadEnds(model: Model): CheckResult {
   const graph = familyGraph(model);
   const incoming = new Set<string>();
   for (const targets of graph.values()) {
     for (const target of targets) incoming.add(target);
   }
+  const steps = targetingSteps(model);
   const findings: CheckResult["findings"] = [];
   for (const [root, { members, useCases }] of model.families) {
     if (graph.has(root) || members.some((s) => s.flow_role === "terminal")) continue;
@@ -112,7 +133,7 @@ function checkDeadEnds(model: Model): CheckResult {
       check: deadEnd,
       severity: "gap",
       refs: [`screen:${root}`],
-      related: [],
+      related: steps.get(root) ?? [],
       message: `"${root}" has no way out and is not marked terminal`,
     });
   }

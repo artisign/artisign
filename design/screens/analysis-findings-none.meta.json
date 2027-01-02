@@ -1,0 +1,9 @@
+{
+  "notes": "**Every check ran and nothing is open.** The sentence names only levels that ran; a skipped level or `not_checkable` places keep their line, so a clean result never hides missing data. Without acknowledged findings the foot is left out. No filter card.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings",
+  "variant_kind": "state"
+}

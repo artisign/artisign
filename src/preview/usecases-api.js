@@ -47,14 +47,14 @@ export const setUseCases = (project, payload) => callTool(project, "set_use_case
 
 export const generatePersonas = (project, input) => callTool(project, "generate_personas", input);
 
-// The six pool kinds take an optional `force` (true only after the human chose "Delete anyway"); deleteUseCase never sends it.
+// Each delete takes an optional `force`, true only after the human chose "Delete anyway".
 export const deletePersona = (project, id, force) => callTool(project, "delete_entity", force === true ? { kind: "persona", name: id, force: true } : { kind: "persona", name: id });
 
 export const deleteDimension = (project, id, force) => callTool(project, "delete_entity", force === true ? { kind: "dimension", name: id, force: true } : { kind: "dimension", name: id });
 
 export const deleteDataObject = (project, id, force) => callTool(project, "delete_entity", force === true ? { kind: "data_object", name: id, force: true } : { kind: "data_object", name: id });
 
-export const deleteUseCase = (project, id) => callTool(project, "delete_entity", { kind: "use_case", name: id });
+export const deleteUseCase = (project, id, force) => callTool(project, "delete_entity", force === true ? { kind: "use_case", name: id, force: true } : { kind: "use_case", name: id });
 
 // The three world kinds (ADR-011): fixed wrappers like the four above, so the seven kinds stay the only ones the preview can name.
 export const deleteMainEntity = (project, id, force) => callTool(project, "delete_entity", force === true ? { kind: "entity", name: id, force: true } : { kind: "entity", name: id });

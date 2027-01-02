@@ -5,9 +5,9 @@
 import { createHash } from "node:crypto";
 import { collectFills, loadRegistry, type DesignSystemRegistry } from "../model/index.js";
 import { parseScreen } from "../model/parser.js";
-import type { FlowRecord, ScreenMeta, Store } from "../store/index.js";
-import type { Acknowledgement } from "../usecases/journey-schema.js";
+import type { FlowRecord, PoolEntryIssue, ScreenMeta, Store } from "../store/index.js";
 import { variantFields, variantLinks } from "../tools/variants.js";
+import type { Acknowledgement } from "../usecases/journey-schema.js";
 import { InvalidFileError } from "../usecases/schema.js";
 import { SCREEN_READ_CONCURRENCY } from "./constants.js";
 import { compareText } from "./refs.js";
@@ -15,25 +15,33 @@ import { writtenSteps } from "./snapshot.js";
 import type { Edge, ScreenInfo, Snapshot } from "./types.js";
 
 type CachedScreen = {
-  meta?: { signature: string; value: ScreenMeta };
+  /** No `value`: the file is there and cannot be read. */
+  meta?: { signature: string; value?: ScreenMeta };
   hash?: { signature: string; value: string };
-  nodes?: { signature: string; registryKey: string; value: ReadonlySet<string> };
+  /** No `value`: the markup cannot be parsed. */
+  nodes?: { signature: string; registryKey: string; value?: ReadonlySet<string> };
 };
 
 type State = {
   screens: Map<string, CachedScreen>;
-  acknowledgements?: { signature: string; entries: Acknowledgement[]; invalid: string[] };
-  edges?: { signature: string; value: Edge[] };
+  acknowledgements?: { signature: string; value: Acknowledgements };
+  /** No `value`: flows.json cannot be read. */
+  edges?: { signature: string; value?: Edge[] };
   registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
 };
+
+/** What `usecases/acknowledgements.json` holds, and what of it could not be read. */
+export type Acknowledgements = { entries: Map<string, Acknowledgement>; invalid: PoolEntryIssue[]; unreadable?: string };
 
 export type Sources = {
   signatures: Map<string, string>;
   registry: DesignSystemRegistry;
   registryKey: string;
   invalidTokens: boolean;
+  /** The token file could not be read just now, so the registry is not the one of its content. */
+  unreadTokens: boolean;
   /** Changes whenever a file findings depend on changes. */
   revision: string;
   /** Acknowledgements and validation results: they do not change findings, but what HTTP returns for them. */
@@ -41,6 +49,18 @@ export type Sources = {
 };
 
 const states = new WeakMap<Store, State>();
+const passing = new WeakSet<Snapshot>();
+
+/** Whether reading failed while the snapshot was loaded: nothing derived from it may be kept (C34.2). */
+export function hasReadError(snapshot: Snapshot): boolean {
+  return passing.has(snapshot);
+}
+
+/** An error of the file system, as opposed to content that cannot be parsed: the next read may succeed. */
+function isReadError(err: unknown): boolean {
+  const { code } = err as NodeJS.ErrnoException;
+  return typeof code === "string" && /^E[A-Z]+$/.test(code);
+}
 
 function stateOf(store: Store): State {
   let state = states.get(store);
@@ -65,19 +85,24 @@ export async function readSources(store: Store): Promise<Sources> {
   const state = stateOf(store);
   const [signatures, components] = await Promise.all([store.sourceSignatures(), store.listComponents()]);
   const input = JSON.stringify([signatures.get(TOKENS_FILE) ?? "", components]);
-  if (state.registry?.input !== input) {
+  let registered = state.registry;
+  let unreadTokens = false;
+  if (registered?.input !== input) {
     let value: DesignSystemRegistry;
     let invalidTokens = false;
     try {
       value = await loadRegistry(store, components);
-    } catch {
-      invalidTokens = true;
+    } catch (err) {
+      unreadTokens = signatures.has(TOKENS_FILE) && isReadError(err);
+      // A missing file is a project without tokens; only one that is there is worth a warning (C25.2).
+      invalidTokens = signatures.has(TOKENS_FILE);
       value = { componentNames: new Set(components), tokenPaths: new Set(), tokenFlatNames: new Set() };
     }
     const key = sha256(JSON.stringify([[...value.componentNames].sort(), [...value.tokenFlatNames].sort()]));
-    state.registry = { input, value, key, invalidTokens };
+    registered = { input, value, key, invalidTokens };
+    if (!unreadTokens) state.registry = registered;
   }
-  const { value: registry, key: registryKey, invalidTokens } = state.registry;
+  const { value: registry, key: registryKey, invalidTokens } = registered;
   const analysed: string[] = [];
   // Readability changes warnings even when the registry still has no token names.
   if (invalidTokens) analysed.push(TOKENS_FILE);
@@ -92,6 +117,7 @@ export async function readSources(store: Store): Promise<Sources> {
     registry,
     registryKey,
     invalidTokens,
+    unreadTokens,
     revision: sha256([...analysed.sort(), `registry ${registryKey}`].join("\n")),
     reviewHash: sha256(reviews.sort().join("\n")),
   };
@@ -106,15 +132,15 @@ async function forEachLimited<T>(items: T[], task: (item: T) => Promise<void>): 
   await Promise.all(Array.from({ length: Math.min(SCREEN_READ_CONCURRENCY, items.length) }, worker));
 }
 
-/** Ids of all nodes and addressable slot fills; none when the screen does not parse (as `ScreenLookup` sees it). */
-function parseNodeIds(html: string, name: string, registry: DesignSystemRegistry): Set<string> {
+/** Ids of all nodes and addressable slot fills; undefined when the screen does not parse. */
+function parseNodeIds(html: string, name: string, registry: DesignSystemRegistry): Set<string> | undefined {
   try {
     const { doc } = parseScreen(html, name, registry);
     const ids = new Set(Object.keys(doc.nodes));
     for (const { sub } of collectFills(doc)) if (sub.id !== undefined) ids.add(sub.id);
     return ids;
   } catch {
-    return new Set();
+    return undefined;
   }
 }
 
@@ -141,7 +167,8 @@ function mappedScreens(useCases: Snapshot["useCases"]): { mapped: Set<string>; b
   return { mapped, byNode };
 }
 
-async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"]): Promise<ScreenInfo[]> {
+/** Adds the sidecars and screens it cannot read to `invalid`, and to `unread` those the next call has to read again. */
+async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], parseNodes: boolean, invalid: Set<string>, unread: Set<string>): Promise<ScreenInfo[]> {
   const state = stateOf(store);
   const { signatures, registry, registryKey } = sources;
   const names = [...signatures.keys()]
@@ -164,12 +191,21 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
     if (metaSignature === undefined) {
       cached.meta = undefined;
     } else {
-      if (cached.meta?.signature !== metaSignature) cached.meta = { signature: metaSignature, value: await store.readScreenMeta(name) };
-      metas.set(name, cached.meta.value);
+      if (cached.meta?.signature !== metaSignature) {
+        try {
+          cached.meta = { signature: metaSignature, value: await store.readScreenMeta(name, { strict: true }) };
+        } catch (err) {
+          if (isReadError(err)) unread.add(`screens/${name}.meta.json`);
+          cached.meta = isReadError(err) ? undefined : { signature: metaSignature };
+        }
+      }
+      if (cached.meta?.value) metas.set(name, cached.meta.value);
+      else invalid.add(`screens/${name}.meta.json`);
     }
     if (!mapped.has(name)) return;
     const signature = signatures.get(`screens/${name}.html`)!;
-    const needsNodes = byNode.has(name) && (cached.nodes?.signature !== signature || cached.nodes.registryKey !== registryKey);
+    const hasNodes = (): boolean => cached.nodes?.signature === signature && cached.nodes.registryKey === registryKey;
+    const needsNodes = parseNodes && byNode.has(name) && !hasNodes();
     if (needsNodes || cached.hash?.signature !== signature) {
       const html = await ignoreMissing(store.readScreen(name));
       if (html === undefined) return;
@@ -184,7 +220,9 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
         cached.nodes = { signature, registryKey, value: await parsed };
       }
     }
-    infos.set(name, { html_hash: cached.hash.value, ...(byNode.has(name) ? { nodes: cached.nodes!.value } : {}) });
+    const nodes = byNode.has(name) && hasNodes() ? cached.nodes!.value : undefined;
+    if (byNode.has(name) && hasNodes() && !nodes) invalid.add(`screens/${name}.html`);
+    infos.set(name, { html_hash: cached.hash.value, ...(nodes ? { nodes } : {}) });
   });
 
   const noMeta: ScreenMeta = { notes: "", tags: [] };
@@ -206,11 +244,19 @@ function toEdge({ from, event, to, to_kind }: FlowRecord): Edge {
   };
 }
 
-async function loadEdges(store: Store, signature: string | undefined): Promise<Edge[]> {
+async function loadEdges(store: Store, signature: string | undefined, invalid: Set<string>, unread: Set<string>): Promise<Edge[]> {
   if (signature === undefined) return [];
   const state = stateOf(store);
-  if (state.edges?.signature !== signature) state.edges = { signature, value: (await store.readFlows()).map(toEdge) };
-  return state.edges.value;
+  if (state.edges?.signature !== signature) {
+    try {
+      state.edges = { signature, value: (await store.readFlows()).map(toEdge) };
+    } catch (err) {
+      if (isReadError(err)) unread.add("flows.json");
+      state.edges = isReadError(err) ? undefined : { signature };
+    }
+  }
+  if (!state.edges?.value) invalid.add("flows.json");
+  return state.edges?.value ?? [];
 }
 
 /** A pool file there is nothing to salvage from is listed as invalid, like a single bad entry. */
@@ -224,22 +270,33 @@ async function lenient<T>(file: string, read: Promise<T>, empty: T, invalid: Set
   }
 }
 
-export async function loadAcknowledgements(store: Store, sources: Sources): Promise<{ entries: Acknowledgement[]; invalid: string[] }> {
-  const signature = sources.signatures.get(ACKNOWLEDGEMENTS_FILE);
-  if (!signature || !store.readAcknowledgements) return { entries: [], invalid: [] };
-  const state = stateOf(store);
-  if (state.acknowledgements?.signature !== signature) {
-    const invalid = new Set<string>();
-    const entries = await lenient(ACKNOWLEDGEMENTS_FILE, store.readAcknowledgements(), [], invalid);
-    state.acknowledgements = { signature, entries, invalid: [...invalid] };
-  }
-  return state.acknowledgements;
+/** Whether the snapshot has everything a read needs about the screens steps map; without it a result is partial (C4). */
+export function isComplete({ screens, useCases, invalid }: Snapshot): boolean {
+  const { mapped, byNode } = mappedScreens(useCases);
+  return screens.every(({ name, html_hash, nodes }) => (!mapped.has(name) || html_hash !== undefined) && (!byNode.has(name) || nodes !== undefined || invalid.includes(`screens/${name}.html`)));
 }
 
-export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {
+export async function loadAcknowledgements(store: Store, sources: Sources): Promise<Acknowledgements> {
+  const state = stateOf(store);
+  const signature = sources.signatures.get(ACKNOWLEDGEMENTS_FILE) ?? "";
+  if (state.acknowledgements?.signature !== signature) {
+    const { acknowledgements, invalid, unreadable } = await store.readAcknowledgementsLenient();
+    const value = { entries: new Map(acknowledgements.map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
+    state.acknowledgements = { signature, value };
+  }
+  return state.acknowledgements.value;
+}
+
+/** Every file to warn about. `snapshot.invalid` holds only plan files, which stop the absence checks; the token file is not one (C25.1). */
+export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Sources): string[] {
+  return invalidTokens ? [TOKENS_FILE, ...invalid].sort(compareText) : invalid;
+}
+
+/** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
+export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
-  if (current.invalidTokens) invalid.add(TOKENS_FILE);
+  const unread = new Set<string>(current.unreadTokens ? [TOKENS_FILE] : []);
   const [cases, personas, world, objects, stages, journeys, edges] = await Promise.all([
     store.readUseCases(),
     lenient("usecases/personas.json", store.readPersonaPoolLenient(), { pool: { dimensions: [], personas: [] }, invalid: [] }, invalid),
@@ -247,13 +304,14 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     lenient("usecases/data-objects.json", store.readDataObjectsLenient(), { objects: [], invalid: [] }, invalid),
     store.readStagesLenient(),
     store.readJourneys(),
-    loadEdges(store, current.signatures.get("flows.json")),
+    loadEdges(store, current.signatures.get("flows.json"), invalid, unread),
   ]);
   for (const { id } of cases.invalid) invalid.add(`usecases/cases/${id}.json`);
   for (const { id } of journeys.invalid) invalid.add(`usecases/journeys/${id}.json`);
   for (const { file } of [...personas.invalid, ...world.invalid, ...objects.invalid, ...stages.invalid]) invalid.add(file);
   if (stages.unreadable !== undefined) invalid.add("usecases/stages.json");
-  return {
+  const screens = await loadScreens(store, current, cases.useCases, parseNodes, invalid, unread);
+  const snapshot: Snapshot = {
     useCases: cases.useCases,
     dimensions: personas.pool.dimensions,
     personas: personas.pool.personas,
@@ -262,8 +320,10 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     dataObjects: objects.objects,
     stages: stages.stages,
     journeys: journeys.journeys,
-    screens: await loadScreens(store, current, cases.useCases),
+    screens,
     edges,
     invalid: [...invalid].sort(compareText),
   };
+  if (unread.size) passing.add(snapshot);
+  return snapshot;
 }

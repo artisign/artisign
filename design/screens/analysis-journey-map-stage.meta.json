@@ -1,0 +1,10 @@
+{
+  "notes": "**A stage is selected.** Panel on the right, 452 px like the step drawer of the use cases; the Agent bar folds while it is open and comes back on close. The header and the strip shrink, the map pans so that the selected station stays visible.\n\n- **Head facts:** personas on the stage, validation status and \"4 of 6 steps passed\" (`validation[\"stage:<id>\"].counts`).\n- **How it connects** answers how use cases relate. Needs / Provides: `provides` edges of `part=graph`, with the data object's title and the use case on the other side. Screens: the mapped screens; \"shared with 3 use cases\" comes from `uses` edges. \"Show in the graph\" opens the graph focused on this case. Lists stop at 5 with \"n more\".\n- **Open findings:** scope of the use case plus `stage:<id>`. The message is the engine's text, verbatim: human and agent discuss the same words.\n- **What the agent makes of it:** the newest comment thread of an agent on the use-case card. Always labelled as the agent's interpretation, never mixed with computed findings. Left out when there is none.\n- **Stage without use case:** no Use case and no How it connects; instead one line \"No use case yet\" and a copyable prompt for the agent.\n- **Previous / next** follow the persona the stage was opened from (the line that was clicked, otherwise the first visible persona). At a fork Next lists the branches as a menu.\n- Focus moves to the panel heading on open. The panel is not modal: the map stays usable. Escape closes it.\n- Loading: the panel opens at once with title and validation, the connections follow. Error: one line with Retry inside the section.",
+  "tags": [
+    "chr-1244",
+    "chr-1621",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "overlay"
+}

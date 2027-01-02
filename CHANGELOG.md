@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Features
 
 - **Plan analysis:** with the new tool `analyze`, agents get the gaps and contradictions of the use-case plan, for example personas no use case names, data that is read but never created, and screens nothing leads to.
+- **Findings after each change:** `set_use_cases` tells the agent which gaps and contradictions its own change introduced or resolved.
+- **Accepting findings:** a finding that is intended can be acknowledged with a reason, in the project files, and stops coming back.
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
 - **Analysis tab (Beta):** the preview lists the findings of the plan analysis with filters and search, opens the place of each one, and lets you acknowledge a finding with a reason or take that back.
 - **Analysis tab, four more views:** Coverage (personas and dimension values against the use case groups), Data objects (who creates, reads, changes and deletes each one), Cost (user steps, screens away and steps per year, plus the journeys) and Graph (one use case with its neighbours, or all groups).
@@ -17,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changes
 
 - `delete_entity` refuses to delete a use case that a journey stage names, unless `force: true`.
+- Deleting a journey that others meet, and reading stages and journeys, report `dangling_reference` warnings for what no longer exists.
 
 ### Bugfixes
 

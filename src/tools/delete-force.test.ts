@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setupProject, type ProjectFixture } from "./test-fixtures.js";
+import { circleJourney, setupProject, type ProjectFixture } from "./test-fixtures.js";
 import { deleteEntity } from "./lifecycle.js";
 import { setUseCases } from "./usecases.js";
 import type { Warning } from "./types.js";
@@ -214,6 +214,25 @@ describe("delete_entity refuses a referenced pool entry unless force (CHR-1125)"
     await expect(
       deleteEntity(fx.store, { kind: "persona", name: "nobody", force: true }),
     ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it.each([
+    { kind: "stage", name: "schedule" },
+    { kind: "persona", name: "visitor" },
+  ] as const)("refuses to delete the $kind of an unreadable journey without force", async ({ kind, name }) => {
+    await setUseCases(fx.store, {
+      stages: [{ id: "schedule", title: "Session schedule" }],
+      journeys: [circleJourney("visitor")],
+    });
+    await writeFile(join(fx.dir, "usecases/journeys/visitor.json"), "{ not JSON");
+    const stages = await fx.store.readStages();
+    const pool = await fx.store.readPersonaPool();
+    await expect(deleteEntity(fx.store, { kind, name })).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("visitor"),
+    });
+    expect(await fx.store.readStages()).toEqual(stages);
+    expect(await fx.store.readPersonaPool()).toEqual(pool);
   });
 
   describe("an unreadable case file", () => {

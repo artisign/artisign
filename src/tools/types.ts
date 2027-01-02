@@ -95,7 +95,10 @@ export type WarningKind =
   | "external_unreadable"
   // list_repos {recent} (ADR-017): a repository or worktree that cannot be read; the rest is still listed.
   | "repo_unreadable"
-  | "worktree_unreadable";
+  | "worktree_unreadable"
+  // set_use_cases (ADR-019): an acknowledged id that no finding has at the moment, and a write whose findings could not be computed.
+  | "unknown_finding"
+  | "analysis_failed";
 
 export type Warning = {
   kind: WarningKind;

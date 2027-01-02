@@ -55,7 +55,7 @@ describe("usecases-api", () => {
     ]);
   });
 
-  it("sends force: true only when asked, and only from the six pool wrappers (deleteUseCase never sends it)", async () => {
+  it("sends force: true only when asked, for pool entries and use cases", async () => {
     const sent = stubFetch();
     await api.deletePersona("/p", "x", true);
     await api.deleteDimension("/p", "x", true);
@@ -64,6 +64,7 @@ describe("usecases-api", () => {
     await api.deleteConstellation("/p", "x", true);
     await api.deleteRelationshipType("/p", "x", true);
     await api.deletePersona("/p", "y", false);
+    await api.deleteUseCase("/p", "y", false);
     await api.deleteUseCase("/p", "x", true);
     expect(sent.map((s) => s.body)).toEqual([
       { kind: "persona", name: "x", force: true },
@@ -73,7 +74,8 @@ describe("usecases-api", () => {
       { kind: "constellation", name: "x", force: true },
       { kind: "relationship_type", name: "x", force: true },
       { kind: "persona", name: "y" },
-      { kind: "use_case", name: "x" },
+      { kind: "use_case", name: "y" },
+      { kind: "use_case", name: "x", force: true },
     ]);
   });
 

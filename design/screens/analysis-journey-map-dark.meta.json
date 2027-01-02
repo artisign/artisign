@@ -1,0 +1,9 @@
+{
+  "notes": "**Dark theme.** Same structure, only the `--chrome-*` bindings change. Persona colours stay as the avatar gives them in both themes. Small amber text uses the new token `warning-text`, icons and rings keep `warning`.",
+  "tags": [
+    "chr-1244",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "state"
+}

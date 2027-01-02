@@ -1,0 +1,9 @@
+{
+  "notes": "**Filters on:** persona Olive and On a journey. Summary and result line say \"5 of 14\"; the tab keeps the total. \"Clear filters\" appears with the first filter. Nothing matches: the list is replaced by \"No finding matches these filters\" and Clear filters; the filter card stays.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings",
+  "variant_kind": "state"
+}

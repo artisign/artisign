@@ -135,12 +135,12 @@ export function createDialog({ title, chip, wide = false, marker, context, back 
 }
 
 /** A confirm dialog for destructive actions; resolves true on confirm. */
-export function confirmDialog({ title, text, confirmLabel = "Delete" }) {
+export function confirmDialog({ title, text, confirmLabel = "Delete", cancelLabel = "Cancel" }) {
   const dialog = createDialog({ title });
   dialog.body.append(h("p", { class: "uc-confirm-text" }, text));
   let answer = false;
   dialog.setActions([
-    { label: "Cancel", autofocus: true, onClick: () => dialog.close(false) }, // the safe action has the focus
+    { label: cancelLabel, autofocus: true, onClick: () => dialog.close(false) }, // the safe action has the focus
     { label: confirmLabel, danger: true, onClick: () => { answer = true; dialog.close(true); } },
   ]);
   return dialog.open().then(() => answer);

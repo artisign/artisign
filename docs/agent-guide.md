@@ -797,7 +797,7 @@ constellation: id name relationships | description traits generated
 constellation.relationships[]: from type to | note
 data_object: id name | description fields
 data_object.fields[]: name type | description values ref example
-use_case: id title inputs outputs | group tags status personas constellations trigger goal outcome state steps branches variants
+use_case: id title inputs outputs | group tags status frequency cross_cutting personas constellations trigger goal outcome state steps branches variants
 trigger (object form): text | actor via state at
 state[] (use case): subject property value |
 condition (trigger state, branch when): subject property value | op

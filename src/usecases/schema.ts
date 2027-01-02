@@ -23,7 +23,7 @@ export function isValidId(id: string): boolean {
   return id.length <= ID_MAX && ID_RE.test(id);
 }
 
-const idSchema = z.string().max(ID_MAX).regex(ID_RE, "must be lowercase kebab-case (a-z, 0-9, -)");
+export const idSchema = z.string().max(ID_MAX).regex(ID_RE, "must be lowercase kebab-case (a-z, 0-9, -)");
 
 function uniqueIds<T extends { id: string }>(items: T[], ctx: z.RefinementCtx, label: string): void {
   const seen = new Set<string>();
@@ -264,6 +264,7 @@ const variantSchema = z.strictObject({
 
 /** Spec maturity only. Work state and priority live in the ticket system, linked through `tags`. */
 export const USE_CASE_STATUSES = ["draft", "ready"] as const;
+export const USE_CASE_FREQUENCIES = ["daily", "weekly", "monthly", "seasonal", "once"] as const;
 
 export const useCaseSchema = z.strictObject({
   id: idSchema,
@@ -271,6 +272,8 @@ export const useCaseSchema = z.strictObject({
   group: z.string().optional(),
   tags: z.array(z.string()).optional(),
   status: z.enum(USE_CASE_STATUSES).default("draft"),
+  frequency: z.enum(USE_CASE_FREQUENCIES).optional(),
+  cross_cutting: z.boolean().optional(),
   personas: z.array(z.string()).default([]),
   /** The starting worlds the case holds for (a set, any of which applies). */
   constellations: z.array(z.string()).default([]),

@@ -61,11 +61,13 @@ function matchesPersona(data, finding, persona) {
   });
 }
 
-/** The open findings that match every filter, in the order of the server. */
+/** The open findings that match every filter, in the order of the server. `useCase` and `finding` are optional, set from outside only. */
 export function filterFindings(data, filters) {
   const needle = filters.q.trim().toLowerCase();
   return data.findings.filter((finding) => {
     if (finding.acknowledged) return false;
+    if (filters.finding && finding.id !== filters.finding) return false;
+    if (filters.useCase && !allRefs(finding).some((ref) => useCaseOf(ref) === filters.useCase)) return false;
     if (filters.severity.length > 0 && !filters.severity.includes(finding.severity)) return false;
     if (filters.check.length > 0 && !filters.check.includes(finding.check)) return false;
     if (filters.onJourney && !finding.on_journey) return false;

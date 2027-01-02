@@ -4,7 +4,7 @@
 import { h, icon, fill } from "./usecases-dom.js";
 import { openMenu, closeMenu } from "./usecases-menu.js";
 import { relativeTime } from "./comment-canvas.js";
-import { copyWithLabel } from "./clipboard.js";
+import { copyWithFeedback } from "./clipboard.js";
 import { createRowList } from "./analysis-list.js";
 import { openAcknowledgeDialog, severityTag } from "./analysis-dialog.js";
 import { EMPTY_FILTERS, SEVERITIES, checkEntries, checkLabel, filterFindings, placeTarget, placesOf, sections, summary, titleOf } from "./analysis-findings-data.js";
@@ -73,6 +73,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   let lists = [];
   let order = []; // the ids of the rows that can be reached, top to bottom
   let roving = null;
+  let wanted = null; // the row of the `finding` filter, until it has taken the focus
   let searchTimer = null;
   let undoTimer = null;
   let dialog = null;
@@ -110,16 +111,19 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   function change(next) {
     clearTimeout(searchTimer);
     filters = { ...filters, ...next };
+    delete filters.finding; // one finding stands alone: any change made here drops it
+    if (!filters.useCase) delete filters.useCase;
+    wanted = null;
     onFilters(copyFilters());
     draw();
   }
   const copyFilters = () => ({ ...filters, severity: [...filters.severity], check: [...filters.check] });
-  const filtering = () => filters.q !== "" || filters.severity.length > 0 || filters.check.length > 0 || filters.group !== null || filters.persona !== null || filters.onJourney;
+  const filtering = () => filters.q !== "" || filters.severity.length > 0 || filters.check.length > 0 || filters.group !== null || filters.persona !== null || filters.onJourney || Boolean(filters.useCase || filters.finding);
 
   function clearFilters() {
     search.value = "";
     expanded.clear();
-    change({ ...EMPTY_FILTERS, acknowledged: filters.acknowledged });
+    change({ ...EMPTY_FILTERS, useCase: undefined, acknowledged: filters.acknowledged });
   }
 
   search.addEventListener("input", () => {
@@ -147,6 +151,16 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     return h("button", { type: "button", class: "uc-filter-chip", "aria-pressed": String(on), dataset: { kind: "toggle", state: on ? "on" : "idle", filter: name }, onClick }, icon(on ? "check_box" : "check_box_outline_blank"), label);
   }
 
+  /** A filter set from outside: it is only named and dropped here. */
+  function fixedChip(name, label, onClear) {
+    return h(
+      "span",
+      { class: "uc-filter-chip", dataset: { state: "active" } },
+      h("span", { class: "uc-filter-chip-main", dataset: { filter: name } }, label),
+      h("button", { type: "button", class: "uc-filter-clear", "aria-label": `Clear ${name.replace("-", " ")} filter`, onClick: onClear }, icon("close")),
+    );
+  }
+
   function drawChips(data, counts) {
     const groups = [...new Set(Object.values(data?.groups ?? {}))].sort();
     const personas = Object.entries(data?.titles ?? {})
@@ -163,6 +177,8 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
       menuChip("persona", "Persona", filters.persona === null ? null : (data?.titles?.[`persona:${filters.persona}`] ?? filters.persona), () => personas.map((p) => ({ ...p, checked: filters.persona === p.value })), (persona) => change({ persona }), () => change({ persona: null })),
       toggleChip("onJourney", "On a journey", filters.onJourney, () => change({ onJourney: !filters.onJourney })),
       toggleChip("acknowledged", `Acknowledged, ${kept}`, filters.acknowledged, () => change({ acknowledged: !filters.acknowledged })),
+      filters.useCase ? fixedChip("use-case", `Use case: ${data?.titles?.[`use_case:${filters.useCase}`] ?? filters.useCase}`, () => change({ useCase: undefined })) : null,
+      filters.finding ? fixedChip("finding", "One finding", () => change({})) : null,
     );
   }
 
@@ -295,7 +311,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     const matching = new Set(filterFindings({ ...data, findings: data.findings.filter((f) => f.acknowledged).map(({ acknowledged: _, ...f }) => f) }, filters).map((f) => f.id));
     const acknowledged = data.findings.filter((f) => f.acknowledged && matching.has(f.id));
     const needle = filters.q.trim().toLowerCase();
-    const onlySearch = filters.severity.length === 0 && filters.check.length === 0 && filters.group === null && filters.persona === null && !filters.onJourney;
+    const onlySearch = filters.severity.length === 0 && filters.check.length === 0 && filters.group === null && filters.persona === null && !filters.onJourney && !filters.useCase && !filters.finding;
     const stale = onlySearch ? data.stale_acknowledgements.filter((a) => a.id.toLowerCase().includes(needle)) : [];
     return [
       stale.length > 0 ? sectionEl({ key: "outdated", title: "Outdated acknowledgements", meta: `${stale.length}, the finding no longer occurs`, items: stale, render: staleRow }) : null,
@@ -368,13 +384,14 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     const name = (project() ?? "").split("/").filter(Boolean).at(-1) ?? "this project";
     const prompt = hasScreens() ? `Write use cases for the screens in ${name}` : `Write use cases for ${name}`;
     const label = h("span", { class: "icon", "aria-hidden": "true" }, "content_copy");
-    const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithLabel(copy, prompt) }, label);
+    const code = h("code", null, prompt);
+    const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithFeedback(prompt, label, code) }, label);
     return emptyBlock(
       "no-use-cases",
       "Nothing to analyse yet",
       "The analysis compares use cases with each other and with your screens: what is missing, what contradicts, what nobody gets to. It needs at least one use case.",
       h("p", null, "Your AI tool can write them. Paste this into it:"),
-      h("div", { class: "an-code" }, h("code", null, prompt), copy),
+      h("div", { class: "an-code" }, code, copy),
       h("div", { class: "an-empty-foot" }, h("span", null, "Or write the first one yourself."), h("button", { type: "button", class: "dialog-btn", onClick: () => onGo({ view: "usecases" }) }, "Open Use Cases")),
     );
   }
@@ -431,7 +448,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     order = [];
     const noCases = data?.skipped.some((s) => s.reason === "no_use_cases") ?? false;
     const counts = data && !noCases ? summary(data, filters) : null;
-    const clear = counts !== null && counts.open === 0 && !filters.acknowledged;
+    const clear = counts !== null && counts.open === 0 && !filters.acknowledged && !filters.finding;
     const withCard = !(noCases || clear || (!data && error !== null));
     if (!withCard) card.remove();
     else if (!card.isConnected) el.prepend(card);
@@ -453,19 +470,26 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     else if (clear) fill(content, allClear(data, counts));
     else {
       const found = filterFindings(data, filters);
+      // The named finding shows when it is acknowledged, without the toggle.
+      const named = Boolean(filters.finding) && data.findings.some((f) => f.id === filters.finding && f.acknowledged);
       fill(
         content,
         header(headerText(data, counts, found), data),
-        filters.acknowledged ? keptSections(data) : null,
+        filters.acknowledged || named ? keptSections(data) : null,
         openSections(found),
-        found.length === 0 && filtering() ? h("div", { class: "an-nomatch", dataset: { analysisEmpty: "no-match" } }, h("p", null, "No finding matches these filters"), clearButton()) : null,
+        found.length === 0 && !named && filtering() ? h("div", { class: "an-nomatch", dataset: { analysisEmpty: "no-match" } }, h("p", null, "No finding matches these filters"), clearButton()) : null,
       );
     }
     setRoving(roving);
     for (const list of lists) list.update();
     column.scrollTop = scroll;
     if (mark) el.querySelector(mark)?.focus({ preventScroll: true });
+    if (wanted && data) queueMicrotask(focusWanted); // the shell may still be showing the view
     if (dialog && data && !dialog.saving() && !data.findings.some((f) => f.id === dialog.id && !f.acknowledged)) dialog.gone();
+  }
+
+  function focusWanted() {
+    if (wanted && focusRow(wanted) && document.activeElement?.closest("[data-finding]")) wanted = null;
   }
 
   function retryButton(label) {
@@ -582,6 +606,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
       clearTimeout(searchTimer);
       filters = { ...EMPTY_FILTERS, ...next, severity: [...(next.severity ?? [])], check: [...(next.check ?? [])] };
       if (search.value !== filters.q) search.value = filters.q;
+      wanted = filters.finding ?? null;
       draw();
     },
     /** A new answer, a failure (the last data stays) or the wait for the first one. */
@@ -604,6 +629,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
       heights.clear();
       showNeeded = false;
       roving = null;
+      wanted = null;
       state = { data: null, error: null, slow: false };
       draw();
     },

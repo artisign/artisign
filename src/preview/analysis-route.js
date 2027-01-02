@@ -25,7 +25,7 @@ export function analysisRouteFor(view, filters = {}) {
     return `#/analysis/${route}${graph}`;
   }
   const f = { ...EMPTY_FILTERS, ...filters };
-  const values = { q: f.q, severity: f.severity.join(","), check: f.check.join(","), group: f.group ?? "", persona: f.persona ?? "", on_journey: f.onJourney ? "1" : "", acknowledged: f.acknowledged ? "1" : "" };
+  const values = { q: f.q, severity: f.severity.join(","), check: f.check.join(","), group: f.group ?? "", persona: f.persona ?? "", on_journey: f.onJourney ? "1" : "", acknowledged: f.acknowledged ? "1" : "", use_case: f.useCase ?? "", finding: f.finding ?? "" };
   const query = Object.entries(values)
     .filter(([, value]) => value !== "")
     .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
@@ -47,5 +47,6 @@ export function analysisFromRoute(hash) {
   if (view.id !== "findings") return { view: view.id, filters: {} };
   const filters = { ...EMPTY_FILTERS, q: params.get("q") ?? "", group: params.get("group") || null, persona: params.get("persona") || null, onJourney: params.get("on_journey") === "1", acknowledged: params.get("acknowledged") === "1" };
   for (const key of LIST_FILTERS) filters[key] = (params.get(key) ?? "").split(",").filter(Boolean);
+  for (const [key, name] of [["use_case", "useCase"], ["finding", "finding"]]) if (params.get(key)) filters[name] = params.get(key);
   return { view: view.id, filters };
 }

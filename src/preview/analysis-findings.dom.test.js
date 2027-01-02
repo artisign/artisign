@@ -658,3 +658,316 @@ describe("acknowledged and outdated findings", () => {
     expect(api.acknowledgeFinding).not.toHaveBeenCalled();
   });
 });
+
+describe("the use case and finding filters", () => {
+  const chip = (name) => filter(name)?.closest(".uc-filter-chip");
+  const noMatch = () => $('[data-analysis-empty="no-match"]');
+
+  /** As the other views and the shell's links do it: only the one filter is passed. */
+  async function set(filters) {
+    view.setView("findings", filters);
+    view.show();
+    await tick();
+  }
+
+  it("leaves filters, chips, rows and URL as they are without them", async () => {
+    await show();
+    expect(view.filters()).toStrictEqual({ ...empty });
+    expect(filter("use-case")).toBeNull();
+    expect(filter("finding")).toBeNull();
+    expect([...new Set($$("[data-filter]").map((el) => el.dataset.filter))].sort()).toEqual(Object.keys(empty).sort());
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(action("clear-filters")).toBeNull();
+    filter("onJourney").click();
+    await tick();
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings?on_journey=1", { replace: true });
+  });
+
+  it.each([
+    ["borrow", "Take a book home", [mapping, note]],
+    ["join", "Enter a reading circle", [flow]],
+    ["reserve", "Hold a copy", [flow]],
+  ])("shows the findings of %s, named on a chip", async (useCase, title, matches) => {
+    await show();
+    await set({ useCase });
+    expect(rows()).toEqual(matches.map((f) => f.id));
+    expect(rows()).toHaveLength(openByUseCase(open)[useCase]);
+    expect(text(chip("use-case"))).toContain(`Use case: ${title}`);
+    expect(filter("finding")).toBeNull();
+    expect(text(root)).toContain(`${matches.length} of ${open.length}`);
+    expect(action("clear-filters")).not.toBeNull();
+  });
+
+  it.each([
+    ["a use case", { useCase: "borrow" }],
+    ["a finding", { finding: flow.id }],
+  ])("drops every other filter when %s is set from outside", async (_, filters) => {
+    await show(findingsData(), { q: "catalog", severity: ["gap"], check: [flow.check], group: "Circles", persona: "guest", onJourney: true, acknowledged: true });
+    await set(filters);
+    expect(view.filters()).toEqual({ ...empty, ...filters });
+    expect(filter("q").value).toBe("");
+  });
+
+  it("drops the finding when a use case is set, and the use case when a finding is set", async () => {
+    await show();
+    await set({ finding: flow.id });
+    await set({ useCase: "borrow" });
+    expect(view.filters()).toEqual({ ...empty, useCase: "borrow" });
+    expect(filter("finding")).toBeNull();
+    await set({ finding: flow.id });
+    expect(view.filters()).toEqual({ ...empty, finding: flow.id });
+    expect(filter("use-case")).toBeNull();
+  });
+
+  it("combines the use case with other filters and writes them to the URL", async () => {
+    await show();
+    await set({ useCase: "borrow" });
+    filter("severity").click();
+    $('.chrome-menu [data-value="gap"]').click();
+    await tick();
+    expect(rows()).toEqual([note.id]);
+    expect(view.filters()).toEqual({ ...empty, useCase: "borrow", severity: ["gap"] });
+    expect(filter("use-case")).not.toBeNull();
+    const [hash, options] = onRoute.mock.lastCall;
+    expect(options).toEqual({ replace: true });
+    expect(Object.fromEntries(new URLSearchParams(hash.split("?")[1]))).toEqual({ use_case: "borrow", severity: "gap" });
+  });
+
+  const pick = (name, value) => () => {
+    filter(name).click();
+    $(`.chrome-menu [data-value="${value}"]`).click();
+  };
+
+  it.each([
+    ["search", async () => { input(filter("q"), "note"); await tick(150); }, { q: "note" }, [note]],
+    ["severity", pick("severity", "gap"), { severity: ["gap"] }, [flow, stage, note]],
+    ["group", pick("group", "Lending"), { group: "Lending" }, [mapping, flow, note]],
+    ["persona", pick("persona", "volunteer"), { persona: "volunteer" }, [stage]],
+    ["journey", () => filter("onJourney").click(), { onJourney: true }, [flow, stage]],
+    ["check", () => $(`[title="${flow.check}"]`).click(), { check: [flow.check] }, [flow]],
+    ["acknowledged", () => filter("acknowledged").click(), { acknowledged: true }, open],
+  ])("drops the finding when the %s filter changes", async (_, change, filters, matches) => {
+    await show();
+    await set({ finding: flow.id });
+    await change();
+    await tick();
+    expect(view.filters()).toEqual({ ...empty, ...filters });
+    expect(filter("finding")).toBeNull();
+    expect(rows()).toEqual(matches.map((f) => f.id));
+    expect(onRoute.mock.lastCall[0]).not.toContain("finding=");
+  });
+
+  it.each([
+    ["before the data is there", false],
+    ["on the loaded list", true],
+  ])("shows only the named finding, scrolled into view and focused, set %s", async (_, loaded) => {
+    const scrolled = [];
+    Element.prototype.scrollIntoView = function () { scrolled.push(this.dataset.finding); };
+    if (loaded) await show();
+    else data = findingsData();
+    await set({ finding: note.id });
+    expect(rows()).toEqual([note.id]);
+    expect(text(chip("finding"))).toContain("One finding");
+    expect(document.activeElement).toBe(row(note));
+    expect(scrolled).toContain(note.id);
+  });
+
+  it.each([
+    ["use-case", { useCase: "borrow" }],
+    ["finding", { finding: flow.id }],
+  ])("removes the %s filter with its chip", async (name, filters) => {
+    await show();
+    await set(filters);
+    $(".uc-filter-clear", chip(name)).click();
+    await tick();
+    expect(view.filters()).toEqual(empty);
+    expect(filter(name)).toBeNull();
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings", { replace: true });
+  });
+
+  it.each([
+    ["use-case", { useCase: "borrow" }],
+    ["finding", { finding: flow.id }],
+  ])("removes the %s filter with Clear filters", async (name, filters) => {
+    await show();
+    await set(filters);
+    action("clear-filters").click();
+    await tick();
+    expect(view.filters()).toEqual(empty);
+    expect(filter(name)).toBeNull();
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings", { replace: true });
+  });
+
+  it.each([
+    ["a use case", { useCase: "withdrawn" }],
+    ["a finding", { finding: "screen.unused|screen:withdrawn" }],
+  ])("shows no match for %s that no longer exists, and recovers", async (_, filters) => {
+    await show();
+    await set(filters);
+    expect(rows()).toEqual([]);
+    expect(noMatch()).not.toBeNull();
+    action("clear-filters", noMatch()).click();
+    await tick();
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(view.filters()).toEqual(empty);
+  });
+});
+
+describe("the persona filter with the daemon's actors", () => {
+  it.each([
+    ["member", [mapping, note]],
+    ["guest", [flow]],
+    ["organiser", []],
+  ])("shows the findings of the cases %s acts in", async (persona, matches) => {
+    await show(findingsData(open, { actors: { borrow: ["member"], reserve: ["guest"] } }), { persona });
+    expect(rows()).toEqual(matches.map((f) => f.id));
+  });
+});
+
+describe("the filter menus", () => {
+  const items = () => $$(".chrome-menu [data-value]");
+  const checked = () => items().filter((el) => el.getAttribute("aria-checked") === "true").map((el) => el.dataset.value);
+  const chip = (name) => filter(name).closest(".uc-filter-chip");
+
+  async function pick(name, value) {
+    filter(name).click();
+    $(`.chrome-menu [data-value="${value}"]`).click();
+    await tick();
+  }
+
+  it.each([
+    ["severity", ["gap", "hint", "inconsistency"]],
+    ["group", ["Circles", "Lending"]],
+    ["persona", ["guest", "member", "organiser", "reader", "volunteer"]],
+  ])("offers every %s once, with nothing checked", async (name, values) => {
+    await show();
+    filter(name).click();
+    expect(items().map((el) => el.dataset.value).sort()).toEqual(values);
+    expect(checked()).toEqual([]);
+  });
+
+  it.each([
+    ["severity", "gap", "Gap", { severity: ["gap"] }, [flow, stage, note]],
+    ["group", "Lending", "Lending", { group: "Lending" }, [mapping, flow, note]],
+    ["persona", "volunteer", "Olive", { persona: "volunteer" }, [stage]],
+  ])("picks a %s, names it on the chip and drops it again", async (name, value, label, filters, matches) => {
+    await show();
+    await pick(name, value);
+    expect(view.filters()).toEqual({ ...empty, ...filters });
+    expect(rows()).toEqual(matches.map((f) => f.id));
+    expect(text(chip(name))).toContain(label);
+    filter(name).click();
+    expect(checked()).toEqual([value]);
+    $(".uc-filter-clear", chip(name)).click();
+    await tick();
+    expect(view.filters()).toEqual(empty);
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings", { replace: true });
+  });
+
+  it("adds a second severity and takes one away when it is picked again", async () => {
+    await show();
+    await pick("severity", "gap");
+    await pick("severity", "inconsistency");
+    expect(rows()).toEqual([mapping, flow, stage, note].map((f) => f.id));
+    await pick("severity", "gap");
+    expect(view.filters().severity).toEqual(["inconsistency"]);
+    expect(rows()).toEqual([mapping.id]);
+  });
+});
+
+describe("what the list says besides its rows", () => {
+  const broken = ["usecases/cases/join.json", "usecases/personas.json"];
+  const warnings = broken.map((target) => ({ kind: "invalid_file", target, message: `${target} is not loaded` }));
+
+  it.each([
+    ["with findings", open],
+    ["with nothing open", []],
+  ])("names the files that were not loaded, %s", async (_, findings) => {
+    await show(findingsData(findings, { warnings }));
+    expect(text(root)).toContain("not loaded");
+    for (const file of broken) expect(text(root)).toContain(file);
+  });
+
+  it("says nothing about files when all are loaded", async () => {
+    await show();
+    expect(text(root)).not.toContain("not loaded");
+  });
+
+  it("shows the other places of one row when its count is clicked", async () => {
+    const related = [...flow.related, "use_case:reserve/review", "use_case:reserve/view"];
+    await show(findingsData([{ ...flow, related }, mapping]));
+    $$("button", row(flow)).find((el) => text(el) === "2 more").click();
+    await tick();
+    expect($$("[data-place]", row(flow)).map((el) => el.dataset.place)).toEqual([...flow.refs, ...related]);
+    expect(text(row(flow))).not.toContain("2 more");
+    // Only the row that was asked: the other one still links its one existing place.
+    expect($$("[data-place]", row(mapping))).toHaveLength(1);
+  });
+});
+
+describe("with no use case yet", () => {
+  const none = () => findingsData([], {
+    titles: {}, groups: {},
+    skipped: ["plan", "screens", "flows", "journeys"].map((level) => ({ level, reason: "no_use_cases" })),
+  });
+  const state = () => $('[data-analysis-empty="no-use-cases"]');
+  const copy = () => $('[aria-label="Copy the prompt"]', state());
+
+  it("copies the prompt it shows, and offers to copy it again", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await show(none());
+    const prompt = $("code", state()).textContent;
+    expect(prompt).toContain("reading-circles");
+    copy().click();
+    await tick();
+    expect(writeText.mock.calls).toEqual([[prompt]]);
+    expect(text(copy())).toMatch(/Copied|check/);
+    await tick(1500);
+    // The glyph is an icon again, not its ligature name in the text font.
+    expect($(".icon", copy())?.textContent).toBe("content_copy");
+  });
+
+  it("opens Use Cases", async () => {
+    await show(none());
+    $$("button", state()).find((el) => text(el) === "Open Use Cases").click();
+    expect(onGo.mock.calls).toEqual([[{ view: "usecases" }]]);
+  });
+});
+
+describe("the two outside filters and acknowledged findings", () => {
+  const section = (key) => $(`[data-section="${key}"]`);
+
+  it.each([
+    ["among open findings", [...open, accepted]],
+    ["with nothing open", [accepted]],
+  ])("shows a named acknowledged finding with its reason and Reopen, the toggle off, %s", async (_, findings) => {
+    await show(findingsData(findings));
+    view.setView("findings", { finding: accepted.id });
+    view.show();
+    await tick();
+    expect(view.filters()).toEqual({ ...empty, finding: accepted.id });
+    expect(rows()).toEqual([accepted.id]);
+    expect(rows(section("acknowledged"))).toEqual([accepted.id]);
+    expect(text(row(accepted))).toContain(accepted.acknowledged.reason);
+    expect(action("reopen", row(accepted))).not.toBeNull();
+  });
+
+  it("shows no match for the id of an outdated acknowledgement", async () => {
+    await show(findingsData(open, { stale_acknowledgements: [stale] }), { finding: stale.id });
+    expect(rows()).toEqual([]);
+    expect($(`[data-analysis-empty="no-match"]`)).not.toBeNull();
+  });
+
+  it("narrows the acknowledged section to the use case and leaves out the outdated one, like the persona filter", async () => {
+    const decided = { ...note, id: `${note.id}|decided`, acknowledged: accepted.acknowledged };
+    const payload = findingsData([...open, accepted, decided], { stale_acknowledgements: [stale] });
+    await show(payload, { useCase: "borrow", acknowledged: true });
+    expect(rows(section("acknowledged"))).toEqual([decided.id]);
+    expect(section("outdated")).toBeNull();
+    expect(rows().sort()).toEqual([decided.id, mapping.id, note.id].sort());
+  });
+});

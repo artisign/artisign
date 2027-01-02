@@ -297,7 +297,10 @@ export function createEntryPresence(hosts) {
         const sig = signature(spot);
         let rec = drawn.get(host);
         // A list re-render replaced the row: the old element is gone with it, the host is a new one; a surviving host keeps its element.
-        if (rec && !host.contains(rec.el)) rec = undefined;
+        if (rec && !host.contains(rec.el)) {
+          release(host, rec); // its description goes with it
+          rec = undefined;
+        }
         if (rec && rec.sig === sig) continue;
         const el = rec?.el ?? document.createElement("span");
         // The group is a picture: out of the accessibility tree, so it never becomes part of the name of the tab or row it hangs on. Its words are a visually hidden description outside the host, which the host's `aria-describedby` points at (a row's button, since the row itself has no role).

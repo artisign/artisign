@@ -830,6 +830,7 @@ const useCases = createUseCasesView({
   },
   fetchRender,
   fetchScreenNodes,
+  onOpenFindings: (id) => openFindings(id),
   openScreen: (screen, node) => openScreenPlace(screen, node),
 });
 useCasesReady = true;
@@ -1565,8 +1566,20 @@ async function loadScreensSelectingFirst() {
   if (currentScreen === null && currentMockup === null && screens.length > 0) await selectScreen(pickInitialScreen(screens, null));
 }
 
+/** The storyboard's findings chip: Analysis, Findings, filtered to this use case. A step of its own in the history. */
+function openFindings(useCaseId) {
+  pauseFollow();
+  analysis.setView("findings", { useCase: useCaseId });
+  history.pushState(null, "", location.pathname + location.search + analysisRouteFor("findings", analysis.filters()));
+  setView("analysis");
+}
+
+/** Change events besides `usecases` that the plan analysis and the validation state depend on. */
+const PLAN_EVENTS = new Set(["screen", "flows", "tokens", "component", "pattern", "asset", "design-system"]);
+
 async function handleChangeEvent(event) {
   branchUi.changed(); // the open project's files changed: the comparison with the default branch is read again (CHR-1526)
+  if (PLAN_EVENTS.has(event.kind)) useCases.onPlanChange(); // findings and outdated checks follow the screens and the design system
   if (["usecases", "flows", "screen", "component", "tokens"].includes(event.kind)) scheduleAnalysisRefresh();
   if (event.kind === "screen") {
     const previousScreens = screens;
@@ -1626,7 +1639,7 @@ async function handleChangeEvent(event) {
     if (currentView === "design-system") await loadDesignSystem();
   } else if (event.kind === "usecases") {
     useCases.onChange(event); // personas, data-objects, cases/<id>: the tab reloads what it shows (nothing happens while it is closed)
-    if (currentView === "usecases") await loadUseCaseComments(); // a thread is detached when its card's id is gone: the flag comes from the server
+    if (currentView === "usecases" && !/^validations(\/|$)/.test(event.name ?? "")) await loadUseCaseComments(); // a thread is detached when its card's id is gone: the flag comes from the server
   } else if (event.kind === "design_system_meta") {
     if (currentView === "design-system") await loadDesignSystem();
   } else if (event.kind === "mockup") {

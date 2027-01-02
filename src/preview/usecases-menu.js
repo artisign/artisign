@@ -18,6 +18,8 @@ export function closeMenu() {
  *   items: { value: string, label: string, count?: number, checked?: boolean, leading?: Node | null, trailing?: Node | null, command?: boolean, icon?: string, disabled?: boolean }[], // `command`: a plain menuitem (an action, not a choice) with an optional `icon`; `disabled` keeps it in the menu as aria-disabled, skipped by the arrows
  *   onPick: (value: string) => void,
  *   clearLabel?: string,
+ *   multiple?: boolean, // the items are checkboxes: picking toggles one and the menu stays open
+ *   returnFocus?: () => Element | null, // the anchor, when a pick redraws it
  *   onClear?: () => void,
  *   filterable?: boolean, // a text field narrows the items (long lists such as screens)
  *   emptyText?: string,
@@ -56,7 +58,7 @@ export function openMenu(spec) {
       list.append(
         h(
           "button",
-          { type: "button", class: "chrome-menu-item uc-menu-item", role: "menuitemradio", "aria-checked": item.checked ? "true" : "false", dataset: { value: item.value }, onClick: () => pick(item.value) },
+          { type: "button", class: "chrome-menu-item uc-menu-item", role: spec.multiple ? "menuitemcheckbox" : "menuitemradio", "aria-checked": item.checked ? "true" : "false", dataset: { value: item.value }, onClick: () => (spec.multiple ? toggle(item) : pick(item.value)) },
           item.leading ?? h("span", { class: "icon chrome-menu-check", "aria-hidden": "true" }, item.checked ? "check" : ""),
           h("span", { class: "uc-menu-label" }, item.label),
           item.trailing ?? null,
@@ -80,6 +82,13 @@ export function openMenu(spec) {
     buttons[focusIndex].focus();
   };
 
+  function toggle(item) {
+    item.checked = !item.checked;
+    draw();
+    focusItem(itemButtons().findIndex((button) => button.dataset.value === item.value)); // the arrows go on from here
+    onPick(item.value);
+  }
+
   function pick(value) {
     close();
     onPick(value);
@@ -97,7 +106,7 @@ export function openMenu(spec) {
     menu.remove();
     anchor.setAttribute("aria-expanded", "false");
     current = null;
-    if (anchor.isConnected) anchor.focus();
+    /** @type {HTMLElement | null | undefined} */ (anchor.isConnected ? anchor : spec.returnFocus?.())?.focus();
   }
 
   function onOutside(event) {

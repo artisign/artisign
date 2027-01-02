@@ -26,6 +26,7 @@
   --chrome-ok: #16a34a;
   --chrome-warning: #d97706;
   --chrome-warning-subtle: #fdf1e0;
+  --chrome-warning-text: #92520a;
   --chrome-info: #2a3edb;
   --chrome-info-subtle: #dfe4ff;
   --chrome-error: #b91c1c;
@@ -178,6 +179,7 @@
   --chrome-ok: #34d399;
   --chrome-warning: #f59e0b;
   --chrome-warning-subtle: #3a2a12;
+  --chrome-warning-text: #fbbf24;
   --chrome-info: #a8b8ff;
   --chrome-info-subtle: #22305a;
   --chrome-error: #f87171;
@@ -13644,4 +13646,117 @@ dialog.uc-float-dialog[data-dialog="object"] {
 
 .agent-activity[data-by="agent"][data-variant="deleted"] {
   opacity: 0.6;
+}
+
+/* CHR-1621 — validation state (design `an-validation`): icon and word, so colour is never the only sign. */
+.an-validation {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-xs);
+  height: 20px;
+  padding: 0 var(--space-md) 0 var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  font-size: var(--ui-2xs);
+  font-weight: 500;
+  line-height: 1;
+  color: var(--chrome-text);
+  white-space: nowrap;
+}
+
+.an-validation .icon {
+  font-size: var(--size-icon-xs);
+  line-height: 1;
+}
+
+.an-validation[data-validation="pass"] {
+  background: var(--chrome-ok-subtle);
+}
+
+.an-validation[data-validation="pass"] .icon,
+.an-validation[data-validation="partial"] .icon {
+  color: var(--chrome-ok);
+}
+
+.an-validation[data-validation="partial"],
+.an-validation[data-validation="blocked"] {
+  border-color: var(--chrome-border-strong);
+}
+
+.an-validation[data-validation="blocked"] {
+  background: var(--chrome-field);
+}
+
+.an-validation[data-validation="fail"] {
+  background: var(--chrome-error-subtle);
+  color: var(--chrome-error);
+  font-weight: 600;
+}
+
+.an-validation[data-validation="stale"] {
+  background: var(--chrome-info-subtle);
+  color: var(--chrome-info);
+}
+
+.an-validation[data-validation="open"] {
+  border: 1px dashed var(--chrome-border-strong);
+  color: var(--chrome-text-secondary);
+}
+
+/* The open findings of the case in the storyboard head: one button to the Analysis tab. */
+.sb-findings {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-sm);
+  height: var(--size-chip-h);
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  cursor: pointer;
+}
+
+.sb-findings:hover {
+  background: var(--chrome-hover);
+}
+
+.sb-findings:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+}
+
+.sb-foot > .an-validation {
+  margin-right: auto;
+}
+
+.sb-lane-step .an-validation {
+  align-self: flex-start;
+}
+
+.sd-check,
+.sd-note {
+  margin: 0;
+}
+
+.sd-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.sd-note {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.sd-capture {
+  font-family: ui-monospace, Menlo, monospace;
+}
+
+/* CHR-1621: `an-severity` outside the Analysis tab, which defines this colour for itself only (analysis.css). */
+.uc-list-meta,
+.sb-findings {
+  --an-warning-text: var(--chrome-warning-text);
 }

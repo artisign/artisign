@@ -35,12 +35,14 @@ export const INVALID_FILE_WARNINGS_LIMIT = 10;
 
 export const CONTEXT_RELATED_LIMIT = 5;
 export const CONTEXT_SCREENS_LIMIT = 10;
-export const CONTEXT_DATA_OBJECTS_LIMIT = 10;
-export const CONTEXT_USE_CASES_LIMIT = 10;
+export const CONTEXT_DATA_OBJECTS_LIMIT = 6;
+export const CONTEXT_USE_CASES_LIMIT = 6;
 export const CONTEXT_FLOWS_LIMIT = 10;
 export const CONTEXT_VARIANTS_LIMIT = 10;
 export const CONTEXT_MISSING_EDGES_LIMIT = 5;
 export const CONTEXT_FINDINGS_LIMIT = 5;
+/** The `related` refs of a finding in context; `findings` mode holds RELATED_LIMIT (C40.1). */
+export const CONTEXT_FINDING_RELATED_LIMIT = 3;
 /** Every array inside an entry of a context list. */
 export const CONTEXT_ENTRY_LIMIT = 3;
 

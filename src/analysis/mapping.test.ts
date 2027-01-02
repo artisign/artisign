@@ -194,3 +194,41 @@ describe("level screens", () => {
     expect(findingsOf(result, UNUSED)).toHaveLength(1);
   });
 });
+
+describe("mapping.missing_screen across cases and variants", () => {
+  const refs = (useCases: CaseSpec[]) =>
+    findingsOf(analyze({ useCases, screens: [screen("catalog")] }), MISSING).map((f) => f.refs);
+
+  it("reports the same missing target in two cases twice", () => {
+    const steps = [at("pay", "checkout")];
+    expect(
+      refs([
+        { id: "a", steps },
+        { id: "b", steps },
+      ]),
+    ).toEqual([
+      ["use_case:a/pay", "screen:checkout"],
+      ["use_case:b/pay", "screen:checkout"],
+    ]);
+  });
+
+  it("reports a step a variant points somewhere else that is also missing", () => {
+    const variants = [kid([{ op: "replace", step_id: "pay", step: at("pay", "till") }])];
+    expect(refs([{ id: "a", steps: [at("pay", "checkout")], variants }])).toEqual([
+      ["use_case:a#kid/pay", "screen:till"],
+      ["use_case:a/pay", "screen:checkout"],
+    ]);
+  });
+});
+
+describe("mapping.missing_screen with a node target", () => {
+  it("names the screen, not the node, when the screen does not exist", () => {
+    const result = analyze({
+      useCases: [{ id: "a", steps: [at("tap", "checkout", "pay")] }],
+      screens: [screen("catalog")],
+    });
+    expect(findingsOf(result, MISSING).map((f) => f.refs)).toEqual([
+      ["use_case:a/tap", "screen:checkout"],
+    ]);
+  });
+});

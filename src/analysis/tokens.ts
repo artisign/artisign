@@ -21,9 +21,12 @@ export function tokens(text: string): string[] {
     .filter(Boolean);
 }
 
-export function normalizedNames(names: Iterable<string>): Map<string, string[]> {
+export function normalizedNames(
+  names: Iterable<string>,
+  extraWords?: Iterable<string>,
+): Map<string, string[]> {
   const words = new Map<string, string[]>();
-  const vocabulary = new Set<string>();
+  const vocabulary = new Set(extraWords);
   for (const name of names) {
     if (words.has(name)) continue;
     const parts = tokens(name);

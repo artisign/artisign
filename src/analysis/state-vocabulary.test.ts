@@ -191,6 +191,11 @@ describe("vocabulary.near_duplicate", () => {
     ["loan", "loan-record"],
     ["loan", "loan-info"],
     ["loan", "loan-detail"],
+    ["loan", "loan-details"],
+    ["loan", "loan-items"],
+    ["loan", "loan-entries"],
+    ["loan", "loan-records"],
+    ["loan", "loan-lists"],
     ["loan", "loan-list-data"],
     ["data", "data-list"],
     ["category", "categories"],
@@ -273,5 +278,16 @@ describe("vocabulary.near_duplicate", () => {
       { subject: "reader", property: "holds", value: 1 },
     ];
     expect(findingsOf(analyze([{ id: "a", state }]), CHECK)).toEqual([]);
+  });
+});
+
+describe("state subject shared by a persona and an entity", () => {
+  it("takes the persona, so the entity's object does not resolve it", () => {
+    const result = analyze([{ id: "a", state: [{ subject: "sam", property: "away", value: 1 }] }], {
+      personas: [{ id: "sam" }],
+      entities: [{ id: "sam", object: "copy" }],
+    });
+    expect(findingsOf(result, "state.producer")).toEqual([]);
+    expect(notCheckableOf(result, "state.producer").map((n) => n.ref)).toEqual(["state:sam.away"]);
   });
 });

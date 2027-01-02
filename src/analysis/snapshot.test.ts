@@ -285,3 +285,96 @@ describe("applyRename of a state whose names contain dots", () => {
     expect(properties("state:mail.server.online", "up")).toEqual(["theme", "up"]);
   });
 });
+
+describe("applyRename inside variants, edges and data fields", () => {
+  const kid = (extra: Record<string, unknown>) => ({
+    variants: [{ id: "kid", title: "Kid", when: { age: ["child"] }, ...extra }],
+  });
+  const branch = (extra: Record<string, unknown>) => ({
+    id: "taken",
+    title: "Taken",
+    when: [{ subject: "system", property: "late", value: true }],
+    steps: [analysisStep("wait")],
+    ...extra,
+  });
+  const loan = [{ object: "loan", example: { code: "a" } }];
+  const renameLoan = (extra: Record<string, unknown>) => {
+    const snapshot = analysisSnapshot({ useCases: [{ id: "a", ...extra }] });
+    return applyRename(snapshot, { ref: "data_object:loan", to: "lending" });
+  };
+  const save = analysisStep("save", { data: [{ object: "loan" }] });
+
+  it.each([
+    ["a step a variant adds", kid({ steps: [{ op: "append", step: save }] })],
+    [
+      "a branch a variant adds",
+      kid({ steps: [{ op: "add_branch", branch: branch({ steps: [save] }) }] }),
+    ],
+    ["variant inputs", kid({ inputs: loan })],
+    ["variant outputs", kid({ outputs: loan })],
+  ])("renames a data object in %s", (_where, extra) => {
+    const [renamed] = renameLoan(extra).useCases;
+    const written = JSON.stringify(renamed);
+    expect(written).toContain('"object":"lending"');
+    expect(written).not.toContain('"object":"loan"');
+  });
+
+  it("renames the ref of a data field", () => {
+    const fields = [{ name: "origin", type: "ref", ref: "loan" }];
+    const snapshot = analysisSnapshot({ dataObjects: [{ id: "fine", name: "Fine", fields }] });
+    const renamed = applyRename(snapshot, { ref: "data_object:loan", to: "lending" });
+    expect(renamed.dataObjects[0]!.fields[0]!.ref).toBe("lending");
+  });
+
+  it("renames the target of an edge", () => {
+    const snapshot = analysisSnapshot({
+      screens: [{ name: "catalog" }, { name: "home" }],
+      edges: [{ from_screen: "home", from_node: "n", event: "tap", to_screen: "catalog" }],
+    });
+    const renamed = applyRename(snapshot, { ref: "screen:catalog", to: "search" });
+    expect(renamed.edges[0]).toMatchObject({ from_screen: "home", to_screen: "search" });
+  });
+
+  it("renames a screen in a step a variant adds", () => {
+    const step = analysisStep("open", { target: { screen: "catalog" } });
+    const snapshot = analysisSnapshot({
+      useCases: [{ id: "a", ...kid({ steps: [{ op: "append", step }] }) }],
+    });
+    const renamed = applyRename(snapshot, { ref: "screen:catalog", to: "search" });
+    expect(JSON.stringify(renamed.useCases)).toContain('"screen":"search"');
+    expect(JSON.stringify(renamed.useCases)).not.toContain('"screen":"catalog"');
+  });
+
+  const need = { subject: "copy-dune", property: "reserved", value: true };
+  const renameReserved = (extra: Record<string, unknown>) => {
+    const snapshot = analysisSnapshot({
+      entities: [{ id: "copy-dune", object: "copy" }],
+      useCases: [{ id: "a", ...extra }],
+    });
+    return applyRename(snapshot, { ref: "state:copy.reserved", to: "held" }).useCases[0]!;
+  };
+
+  it.each(["add_branch", "replace_branch"])("renames a state in the when of %s", (op) => {
+    const renamed = renameReserved({
+      ...(op === "replace_branch" ? { branches: [branch({})] } : {}),
+      ...kid({
+        steps: [
+          {
+            op,
+            ...(op === "replace_branch" ? { branch_id: "taken" } : {}),
+            branch: branch({ when: [need] }),
+          },
+        ],
+      }),
+    });
+    const [written] = renamed.variants![0]!.steps!;
+    expect(written).toMatchObject({ branch: { when: [{ property: "held" }] } });
+  });
+
+  it.each(["inputs", "outputs"])("renames a produced state in variant %s", (side) => {
+    const renamed = renameReserved(
+      kid({ [side]: [{ object: "copy", example: { reserved: true } }] }),
+    );
+    expect(renamed.variants![0]![side as "inputs"]![0]!.example).toEqual({ held: true });
+  });
+});

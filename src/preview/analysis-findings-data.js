@@ -71,8 +71,6 @@ export function filterFindings(data, filters) {
     if (filters.onJourney && !finding.on_journey) return false;
     if (filters.group !== null && !allRefs(finding).some((ref) => data.groups?.[useCaseOf(ref) ?? ""] === filters.group)) return false;
     if (filters.persona !== null && !matchesPersona(data, finding, filters.persona)) return false;
-    // CHR-1621: the findings of one use case, by the rule the Use Cases tab counts them with (ADR-019 C11).
-    if (filters.useCase && !allRefs(finding).some((ref) => useCaseOf(ref) === filters.useCase)) return false;
     if (needle === "") return true;
     return [finding.message, finding.id, ...allRefs(finding).map((ref) => titleOf(data.titles, ref) ?? "")].some((text) => text.toLowerCase().includes(needle));
   });

@@ -110,17 +110,16 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   function change(next) {
     clearTimeout(searchTimer);
     filters = { ...filters, ...next };
-    if (!filters.useCase) delete filters.useCase;
     onFilters(copyFilters());
     draw();
   }
   const copyFilters = () => ({ ...filters, severity: [...filters.severity], check: [...filters.check] });
-  const filtering = () => filters.q !== "" || filters.severity.length > 0 || filters.check.length > 0 || filters.group !== null || filters.persona !== null || filters.onJourney || Boolean(filters.useCase);
+  const filtering = () => filters.q !== "" || filters.severity.length > 0 || filters.check.length > 0 || filters.group !== null || filters.persona !== null || filters.onJourney;
 
   function clearFilters() {
     search.value = "";
     expanded.clear();
-    change({ ...EMPTY_FILTERS, useCase: null, acknowledged: filters.acknowledged });
+    change({ ...EMPTY_FILTERS, acknowledged: filters.acknowledged });
   }
 
   search.addEventListener("input", () => {
@@ -144,10 +143,6 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     return h("span", { class: "uc-filter-chip", dataset: { state: value === null ? "idle" : "active" } }, main, clear);
   }
 
-  function useCaseChip(title) {
-    return h("span", { class: "uc-filter-chip", dataset: { state: "active", filter: "useCase" } }, h("span", { class: "uc-filter-chip-main" }, title), h("button", { type: "button", class: "uc-filter-clear", "aria-label": "Clear use case filter", onClick: () => change({ useCase: null }) }, icon("close")));
-  }
-
   function toggleChip(name, label, on, onClick) {
     return h("button", { type: "button", class: "uc-filter-chip", "aria-pressed": String(on), dataset: { kind: "toggle", state: on ? "on" : "idle", filter: name }, onClick }, icon(on ? "check_box" : "check_box_outline_blank"), label);
   }
@@ -163,8 +158,6 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     const kept = counts ? counts.acknowledged + counts.stale : 0;
     fill(
       chips,
-      // Set by the storyboard's findings chip; there is no menu to pick another one here.
-      filters.useCase ? useCaseChip(data?.titles?.[`use_case:${filters.useCase}`] ?? filters.useCase) : null,
       menuChip("severity", "Severity", severityValue, () => SEVERITIES.map((s) => ({ value: s.id, label: s.label, checked: severity.includes(s.id) })), (value) => change({ severity: severity.includes(value) ? severity.filter((s) => s !== value) : [...severity, value] }), () => change({ severity: [] })),
       menuChip("group", "Group", filters.group, () => groups.map((group) => ({ value: group, label: group, checked: filters.group === group })), (group) => change({ group }), () => change({ group: null })),
       menuChip("persona", "Persona", filters.persona === null ? null : (data?.titles?.[`persona:${filters.persona}`] ?? filters.persona), () => personas.map((p) => ({ ...p, checked: filters.persona === p.value })), (persona) => change({ persona }), () => change({ persona: null })),
@@ -302,7 +295,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     const matching = new Set(filterFindings({ ...data, findings: data.findings.filter((f) => f.acknowledged).map(({ acknowledged: _, ...f }) => f) }, filters).map((f) => f.id));
     const acknowledged = data.findings.filter((f) => f.acknowledged && matching.has(f.id));
     const needle = filters.q.trim().toLowerCase();
-    const onlySearch = filters.severity.length === 0 && filters.check.length === 0 && filters.group === null && filters.persona === null && !filters.onJourney && !filters.useCase;
+    const onlySearch = filters.severity.length === 0 && filters.check.length === 0 && filters.group === null && filters.persona === null && !filters.onJourney;
     const stale = onlySearch ? data.stale_acknowledgements.filter((a) => a.id.toLowerCase().includes(needle)) : [];
     return [
       stale.length > 0 ? sectionEl({ key: "outdated", title: "Outdated acknowledgements", meta: `${stale.length}, the finding no longer occurs`, items: stale, render: staleRow }) : null,

@@ -158,7 +158,7 @@ describe(`${CHECK}: state keys`, () => {
     const snapshot = readerJourney(
       [{ id: "collect", variants: [variant] }],
       [
-        { id: "adult", stage: "collect", start: "handoff" },
+        { id: "adult", stage: "collect", start: "self" },
         { id: "child", stage: "collect", variant: "child", end: true },
       ],
       world,
@@ -189,7 +189,7 @@ describe(`${CHECK}: state keys`, () => {
         { id: "collect", state: [reserved, { ...reserved, property: "queued" }] },
       ],
       [
-        { id: "join", stage: "reserve", start: "handoff", variant: "queue" },
+        { id: "join", stage: "reserve", start: "self", variant: "queue" },
         { id: "check", stage: "collect", end: true },
       ],
       world,
@@ -285,7 +285,7 @@ describe(`${CHECK}: branch stages`, () => {
     const snapshot = readerJourney(
       [borrow],
       [
-        { id: "web", stage: "online", start: "handoff", end: true },
+        { id: "web", stage: "online", start: "self", end: true },
         { id: "desk", stage: "desk", start: "handoff", end: true },
       ],
       world,
@@ -327,7 +327,7 @@ describe(`${CHECK}: branch stages`, () => {
         },
       ],
       [
-        { id: "reserve", stage: "hold", start: "handoff" },
+        { id: "reserve", stage: "hold", start: "self" },
         { id: "take", stage: path === "main" ? "online" : "desk" },
         { id: "check", stage: "review", end: true },
       ],

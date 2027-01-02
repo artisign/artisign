@@ -551,6 +551,12 @@ describe("C38.10: a step without a target between two mapped steps", () => {
   const through = (...pairs: string[]) =>
     analyze([{ id: "borrow", steps: untargeted }], { ...spec, edges: edges(...pairs) });
 
+  it("names the first of several steps without a target, once for the pair", () => {
+    const result = run(from, by("reader", "choose"), by("reader", "confirm"), to);
+    expect(findingsOf(result, MISSING)).toEqual([]);
+    expect(notCheckableOf(result, MISSING).map((n) => n.ref)).toEqual(["use_case:borrow/choose"]);
+  });
+
   it("counts a route over a state variant", () => {
     const result = through("catalog>x-empty", "x>detail");
     expect(findingsOf(result, MISSING)).toEqual([]);

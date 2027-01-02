@@ -937,3 +937,37 @@ describe("with no use case yet", () => {
     expect(onGo.mock.calls).toEqual([[{ view: "usecases" }]]);
   });
 });
+
+describe("the two outside filters and acknowledged findings", () => {
+  const section = (key) => $(`[data-section="${key}"]`);
+
+  it.each([
+    ["among open findings", [...open, accepted]],
+    ["with nothing open", [accepted]],
+  ])("shows a named acknowledged finding with its reason and Reopen, the toggle off, %s", async (_, findings) => {
+    await show(findingsData(findings));
+    view.setView("findings", { finding: accepted.id });
+    view.show();
+    await tick();
+    expect(view.filters()).toEqual({ ...empty, finding: accepted.id });
+    expect(rows()).toEqual([accepted.id]);
+    expect(rows(section("acknowledged"))).toEqual([accepted.id]);
+    expect(text(row(accepted))).toContain(accepted.acknowledged.reason);
+    expect(action("reopen", row(accepted))).not.toBeNull();
+  });
+
+  it("shows no match for the id of an outdated acknowledgement", async () => {
+    await show(findingsData(open, { stale_acknowledgements: [stale] }), { finding: stale.id });
+    expect(rows()).toEqual([]);
+    expect($(`[data-analysis-empty="no-match"]`)).not.toBeNull();
+  });
+
+  it("narrows the acknowledged section to the use case and leaves out the outdated one, like the persona filter", async () => {
+    const decided = { ...note, id: `${note.id}|decided`, acknowledged: accepted.acknowledged };
+    const payload = findingsData([...open, accepted, decided], { stale_acknowledgements: [stale] });
+    await show(payload, { useCase: "borrow", acknowledged: true });
+    expect(rows(section("acknowledged"))).toEqual([decided.id]);
+    expect(section("outdated")).toBeNull();
+    expect(rows().sort()).toEqual([decided.id, mapping.id, note.id].sort());
+  });
+});

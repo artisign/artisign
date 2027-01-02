@@ -1,6 +1,9 @@
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { FsStore } from "../store/index.js";
 import type { Journey } from "../usecases/journey-schema.js";
+import { analyze } from "./analyze.js";
 import {
   analysisCase,
   analysisStep,
@@ -11,10 +14,12 @@ import {
   setupProject,
   specPart,
   writeAnalysisPlan,
+  writeInvalidCases,
   type PlanPage,
   type ProjectFixture,
   type ValidationWrite,
 } from "./test-fixtures.js";
+import type { Warning } from "./types.js";
 import { setUseCases } from "./usecases.js";
 
 const html = '<main id="root">\n  <button id="join">Join</button>\n</main>\n';
@@ -68,8 +73,10 @@ const journey: Journey = {
 
 describe("analyze validation_plan", () => {
   let fx: ProjectFixture;
-  const plan = (ref = scope, page?: { cursor?: string; limit?: number }) =>
-    readValidationPlan(fx.store, ref, page);
+  const plan = (
+    ref = scope,
+    page?: { cursor?: string; limit?: number },
+  ): Promise<PlanPage & { warnings?: Warning[] }> => readValidationPlan(fx.store, ref, page);
 
   beforeEach(async () => {
     fx = await setupProject();
@@ -95,6 +102,43 @@ describe("analyze validation_plan", () => {
       visits: [{ id: "receive", stage: "respond", start: "handoff", end: true }],
     });
   }
+
+  async function breakResult() {
+    const dir = join(fx.dir, "usecases/validations");
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, "answer.json"), "{");
+  }
+
+  it("omits warnings for an intact project", async () => {
+    expect(await plan()).not.toHaveProperty("warnings");
+  });
+
+  it("includes the findings warnings alongside the unreadable result (C32)", async () => {
+    await visits();
+    await breakResult();
+    const result = await plan();
+    expect(result.warnings).toMatchObject([{ kind: "invalid_file" }]);
+
+    await writeInvalidCases(fx.dir, ["borrow"]);
+    await writeFile(join(fx.dir, "usecases/stages.json"), "{");
+    await writeFile(join(fx.dir, "usecases/journeys/host.json"), "{");
+    const { warnings } = (await analyze(fx.store, { mode: "findings" })) as { warnings: Warning[] };
+    expect(warnings).toHaveLength(3);
+    expect(warnings.every((warning) => warning.kind === "invalid_file")).toBe(true);
+    const page = await plan();
+    expect(page.warnings).toHaveLength(4);
+    expect(page.warnings).toEqual(expect.arrayContaining([...warnings, ...result.warnings!]));
+    expect(page).not.toHaveProperty("warning_count");
+  });
+
+  it("caps plan and result warnings together at ten (C13, C32)", async () => {
+    await writeInvalidCases(fx.dir, numberedIds("borrow", 11));
+    await breakResult();
+    const page = await plan();
+    expect(page.warnings).toHaveLength(10);
+    expect(page.warnings?.every((warning) => warning.kind === "invalid_file")).toBe(true);
+    expect(page).toHaveProperty("warning_count", 12);
+  });
 
   it("lists the main path, including unmapped steps, and hashes HTML exactly as stored", async () => {
     const page = await plan();
@@ -312,6 +356,45 @@ describe("analyze validation_plan", () => {
     expect(await readValidationPlan(new FsStore(fx.dir), "journey:reader")).toEqual(page);
   });
 
+  it("skips an unreadable case but keeps other visits and both real gaps (C32)", async () => {
+    await writeInvalidCases(fx.dir, ["reserve"]);
+    await fx.store.writeStages([
+      { id: "respond", title: "Reply", use_case: "answer" },
+      { id: "seat", title: "Reserve a seat", use_case: "reserve" },
+      { id: "book", title: "Borrow a book", use_case: "borrow" },
+      { id: "late-answer", title: "Reply later" },
+    ]);
+    await fx.store.writeJourney({
+      id: "reader",
+      visits: [
+        { id: "first", stage: "respond", start: "self" },
+        { id: "reserve-seat", stage: "seat" },
+        { id: "borrow-book", stage: "book" },
+        { id: "later", stage: "late-answer" },
+        { id: "retry", stage: "respond", end: true },
+      ],
+    });
+    const page = await plan("journey:reader");
+    expect(page.gaps.slice().sort()).toEqual(["stage:book", "stage:late-answer"]);
+    expect(page).toMatchObject({
+      total_steps: 6,
+      segments: [
+        { visit: "first", stage: "respond", use_case: "answer" },
+        { visit: "retry", stage: "respond", use_case: "answer" },
+      ],
+      warnings: [{ kind: "invalid_file", target: "usecases/cases/reserve.json" }],
+    });
+  });
+
+  it("reports no journey gaps when the stages file is unreadable (C32)", async () => {
+    await visits();
+    await writeFile(join(fx.dir, "usecases/stages.json"), "{");
+    expect(await plan("journey:reader")).toMatchObject({
+      gaps: [],
+      warnings: [{ kind: "invalid_file", target: "usecases/stages.json" }],
+    });
+  });
+
   it("pages by step across visits and omits context only on a continued segment", async () => {
     await visits();
     const ref = "journey:reader";
@@ -367,11 +450,29 @@ describe("analyze validation_plan", () => {
   });
 
   it.each([
+    [scope, "usecases/cases/answer.json"],
+    ["use_case:answer#guest", "usecases/cases/answer.json"],
+    ["use_case:answer/branch:busy", "usecases/cases/answer.json"],
+    ["use_case:answer#guest/branch:busy", "usecases/cases/answer.json"],
+    ["journey:reader", "usecases/journeys/reader.json"],
+  ])("names the unreadable file of scope %s (C32)", async (ref, file) => {
+    await visits();
+    await writeFile(join(fx.dir, file), "{");
+    await expect(plan(ref)).rejects.toMatchObject({
+      code: "invalid_state",
+      message: expect.stringContaining(file),
+    });
+  });
+
+  it.each([
     "use_case:missing",
     "use_case:answer#missing",
     "use_case:answer/branch:missing",
     "journey:missing",
   ])("names the missing scope %s", async (ref) => {
+    await visits();
+    await writeInvalidCases(fx.dir, ["borrow"]);
+    await writeFile(join(fx.dir, "usecases/journeys/host.json"), "{");
     await expect(plan(ref)).rejects.toMatchObject({
       code: "not_found",
       message: expect.stringContaining(ref),

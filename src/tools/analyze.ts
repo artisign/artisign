@@ -44,7 +44,7 @@ import { isValidId } from "../usecases/schema.js";
 import { ToolError, type Warning } from "./types.js";
 import { poolEntryWarnings, previewUseCases, SET_KEYS, type SetUseCasesInput } from "./usecases.js";
 import type { Acknowledgements } from "../analysis/load.js";
-import { validationPlan } from "./validation-plan.js";
+import { invalidFileWarnings, validationPlan } from "./validation-plan.js";
 
 type Mode = "findings" | "context" | "impact" | "validation_plan";
 type Field = "scope" | "checks" | "include" | "proposal" | "rename" | "cursor" | "limit";
@@ -157,10 +157,6 @@ function presentMetrics({ use_cases, families, journeys }: Metrics): Record<stri
     ...capped("use_cases", "use_case", ids, FAMILY_CASES_LIMIT),
   }));
   return { ...capped("use_cases", "use_case", cases, METRICS_LIMIT), ...cut, ...capped("journeys", "journey", journeys, METRICS_LIMIT) };
-}
-
-function invalidFileWarnings(files: string[]): Warning[] {
-  return files.map((file) => ({ kind: "invalid_file", target: file, message: `${file} is not loaded` }));
 }
 
 async function findings(store: Store, input: AnalyzeInput): Promise<Record<string, unknown>> {

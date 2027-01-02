@@ -376,6 +376,24 @@ describe("analyze", () => {
     expect(family.findings).toEqual(found);
   });
 
+  it("returns a dead end in the scope of a case that leads to it, under the same id (C26)", async () => {
+    await fx.store.writeScreen("catalog", '<button id="open">Open</button>');
+    await fx.store.writeScreenMeta("catalog", { notes: "", tags: [], flow_role: "start" });
+    await fx.store.writeScreen("detail", '<main id="root"></main>');
+    await fx.store.writeFlows([{ from: "catalog.open", event: "tap", to: "detail" }]);
+    const steps = [analysisStep("read", { target: { screen: "detail" } })];
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", steps }] });
+    const page = await run({ scope: "use_case:borrow", checks: ["flow.dead_end"] });
+    expect(page.total).toBe(1);
+    expect(page.findings).toMatchObject([
+      {
+        id: "flow.dead_end|screen:detail",
+        refs: ["screen:detail"],
+        related: ["use_case:borrow/read"],
+      },
+    ]);
+  });
+
   it("pages a stable severity and id order with numeric offsets and first-page counts", async () => {
     const readers = numberedIds("reader", 26);
     await writeAnalysisPlan(fx.store, {

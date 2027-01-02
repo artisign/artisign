@@ -15,7 +15,9 @@ import { installDialogStubs } from "./dialog-stub.test-helper.js";
 const $ = (selector, within = root) => within.querySelector(selector);
 const settle = () => vi.advanceTimersByTimeAsync(50);
 
-let root, view, onGo, revision, names, findings, journeys;
+let root, view, onGo, revision, names, findings, journeys, comments;
+/** An answer named here is on its way until its promise resolves. */
+let onItsWay;
 
 const snapshot = analysisSnapshot({
   useCases: [
@@ -105,11 +107,22 @@ beforeEach(() => {
   names = { titles: {}, finding: stage.message };
   findings = findingsData([flow, stage], { revision });
   journeys = mapData;
+  comments = [];
+  onItsWay = {};
   vi.stubGlobal("fetch", async (input) => {
     const { pathname, searchParams } = new URL(input, location.href);
-    if (pathname === "/api/journeys") return Response.json(journeys());
-    if (pathname === "/api/comments") return Response.json({ comments: [] });
-    if (pathname === "/api/analysis") return Response.json(part(searchParams.get("part")));
+    if (pathname === "/api/journeys") {
+      await onItsWay.journeys;
+      return Response.json(journeys());
+    }
+    if (pathname === "/api/comments") {
+      await onItsWay.comments;
+      return Response.json({ comments });
+    }
+    if (pathname === "/api/analysis") {
+      await onItsWay[searchParams.get("part")];
+      return Response.json(part(searchParams.get("part")));
+    }
     return Response.json({ personas: [], use_cases: [] });
   });
   const stored = new Map();
@@ -118,10 +131,12 @@ beforeEach(() => {
     rootEl: root,
     project: () => project,
     api: {
-      fetchAnalysis: async (_root, name, tag) =>
-        tag === `"${revision}"`
+      fetchAnalysis: async (_root, name, tag) => {
+        await onItsWay[name];
+        return tag === `"${revision}"`
           ? { ok: true, notModified: true }
-          : { ok: true, data: structuredClone(part(name)), etag: `"${revision}"` },
+          : { ok: true, data: structuredClone(part(name)), etag: `"${revision}"` };
+      },
     },
     onGo,
     onRoute: () => {},
@@ -473,5 +488,104 @@ describe("a press of Space is never lost either (41)", () => {
     write("r3", { titles: { [OTHER]: "Renamed once more" } });
     await settle();
     expect(shows("Renamed once more")).toBe(true);
+  });
+});
+
+describe("a press is over only when no press is held (43)", () => {
+  beforeEach(() => openView("#/analysis"));
+
+  it("is a Space press still while the pointer moves without a button", async () => {
+    const pressed = station("register");
+    await holdSpace(pressed, rename(OTHER));
+    pressed.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, buttons: 0 }));
+    await settle();
+    expect(shows(NEW), "the move is no release of Space").toBe(false);
+    expect(pressed.isConnected).toBe(true);
+    await releaseSpace(pressed);
+    expect(panel()).not.toBeNull();
+    expect(shows(NEW)).toBe(true);
+  });
+
+  const section = (name) => $(`[data-section="${name}"]`, panel());
+  /** Reads `name` is on its way from here on, until `arrive()`. */
+  function delay(name) {
+    let arrive;
+    onItsWay[name] = new Promise((resolve) => (arrive = resolve));
+    return arrive;
+  }
+
+  // Each answer is already on its way when the pointer press begins. The press is lost, and Space going down ends it and
+  // begins the next one at once.
+  it.each([
+    [
+      "a view the shell reads",
+      async () => {
+        await openView("#/analysis/findings");
+        const arrive = delay("findings");
+        write("r2", { finding: NEW });
+        return {
+          control: $(`[data-finding="${flow.id}"] [data-action="acknowledge"]`),
+          arrive,
+          drawn: () => shows(NEW),
+        };
+      },
+    ],
+    [
+      "the map's journeys",
+      async () => {
+        const arrive = delay("journeys");
+        write("r2", rename(OTHER));
+        return { control: station("register"), arrive, drawn: () => shows(NEW) };
+      },
+    ],
+    [
+      "the connections of the stage panel",
+      async () => {
+        const arrive = delay("graph");
+        await openStage("register");
+        const before = section("connections");
+        return {
+          control: inPanel("close-panel"),
+          arrive,
+          drawn: () => section("connections") !== before,
+        };
+      },
+    ],
+    [
+      "the agent's note in the stage panel",
+      async () => {
+        comments = [
+          {
+            id: "c1",
+            author: "agent",
+            text: "Worth a second look",
+            node_id: "use_case:register",
+            ts: "2026-01-01T00:00:00Z",
+          },
+        ];
+        const arrive = delay("comments");
+        await openStage("register");
+        return {
+          control: inPanel("close-panel"),
+          arrive,
+          drawn: () => section("agent") !== null,
+        };
+      },
+    ],
+  ])("draws nothing between a lost pointer press and the Space press: %s", async (_name, start) => {
+    const { control, arrive, drawn } = await start();
+    await settle();
+    pointer(control, "pointerdown");
+    arrive();
+    await settle();
+    expect(drawn(), "the answer waits for the pointer").toBe(false);
+    control.focus();
+    keyboard(control, "keydown");
+    await settle();
+    expect(drawn(), "a press is still held").toBe(false);
+    expect(control.isConnected).toBe(true);
+    keyboard(control, "keyup");
+    await settle();
+    expect(drawn(), "drawn once no press is held").toBe(true);
   });
 });

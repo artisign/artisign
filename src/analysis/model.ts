@@ -1,0 +1,349 @@
+import { isDeepStrictEqual } from "node:util";
+import {
+  resolveUseCase,
+  type EffectiveBranch,
+  type EffectiveStep,
+  type EffectiveUseCase,
+} from "../usecases/resolve.js";
+import { SYSTEM_ACTOR, type UseCaseStep } from "../usecases/schema.js";
+import { useCaseRef } from "./refs.js";
+import { stateObjects } from "./snapshot.js";
+import { singular, singularCandidates, tokens } from "./tokens.js";
+import type {
+  CaseModel,
+  CasePath,
+  CrudRow,
+  Family,
+  Model,
+  Operation,
+  ScreenInfo,
+  Snapshot,
+  StateRequirement,
+} from "./types.js";
+
+function nonOperatorsOf(snapshot: Snapshot): Set<string> {
+  const nonOperators = new Set([SYSTEM_ACTOR]);
+  for (const persona of snapshot.personas) {
+    if (persona.kind === "agent" || persona.kind === "service") nonOperators.add(persona.id);
+  }
+  return nonOperators;
+}
+
+export function groupBy<T>(items: Iterable<T>, keyOf: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}
+
+function caseModel(
+  useCase: EffectiveUseCase,
+  nonOperators: Set<string>,
+  variant?: string,
+): CaseModel {
+  const operates = (step: EffectiveStep): boolean => !nonOperators.has(step.actor);
+  function path(steps: EffectiveStep[], branch?: EffectiveBranch): CasePath {
+    let viewer = useCase.trigger?.actor ?? steps.find(operates)?.actor;
+    return {
+      branch,
+      steps: steps.map((step) => {
+        const operator = operates(step);
+        if (operator) viewer = step.actor;
+        return { step, operator, viewer };
+      }),
+    };
+  }
+  const main = path(useCase.steps);
+  const branches = (useCase.branches ?? []).map((branch) => {
+    const from = useCase.steps.findIndex((step) => step.id === branch.from);
+    const rejoin = useCase.steps.findIndex((step) => step.id === branch.rejoin);
+    return path(
+      [
+        ...useCase.steps.slice(0, from + 1),
+        ...branch.steps,
+        ...(rejoin < 0 ? [] : useCase.steps.slice(rejoin)),
+      ],
+      branch,
+    );
+  });
+  return {
+    useCase,
+    variant,
+    main,
+    branches,
+    userSteps: main.steps.filter((s) => s.operator).length,
+  };
+}
+
+export function* viewerTransitions(
+  path: CasePath,
+): Generator<{ from: string; to: string; step: string }> {
+  const lastByViewer = new Map<string, { screen: string; tapped: boolean }>();
+  for (const { step, viewer, operator } of path.steps) {
+    if (viewer === undefined) continue;
+    const previous = lastByViewer.get(viewer);
+    if (previous && operator) previous.tapped = true;
+    if (!step.target) continue;
+    const to = step.target.screen;
+    if (previous?.tapped && previous.screen !== to) {
+      yield { from: previous.screen, to, step: step.id };
+    }
+    lastByViewer.set(viewer, { screen: to, tapped: operator });
+  }
+}
+
+export function viewerScreens(
+  path: CasePath,
+  persona: string,
+): { first: string; last: string } | undefined {
+  const screens = new Map<string, { first: string; last: string }>();
+  for (const { step, viewer } of path.steps) {
+    if (!step.target || viewer === undefined) continue;
+    const { screen } = step.target;
+    const seen = screens.get(viewer);
+    if (seen) seen.last = screen;
+    else screens.set(viewer, { first: screen, last: screen });
+  }
+  const preferred = screens.get(persona);
+  if (preferred) return preferred;
+  const firstOperator = path.steps.find((s) => s.operator)?.step.actor;
+  if (firstOperator !== undefined) return screens.get(firstOperator);
+}
+
+export function screenRoots(
+  screens: ScreenInfo[],
+  parentOf: (screen: ScreenInfo) => string | undefined,
+): Map<string, string> {
+  const parents = new Map(screens.map((screen) => [screen.name, parentOf(screen)]));
+  const familyOf = new Map<string, string>();
+  for (const screen of screens) {
+    const chain = new Set<string>();
+    let name = screen.name;
+    while (!familyOf.has(name) && !chain.has(name)) {
+      chain.add(name);
+      const parent = parents.get(name);
+      if (!parent || !parents.has(parent)) {
+        familyOf.set(name, name);
+        break;
+      }
+      name = parent;
+    }
+    // Only the cycle participates in choosing its root, not the chain leading into it.
+    const trail = [...chain];
+    const root = familyOf.get(name) ?? trail.slice(trail.indexOf(name)).sort()[0]!;
+    for (const member of chain) familyOf.set(member, root);
+  }
+  return familyOf;
+}
+
+function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "families"> {
+  const familyOf = screenRoots(screens, (screen) => screen.variant_of);
+  const families = new Map<string, Family>();
+  for (const screen of screens) {
+    const root = familyOf.get(screen.name)!;
+    const family = families.get(root) ?? { members: [], useCases: new Set<string>() };
+    family.members.push(screen);
+    families.set(root, family);
+  }
+  return { familyOf, families };
+}
+
+type FamilyGraph = Map<string, Set<string>>;
+
+export function familyGraph({ edges, familyOf }: Model): FamilyGraph {
+  const graph: FamilyGraph = new Map();
+  for (const edge of edges) {
+    const from = familyOf.get(edge.from_screen);
+    const to = familyOf.get(edge.to_screen);
+    if (from === undefined || to === undefined || from === to) continue;
+    const targets = graph.get(from) ?? new Set<string>();
+    targets.add(to);
+    graph.set(from, targets);
+  }
+  return graph;
+}
+
+export function familyDistances(graph: FamilyGraph, starts: string[]): Map<string, number> {
+  const depths = new Map(starts.map((root) => [root, 0]));
+  // Map iteration visits newly discovered families in insertion order (breadth first).
+  for (const [from, depth] of depths) {
+    for (const to of graph.get(from) ?? []) {
+      if (!depths.has(to)) depths.set(to, depth + 1);
+    }
+  }
+  return depths;
+}
+
+type Entry = { screen: string; depth: number | null };
+
+export function caseEntries(model: Model): Map<CaseModel, Entry> {
+  const starts = model.snapshot.screens
+    .filter((s) => s.flow_role === "start")
+    .map((s) => model.familyOf.get(s.name)!);
+  const depths = familyDistances(familyGraph(model), starts);
+  const nonOperators = nonOperatorsOf(model.snapshot);
+  const entries = new Map<CaseModel, Entry>();
+  for (const item of model.cases) {
+    const entry = item.main.steps.find(
+      ({ step, viewer }) => step.target && viewer !== undefined && !nonOperators.has(viewer),
+    );
+    const screen = entry?.step.target?.screen;
+    if (screen === undefined) continue;
+    const root = model.familyOf.get(screen);
+    if (root !== undefined) entries.set(item, { screen, depth: depths.get(root) ?? null });
+  }
+  return entries;
+}
+
+export function operationOf({
+  before,
+  after,
+}: NonNullable<UseCaseStep["data"]>[number]): Operation {
+  const had = before !== undefined && Object.keys(before).length > 0;
+  const has = after !== undefined && Object.keys(after).length > 0;
+  if (!had) return has ? "create" : "read";
+  if (!has) return "delete";
+  return isDeepStrictEqual(before, after) ? "read" : "update";
+}
+
+function indexUnknownSteps(model: Model): void {
+  const vocabulary = new Set<string>();
+  const byLastWord = new Map<string, { id: string; words: string[] }[]>();
+  function add(id: string, name: string): void {
+    const words = tokens(name);
+    if (!words.length) return;
+    for (const word of words) vocabulary.add(word);
+    // A step can supply a singular absent from the names. Verify the whole run with its vocabulary.
+    const last = words.at(-1)!;
+    for (const key of [last, ...singularCandidates(last)]) {
+      const entries = byLastWord.get(key) ?? [];
+      entries.push({ id, words });
+      byLastWord.set(key, entries);
+    }
+  }
+  for (const id of model.crud.keys()) add(id, id);
+  for (const object of model.snapshot.dataObjects) add(object.id, object.name);
+
+  function match(text: string, ref: string, baseRef: string): void {
+    const parts = tokens(text);
+    const textWords = new Set(parts);
+    const normalize = (word: string): string => singular(word, vocabulary, textWords);
+    const run = parts.map(normalize);
+    for (const [end, word] of run.entries()) {
+      for (const { id, words } of byLastWord.get(word) ?? []) {
+        const start = end + 1 - words.length;
+        if (start < 0 || !words.every((part, i) => normalize(part) === run[start + i])) continue;
+        const { unknown } = model.crud.get(id)!;
+        if (!unknown.has(baseRef)) unknown.add(ref);
+      }
+    }
+  }
+  for (const { useCase, variant } of model.cases) {
+    for (const step of allSteps(useCase)) {
+      if (step.data !== undefined) continue;
+      const baseRef = `${useCaseRef(useCase.id)}/${step.id}`;
+      const ref = variant === undefined ? baseRef : `${useCaseRef(useCase.id, variant)}/${step.id}`;
+      match(step.id, ref, baseRef);
+      match(step.action, ref, baseRef);
+    }
+  }
+}
+
+export function allSteps(useCase: EffectiveUseCase): EffectiveStep[] {
+  return [...useCase.steps, ...(useCase.branches ?? []).flatMap((branch) => branch.steps)];
+}
+
+function indexCases(model: Model): void {
+  const { snapshot, crud, producers, requirements } = model;
+  const objects = stateObjects(snapshot);
+  function row(id: string): CrudRow {
+    let entry = crud.get(id);
+    if (!entry) {
+      entry = {
+        create: new Set(),
+        read: new Set(),
+        update: new Set(),
+        delete: new Set(),
+        unknown: new Set(),
+      };
+      crud.set(id, entry);
+    }
+    return entry;
+  }
+  function produce(object: string, example: Record<string, unknown>): void {
+    const properties = Object.keys(example);
+    for (const prefix of [object, "*"]) {
+      const names = producers.get(prefix) ?? new Set<string>();
+      for (const property of properties) names.add(property);
+      producers.set(prefix, names);
+    }
+  }
+  for (const object of snapshot.dataObjects) {
+    row(object.id);
+    for (const field of object.fields) if (field.ref) row(field.ref);
+  }
+  for (const { object } of snapshot.entities) if (object !== undefined) row(object);
+
+  for (const { useCase } of model.cases) {
+    const { id, inputs, outputs } = useCase;
+    const requireState = ({
+      subject,
+      property,
+    }: Pick<StateRequirement, "subject" | "property">): void => {
+      requirements.push({ subject, property, object: objects.get(subject), caseId: id });
+    };
+    useCase.state?.forEach(requireState);
+    useCase.trigger?.state?.forEach(requireState);
+    for (const branch of useCase.branches ?? []) branch.when.forEach(requireState);
+    const reads = new Set(inputs.map((input) => input.object));
+    for (const object of reads) row(object).read.add(id);
+    for (const { object, example } of outputs) {
+      row(object)[reads.has(object) ? "update" : "create"].add(id);
+      produce(object, example);
+    }
+    for (const step of allSteps(useCase)) {
+      const root = step.target && model.familyOf.get(step.target.screen);
+      if (root !== undefined) model.families.get(root)!.useCases.add(id);
+      for (const data of step.data ?? []) {
+        row(data.object)[operationOf(data)].add(id);
+        if (data.after) produce(data.object, data.after);
+      }
+    }
+  }
+  indexUnknownSteps(model);
+}
+
+export function buildModel(snapshot: Snapshot): Model {
+  const nonOperators = nonOperatorsOf(snapshot);
+  const cases: CaseModel[] = [];
+  for (const base of snapshot.useCases) {
+    cases.push(caseModel(resolveUseCase(base).use_case, nonOperators));
+    for (const variant of base.variants ?? []) {
+      cases.push(caseModel(resolveUseCase(base, variant).use_case, nonOperators, variant.id));
+    }
+  }
+  const stages = new Map(snapshot.stages.map((stage) => [stage.id, stage.use_case]));
+  const journeyCases = new Set<string>();
+  for (const journey of snapshot.journeys) {
+    for (const visit of journey.visits) {
+      const id = stages.get(visit.stage);
+      if (id) journeyCases.add(id);
+    }
+  }
+  const model: Model = {
+    snapshot,
+    cases,
+    journeyCases,
+    ...screenFamilies(snapshot.screens),
+    edges: snapshot.edges.filter((edge) => edge.from_screen !== edge.to_screen),
+    crud: new Map(),
+    requirements: [],
+    producers: new Map(),
+  };
+  indexCases(model);
+  return model;
+}

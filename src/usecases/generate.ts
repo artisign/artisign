@@ -343,6 +343,20 @@ function freeVariantId(base: string, taken: Set<string>): string {
   return id;
 }
 
+export function caseDimensionCoverage(useCase: UseCase, dimension: string, participants: Covering[]): { explicit: Set<string>; anyValue: boolean } {
+  const explicit = new Set<string>();
+  let anyValue = false;
+  for (const participant of participants) {
+    const trait = ownValue(participant.traits, dimension);
+    if (trait === undefined) anyValue = true;
+    else explicit.add(trait);
+  }
+  for (const variant of useCase.variants ?? []) {
+    ownValue(variant.when, dimension)?.forEach((value) => explicit.add(value));
+  }
+  return { explicit, anyValue };
+}
+
 /**
  * Per dimension, the trait values the persona pool actually uses and whether
  * this use case reaches them: through the traits of its own personas (a
@@ -381,18 +395,9 @@ export function suggestVariantGaps(
       });
     }
     if (used.length === 0) continue;
-    const covered = new Set<string>();
-    for (const persona of own) {
-      const trait = ownValue(persona.traits, dimension.id);
-      if (trait === undefined) dimension.values.forEach((v) => covered.add(v.id));
-      else covered.add(trait);
-    }
-    for (const variant of useCase.variants ?? []) {
-      // A variant only speaks for the dimensions its `when` names.
-      ownValue(variant.when, dimension.id)?.forEach((v) => covered.add(v));
-    }
-    const open = used.filter((v) => !covered.has(v.id));
-    coverage.push({ dimension: dimension.id, covered: used.filter((v) => covered.has(v.id)).map((v) => v.id), uncovered: open.map((v) => v.id) });
+    const { explicit, anyValue } = caseDimensionCoverage(useCase, dimension.id, own);
+    const open = used.filter((v) => !anyValue && !explicit.has(v.id));
+    coverage.push({ dimension: dimension.id, covered: used.filter((v) => anyValue || explicit.has(v.id)).map((v) => v.id), uncovered: open.map((v) => v.id) });
     for (const value of open) {
       suggestions.push({
         id: freeVariantId(`${dimension.id}-${value.id}`, taken),

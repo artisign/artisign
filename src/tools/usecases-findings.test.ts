@@ -227,6 +227,27 @@ describe("set_use_cases findings", () => {
     expect(await write({ validations, ...(acknowledgements.length ? { acknowledgements } : {}) })).not.toHaveProperty("findings");
   });
 
+  it("starts no analysis for validations alone, and one once a case is written too (C27.1)", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [reader],
+      useCases: [{ ...browse, steps: [analysisStep("select")] }],
+    });
+    const validations = [
+      { id: "use_case:browse/select", result: "pass" as const, spec: "0123456789ab" },
+    ];
+    const analysis = vi.spyOn(engine, "analyzeSnapshot");
+
+    expect(await write({ validations })).not.toHaveProperty("findings");
+    expect(analysis).not.toHaveBeenCalled();
+
+    const result = await write({
+      validations,
+      use_cases: [analysisCase({ id: "renew" })],
+    });
+    expect(result).toHaveProperty("findings");
+    expect(analysis).toHaveBeenCalled();
+  });
+
   it("persists the write and warns without findings if the engine throws", async () => {
     await plan();
     vi.spyOn(engine, "analyzeSnapshot").mockImplementation(() => {

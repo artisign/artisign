@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { FsStore } from "../store/index.js";
 import { initProject } from "../init/init-project.js";
 import type { Edge, Finding, NotCheckable, ScreenInfo, Snapshot } from "../analysis/types.js";
-import { journeySchema, stageSchema, type Journey, type Stage } from "../usecases/journey-schema.js";
+import { journeySchema, stageSchema, type Journey, type Stage, type Visit } from "../usecases/journey-schema.js";
 import { objectIdsOf } from "../usecases/query.js";
 import {
   constellationSchema,
@@ -185,6 +185,34 @@ export type SnapshotSpec = {
   edges?: Edge[];
   invalid?: string[];
 };
+
+/** One stage per case. By default the reader visits each once, in the supplied order. */
+export function readerJourney(
+  useCases: CaseSpec[],
+  visits: Visit[] = useCases.map(({ id }, index) => ({
+    id,
+    stage: id,
+    ...(index === 0 ? { start: "self" } : {}),
+    ...(index === useCases.length - 1 ? { end: true } : {}),
+  })),
+  extra: SnapshotSpec = {},
+): Snapshot {
+  return analysisSnapshot({
+    useCases,
+    personas: [{ id: "reader" }],
+    stages: useCases.map(({ id }) => ({ id, use_case: id })),
+    journeys: [{ id: "reader", visits }],
+    ...extra,
+  });
+}
+
+export function screenStep(screen: string, actor = "reader"): Raw {
+  return analysisStep(`open-${screen}`, { actor, target: { screen } });
+}
+
+export function analysisEdge(from_screen: string, to_screen: string): Edge {
+  return { from_screen, from_node: `to-${to_screen}`, event: "tap", to_screen };
+}
 
 /** Parses every entry; data objects the cases use are declared (named like their id) unless given. */
 export function analysisSnapshot(spec: SnapshotSpec = {}): Snapshot {

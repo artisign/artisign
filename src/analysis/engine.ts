@@ -1,5 +1,8 @@
+import { checks as cost } from "./checks/cost.js";
 import { checks as coverage } from "./checks/coverage.js";
 import { checks as flow } from "./checks/flow.js";
+import { checks as journeyState } from "./checks/journey-state.js";
+import { checks as journey } from "./checks/journey.js";
 import { checks as lifecycle } from "./checks/lifecycle.js";
 import { checks as mapping } from "./checks/mapping.js";
 import { checks as state } from "./checks/state.js";
@@ -18,7 +21,17 @@ import type {
   Snapshot,
 } from "./types.js";
 
-const checks = [...coverage, ...lifecycle, ...state, ...vocabulary, ...mapping, ...flow];
+const checks = [
+  ...coverage,
+  ...lifecycle,
+  ...state,
+  ...vocabulary,
+  ...mapping,
+  ...flow,
+  ...journey,
+  ...journeyState,
+  ...cost,
+];
 /** Every check the engine runs, for validating a `checks` filter. */
 export const CHECK_IDS: readonly string[] = checks.map((check) => check.id);
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];

@@ -1,6 +1,13 @@
-import type { Journey, Stage } from "../usecases/journey-schema.js";
+import type { Journey, Meeting, Stage, Transition, Visit } from "../usecases/journey-schema.js";
 import type { EffectiveBranch, EffectiveStep, EffectiveUseCase } from "../usecases/resolve.js";
-import type { Constellation, DataObject, Dimension, Entity, Persona, UseCase } from "../usecases/schema.js";
+import type {
+  Constellation,
+  DataObject,
+  Dimension,
+  Entity,
+  Persona,
+  UseCase,
+} from "../usecases/schema.js";
 
 export type Severity = "inconsistency" | "gap" | "hint";
 export type Level = "plan" | "screens" | "flows" | "journeys";
@@ -18,7 +25,10 @@ export type Finding = {
 };
 
 export type NotCheckable = { check: string; ref: string; data_needed: string };
-export type Skipped = { level: Level; reason: "no_use_cases" | "no_screens" | "no_flows" | "no_journeys" };
+export type Skipped = {
+  level: Level;
+  reason: "no_use_cases" | "no_screens" | "no_flows" | "no_journeys";
+};
 
 export type ScreenInfo = {
   name: string;
@@ -49,7 +59,17 @@ export type Snapshot = {
 
 /** Each supplied list contains complete entries to upsert by id. */
 export type SnapshotChanges = Partial<
-  Pick<Snapshot, "dimensions" | "personas" | "entities" | "constellations" | "dataObjects" | "useCases" | "stages" | "journeys">
+  Pick<
+    Snapshot,
+    | "dimensions"
+    | "personas"
+    | "entities"
+    | "constellations"
+    | "dataObjects"
+    | "useCases"
+    | "stages"
+    | "journeys"
+  >
 >;
 
 export type Metrics = {
@@ -103,6 +123,38 @@ export type StateRequirement = {
   caseId: string;
 };
 
+export type VisitNode = {
+  persona: string;
+  ref: string;
+  /** Position in the journey's visit list. */
+  index: number;
+  visit: Visit;
+  stage?: Stage;
+  /** The stage's case in the visit's variant, and the path of the stage's branch or `main`. */
+  case?: CaseModel;
+  path?: CasePath;
+  /** Transitions within the journey, loops and implicit sequences included. */
+  next: { to: VisitNode; kind: Transition["kind"] }[];
+  /** Incoming edges of the precedence graph: no loops, no joint or contradictory meetings. */
+  before: { from: VisitNode; kind: Transition["kind"] | "meeting" }[];
+};
+
+export type MeetingPoint = {
+  from: VisitNode;
+  /** Absent when the counterpart journey or visit does not exist. */
+  to?: VisitNode;
+  meeting: Meeting;
+  conflict?: "missing" | "earlier";
+};
+
+export type JourneyGraph = {
+  /** Sorted by persona; visits in list order. */
+  journeys: { persona: string; visits: VisitNode[] }[];
+  meetings: MeetingPoint[];
+  /** All visits in a topological order of the precedence graph. */
+  order: VisitNode[];
+};
+
 export type Model = {
   snapshot: Snapshot;
   cases: CaseModel[];
@@ -114,6 +166,9 @@ export type Model = {
   /** Authored property names per object and across all objects ("*"). */
   producers: Map<string, Set<string>>;
   journeyCases: Set<string>;
+  journeys: JourneyGraph;
+  /** Objects a step without data names, by the step's ref in its own effective case. */
+  unknownObjects: Map<string, Set<string>>;
 };
 
 export type CheckResult = {

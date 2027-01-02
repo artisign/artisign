@@ -107,6 +107,15 @@ describe("set_use_cases — journey and stage validation (Journeys §5)", () => 
         '.visits.open.next[0].to: nothing else leads to "read", so there is nothing to merge',
       ],
       [
+        "merge when the preceding visit ends without a successor",
+        [
+          { ...first, next: [{ to: "read", kind: "merge" }] },
+          { id: "leave", stage: "schedule", end: true },
+          last,
+        ],
+        '.visits.open.next[0].to: nothing else leads to "read", so there is nothing to merge',
+      ],
+      [
         "merge with only a loop as the other incoming transition",
         [
           { ...first, next: [{ to: "read", kind: "merge" }] },
@@ -133,6 +142,61 @@ describe("set_use_cases — journey and stage validation (Journeys §5)", () => 
 
     it.each(visitErrors)("rejects %s", async (_rule, visits, problem) => {
       await expect(write({ journeys: [{ id: "reader", visits }] })).rejects.toMatchObject(invalid(`journeys[0] (reader)${problem}`));
+    });
+
+    it("rejects duplicate stage and journey ids in one call and applies neither patch", async () => {
+      await expect(
+        write({
+          stages: [{ id: "schedule", title: "Morning" }, { id: "schedule", title: "Evening" }],
+          journeys: [{ id: "host", description: "Morning" }, { id: "host", description: "Evening" }],
+        }),
+      ).rejects.toMatchObject({
+        code: "validation_failed",
+        message: expect.stringMatching(/^nothing written — stages\[[01]\] \(schedule\).*; journeys\[[01]\] \(host\)/),
+      });
+      expect(await fx.store.readStages()).toEqual([sessionStage]);
+      expect(await fx.store.readJourney("host")).toEqual(circleJourney("host"));
+    });
+
+    const full = {
+      id: "full",
+      title: "Session full",
+      when: [{ subject: "system", property: "full", value: true }],
+      steps: [{ id: "notice", actor: "system", action: "Shows the waiting list" }],
+    };
+    const audio = { id: "audio", title: "Listen", when: { format: ["spoken"] } };
+    const listen = { id: "host", visits: [{ ...last, start: "self", variant: "audio" }] };
+    const badTitle = ".title: Invalid input: expected string, received number";
+
+    it.each([
+      {
+        rule: "skips a rejected case's old branches",
+        input: {
+          use_cases: [{ id: "view-session", branches: [full], title: 7 }],
+          stages: [{ id: "schedule", branch: "full" }],
+        },
+        problem: `use_cases[0] (view-session)${badTitle}`,
+      },
+      {
+        rule: "skips a rejected stage's old case",
+        input: {
+          use_cases: [{ ...circleCase("browse", "Browse books"), variants: [audio] }],
+          stages: [{ id: "schedule", use_case: "browse", title: 7 }],
+          journeys: [listen],
+        },
+        problem: `stages[0] (schedule)${badTitle}`,
+      },
+      {
+        rule: "checks untouched stages and cases",
+        input: { stages: [{ id: "shelf", title: 7 }], journeys: [listen] },
+        problem: `stages[0] (shelf)${badTitle}; journeys[0] (host).visits.read.variant: use case "view-session" has no variant "audio"`,
+      },
+    ])("$rule and writes nothing", async ({ input, problem }) => {
+      const stored = () => Promise.all([fx.store.readUseCases(), fx.store.readStages(), fx.store.readJourneys()]);
+      const before = await stored();
+      const result = await write(input).catch((error: unknown) => error);
+      expect(await stored()).toEqual(before);
+      expect(result, result instanceof Error ? result.message : undefined).toMatchObject(invalid(problem));
     });
 
     it("rejects a journey for an unknown persona", async () => {

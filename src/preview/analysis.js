@@ -19,6 +19,47 @@ const SLOW_MS = 300;
 const BARS = "#tool-bar, #agent-bar, .an-card";
 const BAR_GAP = 8;
 
+/** The tab's dialog and popovers stand outside its root. */
+const OWN_LAYERS = "#analysis-ack-dialog, [data-popover]";
+/** A click follows its release at once; a release without a click (a drag) waits no longer than this. */
+const CLICK_MS = 20;
+
+/**
+ * A press is never lost (CHR-1246): from pointerdown inside the tab until its click is handled, new data waits, so that
+ * what is pressed is not redrawn under the pointer. `waiting()` is a promise while a press is held, else null.
+ */
+function pressHold(doc, rootEl) {
+  let press = null;
+  let timer;
+  const end = () => {
+    clearTimeout(timer);
+    press?.resolve();
+    press = null;
+  };
+  const release = () => {
+    if (!press) return;
+    clearTimeout(timer);
+    timer = setTimeout(end, CLICK_MS);
+  };
+  const on = (type, handle) => doc.addEventListener(type, handle, true);
+  on("pointerdown", (event) => {
+    const inside = rootEl.contains(event.target) || event.target.closest?.(OWN_LAYERS);
+    if (!inside || event.button !== 0) return end();
+    clearTimeout(timer); // the release of an earlier click must not end this press
+    if (!press) {
+      let resolve;
+      const promise = new Promise((done) => (resolve = done));
+      press = { promise, resolve };
+    }
+  });
+  on("pointerup", release);
+  on("pointercancel", release);
+  // A pointer that was lost shows with the next move without a button, or with the next key.
+  on("pointermove", (event) => event.buttons === 0 && release());
+  on("keydown", end);
+  return { waiting: () => press?.promise ?? null, end };
+}
+
 /**
  * @param {{
  *   rootEl: HTMLElement,
@@ -42,12 +83,14 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   const drawn = new Map();
   let request = 0;
   let slowTimer = null;
+  const press = pressHold(rootEl.ownerDocument, rootEl);
 
   const views = Object.fromEntries(
     ANALYSIS_VIEWS.map((v) => [
       v.id,
       VIEW_FACTORIES[v.id]({
         ...extra,
+        held: press.waiting,
         project,
         api,
         onGo,
@@ -202,6 +245,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   }
 
   async function refresh() {
+    if (press.waiting()) await press.waiting();
     const root = project();
     if (!root) return;
     if (loadedFor !== root) {
@@ -231,6 +275,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       paint(view);
     }
     const answers = await Promise.all(parts.map((part) => api.fetchAnalysis(root, part, cache.get(part)?.etag)));
+    if (press.waiting()) await press.waiting(); // pressed while the answer was on its way
     if (mine !== request || project() !== root) return;
     clearTimeout(slowTimer);
     // An answer belongs to the view that asked: one that was left keeps it for when it is opened again.
@@ -268,6 +313,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     },
     hide() {
       shown = false;
+      press.end();
       clearTimeout(slowTimer);
       for (const view of Object.values(views)) view.hide();
     },

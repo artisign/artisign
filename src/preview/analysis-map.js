@@ -113,6 +113,7 @@ export function createJourneyMap({
   rootEl,
   project,
   projectName: displayName,
+  held: pressed = () => null,
   api,
   onGo,
   onRoute,
@@ -266,7 +267,13 @@ export function createJourneyMap({
   const stationLayer = h("div", { class: "jm-layer" });
   const world = h("div", { class: "jm-world" }, linesLayer, stationLayer, labelLayer);
   const rowLayer = h("div", { class: "jm-rows" });
-  const viewport = h("div", { class: "jm-viewport", "data-map-viewport": "" }, world, rowLayer);
+  // Focusable, so that the focus has a place when its station is gone.
+  const viewport = h(
+    "div",
+    { class: "jm-viewport", "data-map-viewport": "", tabindex: "-1", role: "region", "aria-label": "Map" },
+    world,
+    rowLayer,
+  );
 
   const strip = h("div", { class: "jm-strip", "data-map-strip": "", tabindex: "-1" });
   const notice = h("p", { class: "an-page-notice", role: "alert", hidden: true });
@@ -374,6 +381,7 @@ export function createJourneyMap({
       api.fetchAnalysis(root, "findings", etags.findings),
       personas?.(root).catch(() => null),
     ]);
+    if (pressed()) await pressed();
     if (mine !== request || project() !== root) return;
     if (transition) {
       held = { journeys, found, who };
@@ -436,6 +444,7 @@ export function createJourneyMap({
     const mine = ++graphRequest;
     graphError = null;
     const res = await api.fetchAnalysis(root, "graph", etags.graph);
+    if (pressed()) await pressed();
     if (mine !== graphRequest || project() !== root) return;
     if (res.ok && res.notModified) return;
     if (res.ok) {
@@ -454,7 +463,57 @@ export function createJourneyMap({
     return data.journeys.length ? null : "no-journeys";
   };
 
-  function render({ animate = false } = {}) {
+  /** The data the map is drawn from, for the places a focused station leaves behind. */
+  let drawnData = null;
+
+  /** The visits of the journeys through a station, the ones after it first, then those before it, as station ids. */
+  function nearby(source, id) {
+    const split = id.startsWith("journey:");
+    return (source?.journeys ?? []).flatMap((journey) => {
+      const ids = journey.visits.map((v) => (split ? visitRef(journey.id, v.id) : v.stage));
+      const at = ids.indexOf(id);
+      return at < 0 ? [] : [...ids.slice(at + 1), ...ids.slice(0, at).reverse()];
+    });
+  }
+
+  const firstControl = () =>
+    [...el.querySelectorAll("button, a[href], input, [tabindex]")].find(
+      (node) => !node.disabled && node.tabIndex >= 0 && !node.closest("[hidden]"),
+    );
+
+  /** Remembers what is focused; after a redraw that took it away, gives the focus to its successor, never to the body. */
+  function holdFocus() {
+    const before = document.activeElement;
+    if (!el.contains(before)) return () => {};
+    const station = before.closest(".jm-stage");
+    const id = station?.dataset.mapStage ?? station?.dataset.mapVisit;
+    const candidates = id ? nearby(drawnData, id) : [];
+    const persona = before.closest("[data-map-persona]");
+    const at = persona ? [...toggles.children].indexOf(persona) : -1;
+    const emptied = empty.contains(before);
+    return () => {
+      const active = document.activeElement;
+      if (el.contains(active) && !active.closest("[hidden]")) return;
+      if (before.isConnected && !before.closest("[hidden]")) return before.focus({ preventScroll: true });
+      let next;
+      if (id)
+        next =
+          (panelKind === "stage" && stationNode(cursor)) ||
+          candidates.map(stationNode).find(Boolean);
+      else if (persona) next = toggles.children[Math.min(at, toggles.children.length - 1)];
+      next ??= emptied || viewport.hidden ? firstControl() : viewport;
+      next?.focus({ preventScroll: true });
+    };
+  }
+
+  function render(options) {
+    const restore = holdFocus();
+    draw(options);
+    drawnData = data;
+    restore();
+  }
+
+  function draw({ animate = false } = {}) {
     notice.textContent = staleError ?? "";
     notice.hidden = !staleError;
     const kind = emptyKind();
@@ -471,6 +530,7 @@ export function createJourneyMap({
       return;
     }
     fill(empty);
+    delete empty.dataset.drawn;
     keepSelection();
     pruneHidden();
     const lost = findingsFailed && panelKind === "off" && offPanel.contains(document.activeElement);
@@ -514,6 +574,10 @@ export function createJourneyMap({
   }
 
   function drawEmpty(kind) {
+    // The same state is not built again: the focus stays on its button (as the views' empty state does).
+    const drawing = `${kind}|${kind === "error" ? loadError : projectName()}`;
+    if (empty.dataset.drawn === drawing) return;
+    empty.dataset.drawn = drawing;
     const card = (...children) =>
       h("div", { class: "an-empty", dataset: { analysisEmpty: kind } }, ...children);
     const ask = (text) => [
@@ -1611,7 +1675,8 @@ export function createJourneyMap({
       if (keptNote) stagePanel.querySelector(".jm-panel-body").append(keptNote);
       void loadGraph(true);
       void agentNote?.(stage.use_case).then(
-        (note) => {
+        async (note) => {
+          if (pressed()) await pressed();
           if (token !== panelToken) return;
           const old = stagePanel.querySelector('[data-section="agent"]');
           if (!note) return old?.remove();
@@ -1724,6 +1789,7 @@ export function createJourneyMap({
     const selection = selectionOf(id);
     if (!selection) return;
     apply(selection);
+    ensureVisible(cursor);
     stagePanel.querySelector("[data-panel-heading]").focus({ preventScroll: true });
   }
 
@@ -1768,6 +1834,9 @@ export function createJourneyMap({
     ) {
       selected = null;
       panelKind = null;
+      stagePanel.hidden = true;
+      fill(stagePanel);
+      route();
     }
   }
 
@@ -1856,10 +1925,19 @@ export function createJourneyMap({
     const panel = panelKind === "off" ? offPanel : stagePanel;
     const taken = panelKind !== null && panel.offsetWidth ? panel.offsetWidth + 16 : 0;
     const beside = taken > 0 && viewport.clientWidth - taken > left + STATION_BOX;
+    // The Agent bar counts while it is open and lies over the map.
+    const bar = document.querySelector('#agent-bar:not([data-collapsed="true"])');
+    let barTaken = 0;
+    if (bar) {
+      const over = bar.getBoundingClientRect();
+      const map = viewport.getBoundingClientRect();
+      const across = map.right - over.left;
+      if (over.width && across > 0 && map.width - across > left + STATION_BOX) barTaken = across;
+    }
     return {
       left,
       top: headerBottom(),
-      right: beside ? taken : 0,
+      right: Math.max(beside ? taken : 0, barTaken),
       bottom: strip.offsetTop ? viewport.clientHeight - strip.offsetTop + 10 : 0,
     };
   }
@@ -2089,8 +2167,9 @@ export function createJourneyMap({
     const tick = () => {
       if (transition !== running_) return;
       const elapsed = now() - running_.began;
-      if (elapsed >= TRANSITION_MS) return finish();
-      step(elapsed);
+      // The end of the change redraws the stations: not under a press.
+      if (elapsed >= TRANSITION_MS && !pressed()) return finish();
+      step(Math.min(elapsed, TRANSITION_MS));
       raf(tick);
     };
     raf(tick);

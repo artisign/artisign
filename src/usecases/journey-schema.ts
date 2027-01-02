@@ -6,7 +6,7 @@ import {
   VALIDATION_CAPTURE_MAX,
   VALIDATION_NOTE_MAX,
 } from "../analysis/constants.js";
-import { idSchema, isValidId, personaSchema } from "./schema.js";
+import { idSchema, isValidId, personaSchema, uniqueIds } from "./schema.js";
 
 export const stageSchema = z.strictObject({
   id: idSchema,
@@ -45,6 +45,11 @@ export const journeySchema = z.strictObject({
   id: personaSchema.shape.id,
   description: z.string().optional(),
   visits: z.array(visitSchema).min(1),
+});
+
+/** `usecases/stages.json`; each journey is its own file, a bare `journeySchema`. */
+export const stagesDocSchema = z.strictObject({
+  stages: z.array(stageSchema).default([]).superRefine((items, ctx) => uniqueIds(items, ctx, "stage")),
 });
 
 const attribution = { by: z.string(), at: z.iso.datetime() };

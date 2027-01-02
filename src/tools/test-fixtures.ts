@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { FsStore } from "../store/index.js";
 import { initProject } from "../init/init-project.js";
 import type { Edge, Finding, NotCheckable, ScreenInfo, Snapshot } from "../analysis/types.js";
-import { journeySchema, stageSchema, type Visit } from "../usecases/journey-schema.js";
+import { journeySchema, stageSchema, type Journey, type Stage, type Visit } from "../usecases/journey-schema.js";
 import { objectIdsOf } from "../usecases/query.js";
 import {
   constellationSchema,
@@ -15,12 +15,34 @@ import {
   useCaseSchema,
   type UseCase,
 } from "../usecases/schema.js";
+import type { SetUseCasesInput } from "./usecases.js";
 
 export type ProjectFixture = {
   dir: string;
   store: FsStore;
   cleanup: () => Promise<void>;
 };
+
+// Keep patches (including deliberately invalid entries) at the tool's input boundary.
+export type JourneyWrite = SetUseCasesInput & {
+  stages?: Record<string, unknown>[];
+  journeys?: Record<string, unknown>[];
+};
+
+export function circleCase(id = "view-session", title = "View a session") {
+  return {
+    id, title,
+    inputs: [{ object: "session", example: { title: "Poetry" } }],
+    outputs: [{ object: "session", example: { title: "Poetry" } }],
+    steps: [{ id: "show", actor: "system", action: "Shows the session" }],
+  };
+}
+
+export const sessionStage: Stage = { id: "schedule", title: "Session schedule", use_case: "view-session" };
+
+export function circleJourney(id: string): Journey {
+  return { id, visits: [{ id: "read", stage: "schedule", start: "self", end: true }] };
+}
 
 /** Scaffolds a fresh temp project (autoCommit disabled, so tests don't need git and run fast). */
 export async function setupProject(): Promise<ProjectFixture> {

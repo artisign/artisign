@@ -33,6 +33,7 @@ import {
   relationshipTypeSchema,
   useCaseSchema,
 } from "../usecases/schema.js";
+import { journeySchema, stageSchema } from "../usecases/journey-schema.js";
 
 // Repeated on every node-ref input; INSTRUCTIONS (NODE REFS) has the full rule, but some clients drop instructions.
 const NODE_REF = "<screen>.<node-id>, or component:<name>#<variant>.<node-id> / pattern:<name>.<node-id>";
@@ -216,7 +217,7 @@ export const TOOLS: ToolDefinition[] = [
 
   tool(
     "list_use_cases",
-    "Use case specs, filtered, sorted, paged (group is a path prefix, query is text; constellation, entity: world filters). Returns summaries, total and, on the first page, facet counts; include adds the pools. Empty without a usecases/ folder.",
+    "Use case specs, filtered, sorted, paged (group is a path prefix, query is text; constellation, entity: world filters). Returns summaries, total and, on the first page, facet counts; include adds the pools, or stages and journeys. Empty without a usecases/ folder.",
     {
       group: z.string().optional(),
       persona: z.string().optional(),
@@ -231,13 +232,13 @@ export const TOOLS: ToolDefinition[] = [
       sort: z.enum(SORT_KEYS).optional(),
       cursor: z.string().optional(),
       limit: z.number().int().positive().max(100).optional(),
-      include: z.array(z.enum(["personas", "dimensions", "data_objects"])).optional(),
+      include: z.array(z.enum(["personas", "dimensions", "data_objects", "journeys"])).optional(),
     },
     (store, input) => listUseCases(store, input as never),
   ),
   tool(
     "get_use_case",
-    "One-call bundle to implement a use case spec: it, its personas, dimensions, data objects and mapped screens with nodes (scope element|screen, stale when gone), plus warnings. variant resolves that variant (steps marked change changed|added, removed_steps); without it the base case plus its variants.",
+    "One-call bundle to implement a use case spec: it, its personas, dimensions, data objects, journeys and mapped screens with nodes (scope element|screen, stale when gone), plus warnings. variant resolves that variant (steps marked change changed|added, removed_steps); without it the base case plus its variants.",
     { id: z.string(), variant: z.string().optional() },
     (store, input) => getUseCase(store, input as never),
   ),
@@ -320,7 +321,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "set_use_cases",
-    "Bulk upsert by id of dimensions, personas, entities, relationship_types, constellations, data_objects, use_cases (the use case specs; shapes: get_guide). An existing entity merges at top level: given keys replace (arrays whole), null removes a key. Validated before anything is written; unknown references only warn.",
+    "Bulk upsert by id of dimensions, personas, entities, relationship_types, constellations, data_objects, use_cases, stages, journeys; shapes: get_guide. Entries merge at top level (given keys replace, arrays whole; null removes a key). Validated before writing; unknown references warn, but block in stages and journeys.",
     {
       dimensions: advertisedPool("dimension", dimensionSchema),
       personas: advertisedPool("persona", personaSchema),
@@ -329,6 +330,8 @@ export const TOOLS: ToolDefinition[] = [
       constellations: advertisedPool("constellation", constellationSchema),
       data_objects: advertisedPool("data object", dataObjectSchema),
       use_cases: advertisedPool("use case", useCaseSchema),
+      stages: advertisedPool("stage", stageSchema),
+      journeys: advertisedPool("journey (id = persona id)", journeySchema),
     },
     (store, input, ctx) => setUseCases(store, input as never, ctx),
   ),
@@ -444,8 +447,8 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "delete_entity",
-    "Delete a screen, component, pattern, mockup (variant: one mockup variant, mockup only) or use-case kind (persona, dimension, entity, relationship_type, constellation, data_object, use_case) by id. Screens take flow edges and meta along; comments stay. Referenced components and use-case pool entries are refused; pass force: true for the pool entries. Screens with variant screens are refused unless cascade: true (screen only). Screens warn mapping_stale for use-case steps.",
-    { kind: z.enum(["screen", "component", "pattern", "mockup", "persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type"]), name: z.string(), variant: z.string().optional(), cascade: z.boolean().optional(), force: z.boolean().optional() },
+    "Delete a screen, component, pattern, mockup (variant: one mockup variant only) or use-case entry by id. Screens take flow edges and meta along; comments stay. Refused while referenced: components, pool entries, stages, use cases on a stage; force: true overrides, not for components. Screens with variant screens need cascade: true. Screens warn mapping_stale for use-case steps.",
+    { kind: z.enum(["screen", "component", "pattern", "mockup", "persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type", "stage", "journey"]), name: z.string(), variant: z.string().optional(), cascade: z.boolean().optional(), force: z.boolean().optional() },
     // ctx threaded through the way init_project's is — deleteEntity uses
     // ctx.viewState.pruneScreen(name) to drop a deleted screen from the
     // Board's pinned set (CHR-624), a no-op when ctx/viewState is absent.

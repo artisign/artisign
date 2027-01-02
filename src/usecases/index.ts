@@ -1,4 +1,6 @@
 export * from "./schema.js";
+export * from "./journey-schema.js";
+export * from "./journey-write.js";
 export * from "./resolve.js";
 export * from "./validate.js";
 export * from "./generate.js";

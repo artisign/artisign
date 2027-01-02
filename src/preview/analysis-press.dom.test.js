@@ -377,3 +377,101 @@ describe("a press on the journey map is never lost (39)", () => {
     expect(panel()).not.toBeNull();
   });
 });
+
+const keyboard = (el, type, key = " ", rest = {}) =>
+  el.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true, cancelable: true, ...rest }));
+
+/** Space goes down on the focused control and an agent writes: a button acts only when Space goes up. */
+async function holdSpace(control, change) {
+  expect(control, "the control").not.toBeNull();
+  control.focus();
+  keyboard(control, "keydown");
+  write("r2", change);
+  await settle();
+  expect(shows(NEW), "the new data waits").toBe(false);
+  expect(control.isConnected, "what is pressed stays").toBe(true);
+}
+
+/** As a browser releases Space on a button: keyup, then the click. */
+async function releaseSpace(control) {
+  keyboard(control, "keyup");
+  control.click();
+  await settle();
+}
+
+describe("a press of Space is never lost either (41)", () => {
+  it.each([
+    [
+      "a station",
+      "#/analysis",
+      () => station("register"),
+      rename(OTHER),
+      () => expect(panel()).not.toBeNull(),
+    ],
+    [
+      "Acknowledge in Findings",
+      "#/analysis/findings",
+      () => $(`[data-finding="${flow.id}"] [data-action="acknowledge"]`),
+      { finding: NEW },
+      () => expect(dialog()).not.toBeNull(),
+    ],
+    [
+      "a cell in Coverage",
+      "#/analysis/coverage",
+      () => $('[data-row="persona:reader"] [data-action="open-cell"]'),
+      rename("persona:reader"),
+      () => expect(popover()).not.toBeNull(),
+    ],
+  ])(
+    "on %s: new data waits for the click, then is drawn",
+    async (_name, hash, control, change, done) => {
+      await openView(hash);
+      const pressed = control();
+      await holdSpace(pressed, change);
+      await releaseSpace(pressed);
+      done();
+      expect(shows(NEW), "drawn right after").toBe(true);
+    },
+  );
+
+  it("holds nothing in a text field", async () => {
+    await openView("#/analysis/graph?focus=use_case%3Ajoin");
+    const search = $("[data-graph-search]");
+    search.focus();
+    keyboard(search, "keydown");
+    write("r2", rename("use_case:borrow"));
+    await settle();
+    expect(shows(NEW)).toBe(true);
+  });
+
+  it.each([
+    ["the control loses the focus", (pressed) => pressed.blur()],
+    ["another key is pressed", (pressed) => keyboard(pressed, "keydown", "Tab")],
+    ["Space goes up without a click", (pressed) => keyboard(pressed, "keyup")],
+  ])("ends when %s", async (_name, end) => {
+    await openView("#/analysis");
+    const pressed = station("register");
+    await holdSpace(pressed, rename(OTHER));
+    end(pressed);
+    await settle();
+    expect(shows(NEW)).toBe(true);
+    expect(panel()).toBeNull();
+  });
+
+  it("is one press while the key repeats, and over with its release", async () => {
+    await openView("#/analysis");
+    const pressed = station("register");
+    await holdSpace(pressed, rename(OTHER));
+    for (let i = 0; i < 3; i++) {
+      keyboard(pressed, "keydown", " ", { repeat: true });
+      await settle();
+    }
+    expect(shows(NEW), "a repeat is not another key").toBe(false);
+    await releaseSpace(pressed);
+    expect(panel()).not.toBeNull();
+    expect(shows(NEW)).toBe(true);
+    write("r3", { titles: { [OTHER]: "Renamed once more" } });
+    await settle();
+    expect(shows("Renamed once more")).toBe(true);
+  });
+});

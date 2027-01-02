@@ -1912,6 +1912,288 @@ describe("the hook for a panel beside the map (30)", () => {
   });
 });
 
+const selectedStation = () => $("[data-map-viewport] .is-selected");
+/** Drags the map so that the centre of the station lies at this place on the screen. */
+function putAt(el, x, y = 400) {
+  const box = onScreen(el);
+  const zoom = Number(viewport().dataset.zoom);
+  drag(x - (box.left + box.right) / 2, y - (box.top + 40 * zoom));
+}
+const tick = async () => {
+  await flush();
+  settle();
+};
+
+describe("every way to open a stage keeps it visible (37)", () => {
+  beforeEach(() => stubLayout());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("on a station, a button, so Enter and Space too", async () => {
+    await open();
+    const el = stage("register");
+    expect(el.tagName).toBe("BUTTON");
+    putAt(el, 1000);
+    el.click();
+    await tick();
+    expect(panel()).not.toBeNull();
+    expectFree(stage("register"), { left: 0, right: 732 });
+  });
+
+  it("on a word of a connector", async () => {
+    const without = "journey.transition_without_flow";
+    await open({
+      data: circles({ findings: { "journey:organiser/ask": ["t1"] } }),
+      found: [finding("t1", without, "gap", ["journey:organiser/ask"], "no flow leads on")],
+    });
+    const label = () => $("button[data-map-label]");
+    label().click();
+    await tick();
+    const id = selectedStation().dataset.mapStage;
+    action("close-panel", panel()).click();
+    putAt(stage(id), 1000);
+    label().click();
+    await tick();
+    expectFree(stage(id), { left: 0, right: 732 });
+  });
+
+  it.each([
+    ["next", "install", 700],
+    ["previous", "register", 60],
+  ])("on %s in the panel", async (name, id, x) => {
+    await open();
+    await openStage(id);
+    putAt(stage(id), x);
+    action(name, panel()).click();
+    await tick();
+    expect(selectedStation().dataset.mapStage).not.toBe(id);
+    expectFree(selectedStation(), { left: 0, right: 732 });
+  });
+
+  it("on a choice of Next stages", async () => {
+    await open({ data: circles(), found: [] });
+    await openStage("ask-volunteers");
+    putAt(stage("ask-volunteers"), 700);
+    action("next", panel()).click();
+    $('[role="menu"] [role="menuitem"]', panel()).click();
+    await tick();
+    expect(selectedStation().dataset.mapStage).not.toBe("ask-volunteers");
+    expectFree(selectedStation(), { left: 0, right: 732 });
+  });
+
+  it("does not move the map for a station that lies free beside the panel already", async () => {
+    await open();
+    await openStage("register");
+    action("close-panel", panel()).click();
+    putAt(stage("register"), 400);
+    const before = view();
+    stage("register").click();
+    await tick();
+    expect(view()).toEqual(before);
+  });
+});
+
+describe("the free area and the Agent bar (38)", () => {
+  const BAR = { left: 940, top: 0, width: 260, height: 800 };
+  beforeEach(() => {
+    stubLayout();
+    LAYOUT.push(["#agent-bar", BAR]);
+  });
+  afterEach(() => {
+    LAYOUT.pop();
+    vi.restoreAllMocks();
+  });
+  /** The shell's card, outside the map and over its right side. */
+  function agentBar(collapsed = false) {
+    const bar = document.body.appendChild(document.createElement("aside"));
+    bar.id = "agent-bar";
+    bar.dataset.collapsed = String(collapsed);
+    return bar;
+  }
+  const fitNow = () => {
+    action("fit").click();
+    settle();
+    return view();
+  };
+  /** One long row: Fit is limited by the width. */
+  const splitLong = async () => {
+    const ids = Array.from({ length: 12 }, (_, i) => `n${i}`);
+    const stages = ids.map((id) => ({ id, use_case: `case-${id}` }));
+    await open({ data: journeysResponse({ stages, journeys: [line("p1", ids)] }), found: [] });
+    toSplit();
+  };
+
+  it("fits every station beside the open Agent bar", async () => {
+    await splitLong();
+    agentBar();
+    fitNow();
+    for (const el of $$("[data-map-visit]")) expectFree(el, { right: 940 });
+  });
+
+  it("does not count a folded Agent bar", async () => {
+    await splitLong();
+    const alone = fitNow();
+    const bar = agentBar(true);
+    expect(fitNow()).toEqual(alone);
+    bar.dataset.collapsed = "false";
+    expect(fitNow()).not.toEqual(alone);
+  });
+
+  it("counts only the larger of the Agent bar and the panel", async () => {
+    await open({ data: large() });
+    await openStage("s0");
+    const panelOnly = fitNow();
+    agentBar();
+    expect(fitNow()).toEqual(panelOnly);
+    for (const el of $$("[data-map-stage]")) expectFree(el, { left: 0, right: 732 });
+  });
+
+  it("keeps the position when the bar is opened or folded", async () => {
+    await splitLong();
+    const bar = agentBar(true);
+    drag(-40, 10);
+    const before = view();
+    for (const collapsed of ["false", "true"]) {
+      bar.dataset.collapsed = collapsed;
+      await tick();
+      expect(view()).toEqual(before);
+    }
+  });
+
+  it("brings the station that an arrow key reaches out from under the Agent bar", async () => {
+    await open();
+    agentBar();
+    const from = $('[data-map-stage][tabindex="0"]');
+    putAt(from, 870);
+    from.focus();
+    key(from, "ArrowRight");
+    settle();
+    expect(document.activeElement).not.toBe(from);
+    expectFree(document.activeElement, { left: 0, right: 940 });
+  });
+});
+
+describe("the focus never falls to the body (40)", () => {
+  const plan = (journeys, ids = ["a", "b", "c", "d"]) =>
+    journeysResponse({
+      stages: ids.map((id) => ({ id, title: `Stage ${id}`, use_case: `case-${id}` })),
+      journeys: journeys.map(([id, stages]) => line(id, stages)),
+    });
+  let revision = 1;
+  async function write(map, data) {
+    revision++;
+    journeys = data;
+    api.fetchJourneys.mockImplementation(ok(data, `j${revision}`));
+    await map.refresh();
+    await tick();
+  }
+  function expectMapRegion() {
+    const active = document.activeElement;
+    expect(active).not.toBe(document.body);
+    expect(root.contains(active)).toBe(true);
+    expect(active.querySelector("[data-map-stage], [data-map-visit]")).not.toBeNull();
+  }
+
+  describe.each([
+    ["merged", (id) => stage(id), () => {}],
+    ["split", (id) => visit(`journey:p1/${id}`), () => toSplit()],
+  ])("%s view, the focused station is gone", (_mode, node, enter) => {
+    const start = async (focused) => {
+      const map = await open({
+        data: plan([
+          ["p1", ["a", "b", "c"]],
+          ["p2", ["d"]],
+        ]),
+        found: [],
+      });
+      enter();
+      node(focused).focus();
+      return map;
+    };
+
+    it.each([
+      ["b", ["a", "c"], "c"],
+      ["c", ["a", "b"], "b"],
+    ])("%s goes: the next visit of the journey, else the previous", async (gone, left, next) => {
+      const map = await start(gone);
+      await write(
+        map,
+        plan([
+          ["p1", left],
+          ["p2", ["d"]],
+        ]),
+      );
+      expect(document.activeElement).toBe(node(next));
+    });
+
+    it("its whole journey goes: the map region", async () => {
+      const map = await start("b");
+      await write(map, plan([["p2", ["d"]]]));
+      expectMapRegion();
+    });
+  });
+
+  it("takes the selected station when the focused one is gone", async () => {
+    const map = await open({ data: plan([["p1", ["a", "b", "c"]]]), found: [] });
+    await openStage("a");
+    stage("b").focus();
+    await write(map, plan([["p1", ["a", "c"]]]));
+    expect(document.activeElement).toBe(stage("a"));
+  });
+
+  it("closes the panel of a stage that is gone, drops it from the route and focuses the map", async () => {
+    const map = await open({ data: plan([["p1", ["a", "b", "c"]]]), found: [] });
+    await openStage("b");
+    expect(lastRoute().searchParams.get("stage")).toBe("b");
+    $("[data-panel-heading]", panel()).focus();
+    await write(map, plan([["p1", ["a", "c"]]]));
+    expect(panel()).toBeNull();
+    expect(lastRoute().searchParams.has("stage")).toBe(false);
+    expect(lastRoute().searchParams.has("visit")).toBe(false);
+    expectMapRegion();
+  });
+
+  const three = [
+    ["p1", ["a"]],
+    ["p2", ["b"]],
+    ["p3", ["c"]],
+  ];
+  it.each([
+    [1, 2],
+    [2, 1],
+  ])("moves from persona toggle %i of a removed journey to toggle %i", async (gone, next) => {
+    const map = await open({ data: plan(three), found: [] });
+    const personas = $$("[data-map-persona]").map((el) => el.dataset.mapPersona);
+    expect(personas).toHaveLength(3);
+    toggle(personas[gone]).focus();
+    await write(map, plan(three.filter(([id]) => id !== personas[gone])));
+    expect(document.activeElement).toBe(toggle(personas[next]));
+  });
+
+  it.each([
+    ["no-journeys", { "use_case:register": "Register" }],
+    ["no-use-cases", {}],
+  ])(
+    "keeps Copy of the empty state %s, then takes the first control of the map",
+    async (kind, titles) => {
+      const empty = () => journeysResponse({ stages: [], journeys: [], titles });
+      const map = await open({ data: empty(), found: [] });
+      const state = () => $(`[data-analysis-empty="${kind}"]`);
+      const block = state();
+      const copy = action("copy-prompt", block);
+      copy.focus();
+      await write(map, empty());
+      expect.soft(state()).toBe(block);
+      expect.soft(document.activeElement).toBe(copy);
+      await write(map, plan([["p1", ["a", "b"]]]));
+      expect(state()).toBeNull();
+      const controls = $$("button, a[href], input, [tabindex]", root).filter(
+        (el) => !el.disabled && el.tabIndex >= 0 && !el.closest("[hidden]"),
+      );
+      expect(document.activeElement).toBe(controls[0]);
+    },
+  );
+});
+
 describe("live updates of the off-journey panel and the strip (33)", () => {
   const cases = (ids) =>
     ids.map((id) =>

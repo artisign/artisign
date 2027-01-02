@@ -33,15 +33,16 @@ export const STALE_ACKNOWLEDGEMENTS_LIMIT = 20;
 export const METRICS_LIMIT = 20;
 export const INVALID_FILE_WARNINGS_LIMIT = 10;
 
-export const CONTEXT_RELATED_LIMIT = 10;
-export const CONTEXT_SCREENS_LIMIT = 20;
-export const CONTEXT_DATA_OBJECTS_LIMIT = 20;
-export const CONTEXT_CASES_PER_OPERATION_LIMIT = 5;
-export const CONTEXT_FINDINGS_LIMIT = 10;
-export const CONTEXT_USE_CASES_LIMIT = 20;
-export const CONTEXT_FLOWS_LIMIT = 20;
-export const CONTEXT_MISSING_EDGES_LIMIT = 10;
-export const CONTEXT_VARIANTS_LIMIT = 20;
+export const CONTEXT_RELATED_LIMIT = 5;
+export const CONTEXT_SCREENS_LIMIT = 10;
+export const CONTEXT_DATA_OBJECTS_LIMIT = 10;
+export const CONTEXT_USE_CASES_LIMIT = 10;
+export const CONTEXT_FLOWS_LIMIT = 10;
+export const CONTEXT_VARIANTS_LIMIT = 10;
+export const CONTEXT_MISSING_EDGES_LIMIT = 5;
+export const CONTEXT_FINDINGS_LIMIT = 5;
+/** Every array inside an entry of a context list. */
+export const CONTEXT_ENTRY_LIMIT = 3;
 
 export const IMPACT_AFFECTED_LIMIT = 50;
 export const IMPACT_DEPENDENCIES_LIMIT = 20;

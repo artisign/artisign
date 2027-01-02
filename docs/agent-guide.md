@@ -935,6 +935,17 @@ Narrow with `scope` (`use_case:<id>`, `screen:<name>`, covering its variants,
 `checks` (id prefixes such as `lifecycle`). Pages hold 25 findings (`limit`, at
 most 100; follow `next_cursor`); the summaries come with the first page.
 `include: ["metrics"]` adds step counts per use case and the screen families.
+
+`mode: "context"` answers what surrounds one thing, before you change it. With
+`scope: "use_case:<id>"`: the cases that share screens or data objects, the ones
+upstream (they provide what it needs) and downstream (they use what it writes),
+its screens and nodes, who creates, reads, updates and deletes its data objects,
+and its open findings. With `scope: "screen:<name>"`, answered for the screen
+and its variants: the cases and steps on it, incoming and outgoing flows with
+their trigger nodes, transitions without a flow, which case needs which variant,
+and the open findings. Lists are capped; a cut list carries its full length as
+`<name in singular>_count`.
+
 `mode: "impact"` asks before a change what it touches and breaks, and writes
 nothing. Give exactly one of `proposal` (the input of `set_use_cases`, without
 `acknowledgements` and `validations`; refused the same way a write would be) or
@@ -943,7 +954,7 @@ nothing. Give exactly one of `proposal` (the input of `set_use_cases`, without
 cases, screens, data objects and journeys, the findings the change would
 introduce and resolve, and the direct `upstream` and `downstream` use cases.
 
-The modes `context` and `validation_plan` are not available yet.
+The mode `validation_plan` is not available yet.
 
 ## Anti-pattern checklist
 

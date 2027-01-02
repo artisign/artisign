@@ -352,9 +352,19 @@ export function dependencyIndex(
   }
   const required = model.requirements.filter((r) => r.object !== undefined);
   const names = normalizedNames([...produced, ...required].map((entry) => entry.property));
-  const key = (object: string, property: string): string => stateRef(object, names.get(property)!.join(" "));
-  for (const { object, property, id } of produced) provide(id, key(object, property));
-  for (const { object, property, caseId } of required) need(caseId, key(object!, property));
+  const key = (object: string, property: string): string => JSON.stringify([object, names.get(property)]);
+  // A state is listed under the smallest authored spelling among those that require it.
+  const needed = new Map<string, string>();
+  for (const { object, property } of required) {
+    const ref = stateRef(object!, property);
+    const known = needed.get(key(object!, property));
+    if (known === undefined || ref < known) needed.set(key(object!, property), ref);
+  }
+  for (const { object, property, caseId } of required) need(caseId, needed.get(key(object!, property))!);
+  for (const { object, property, id } of produced) {
+    const ref = needed.get(key(object, property));
+    if (ref !== undefined) provide(id, ref);
+  }
 
   const linked = (id: string, own: Index, other: Index): Index => {
     const result: Index = new Map();

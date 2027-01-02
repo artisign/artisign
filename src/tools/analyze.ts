@@ -4,6 +4,16 @@ import {
   ANALYZE_MAX_LIMIT,
   buildModel,
   CHECK_IDS,
+  CONTEXT_DATA_OBJECTS_LIMIT,
+  CONTEXT_ENTRY_LIMIT,
+  CONTEXT_FINDINGS_LIMIT,
+  CONTEXT_FLOWS_LIMIT,
+  CONTEXT_MISSING_EDGES_LIMIT,
+  CONTEXT_RELATED_LIMIT,
+  CONTEXT_SCREENS_LIMIT,
+  CONTEXT_USE_CASES_LIMIT,
+  CONTEXT_VARIANTS_LIMIT,
+  contextOf,
   FAMILY_CASES_LIMIT,
   FINDINGS_DEFAULT_LIMIT,
   INVALID_FILE_WARNINGS_LIMIT,
@@ -256,11 +266,52 @@ async function impact(store: Store, { proposal, rename }: AnalyzeInput): Promise
   });
 }
 
+/** Cuts the list `name` and every array inside its entries (C13). */
+function cutList(name: string, entries: unknown, limit: number): Record<string, unknown> {
+  const rows = (entries as object[]).map((row) =>
+    Object.fromEntries(
+      Object.entries(row).flatMap(([key, value]) =>
+        Array.isArray(value) ? Object.entries(capped(key, key.replace(/s$/, ""), value, CONTEXT_ENTRY_LIMIT)) : [[key, value]],
+      ),
+    ),
+  );
+  return capped(name, name.replace(/s$/, ""), rows, limit);
+}
+
+/** Every list of `source` named in `limits`, cut; the other entries as they are. */
+function cutLists(source: Record<string, unknown>, limits: Record<string, number>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(source).flatMap(([name, value]) => (name in limits ? Object.entries(cutList(name, value, limits[name]!)) : [[name, value]])),
+  );
+}
+
+async function context(store: Store, { scope }: AnalyzeInput): Promise<Record<string, unknown>> {
+  if (scope === undefined) throw invalid(`mode "context" needs a scope`);
+  if (!/^(use_case|screen):[^#/]+$/.test(scope)) throw invalid(`scope "${scope}" does not fit mode "context": use use_case: or screen:`);
+  const { snapshot, result } = await analyzeStore(store);
+  const open = result.findings.filter(scopeFilter(scope, snapshot));
+  const { findings, related, flows, ...rest } = contextOf(snapshot, { ...result, findings: open }, scope);
+  const lists = ["shares_screens", "shares_objects", "upstream", "downstream"];
+  return {
+    ...cutLists(rest, {
+      screens: CONTEXT_SCREENS_LIMIT,
+      data_objects: CONTEXT_DATA_OBJECTS_LIMIT,
+      use_cases: CONTEXT_USE_CASES_LIMIT,
+      variants: CONTEXT_VARIANTS_LIMIT,
+      missing_edges: CONTEXT_MISSING_EDGES_LIMIT,
+    }),
+    ...(related ? { related: cutLists(related as Record<string, unknown>, Object.fromEntries(lists.map((name) => [name, CONTEXT_RELATED_LIMIT]))) } : {}),
+    ...(flows ? { flows: cutLists(flows as Record<string, unknown>, { in: CONTEXT_FLOWS_LIMIT, out: CONTEXT_FLOWS_LIMIT }) } : {}),
+    ...capped("findings", "finding", (findings as Finding[]).map(presentFinding), CONTEXT_FINDINGS_LIMIT),
+  };
+}
+
 export async function analyze(store: Store, input: AnalyzeInput): Promise<Record<string, unknown>> {
   const mode = input.mode ?? "findings";
   const unfit = FIELDS.find((field) => input[field] !== undefined && !MODE_FIELDS[mode].includes(field));
   if (unfit) throw invalid(`${unfit} does not apply to mode "${mode}"`);
   if (mode === "impact") return impact(store, input);
+  if (mode === "context") return context(store, input);
   if (mode !== "findings") throw invalid(`mode "${mode}" is not available yet`);
   return findings(store, input);
 }

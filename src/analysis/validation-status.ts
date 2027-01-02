@@ -7,7 +7,7 @@ export type ValidationState = "open" | "pass" | "fail" | "blocked" | "stale" | "
 export type StepState = {
   status: Exclude<ValidationState, "partial">;
   stale?: StalePart[];
-  last?: Pick<ValidationResult, "result" | "at" | "by" | "note" | "capture">;
+  last?: Pick<ValidationResult, "result" | "at" | "by" | "note" | "capture" | "app_version">;
 };
 export type ValidationSummary = {
   status: ValidationState;
@@ -27,13 +27,14 @@ export function staleParts(recorded: string, current: string): StalePart[] {
 export function stepState({ spec }: StepSpec, result: ValidationResult | undefined): StepState {
   if (!result) return { status: "open" };
   const stale = staleParts(result.spec, spec);
-  const { result: outcome, at, by, note, capture } = result;
+  const { result: outcome, at, by, note, capture, app_version } = result;
   const last = {
     result: outcome,
     at,
     by,
     ...(note === undefined ? {} : { note }),
     ...(capture === undefined ? {} : { capture }),
+    ...(app_version === undefined ? {} : { app_version }),
   };
   return stale.length ? { status: "stale", stale, last } : { status: outcome, last };
 }

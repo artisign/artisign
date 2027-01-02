@@ -61,3 +61,30 @@ describe("Analysis routes", () => {
     expect(analysisFromRoute(hash)).toEqual({ view: "findings", filters });
   });
 });
+
+describe("the use case and finding filters in the URL", () => {
+  const id = "flow.missing_edge|screen:catalog|screen:book-detail";
+
+  it.each([
+    [{ useCase: "borrow" }, "use_case=borrow"],
+    [{ finding: id }, `finding=${encodeURIComponent(id)}`],
+    [{ finding: "journey.stage_without_use_case|stage:answer-late/a+b & 50% #1" }, `finding=${encodeURIComponent("journey.stage_without_use_case|stage:answer-late/a+b & 50% #1")}`],
+  ])("writes and reads %j", (set, query) => {
+    const hash = analysisRouteFor("findings", { ...empty, ...set });
+    expect(hash).toBe(`${findings}?${query}`);
+    expect(analysisFromRoute(hash)).toEqual({ view: "findings", filters: { ...empty, ...set } });
+  });
+
+  it("round-trips a use case together with other filters", () => {
+    const filters = { ...empty, useCase: "borrow", severity: ["gap"], onJourney: true };
+    const hash = analysisRouteFor("findings", filters);
+    expect(Object.fromEntries(new URLSearchParams(hash.split("?")[1]))).toEqual({ use_case: "borrow", severity: "gap", on_journey: "1" });
+    expect(analysisFromRoute(hash)).toEqual({ view: "findings", filters });
+  });
+
+  it("adds neither a key nor a filter when they are not set", () => {
+    expect(analysisRouteFor("findings", { ...empty, severity: ["gap"] })).toBe(`${findings}?severity=gap`);
+    expect(analysisFromRoute(findings).filters).toStrictEqual({ ...empty });
+    expect(analysisFromRoute(`${findings}?severity=gap`).filters).toStrictEqual({ ...empty, severity: ["gap"] });
+  });
+});

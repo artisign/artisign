@@ -658,3 +658,159 @@ describe("acknowledged and outdated findings", () => {
     expect(api.acknowledgeFinding).not.toHaveBeenCalled();
   });
 });
+
+describe("the use case and finding filters", () => {
+  const chip = (name) => filter(name)?.closest(".uc-filter-chip");
+  const noMatch = () => $('[data-analysis-empty="no-match"]');
+
+  /** As the other views and the shell's links do it: only the one filter is passed. */
+  async function set(filters) {
+    view.setView("findings", filters);
+    view.show();
+    await tick();
+  }
+
+  it("leaves filters, chips, rows and URL as they are without them", async () => {
+    await show();
+    expect(view.filters()).toStrictEqual({ ...empty });
+    expect(filter("use-case")).toBeNull();
+    expect(filter("finding")).toBeNull();
+    expect([...new Set($$("[data-filter]").map((el) => el.dataset.filter))].sort()).toEqual(Object.keys(empty).sort());
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(action("clear-filters")).toBeNull();
+    filter("onJourney").click();
+    await tick();
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings?on_journey=1", { replace: true });
+  });
+
+  it.each([
+    ["borrow", "Take a book home", [mapping, note]],
+    ["join", "Enter a reading circle", [flow]],
+    ["reserve", "Hold a copy", [flow]],
+  ])("shows the findings of %s, named on a chip", async (useCase, title, matches) => {
+    await show();
+    await set({ useCase });
+    expect(rows()).toEqual(matches.map((f) => f.id));
+    expect(rows()).toHaveLength(openByUseCase(open)[useCase]);
+    expect(text(chip("use-case"))).toContain(`Use case: ${title}`);
+    expect(filter("finding")).toBeNull();
+    expect(text(root)).toContain(`${matches.length} of ${open.length}`);
+    expect(action("clear-filters")).not.toBeNull();
+  });
+
+  it.each([
+    ["a use case", { useCase: "borrow" }],
+    ["a finding", { finding: flow.id }],
+  ])("drops every other filter when %s is set from outside", async (_, filters) => {
+    await show(findingsData(), { q: "catalog", severity: ["gap"], check: [flow.check], group: "Circles", persona: "guest", onJourney: true, acknowledged: true });
+    await set(filters);
+    expect(view.filters()).toEqual({ ...empty, ...filters });
+    expect(filter("q").value).toBe("");
+  });
+
+  it("drops the finding when a use case is set, and the use case when a finding is set", async () => {
+    await show();
+    await set({ finding: flow.id });
+    await set({ useCase: "borrow" });
+    expect(view.filters()).toEqual({ ...empty, useCase: "borrow" });
+    expect(filter("finding")).toBeNull();
+    await set({ finding: flow.id });
+    expect(view.filters()).toEqual({ ...empty, finding: flow.id });
+    expect(filter("use-case")).toBeNull();
+  });
+
+  it("combines the use case with other filters and writes them to the URL", async () => {
+    await show();
+    await set({ useCase: "borrow" });
+    filter("severity").click();
+    $('.chrome-menu [data-value="gap"]').click();
+    await tick();
+    expect(rows()).toEqual([note.id]);
+    expect(view.filters()).toEqual({ ...empty, useCase: "borrow", severity: ["gap"] });
+    expect(filter("use-case")).not.toBeNull();
+    const [hash, options] = onRoute.mock.lastCall;
+    expect(options).toEqual({ replace: true });
+    expect(Object.fromEntries(new URLSearchParams(hash.split("?")[1]))).toEqual({ use_case: "borrow", severity: "gap" });
+  });
+
+  const pick = (name, value) => () => {
+    filter(name).click();
+    $(`.chrome-menu [data-value="${value}"]`).click();
+  };
+
+  it.each([
+    ["search", async () => { input(filter("q"), "note"); await tick(150); }, { q: "note" }, [note]],
+    ["severity", pick("severity", "gap"), { severity: ["gap"] }, [flow, stage, note]],
+    ["group", pick("group", "Lending"), { group: "Lending" }, [mapping, flow, note]],
+    ["persona", pick("persona", "volunteer"), { persona: "volunteer" }, [stage]],
+    ["journey", () => filter("onJourney").click(), { onJourney: true }, [flow, stage]],
+    ["check", () => $(`[title="${flow.check}"]`).click(), { check: [flow.check] }, [flow]],
+    ["acknowledged", () => filter("acknowledged").click(), { acknowledged: true }, open],
+  ])("drops the finding when the %s filter changes", async (_, change, filters, matches) => {
+    await show();
+    await set({ finding: flow.id });
+    await change();
+    await tick();
+    expect(view.filters()).toEqual({ ...empty, ...filters });
+    expect(filter("finding")).toBeNull();
+    expect(rows()).toEqual(matches.map((f) => f.id));
+    expect(onRoute.mock.lastCall[0]).not.toContain("finding=");
+  });
+
+  it.each([
+    ["before the data is there", false],
+    ["on the loaded list", true],
+  ])("shows only the named finding, scrolled into view and focused, set %s", async (_, loaded) => {
+    const scrolled = [];
+    Element.prototype.scrollIntoView = function () { scrolled.push(this.dataset.finding); };
+    if (loaded) await show();
+    else data = findingsData();
+    await set({ finding: note.id });
+    expect(rows()).toEqual([note.id]);
+    expect(text(chip("finding"))).toContain("One finding");
+    expect(document.activeElement).toBe(row(note));
+    expect(scrolled).toContain(note.id);
+  });
+
+  it.each([
+    ["use-case", { useCase: "borrow" }],
+    ["finding", { finding: flow.id }],
+  ])("removes the %s filter with its chip", async (name, filters) => {
+    await show();
+    await set(filters);
+    $(".uc-filter-clear", chip(name)).click();
+    await tick();
+    expect(view.filters()).toEqual(empty);
+    expect(filter(name)).toBeNull();
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings", { replace: true });
+  });
+
+  it.each([
+    ["use-case", { useCase: "borrow" }],
+    ["finding", { finding: flow.id }],
+  ])("removes the %s filter with Clear filters", async (name, filters) => {
+    await show();
+    await set(filters);
+    action("clear-filters").click();
+    await tick();
+    expect(view.filters()).toEqual(empty);
+    expect(filter(name)).toBeNull();
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings", { replace: true });
+  });
+
+  it.each([
+    ["a use case", { useCase: "withdrawn" }],
+    ["a finding", { finding: "screen.unused|screen:withdrawn" }],
+  ])("shows no match for %s that no longer exists, and recovers", async (_, filters) => {
+    await show();
+    await set(filters);
+    expect(rows()).toEqual([]);
+    expect(noMatch()).not.toBeNull();
+    action("clear-filters", noMatch()).click();
+    await tick();
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(view.filters()).toEqual(empty);
+  });
+});

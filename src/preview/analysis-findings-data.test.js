@@ -275,3 +275,32 @@ describe("places", () => {
     expect(placeTarget("unknown:library")).toBeNull();
   });
 });
+
+describe("filterFindings by use case and by finding", () => {
+  const decided = { ...note, id: `${note.id}|decided`, acknowledged: accepted.acknowledged };
+  const data = findingsData([...open, decided]);
+
+  it.each([
+    ["borrow", [mapping, note]], // a step in refs; the case itself in related
+    ["join", [flow]], // a variant's step
+    ["reserve", [flow]],
+    ["bor", []],
+    ["withdrawn", []],
+  ])("keeps the open findings that count for %s, as many as its chip says", (useCase, matches) => {
+    expect(filterFindings(data, filters({ useCase }))).toEqual(matches);
+    expect(matches.length).toBe(data.open_by_use_case[useCase] ?? 0);
+  });
+
+  it("combines a use case with the other filters", () => {
+    expect(filterFindings(data, filters({ useCase: "borrow", severity: ["gap"] }))).toEqual([note]);
+    expect(filterFindings(data, filters({ useCase: "join", check: [note.check] }))).toEqual([]);
+  });
+
+  it.each(open.map((finding) => [finding.id, finding]))("keeps exactly %s", (finding, match) => {
+    expect(filterFindings(data, filters({ finding }))).toEqual([match]);
+  });
+
+  it.each(["flow.missing_edge|screen:catalog", "screen.unused|screen:withdrawn"])("keeps nothing for %s", (finding) => {
+    expect(filterFindings(data, filters({ finding }))).toEqual([]);
+  });
+});

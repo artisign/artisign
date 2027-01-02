@@ -2,7 +2,9 @@
 // CHR-1226 — the actual preview shell, routes and SSE connection against a fake daemon.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import html from "./index.html?raw";
-import { findingsData, flow, note, project, stage } from "./analysis.test-helper.js";
+import { findingsData, flow, mapping, note, project, stage } from "./analysis.test-helper.js";
+import { installDialogStubs } from "./dialog-stub.test-helper.js";
+import { baseBundle } from "./usecases.test-helper.js";
 
 const body = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
 const $ = (selector) => document.querySelector(selector);
@@ -11,7 +13,7 @@ const rows = () => [...document.querySelectorAll("#analysis-view [data-finding]"
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const route = "#/analysis/findings";
 const otherProject = "/town-library";
-let projects, sources, requests, changes, listeners;
+let projects, sources, requests, changes, listeners, cases;
 
 function stubDaemon() {
   vi.stubGlobal("EventSource", class {
@@ -39,9 +41,12 @@ function stubDaemon() {
     if (pathname === "/api/flows") return json({ flows: [] });
     if (pathname === "/api/comments") return json({ comments: [] });
     if (pathname === "/api/tools/list_use_cases") return json({
-      total: 0, use_cases: [], personas: [], dimensions: [], data_objects: [],
-      counts: { use_cases: 0, personas: 0, dimensions: 0, data_objects: 0 },
+      total: cases.length, use_cases: cases, personas: [], dimensions: [], data_objects: [],
+      counts: { use_cases: cases.length, personas: 0, dimensions: 0, data_objects: 0 },
     });
+    if (pathname === "/api/tools/get_use_case") {
+      return json({ ...baseBundle, use_case: { ...baseBundle.use_case, id: "borrow", title: "Take a book home" } });
+    }
     if (pathname === "/api/world") return json({ entities: [], relationship_types: [], constellations: [] });
     return json({});
   });
@@ -92,6 +97,8 @@ beforeEach(() => {
   changes = findingsData([flow, stage]);
   requests = [];
   sources = [];
+  cases = [];
+  installDialogStubs();
   listeners = vi.spyOn(window, "addEventListener");
   stubDaemon();
 });
@@ -235,5 +242,72 @@ describe("live analysis", () => {
     await select("analysis");
     expect(requests).toHaveLength(1);
     expect(rows()).toEqual([note.id]);
+  });
+});
+
+describe("leaving Analysis for a finding's place", () => {
+  const filtered = route + "?q=shelf";
+
+  it("opens the step in Use Cases with one click and comes back to the filtered findings", async () => {
+    cases = [{ id: "borrow", title: "Take a book home", status: "draft", steps: 3 }];
+    changes = findingsData([mapping, note]);
+    await boot(filtered);
+    expect(rows()).toEqual([mapping.id]);
+    $('[data-place="use_case:borrow/pick"]').click();
+    await tick(50);
+    expect($("#usecases-view").hidden).toBe(false);
+    expect($("#analysis-view").hidden).toBe(true);
+    expect(location.hash.startsWith("#/usecases")).toBe(true);
+    expect($('#usecases-view [data-step="pick"]').getAttribute("aria-current")).toBe("step");
+    await traverse("back");
+    await tick(50);
+    expect($("#analysis-view").hidden).toBe(false);
+    expect($("#usecases-view").hidden).toBe(true);
+    expect(location.hash).toBe(filtered);
+    expect($('[data-filter="q"]').value).toBe("shelf");
+    expect(rows()).toEqual([mapping.id]);
+  });
+
+  it("opens Use Cases from the empty state, and Back returns", async () => {
+    changes = findingsData([], {
+      skipped: ["plan", "screens", "flows", "journeys"].map((level) => ({ level, reason: "no_use_cases" })),
+    });
+    await boot(route);
+    const button = [...document.querySelectorAll("#analysis-view button")].find((el) => el.textContent === "Open Use Cases");
+    button.click();
+    await tick(50);
+    expect($("#usecases-view").hidden).toBe(false);
+    expect(location.hash).toBe("#/usecases");
+    await traverse("back");
+    await tick(50);
+    expect($("#analysis-view").hidden).toBe(false);
+    expect(location.hash).toBe(route);
+  });
+});
+
+describe("after the live connection was lost", () => {
+  async function reconnect() {
+    sources.at(-1).onopen();
+    await tick();
+    sources.at(-1).onerror();
+    changes = findingsData([note], { revision: "r2" });
+    sources.at(-1).onopen();
+    await tick(300);
+  }
+
+  it("reads the findings again", async () => {
+    await boot(route);
+    requests.length = 0;
+    await reconnect();
+    expect(requests).toEqual([{ root: project, part: "findings", tag: '"r1"' }]);
+    expect(rows()).toEqual([note.id]);
+  });
+
+  it("reads nothing while another tab is open", async () => {
+    await boot(route);
+    await select("screens");
+    requests.length = 0;
+    await reconnect();
+    expect(requests).toEqual([]);
   });
 });

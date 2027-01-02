@@ -1,4 +1,4 @@
-import { caseEntries, familyGraph, viewerTransitions } from "../model.js";
+import { caseEntries, familyGraph, screenRoots, viewerTransitions } from "../model.js";
 import { useCaseRef } from "../refs.js";
 import type { Check, CheckResult, Model } from "../types.js";
 
@@ -11,8 +11,15 @@ function checkEdges(model: Model): CheckResult {
   const states = new Set(
     model.snapshot.screens.filter((s) => s.variant_kind === "state").map((s) => s.name),
   );
+  const roots = screenRoots(model.snapshot.screens, (s) =>
+    states.has(s.name) ? s.variant_of : undefined,
+  );
   const pair = (from: string, to: string): string => JSON.stringify([from, to]);
-  const direct = new Set(model.edges.map((e) => pair(e.from_screen, e.to_screen)));
+  const edgePair = (from: string, to: string): string =>
+    model.familyOf.get(from) === model.familyOf.get(to)
+      ? pair(from, to)
+      : pair(roots.get(from) ?? from, roots.get(to) ?? to);
+  const direct = new Set(model.edges.map((e) => edgePair(e.from_screen, e.to_screen)));
   const missing = new Map<
     string,
     { from: string; to: string; cases: Set<string>; steps: Set<string> }
@@ -22,8 +29,9 @@ function checkEdges(model: Model): CheckResult {
     if (variant === undefined) basePairs.clear();
     for (const path of [main, ...branches]) {
       for (const { from, to, step } of viewerTransitions(path)) {
+        if (direct.has(edgePair(from, to))) continue;
         const key = pair(from, to);
-        if (direct.has(key) || (variant !== undefined && basePairs.has(key))) continue;
+        if (variant !== undefined && basePairs.has(key)) continue;
         if (variant === undefined) basePairs.add(key);
         const need = missing.get(key) ?? {
           from,

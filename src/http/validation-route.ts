@@ -1,7 +1,6 @@
 /** `GET /api/validation`: what is validated, per use case and per step of one case (ADR-019 §14, C21). */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { analyzeStoreTagged } from "../analysis/cache.js";
-import { buildModel } from "../analysis/model.js";
+import { analyzeReviewed } from "../analysis/cache.js";
 import { screenHashes, validationSpecs } from "../analysis/plan.js";
 import { statusOf } from "../analysis/validation-status.js";
 import type { Store } from "../store/index.js";
@@ -13,12 +12,12 @@ export async function handleValidationRoute(
   store: Store,
   url: URL,
 ): Promise<void> {
-  const [{ snapshot, etag }, { results }] = await Promise.all([
-    analyzeStoreTagged(store),
+  const [{ snapshot, model, etag }, { results }] = await Promise.all([
+    analyzeReviewed(store),
     store.readAllValidations(),
   ]);
   const id = url.searchParams.get("use_case");
-  const { cases } = buildModel(snapshot);
+  const { cases } = model;
   const own = id === null ? cases : cases.filter((item) => item.useCase.id === id);
   if (id !== null && !own.length) {
     sendJson(res, 404, { code: "not_found", message: `use case "${id}" was not found` });

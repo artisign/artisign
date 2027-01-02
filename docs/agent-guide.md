@@ -845,6 +845,10 @@ step_op remove_branch: op branch_id |
 (`unset: true` replaces `value` in a
 variant state entry. `inputs`/`outputs` need at least one entry; a case's `status` defaults to `draft`.)
 
+A case's optional `frequency` (`daily`, `weekly`, `monthly`, `seasonal`, `once`; absent
+means unknown) says how often it runs; the weighted step cost derived from it is an
+estimate, not a measurement.
+
 Writing: `set_use_cases` takes `{dimensions?, personas?, entities?,
 relationship_types?, constellations?, data_objects?, use_cases?, stages?, journeys?}`, each a list of entities with an `id` (lowercase kebab-case,
 chosen by you, stable — a use case id is its filename). It upserts by id; an
@@ -954,6 +958,22 @@ Record each step with
 entry replaces the stored one; artisign sets who and when. A result turns
 `stale` when the step or its screen file changes afterwards (`last.stale` says
 which); check it again.
+
+**The loop.** Every `set_use_cases` call that changes the plan returns
+`findings`: what this write `introduced` and `resolved` (at most 10 each, the
+full number as `introduced_count` / `resolved_count`) and how many are `open` in
+the whole project. Fix what you introduced. `mapping.missing_screen` is left out
+there; the same response already warns with `mapping_stale`.
+
+**Accepting a finding.** When a finding is intended, and the user agrees, record
+it instead of bending the plan:
+`set_use_cases {acknowledgements: [{id: "<finding id>", reason: "..."}]}`. The
+reason is required (at most 500 characters); writing the same id again replaces
+it. Accepted findings are hidden (`include: ["acknowledged"]` lists them with
+their reason) and are never reported as introduced.
+`stale_acknowledgements` names those whose finding is gone: remove them with
+`delete_entity {kind: "acknowledgement", name: "<finding id>"}`, which also
+takes an acceptance back.
 
 ## Anti-pattern checklist
 

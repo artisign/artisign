@@ -6,7 +6,7 @@ import type { StateEntry, UseCaseStep } from "../usecases/schema.js";
 import { SPEC_PART_LENGTH } from "./constants.js";
 import { allSteps, buildModel } from "./model.js";
 import { useCaseRef } from "./refs.js";
-import type { CaseModel, CasePath, Snapshot } from "./types.js";
+import type { CaseModel, CasePath, Model, Snapshot } from "./types.js";
 import type { StepSpec } from "./validation-status.js";
 
 export type PlanScope =
@@ -133,6 +133,33 @@ function pathOf(item: CaseModel, branch: string | undefined): CasePath | undefin
   return branch === undefined ? item.main : item.branches.find((p) => p.branch!.id === branch);
 }
 
+/** The case and path a stage stands for; a variant that no longer exists runs the base case. */
+function resolveStage(snapshot: Snapshot, model: Model, stageId: string, variant?: string) {
+  const stage = snapshot.stages.find((s) => s.id === stageId);
+  const cases = model.cases.filter((c) => c.useCase.id === stage?.use_case);
+  const item =
+    cases.find((c) => c.variant === variant) ?? cases.find((c) => c.variant === undefined);
+  return { branch: stage?.branch, item, path: item && pathOf(item, stage?.branch) };
+}
+
+/**
+ * The steps behind the validation state of every stage (base case) and visit (its variant) that has a case, keyed by
+ * `stage:<id>` and `journey:<persona>/<visit>` (C11, C21.5).
+ */
+export function journeyValidationSpecs(snapshot: Snapshot, model: Model): Map<string, StepSpec[]> {
+  const hashes = screenHashes(snapshot);
+  const specs = new Map<string, StepSpec[]>();
+  function add(ref: string, stageId: string, variant?: string): void {
+    const { branch, item, path } = resolveStage(snapshot, model, stageId, variant);
+    if (item && path) specs.set(ref, validationSpecs(item, hashes, branch));
+  }
+  for (const { id } of snapshot.stages) add(`stage:${id}`, id);
+  for (const { id, visits } of snapshot.journeys) {
+    for (const visit of visits) add(`journey:${id}/${visit.id}`, visit.stage, visit.variant);
+  }
+  return specs;
+}
+
 /** The whole plan of a scope, unpaged; `undefined` when the scope names nothing. */
 export function planOf(snapshot: Snapshot, scope: PlanScope): Plan | undefined {
   const model = buildModel(snapshot);
@@ -149,12 +176,7 @@ export function planOf(snapshot: Snapshot, scope: PlanScope): Plan | undefined {
   if (!journey) return undefined;
   const plan: Plan = { segments: [], gaps: [] };
   for (const visit of journey.visits) {
-    const stage = snapshot.stages.find((s) => s.id === visit.stage);
-    const cases = model.cases.filter((c) => c.useCase.id === stage?.use_case);
-    // A visit whose variant no longer exists runs the base case.
-    const item =
-      cases.find((c) => c.variant === visit.variant) ?? cases.find((c) => c.variant === undefined);
-    const path = item && pathOf(item, stage?.branch);
+    const { item, path } = resolveStage(snapshot, model, visit.stage, visit.variant);
     if (!item || !path) {
       const gap = `stage:${visit.stage}`;
       if (!plan.gaps.includes(gap)) plan.gaps.push(gap);

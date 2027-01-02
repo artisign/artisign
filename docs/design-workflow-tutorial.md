@@ -439,7 +439,8 @@ project called `reading-circles`. The calls show what your agent sends.
 The answers show just the fields to watch.
 
 **Write the first case.** Ana organises a circle called Owls at the North
-branch. The branch is the input. The circle is the output.
+branch. The branch is the input. The circle is the output. The step says
+that it reads the branch and creates the circle.
 
 ```text
 set_use_cases {project: "reading-circles",
@@ -448,16 +449,17 @@ set_use_cases {project: "reading-circles",
     personas: ["organiser"],
     inputs: [{object: "branch", example: {name: "North"}}],
     outputs: [{object: "circle", example: {name: "Owls"}}],
-    steps: [{id: "save", actor: "organiser", action: "Save Owls at North"}]}]}
+    steps: [{id: "save", actor: "organiser", action: "Save Owls at North",
+      data: [{object: "branch"}, {object: "circle", after: {name: "Owls"}}]}]}]}
 
 {"findings": {"introduced": [
-  {"id": "lifecycle.data_object.never_read|data_object:circle", "severity": "gap"},
-  {"id": "lifecycle.data_object.never_created|data_object:branch", "severity": "hint"}
+  {"id": "lifecycle.data_object.never_created|data_object:branch", "severity": "hint"},
+  {"id": "lifecycle.data_object.never_read|data_object:circle", "severity": "hint"}
 ], "open": 2}}
 ```
 
 Open **Analysis** in the preview and choose **Findings**. A finding is
-something in the plan worth checking. Start with the gap. We can save
+something in the plan worth checking. Start with the circle. We can save
 Owls, but nobody ever uses it. What does Ana want to do next?
 
 **Give the circle a first session.** Ana opens Owls and sets a date.
@@ -513,7 +515,7 @@ set_use_cases {project: "reading-circles", acknowledgements: [{
 analyze {project: "reading-circles", mode: "validation_plan", scope: "journey:organiser"}
 
 {"total_steps": 2, "segments": [
-  {"visit": "start", "steps": [{"id": "use_case:create-circle/save", "spec": "493bf8869045"}]},
+  {"visit": "start", "steps": [{"id": "use_case:create-circle/save", "spec": "fe037a960fbb"}]},
   {"visit": "date", "steps": [{"id": "use_case:plan-session/schedule", "spec": "06feaae3378f"}]}
 ]}
 ```
@@ -527,7 +529,7 @@ checked.
 
 ```text
 set_use_cases {project: "reading-circles", validations: [
-  {id: "use_case:create-circle/save", result: "pass", spec: "493bf8869045"},
+  {id: "use_case:create-circle/save", result: "pass", spec: "fe037a960fbb"},
   {id: "use_case:plan-session/schedule", result: "fail", spec: "06feaae3378f",
    note: "Owls has no date after reopening."}]}
 

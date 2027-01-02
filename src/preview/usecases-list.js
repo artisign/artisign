@@ -2,9 +2,11 @@
 // Only the rows in (or near) the viewport exist as DOM; the flat row array comes from usecases-data.js (flattenTree /
 // flattenFlat). Group counts come from the facets, rows from paged queries — the panel never holds thousands of nodes.
 
-import { h, icon } from "./usecases-dom.js";
+import { h, icon, patchChildren } from "./usecases-dom.js";
 import { filterChip, countPill } from "./usecases-parts.js";
 import { statusDot } from "./usecases-parts.js";
+import { validationChip, severityMarks } from "./usecases-validation.js";
+import { VALIDATION_LABELS, SEVERITY_ORDER, severityText, projectValidates } from "./usecases-validation-data.js";
 import { rowTops, visibleWindow, treeKeyNav, ROW_HEIGHT, SORTS, STATUS_LABELS, formatCount, plural, hasActiveFilters } from "./usecases-data.js";
 
 const FALLBACK_VIEWPORT = 600;
@@ -21,6 +23,7 @@ function rowDomId(key) {
  *   onFilterMenu: (kind: string, anchor: HTMLElement) => void,
  *   onClearFilter: (kind: string) => void,
  *   onToggleHasVariants: () => void,
+ *   onToggleHasFindings: () => void,
  *   onSortMenu: (anchor: HTMLElement) => void,
  *   onOpenCase: (id: string) => void,
  *   onToggleGroup: (path: string) => void,
@@ -124,9 +127,10 @@ export function createListPanel(el, handlers) {
       const selected = model.selectedId === u.id;
       // A case a constellation filter matched only through one of its variants says so instead of counting it as its own.
       const viaVariant = Boolean(model.filters.constellation) && !(u.constellations ?? []).includes(model.filters.constellation);
+      const marks = rowMarks(u);
       const meta = [
-        statusDot(u.status),
-        h("span", null, STATUS_LABELS[u.status] ?? u.status),
+        ...marks.state,
+        ...severityMarks(marks.findings, { limit: 2 }),
         u.branches ? countPill("call_split", u.branches, "branches", "branch") : null,
         u.constellations?.length ? countPill("hub", u.constellations.length, "constellations", "constellation") : null,
         ...(u.variants ? [h("span", { "aria-hidden": "true" }, "·"), h("span", null, plural(u.variants, "variant"))] : []),
@@ -134,7 +138,7 @@ export function createListPanel(el, handlers) {
       ];
       return h(
         "div",
-        { ...common, class: `uc-list-row${selected ? " is-selected" : ""}${active ? " is-active" : ""}`, "aria-selected": selected ? "true" : "false", onClick: () => { handlers.onActive(row.key); handlers.onOpenCase(u.id); } },
+        { ...common, class: `uc-list-row${selected ? " is-selected" : ""}${active ? " is-active" : ""}`, "aria-selected": selected ? "true" : "false", "aria-label": marks.name, onClick: () => { handlers.onActive(row.key); handlers.onOpenCase(u.id); } },
         h("div", { class: "uc-list-title", title: u.title }, u.title),
         h("div", { class: "uc-list-meta" }, meta),
       );
@@ -149,50 +153,103 @@ export function createListPanel(el, handlers) {
     return h("div", { ...common, class: "uc-header-row", role: "none" }, row.name);
   }
 
+  /** The start of a row's second line and, when it carries marks, the row's accessible name with all of them. */
+  function rowMarks(u) {
+    const validation = model.marks?.validation;
+    const findings = model.marks?.findings?.get(u.id);
+    const status = STATUS_LABELS[u.status] ?? u.status;
+    const state = projectValidates(validation) ? (validation[u.id]?.status ?? "open") : null;
+    const draft = u.status === "draft";
+    let lead = [statusDot(u.status), h("span", null, status)];
+    // A project that validates: the chip stands in for "Ready"; a draft keeps its word, and its chip once it has results.
+    if (state !== null) lead = draft ? [h("span", null, status), state === "open" ? null : validationChip(state)] : [validationChip(state)];
+    const words = [
+      u.title,
+      draft ? "draft" : null,
+      state !== null && !(draft && state === "open") ? VALIDATION_LABELS[state].toLowerCase() : null,
+      ...SEVERITY_ORDER.filter((s) => findings?.[s] > 0).map((s) => severityText(s, findings[s])),
+    ].filter(Boolean);
+    return { state: lead, findings, name: state !== null || findings ? words.join(", ") : null };
+  }
+
+  /** Writes only what differs: marks that change nothing shown draw nothing. */
+  function put(node, name, value) {
+    if (node[name] !== value) node[name] = value;
+  }
+
   function drawWindow() {
     if (!model) return;
     const { start, end } = visibleWindow(layout.tops, tree.scrollTop, viewportHeight());
-    windowEl.replaceChildren(...model.rows.slice(start, end).map((row, i) => rowEl(row, start + i)));
+    const focused = windowEl.contains(document.activeElement);
+    patchChildren(windowEl, model.rows.slice(start, end).map((row, i) => rowEl(row, start + i)), (node) => node.dataset?.key);
+    if (focused && !windowEl.contains(document.activeElement)) tree.focus(); // its row is gone
     const active = model.activeKey && model.rows.some((row) => row.key === model.activeKey) ? rowDomId(model.activeKey) : null;
-    if (active) tree.setAttribute("aria-activedescendant", active);
-    else tree.removeAttribute("aria-activedescendant");
-    windowEl.dataset.rendered = String(end - start);
+    if (!active) tree.removeAttribute("aria-activedescendant");
+    else if (tree.getAttribute("aria-activedescendant") !== active) tree.setAttribute("aria-activedescendant", active);
+    put(windowEl.dataset, "rendered", String(end - start));
     handlers.onDrawn?.(); // CHR-1343
   }
 
   function drawFilters() {
     const f = model.filters;
     const label = (name, value) => (value ? `${name}: ${value}` : name);
-    filters.hidden = Boolean(model.empty);
-    result.hidden = Boolean(model.empty);
-    filters.replaceChildren(
-      filterChip({ label: label("Persona", model.labels.persona), active: Boolean(f.persona), onClick: (e) => handlers.onFilterMenu("persona", e.currentTarget), onClear: () => handlers.onClearFilter("persona") }),
-      filterChip({ label: label("Constellation", model.labels.constellation), active: Boolean(f.constellation), onClick: (e) => handlers.onFilterMenu("constellation", e.currentTarget), onClear: () => handlers.onClearFilter("constellation") }),
-      filterChip({ label: label("Status", f.status && (STATUS_LABELS[f.status] ?? f.status)), active: Boolean(f.status), onClick: (e) => handlers.onFilterMenu("status", e.currentTarget), onClear: () => handlers.onClearFilter("status") }),
-      filterChip({ label: label("Tag", f.tag), active: Boolean(f.tag), onClick: (e) => handlers.onFilterMenu("tag", e.currentTarget), onClear: () => handlers.onClearFilter("tag") }),
-      filterChip({ label: label("Screen", f.screen), active: Boolean(f.screen), onClick: (e) => handlers.onFilterMenu("screen", e.currentTarget), onClear: () => handlers.onClearFilter("screen") }),
-      filterChip({ label: "Has variants", toggle: true, active: f.hasVariants, onClick: handlers.onToggleHasVariants }),
-    );
+    put(filters, "hidden", Boolean(model.empty));
+    put(result, "hidden", Boolean(model.empty));
+    const chips = Object.entries({
+      persona: filterChip({ label: label("Persona", model.labels.persona), active: Boolean(f.persona), onClick: (e) => handlers.onFilterMenu("persona", e.currentTarget), onClear: () => handlers.onClearFilter("persona") }),
+      constellation: filterChip({ label: label("Constellation", model.labels.constellation), active: Boolean(f.constellation), onClick: (e) => handlers.onFilterMenu("constellation", e.currentTarget), onClear: () => handlers.onClearFilter("constellation") }),
+      status: filterChip({ label: label("Status", f.status && (STATUS_LABELS[f.status] ?? f.status)), active: Boolean(f.status), onClick: (e) => handlers.onFilterMenu("status", e.currentTarget), onClear: () => handlers.onClearFilter("status") }),
+      validation: validationFilter(f),
+      tag: filterChip({ label: label("Tag", f.tag), active: Boolean(f.tag), onClick: (e) => handlers.onFilterMenu("tag", e.currentTarget), onClear: () => handlers.onClearFilter("tag") }),
+      screen: filterChip({ label: label("Screen", f.screen), active: Boolean(f.screen), onClick: (e) => handlers.onFilterMenu("screen", e.currentTarget), onClear: () => handlers.onClearFilter("screen") }),
+      variants: filterChip({ label: "Has variants", toggle: true, active: f.hasVariants, onClick: handlers.onToggleHasVariants }),
+      findings: findingsFilter(f),
+    })
+      .filter(([, chip]) => chip)
+      .map(([name, chip]) => ((chip.dataset.chip = name), chip));
+    patchChildren(filters, chips, (node) => node.dataset?.chip);
     const filtered = hasActiveFilters(f);
     const sortLabel = SORTS.find((s) => s.id === model.sort)?.label ?? model.sort;
     const total = model.counts?.use_cases ?? model.total;
-    result.replaceChildren(
+    patchChildren(result, [
       h("span", { class: "uc-result-text", role: "status" }, filtered ? `${formatCount(model.total)} of ${plural(total, "use case")}` : plural(model.total, "use case")),
       h("button", { type: "button", class: "uc-sort", "aria-haspopup": "menu", "aria-expanded": "false", onClick: (e) => handlers.onSortMenu(e.currentTarget) }, icon("sort"), sortLabel, icon("expand_more")),
-    );
+    ]);
+  }
+
+  /** Only a project with a result has the validation filter. */
+  function validationFilter(f) {
+    if (f.validation.length === 0 && !projectValidates(model.marks?.validation)) return null;
+    const value = f.validation.length > 1 ? String(f.validation.length) : VALIDATION_LABELS[f.validation[0]];
+    const chip = filterChip({ label: value ? `Validation: ${value}` : "Validation", active: f.validation.length > 0, onClick: (e) => handlers.onFilterMenu("validation", e.currentTarget), onClear: () => handlers.onClearFilter("validation") });
+    chip.querySelector(".uc-filter-chip-main").dataset.filter = "validation";
+    return chip;
+  }
+
+  /** There is nothing to filter for while no case has an open finding. */
+  function findingsFilter(f) {
+    if (!f.hasFindings && !model.marks?.findings?.size) return null;
+    const chip = filterChip({ label: "Has findings", toggle: true, active: f.hasFindings, onClick: handlers.onToggleHasFindings });
+    chip.dataset.filter = "has-findings";
+    return chip;
   }
 
   return {
     /** Re-renders from a fresh model (filters, result line, rows). Keeps the scroll position and the search text. */
     update(next) {
+      // The active row left the list while the keys were in it: the one that takes its place is next.
+      const at = model && document.activeElement === tree ? model.rows.findIndex((row) => row.key === model.activeKey) : -1;
+      if (at >= 0 && next.rows.length > 0 && !next.rows.some((row) => row.key === next.activeKey)) {
+        next.activeKey = next.rows[Math.min(at, next.rows.length - 1)].key;
+        handlers.onActive(next.activeKey);
+      }
       model = next;
       layout = rowTops(model.rows);
-      spacer.style.height = `${layout.total}px`;
+      put(spacer.style, "height", `${layout.total}px`);
       if (document.activeElement !== search && search.value !== model.filters.query) search.value = model.filters.query;
       drawFilters();
-      status.hidden = !(model.error || (model.rows.length === 0 && !model.loading));
-      status.textContent = model.error ? model.error : model.empty ? model.emptyText : model.rows.length === 0 && !model.loading ? (hasActiveFilters(model.filters) ? "No use case matches these filters." : "No use cases yet.") : "";
-      status.hidden = status.hidden && !model.empty;
+      put(status, "hidden", !(model.error || (model.rows.length === 0 && !model.loading)) && !model.empty);
+      put(status, "textContent", model.error ? model.error : model.empty ? model.emptyText : model.rows.length === 0 && !model.loading ? (hasActiveFilters(model.filters) ? "No use case matches these filters." : "No use cases yet.") : "");
       drawWindow();
       maybeNeedMore();
     },

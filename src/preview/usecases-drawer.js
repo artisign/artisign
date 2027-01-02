@@ -7,7 +7,7 @@
 //
 // The render carries the element marker (CHR-1306): the ring of an element target, in the design's `large` size here.
 
-import { h, icon, fill } from "./usecases-dom.js";
+import { h, icon, fill, patchNode } from "./usecases-dom.js";
 import { targetChip } from "./usecases-parts.js";
 import { changeBadge, badgeKind } from "./usecases-storyboard-diff.js";
 import { participantAvatar } from "./usecases-world-view.js";
@@ -15,6 +15,9 @@ import { participant, lanesAtStep, numberBranches, KIND_ICONS, conditionValueTex
 import { mappingFor, stepScope, formatValue, ioChangedKeys } from "./usecases-data.js";
 import { mappingNote } from "./usecases-world-parts.js";
 import { createShotLoader, noShot, SHOT_SIZES } from "./usecases-shot.js";
+import { validationChip } from "./usecases-validation.js";
+import { staleText, lastResultText } from "./usecases-validation-data.js";
+import { timeAgo } from "./workspace-list.js";
 import { flowOrder, positionText, neighbours, stateAtStep, dataChanges } from "./usecases-drawer-data.js";
 
 /** The widest the expanded drawer gets, and the room it leaves left of it (tool bar and margins), in CSS px. Mirrored in usecases-drawer.css. */
@@ -176,6 +179,45 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
     return section("io", "Inputs and outputs of the case", inputs.map((i) => row(i, "input")), outputs.map((o) => row(o, "output")));
   }
 
+  /** "Checked in the app": the last recorded result of this step. Its texts go in as text; `capture` is no link. */
+  /** What the "Checked in the app" section is drawn from. */
+  const resultOf = (ctx, stepId) => JSON.stringify(ctx.marks?.steps ? (ctx.marks.steps[stepId] ?? {}) : null);
+  let drawnResult = "";
+
+  /** New marks: only a changed result of the step on show redraws, and only its own section; the rest of the drawer stays. */
+  function mark(ctx) {
+    if (!isOpen() || !last || resultOf(ctx, last.stepId) === drawnResult) return;
+    const item = flowOrder(ctx.bundle.use_case).find((x) => x.step.id === last.stepId);
+    if (!item) return;
+    last = { ctx, stepId: last.stepId };
+    drawnResult = resultOf(ctx, last.stepId);
+    const old = dialog.querySelector('[data-section="validation"]');
+    const next = checked(ctx, item.step);
+    if (!next) old?.remove();
+    else if (old) patchNode(old, next); // the note that did not change stays, with what is selected in it
+    else dialog.querySelector(".sd-body")?.prepend(next);
+  }
+
+  function checked(ctx, step) {
+    if (!ctx.marks?.steps) return null;
+    const { status = "open", stale, last } = ctx.marks.steps[step.id] ?? {};
+    const box = (...content) => {
+      const el = section("validation", "Checked in the app", content);
+      el.dataset.section = "validation";
+      return el;
+    };
+    if (status === "open" || !last) return box(none("Not checked in the app yet."));
+    const who = [`by ${last.by}`, timeAgo(last.at, Date.now()), last.app_version ? `app version ${last.app_version}` : null].filter(Boolean).join(", ");
+    const head =
+      status === "stale"
+        ? [
+            h("p", { class: "sd-check" }, validationChip(status), h("span", null, staleText(stale ?? ["step"], step.target?.screen))),
+            h("p", { class: "sd-tertiary" }, [lastResultText(last.result), `${who.charAt(0).toUpperCase()}${who.slice(1)}`].filter(Boolean).join(" ")),
+          ]
+        : h("p", { class: "sd-check" }, validationChip(status), h("span", { class: "sd-tertiary" }, who));
+    return box(head, last.note ? h("p", { class: "sd-note" }, last.note) : null, last.capture ? h("p", { class: "sd-tertiary" }, h("code", { class: "sd-capture" }, `Capture ${last.capture}`)) : null);
+  }
+
   // --- The drawer ----------------------------------------------------------------------------------------------
 
   function media(ctx, step, found, scope) {
@@ -211,8 +253,10 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
     const item = order.find((x) => x.step.id === stepId);
     if (!item) return hide();
     last = { ctx, stepId };
+    drawnResult = resultOf(ctx, stepId);
     const step = item.step;
     const kept = dialog.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset?.sd : null;
+    const scrolled = dialog.dataset.step === stepId ? (dialog.querySelector(".sd-scroll")?.scrollTop ?? 0) : 0; // a redraw of the same step keeps its place
     loader?.dispose();
     loader = createShotLoader({ project: ctx.project, fetchRender });
 
@@ -242,7 +286,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
         h("div", { class: "sd-media" }, media(ctx, step, found, scope)),
         h("div", { class: "sd-target" }, target(ctx, step, found, scope)),
         h("div", { class: "sd-rule" }),
-        h("div", { class: "sd-body" }, attention(ctx, step, found), branches(ctx, item), state(ctx, step), change(ctx, step), io(ctx)),
+        h("div", { class: "sd-body" }, checked(ctx, step), attention(ctx, step, found), branches(ctx, item), state(ctx, step), change(ctx, step), io(ctx)),
       ),
       h(
         "div",
@@ -263,6 +307,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
       dialog.querySelector('[data-sd="expand"]')?.focus();
     });
     if (!isOpen()) dialog.show(); // non-modal: the canvas stays usable and Escape belongs to the shell
+    if (scrolled) dialog.querySelector(".sd-scroll").scrollTop = scrolled;
     if (kept) {
       const same = /** @type {HTMLButtonElement | null} */ (dialog.querySelector(`[data-sd="${kept}"]`));
       // A Previous / Next that just ran out of steps hands the focus to its sibling.
@@ -281,6 +326,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
 
   return {
     show,
+    mark,
     hide,
     isOpen,
     pinned: () => pinned,

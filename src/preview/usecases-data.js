@@ -6,6 +6,9 @@
 /** Spec maturity only (ADR-010): there is no priority and no "implemented". */
 export const STATUSES = ["draft", "ready"];
 export const STATUS_LABELS = { draft: "Draft", ready: "Ready" };
+/** The values of `frequency` on a use case (useCaseSchema). */
+export const FREQUENCIES = ["daily", "weekly", "monthly", "seasonal", "once"];
+export const frequencyLabel = (value) => value.charAt(0).toUpperCase() + value.slice(1);
 /** What list_use_cases can sort by (no "recently changed": the case files carry no timestamp the tool reports). */
 export const SORTS = [
   { id: "group", label: "Group A–Z" },
@@ -98,7 +101,7 @@ export function indexById(list) {
 
 // --- List queries -----------------------------------------------------------------------------------------------
 
-export const EMPTY_FILTERS = Object.freeze({ query: "", persona: "", constellation: "", status: "", tag: "", screen: "", hasVariants: false });
+export const EMPTY_FILTERS = Object.freeze({ query: "", persona: "", constellation: "", status: "", tag: "", screen: "", hasVariants: false, validation: [], hasFindings: false });
 
 /** The list_use_cases input for a filter state: only what is set, so an untouched list sends nothing but paging. */
 export function buildQuery(filters, extra = {}) {
@@ -113,8 +116,11 @@ export function buildQuery(filters, extra = {}) {
   return { ...input, ...extra };
 }
 
+/** The filters that work on the validation and findings responses, not on `list_use_cases`. */
+export const hasMarkFilter = (filters) => filters.validation?.length > 0 || Boolean(filters.hasFindings);
+
 export function hasActiveFilters(filters) {
-  return Object.keys(buildQuery(filters)).length > 0;
+  return Object.keys(buildQuery(filters)).length > 0 || hasMarkFilter(filters);
 }
 
 // --- Group tree ---------------------------------------------------------------------------------------------------
@@ -163,7 +169,7 @@ export function groupAncestors(group) {
   return segments.map((_, i) => segments.slice(0, i + 1).join("/"));
 }
 
-export const ROW_HEIGHT = { group: 28, ungrouped: 28, case: 46, more: 26, loading: 26, header: 26, error: 52 };
+export const ROW_HEIGHT = { group: 28, ungrouped: 28, case: 50, more: 26, loading: 26, header: 26, error: 52 };
 /** How many cases a group shows before "Show N more", and how many each click adds. */
 export const GROUP_FIRST_PAGE = 4;
 export const GROUP_PAGE = 25;

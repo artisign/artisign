@@ -25,8 +25,7 @@ import {
   invalidExampleValues,
   avatarOf,
   actorName,
-  warningSummary,
-} from "./usecases-data.js";
+  warningSummary, FREQUENCIES, frequencyLabel } from "./usecases-data.js";
 
 // --- Draft <-> payload (pure) ---------------------------------------------------------------------------------------
 
@@ -41,6 +40,7 @@ export function draftFromSource(source) {
     personas: [...(s.personas ?? [])],
     // `trigger` is the trigger's text in every form; its other parts (actor, via, conditions, at) are `triggerShape` (see buildTrigger).
     trigger: triggerText(s.trigger),
+    frequency: s.frequency ?? "",
     triggerShape: triggerShape(s.trigger),
     constellations: [...(s.constellations ?? [])],
     state: (s.state ?? []).map(stateDraft),
@@ -135,6 +135,8 @@ export function buildPayload({ id, draft, source, nameOf = (participant) => part
     ...optional("group", text(draft.group), source?.group !== undefined),
     ...optional("tags", tags.length > 0 ? tags : undefined, source?.tags !== undefined),
     ...optional("trigger", trigger, source?.trigger !== undefined),
+    // Sent only when it changed; "Not set" removes the field.
+    ...((draft.frequency ?? "") !== (source?.frequency ?? "") ? { frequency: draft.frequency || null } : {}),
     ...optional("goal", text(draft.goal), source?.goal !== undefined),
     ...optional("outcome", text(draft.outcome), source?.outcome !== undefined),
   };
@@ -455,6 +457,8 @@ export async function openUseCaseDialog(options) {
   const refreshAfterDraw = () => { if (ready) refreshWarnings(); }; // the editors draw before the footer exists
   let ready = false;
   const triggerEditor = createTriggerEditor({ read: () => draft.trigger, write: (value) => { draft.trigger = value; }, shape: draft.triggerShape, pool: options.pool, actorOptions, path: "trigger", label: "Trigger", markDirty, refresh: refreshAfterDraw });
+  const frequencySelect = h("select", { class: "chrome-field uc-select", name: "frequency", onChange: () => { draft.frequency = frequencySelect.value; touch(); } }, h("option", { value: "" }, "Not set"), FREQUENCIES.map((value) => h("option", { value }, frequencyLabel(value))));
+  frequencySelect.value = draft.frequency ?? "";
   const constellations = constellationChips({ list: draft.constellations, pool: options.pool, path: "constellation", markDirty });
   const stateEditor = stateRows({ rows: draft.state, pool: options.pool, path: "state", label: "State row", markDirty, refresh: refreshAfterDraw });
   branchList = createBranchList({ draft, pool: options.pool, screens: options.screens, actorOptions, ensureNodes, markDirty, refresh: refreshAfterDraw });
@@ -526,6 +530,7 @@ export async function openUseCaseDialog(options) {
       h("div", { class: "uc-form-row" }, field("Status", statusControl), field("Tags", tagsInput, { hint: "comma separated" })),
       h("div", { class: "uc-field" }, h("span", { class: "uc-label" }, "Personas"), personaRow),
       triggerEditor.el,
+      field("How often", frequencySelect),
       h("div", { class: "uc-form-row" }, storyArea("goal", "Goal"), storyArea("outcome", "Outcome")),
       h("section", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "World"), constellations.el, h("p", { class: "uc-form-note" }, "The case holds in any of these constellations. Every actor and state subject should be a member of at least one.")),
       h("section", { class: "uc-form-section" }, h("h2", { class: "uc-form-h" }, "Starting state", h("span", { class: "uc-label-hint" }, " · values at the start of the case")), stateEditor.el),

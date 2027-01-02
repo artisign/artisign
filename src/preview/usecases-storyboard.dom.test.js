@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createStoryboard } from "./usecases-storyboard.js";
 import { makePool, baseBundle, rawUseCase } from "./usecases.test-helper.js";
+import { USE_CASE_FREQUENCIES } from "../usecases/schema.ts";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -76,6 +77,23 @@ describe("a case with screens", () => {
     mount({ ...baseBundle, use_case: { ...baseBundle.use_case, trigger: { text: "The renewal is due", state: [{ subject: "system", property: "days_left", op: "lte", value: 30 }], at: "2027-01-01" } } });
     expect(text("#sb-cell-when .uc-cond")).toBe("system.days_left≤30");
     expect(text("#sb-cell-when .uc-cond-time")).toContain("2027-01-01");
+  });
+
+  it.each(USE_CASE_FREQUENCIES)("shows the %s frequency beside the trigger", (frequency) => {
+    const trigger = { text: "A reading circle opens" };
+    mount(withSteps([], { trigger, frequency }));
+    const when = text("#sb-cell-when");
+    expect(when).toContain(trigger.text);
+    expect(when.toLowerCase()).toContain(frequency);
+  });
+
+  it("leaves the trigger without a frequency or placeholder when none is set", () => {
+    const trigger = { text: "A reading circle opens" };
+    mount(withSteps([], { trigger }));
+    const when = text("#sb-cell-when");
+    expect(when).toContain(trigger.text);
+    expect(when).not.toMatch(/how often|not set|frequency/i);
+    for (const frequency of USE_CASE_FREQUENCIES) expect(when.toLowerCase()).not.toContain(frequency);
   });
 
   it("every main step is a focusable article in reading order: number, actor, via, action, screen chip", () => {

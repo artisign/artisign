@@ -2,7 +2,7 @@
 // usecases-storyboard / -more / -world): crumb, title, status, tags and the actions, the brief band (Who, When, Goal, World),
 // and the world panel the World cell toggles. Read only: Edit, Copy id, Delete and Open in World are handlers of the controller.
 
-import { h, icon } from "./usecases-dom.js";
+import { h, icon, patchChildren, patchNode } from "./usecases-dom.js";
 import { menuButton } from "./usecases-menu-button.js";
 import { variantMenu } from "./usecases-variant-menu.js";
 import { changeBadge } from "./usecases-storyboard-diff.js";
@@ -11,7 +11,8 @@ import { actorKind, conditionList, timeChip, warnLine } from "./usecases-world-p
 import { actorMissing, hiddenNote } from "./usecases-orphans.js";
 import { participant, triggerObject, stateRows, warningLine } from "./usecases-world-data.js";
 import { constellationCard, unknownConstellationCard, participantAvatar, stateSection } from "./usecases-world-view.js";
-import { avatarOf, actorName, triggerText, plural } from "./usecases-data.js";
+import { avatarOf, actorName, triggerText, plural, frequencyLabel } from "./usecases-data.js";
+import { validationChip, severityMarks } from "./usecases-validation.js";
 
 export const WORLD_PANEL_ID = "sb-world-panel";
 
@@ -55,6 +56,23 @@ export function worldFacts(ctx, w) {
   return { ids, byId, known, unknown: ids.length - known.length, rows, caseWarnings: w.case, count: warnings.length + (ids.length - known.length) };
 }
 
+const findingsButton = (counts, onClick) => h("button", { type: "button", class: "sb-findings", id: "sb-findings", dataset: { action: "open-findings" }, title: "Open the findings of this use case", onClick }, severityMarks(counts, { words: true }));
+
+/** New marks on a header that stays: the state and the findings change in place, so focus, menus and the world panel are left alone. */
+export function markHeader(root, { marks, handlers }) {
+  const chips = root.querySelector(".sb-chips");
+  if (!chips) return;
+  const old = chips.querySelector(".an-validation");
+  const chip = marks?.status ? validationChip(marks.status) : null;
+  if (!chip) old?.remove();
+  else if (old) patchNode(old, chip);
+  else chips.firstElementChild.after(chip); // after the status badge
+  const button = chips.querySelector("#sb-findings");
+  if (!marks?.findings) button?.remove();
+  else if (button) patchChildren(button, severityMarks(marks.findings, { words: true }));
+  else (chips.querySelector(".an-validation") ?? chips.firstElementChild).after(findingsButton(marks.findings, handlers.onOpenFindings));
+}
+
 /**
  * @param {Record<string, any>} ctx the storyboard's context
  * @param {{ worldOpen: boolean, facts: ReturnType<typeof worldFacts>, onToggleWorld: () => void }} state
@@ -76,6 +94,8 @@ export function buildHeader(ctx, w, { worldOpen, facts, onToggleWorld }) {
         "span",
         { class: "sb-chips" },
         statusBadge(useCase.status),
+        ctx.marks?.status ? validationChip(ctx.marks.status) : null,
+        ctx.marks?.findings ? findingsButton(ctx.marks.findings, handlers.onOpenFindings) : null,
         (useCase.tags ?? []).map((tag) => h("span", { class: "uc-chip" }, tag)),
         facts.count > 0 ? h("button", { type: "button", class: "sb-warn-chip", "aria-controls": WORLD_PANEL_ID, "aria-expanded": String(worldOpen), title: "Open the world panel", onClick: onToggleWorld }, icon("warning"), warningsText) : null,
       ),
@@ -147,6 +167,8 @@ function whenCell(ctx, w) {
   if (text) kids.push(h("span", { class: "sb-trigger-text" }, text));
   else if (kids.length === 0) kids.push(h("span", { class: "uc-muted" }, "—"));
   if (t.via !== undefined) kids.push(h("span", { class: "uc-chip sb-via" }, `via ${t.via}`));
+  const { frequency } = ctx.bundle.use_case;
+  if (frequency) kids.push(h("span", { class: "uc-chip sb-frequency" }, frequencyLabel(frequency)));
   const lines = [warningLine(w.trigger), ...[...w.triggerState.values()].flat().map((x) => x.message)].filter(Boolean);
   return cell("when", "bolt", "When", [h("span", { class: "sb-trigger" }, kids), lines.map((line) => warnLine(line))], { changed: ctx.diff?.overridden.has("when") });
 }

@@ -7,6 +7,7 @@ import { draftFromSource, buildPayload, draftWarnings, openUseCaseDialog } from 
 import { refusalText, buildPersonaPayload, buildDimensionPayload, buildObjectPayload, openPersonaDialog, openDimensionDialog, openObjectDialog, openGenerateDialog } from "./usecases-forms-pool.js";
 import { blankVariant } from "./usecases-variant-edit.js";
 import { makePool, rawUseCase } from "./usecases.test-helper.js";
+import { USE_CASE_FREQUENCIES } from "../usecases/schema.ts";
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -196,6 +197,77 @@ describe("use case dialog", () => {
       ...over,
     };
   }
+
+  describe("How often (CHR-1222)", () => {
+    const frequencySelect = () => {
+      const select = $('dialog select[name="frequency"]');
+      expect(select).not.toBeNull();
+      return select;
+    };
+
+    it("offers Not set and the capitalised schema choices after the trigger on a new case", async () => {
+      const closed = openUseCaseDialog(options({ mode: "new", source: null }));
+      const select = frequencySelect();
+      expect(select.labels[0]?.textContent.trim() ?? select.getAttribute("aria-label")).toBe("How often");
+      expect($("dialog .uc-trigger-edit").compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(select.selectedOptions[0].label).toBe("Not set");
+      expect(select.options).toHaveLength(USE_CASE_FREQUENCIES.length + 1);
+      for (const value of USE_CASE_FREQUENCIES) {
+        expect([...select.options].find((o) => o.value === value)?.label).toBe(value[0].toUpperCase() + value.slice(1));
+      }
+      button("Cancel").click();
+      await closed;
+    });
+
+    it("sets a frequency when creating a case", async () => {
+      const initialDraft = draftFromSource({
+        inputs: [{ object: "book", example: { title: "Orchards" } }],
+        outputs: [{ object: "circle", example: { name: "Spring" } }],
+      });
+      const opts = options({ mode: "new", source: null, initialDraft });
+      const closed = openUseCaseDialog(opts);
+      type($("dialog input[autofocus]"), "Create a reading circle");
+      type(frequencySelect(), "once");
+      button("Create use case").click();
+      await closed;
+      expect(opts.save.mock.calls[0][0]).toMatchObject({ frequency: "once" });
+    });
+
+    it.each([
+      ["sets", undefined, "Weekly", "weekly"],
+      ["changes", "weekly", "Seasonal", "seasonal"],
+      ["removes", "monthly", "Not set", null],
+    ])("%s the frequency on save", async (_action, stored, choice, expected) => {
+      const source = stored ? { ...rawUseCase, frequency: stored } : rawUseCase;
+      const opts = options({ source });
+      const closed = openUseCaseDialog(opts);
+      const select = frequencySelect();
+      if (stored) expect(select.value).toBe(stored);
+      else expect(select.selectedOptions[0].label).toBe("Not set");
+      type(select, [...select.options].find((o) => o.label === choice).value);
+      button("Save use case").click();
+      await closed;
+      expect(opts.save.mock.calls[0][0]).toMatchObject({ frequency: expected });
+    });
+
+    it.each([undefined, "daily"])("omits an unchanged frequency (%s) from the write", async (stored) => {
+      const opts = options({ source: stored ? { ...rawUseCase, frequency: stored } : rawUseCase });
+      const closed = openUseCaseDialog(opts);
+      button("Save use case").click();
+      await closed;
+      expect(opts.save.mock.calls[0][0]).not.toHaveProperty("frequency");
+    });
+
+    it("omits the frequency when the original choice is restored before saving", async () => {
+      const opts = options({ source: { ...rawUseCase, frequency: "weekly" } });
+      const closed = openUseCaseDialog(opts);
+      type(frequencySelect(), "monthly");
+      type(frequencySelect(), "weekly");
+      button("Save use case").click();
+      await closed;
+      expect(opts.save.mock.calls[0][0]).not.toHaveProperty("frequency");
+    });
+  });
 
   it("placeholders show the shape of a data value, never a step target", async () => {
     openUseCaseDialog(options());

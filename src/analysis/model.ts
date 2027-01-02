@@ -114,17 +114,19 @@ export function viewerScreens(
   if (firstOperator !== undefined) return screens.get(firstOperator);
 }
 
-function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "families"> {
-  const byName = new Map(screens.map((screen) => [screen.name, screen]));
+export function screenRoots(
+  screens: ScreenInfo[],
+  parentOf: (screen: ScreenInfo) => string | undefined,
+): Map<string, string> {
+  const parents = new Map(screens.map((screen) => [screen.name, parentOf(screen)]));
   const familyOf = new Map<string, string>();
-  const families = new Map<string, Family>();
   for (const screen of screens) {
     const chain = new Set<string>();
     let name = screen.name;
     while (!familyOf.has(name) && !chain.has(name)) {
       chain.add(name);
-      const parent = byName.get(name)?.variant_of;
-      if (!parent || !byName.has(parent)) {
+      const parent = parents.get(name);
+      if (!parent || !parents.has(parent)) {
         familyOf.set(name, name);
         break;
       }
@@ -134,6 +136,15 @@ function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "famili
     const trail = [...chain];
     const root = familyOf.get(name) ?? trail.slice(trail.indexOf(name)).sort()[0]!;
     for (const member of chain) familyOf.set(member, root);
+  }
+  return familyOf;
+}
+
+function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "families"> {
+  const familyOf = screenRoots(screens, (screen) => screen.variant_of);
+  const families = new Map<string, Family>();
+  for (const screen of screens) {
+    const root = familyOf.get(screen.name)!;
     const family = families.get(root) ?? { members: [], useCases: new Set<string>() };
     family.members.push(screen);
     families.set(root, family);

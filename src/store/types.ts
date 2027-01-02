@@ -114,7 +114,7 @@ export interface Store {
   lastWriteAt(): Promise<string | undefined>;
 
   /** Missing sidecar file yields `{ notes: "", tags: [] }`, never an error. */
-  readScreenMeta(name: string): Promise<ScreenMeta>;
+  readScreenMeta(name: string, options?: { strict?: boolean }): Promise<ScreenMeta>;
   writeScreenMeta(name: string, meta: ScreenMeta): Promise<void>;
 
   /**

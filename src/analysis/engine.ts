@@ -30,7 +30,7 @@ function skippedLevels({ snapshot, edges }: Model): Skipped[] {
       { level: "screens", reason: "no_screens" },
       { level: "flows", reason: "no_screens" },
     );
-  } else if (!edges.length) {
+  } else if (!edges.length && !snapshot.invalid.includes("flows.json")) {
     skipped.push({ level: "flows", reason: "no_flows" });
   }
   if (!snapshot.journeys.length) skipped.push({ level: "journeys", reason: "no_journeys" });
@@ -66,7 +66,9 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
   const not_checkable: NotCheckable[] = [];
   for (const check of checks) {
     if (skipped.some(({ level }) => level === check.level)) continue;
-    if (check.absence && snapshot.invalid.length) {
+    // Without flows.json every flow check would conclude from edges that are merely unread.
+    const needsAll = check.absence || (check.level === "flows" && snapshot.invalid.includes("flows.json"));
+    if (needsAll && snapshot.invalid.length) {
       const paths = snapshot.invalid.slice(0, INVALID_PATHS_LIMIT).join(", ");
       not_checkable.push({
         check: check.id,

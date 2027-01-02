@@ -276,13 +276,14 @@ export class FsStore implements Store {
     return signatures;
   }
 
-  async readScreenMeta(name: string): Promise<ScreenMeta> {
+  /** A sidecar that is no JSON reads as an empty one, unless `strict`: then it throws. */
+  async readScreenMeta(name: string, { strict = false } = {}): Promise<ScreenMeta> {
     try {
       const raw = await readFile(this.path("screens", `${name}.meta.json`), "utf-8");
       return sanitizeScreenMeta(JSON.parse(raw));
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return emptyScreenMeta();
-      if (err instanceof SyntaxError) return emptyScreenMeta();
+      if (err instanceof SyntaxError && !strict) return emptyScreenMeta();
       throw err;
     }
   }

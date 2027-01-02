@@ -14,14 +14,17 @@ import { writtenSteps } from "./snapshot.js";
 import type { Edge, ScreenInfo, Snapshot } from "./types.js";
 
 type CachedScreen = {
-  meta?: { signature: string; value: ScreenMeta };
+  /** No `value`: the file is there and cannot be read. */
+  meta?: { signature: string; value?: ScreenMeta };
   hash?: { signature: string; value: string };
-  nodes?: { signature: string; registryKey: string; value: ReadonlySet<string> };
+  /** No `value`: the markup cannot be parsed. */
+  nodes?: { signature: string; registryKey: string; value?: ReadonlySet<string> };
 };
 
 type State = {
   screens: Map<string, CachedScreen>;
-  edges?: { signature: string; value: Edge[] };
+  /** No `value`: flows.json cannot be read. */
+  edges?: { signature: string; value?: Edge[] };
   registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
@@ -104,15 +107,15 @@ async function forEachLimited<T>(items: T[], task: (item: T) => Promise<void>): 
   await Promise.all(Array.from({ length: Math.min(SCREEN_READ_CONCURRENCY, items.length) }, worker));
 }
 
-/** Ids of all nodes and addressable slot fills; none when the screen does not parse (as `ScreenLookup` sees it). */
-function parseNodeIds(html: string, name: string, registry: DesignSystemRegistry): Set<string> {
+/** Ids of all nodes and addressable slot fills; undefined when the screen does not parse. */
+function parseNodeIds(html: string, name: string, registry: DesignSystemRegistry): Set<string> | undefined {
   try {
     const { doc } = parseScreen(html, name, registry);
     const ids = new Set(Object.keys(doc.nodes));
     for (const { sub } of collectFills(doc)) if (sub.id !== undefined) ids.add(sub.id);
     return ids;
   } catch {
-    return new Set();
+    return undefined;
   }
 }
 
@@ -139,7 +142,8 @@ function mappedScreens(useCases: Snapshot["useCases"]): { mapped: Set<string>; b
   return { mapped, byNode };
 }
 
-async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"]): Promise<ScreenInfo[]> {
+/** Adds the sidecars and screens it cannot read to `invalid`. */
+async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], invalid: Set<string>): Promise<ScreenInfo[]> {
   const state = stateOf(store);
   const { signatures, registry, registryKey } = sources;
   const names = [...signatures.keys()]
@@ -162,8 +166,12 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
     if (metaSignature === undefined) {
       cached.meta = undefined;
     } else {
-      if (cached.meta?.signature !== metaSignature) cached.meta = { signature: metaSignature, value: await store.readScreenMeta(name) };
-      metas.set(name, cached.meta.value);
+      if (cached.meta?.signature !== metaSignature) {
+        const value = await store.readScreenMeta(name, { strict: true }).catch(() => undefined);
+        cached.meta = { signature: metaSignature, value };
+      }
+      if (cached.meta.value) metas.set(name, cached.meta.value);
+      else invalid.add(`screens/${name}.meta.json`);
     }
     if (!mapped.has(name)) return;
     const signature = signatures.get(`screens/${name}.html`)!;
@@ -182,7 +190,9 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
         cached.nodes = { signature, registryKey, value: await parsed };
       }
     }
-    infos.set(name, { html_hash: cached.hash.value, ...(byNode.has(name) ? { nodes: cached.nodes!.value } : {}) });
+    const nodes = byNode.has(name) ? cached.nodes!.value : undefined;
+    if (byNode.has(name) && !nodes) invalid.add(`screens/${name}.html`);
+    infos.set(name, { html_hash: cached.hash.value, ...(nodes ? { nodes } : {}) });
   });
 
   const noMeta: ScreenMeta = { notes: "", tags: [] };
@@ -204,11 +214,18 @@ function toEdge({ from, event, to, to_kind }: FlowRecord): Edge {
   };
 }
 
-async function loadEdges(store: Store, signature: string | undefined): Promise<Edge[]> {
+async function loadEdges(store: Store, signature: string | undefined, invalid: Set<string>): Promise<Edge[]> {
   if (signature === undefined) return [];
   const state = stateOf(store);
-  if (state.edges?.signature !== signature) state.edges = { signature, value: (await store.readFlows()).map(toEdge) };
-  return state.edges.value;
+  if (state.edges?.signature !== signature) {
+    const value = await store
+      .readFlows()
+      .then((flows) => flows.map(toEdge))
+      .catch(() => undefined);
+    state.edges = { signature, value };
+  }
+  if (!state.edges.value) invalid.add("flows.json");
+  return state.edges.value ?? [];
 }
 
 /** A pool file there is nothing to salvage from is listed as invalid, like a single bad entry. */
@@ -237,12 +254,13 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     lenient("usecases/data-objects.json", store.readDataObjectsLenient(), { objects: [], invalid: [] }, invalid),
     store.readStagesLenient(),
     store.readJourneys(),
-    loadEdges(store, current.signatures.get("flows.json")),
+    loadEdges(store, current.signatures.get("flows.json"), invalid),
   ]);
   for (const { id } of cases.invalid) invalid.add(`usecases/cases/${id}.json`);
   for (const { id } of journeys.invalid) invalid.add(`usecases/journeys/${id}.json`);
   for (const { file } of [...personas.invalid, ...world.invalid, ...objects.invalid, ...stages.invalid]) invalid.add(file);
   if (stages.unreadable !== undefined) invalid.add("usecases/stages.json");
+  const screens = await loadScreens(store, current, cases.useCases, invalid);
   return {
     useCases: cases.useCases,
     dimensions: personas.pool.dimensions,
@@ -252,7 +270,7 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     dataObjects: objects.objects,
     stages: stages.stages,
     journeys: journeys.journeys,
-    screens: await loadScreens(store, current, cases.useCases),
+    screens,
     edges,
     invalid: [...invalid].sort(compareText),
   };

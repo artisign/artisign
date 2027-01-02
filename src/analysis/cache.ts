@@ -1,5 +1,6 @@
 /** The last analysis per store, in memory and rebuildable from the project files (ADR-019 §12). */
 import type { Store } from "../store/index.js";
+import { readVersion } from "../version.js";
 import { analyzeSnapshot } from "./engine.js";
 import { loadSnapshot, readSources, sha256, unreadableFiles, type Sources } from "./load.js";
 import type { AnalysisResult, Snapshot } from "./types.js";
@@ -36,8 +37,8 @@ export async function analyzeStore(store: Store): Promise<Analysis> {
   return current(store, await readSources(store));
 }
 
-/** `analyzeStore` plus an entity tag that also changes with acknowledgements and validation results. */
+/** `analyzeStore` plus an entity tag that also changes with acknowledgements, validation results and the artisign version. */
 export async function analyzeStoreTagged(store: Store): Promise<Analysis & { etag: string }> {
   const sources = await readSources(store);
-  return { ...(await current(store, sources)), etag: `"${sha256(`${sources.revision} ${sources.reviewHash}`)}"` };
+  return { ...(await current(store, sources)), etag: `"${sha256(`${sources.revision} ${sources.reviewHash} ${readVersion()}`)}"` };
 }

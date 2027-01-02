@@ -41,7 +41,19 @@
     },
     {
       "id": "options",
-      "stage": "explore-options-as-mockups"
+      "stage": "explore-options-as-mockups",
+      "next": [
+        {
+          "to": "comment-variant",
+          "kind": "alternative",
+          "label": "something to change"
+        },
+        {
+          "to": "choose",
+          "kind": "alternative",
+          "label": "approved as shown"
+        }
+      ]
     },
     {
       "id": "comment-variant",
@@ -99,7 +111,23 @@
     },
     {
       "id": "board",
-      "stage": "review-comments-on-board"
+      "stage": "review-comments-on-board",
+      "end": true,
+      "next": [
+        {
+          "to": "thread",
+          "kind": "alternative",
+          "label": "something to change"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "coding-agent-coda",
+          "visit": "screen",
+          "kind": "request",
+          "label": "approved, implement it"
+        }
+      ]
     },
     {
       "id": "thread",
@@ -157,6 +185,14 @@
           "to": "board",
           "kind": "loop",
           "label": "review the next round"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "coding-agent-coda",
+          "visit": "screen",
+          "kind": "request",
+          "label": "fixes approved, implement it"
         }
       ]
     }

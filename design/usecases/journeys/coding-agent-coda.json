@@ -12,13 +12,29 @@
       "id": "use-case",
       "stage": "coding-agent-reads-use-case",
       "start": "handoff",
-      "end": true
+      "end": true,
+      "meets": [
+        {
+          "journey": "product-owner-pablo",
+          "visit": "validate",
+          "kind": "answer",
+          "label": "built"
+        }
+      ]
     },
     {
       "id": "failed-step",
       "stage": "fix-failed-validation",
       "start": "handoff",
-      "end": true
+      "end": true,
+      "meets": [
+        {
+          "journey": "product-owner-pablo",
+          "visit": "revalidate",
+          "kind": "answer",
+          "label": "fixed"
+        }
+      ]
     }
   ]
 }

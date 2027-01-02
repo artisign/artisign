@@ -9,10 +9,10 @@
       "end": true,
       "meets": [
         {
-          "journey": "product-owner-pablo",
-          "visit": "validate",
-          "kind": "answer",
-          "label": "feature is specified"
+          "journey": "design-agent-dex",
+          "visit": "structure",
+          "kind": "request",
+          "label": "design the feature"
         }
       ]
     }

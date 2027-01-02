@@ -7,12 +7,31 @@
       "stage": "validate-running-app",
       "start": "handoff",
       "end": true,
+      "next": [
+        {
+          "to": "revalidate",
+          "kind": "wait",
+          "label": "Coda fixed the app"
+        }
+      ],
       "meets": [
         {
-          "journey": "coding-agent-coda",
-          "visit": "failed-step",
-          "kind": "request",
-          "label": "a step fails"
+          "journey": "product-owner-pablo",
+          "visit": "review",
+          "kind": "answer",
+          "label": "results"
+        }
+      ]
+    },
+    {
+      "id": "revalidate",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "revalidate",
+          "kind": "loop",
+          "label": "another fix"
         }
       ]
     }

@@ -51,7 +51,19 @@
     },
     {
       "id": "trigger",
-      "stage": "write-trigger-and-state"
+      "stage": "write-trigger-and-state",
+      "next": [
+        {
+          "to": "own-world",
+          "kind": "alternative",
+          "label": "a variant plays in another world"
+        },
+        {
+          "to": "branch",
+          "kind": "alternative",
+          "label": "one world"
+        }
+      ]
     },
     {
       "id": "own-world",
@@ -59,7 +71,19 @@
     },
     {
       "id": "branch",
-      "stage": "add-branch"
+      "stage": "add-branch",
+      "next": [
+        {
+          "to": "filter",
+          "kind": "alternative",
+          "label": "a constellation changed"
+        },
+        {
+          "to": "gap-variant",
+          "kind": "alternative",
+          "label": "no constellations"
+        }
+      ]
     },
     {
       "id": "filter",
@@ -67,11 +91,19 @@
     },
     {
       "id": "gap-variant",
-      "stage": "add-variant-from-gap"
-    },
-    {
-      "id": "warnings",
-      "stage": "fix-world-warnings",
+      "stage": "add-variant-from-gap",
+      "next": [
+        {
+          "to": "warnings",
+          "kind": "alternative",
+          "label": "world warnings appear"
+        },
+        {
+          "to": "analyse",
+          "kind": "alternative",
+          "label": "no warnings"
+        }
+      ],
       "meets": [
         {
           "journey": "use-case-agent-uma",
@@ -80,6 +112,10 @@
           "label": "find the gaps"
         }
       ]
+    },
+    {
+      "id": "warnings",
+      "stage": "fix-world-warnings"
     },
     {
       "id": "analyse",
@@ -115,11 +151,7 @@
           "kind": "sequence",
           "label": "the plan holds"
         }
-      ]
-    },
-    {
-      "id": "specify",
-      "stage": "specify-feature-with-impact",
+      ],
       "meets": [
         {
           "journey": "pm-agent-pia",
@@ -130,14 +162,25 @@
       ]
     },
     {
+      "id": "specify",
+      "stage": "specify-feature-with-impact",
+      "meets": [
+        {
+          "journey": "pm-agent-pia",
+          "visit": "specify",
+          "kind": "joint",
+          "label": "decide on the impact"
+        }
+      ]
+    },
+    {
       "id": "validate",
       "stage": "validate-running-app",
-      "end": true,
       "next": [
         {
-          "to": "write",
-          "kind": "loop",
-          "label": "the spec is wrong"
+          "to": "review",
+          "kind": "wait",
+          "label": "Vic reports"
         }
       ],
       "meets": [
@@ -146,6 +189,51 @@
           "visit": "validate",
           "kind": "request",
           "label": "check the built app"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "write",
+          "kind": "loop",
+          "label": "the spec is wrong"
+        },
+        {
+          "to": "revalidate",
+          "kind": "alternative",
+          "label": "the app is wrong"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "coding-agent-coda",
+          "visit": "failed-step",
+          "kind": "request",
+          "label": "a step fails"
+        }
+      ]
+    },
+    {
+      "id": "revalidate",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "revalidate",
+          "kind": "loop",
+          "label": "a step still fails"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "validation-agent-vic",
+          "visit": "revalidate",
+          "kind": "request",
+          "label": "check the fix"
         }
       ]
     }

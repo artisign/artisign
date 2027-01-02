@@ -45,12 +45,6 @@
       ],
       "meets": [
         {
-          "journey": "coding-agent-coda",
-          "visit": "use-case",
-          "kind": "request",
-          "label": "ticket names the use case"
-        },
-        {
           "journey": "design-agent-dex",
           "visit": "structure",
           "kind": "request",

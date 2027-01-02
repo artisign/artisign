@@ -27,39 +27,9 @@
       ]
     },
     {
-      "id": "compose",
-      "stage": "compose-screen-from-refs",
-      "next": [
-        {
-          "to": "promote-value",
-          "kind": "alternative",
-          "label": "a value repeats"
-        },
-        {
-          "to": "structure",
-          "kind": "alternative",
-          "label": "a new use case to design"
-        },
-        {
-          "to": "present",
-          "kind": "alternative",
-          "label": "ready to review"
-        }
-      ]
-    },
-    {
-      "id": "promote-value",
-      "stage": "promote-repeated-value",
-      "next": [
-        {
-          "to": "present",
-          "kind": "sequence"
-        }
-      ]
-    },
-    {
       "id": "structure",
       "stage": "decide-structure-from-graph",
+      "start": "handoff",
       "next": [
         {
           "to": "for-use-cases",
@@ -80,6 +50,42 @@
     {
       "id": "map",
       "stage": "map-steps-to-design",
+      "start": "handoff",
+      "next": [
+        {
+          "to": "present",
+          "kind": "sequence"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "coding-agent-coda",
+          "visit": "use-case",
+          "kind": "request",
+          "label": "mapped, implement the use case"
+        }
+      ]
+    },
+    {
+      "id": "compose",
+      "stage": "compose-screen-from-refs",
+      "start": "handoff",
+      "next": [
+        {
+          "to": "promote-value",
+          "kind": "alternative",
+          "label": "a value repeats"
+        },
+        {
+          "to": "present",
+          "kind": "alternative",
+          "label": "ready to review"
+        }
+      ]
+    },
+    {
+      "id": "promote-value",
+      "stage": "promote-repeated-value",
       "next": [
         {
           "to": "present",
@@ -94,8 +100,13 @@
       "next": [
         {
           "to": "mockup-comments",
-          "kind": "wait",
+          "kind": "alternative",
           "label": "Dana comments"
+        },
+        {
+          "to": "promote",
+          "kind": "alternative",
+          "label": "approved as shown"
         }
       ],
       "meets": [
@@ -110,7 +121,6 @@
     {
       "id": "mockup-comments",
       "stage": "agent-answers-mockup-comments",
-      "start": "handoff",
       "next": [
         {
           "to": "mockup-comments",
@@ -135,7 +145,6 @@
     {
       "id": "promote",
       "stage": "promote-chosen-mockup",
-      "start": "handoff",
       "next": [
         {
           "to": "present",
@@ -146,6 +155,7 @@
     {
       "id": "present",
       "stage": "present-ticket-on-board",
+      "end": true,
       "next": [
         {
           "to": "address",
@@ -159,12 +169,6 @@
           "visit": "board",
           "kind": "answer",
           "label": "screens to review"
-        },
-        {
-          "journey": "coding-agent-coda",
-          "visit": "screen",
-          "kind": "request",
-          "label": "ticket to implement the screens"
         }
       ]
     },
@@ -175,9 +179,9 @@
       "end": true,
       "next": [
         {
-          "to": "address",
+          "to": "present",
           "kind": "loop",
-          "label": "comments stay open"
+          "label": "present the fixes"
         }
       ],
       "meets": [
@@ -193,19 +197,43 @@
       "id": "restyle",
       "stage": "restyle-via-tokens",
       "start": "handoff",
-      "end": true
+      "end": true,
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "compare",
+          "kind": "answer",
+          "label": "new accent colour"
+        }
+      ]
     },
     {
       "id": "state",
       "stage": "add-state-variant",
       "start": "handoff",
-      "end": true
+      "end": true,
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "compare",
+          "kind": "answer",
+          "label": "state added"
+        }
+      ]
     },
     {
       "id": "flows",
       "stage": "wire-flows",
       "start": "handoff",
-      "end": true
+      "end": true,
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "compare",
+          "kind": "answer",
+          "label": "flow wired"
+        }
+      ]
     }
   ]
 }

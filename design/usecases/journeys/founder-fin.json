@@ -62,6 +62,54 @@
       ]
     },
     {
+      "id": "checkout",
+      "stage": "see-external-repository",
+      "start": "self",
+      "next": [
+        {
+          "to": "checkout-commit",
+          "kind": "alternative",
+          "label": "finish the work in the checkout"
+        },
+        {
+          "to": "checkout-branch",
+          "kind": "alternative",
+          "label": "start new work beside it"
+        }
+      ]
+    },
+    {
+      "id": "checkout-commit",
+      "stage": "commit-external-repository",
+      "next": [
+        {
+          "to": "checkout-push",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "checkout-push",
+      "stage": "push-external-repository",
+      "end": true
+    },
+    {
+      "id": "checkout-branch",
+      "stage": "create-branch-external-repository",
+      "next": [
+        {
+          "to": "open-project",
+          "kind": "alternative",
+          "label": "the branch has a project"
+        },
+        {
+          "to": "new-project",
+          "kind": "alternative",
+          "label": "no project yet"
+        }
+      ]
+    },
+    {
       "id": "new-branch",
       "stage": "create-branch",
       "next": [
@@ -119,6 +167,14 @@
           "to": "presence",
           "kind": "sequence"
         }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "first-screen",
+          "kind": "request",
+          "label": "draft the first screen"
+        }
       ]
     },
     {
@@ -168,24 +224,6 @@
     {
       "id": "finished",
       "stage": "find-finished-branch",
-      "end": true
-    },
-    {
-      "id": "checkout",
-      "stage": "see-external-repository",
-      "start": "self"
-    },
-    {
-      "id": "checkout-branch",
-      "stage": "create-branch-external-repository"
-    },
-    {
-      "id": "checkout-commit",
-      "stage": "commit-external-repository"
-    },
-    {
-      "id": "checkout-push",
-      "stage": "push-external-repository",
       "end": true
     }
   ]

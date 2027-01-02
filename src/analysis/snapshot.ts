@@ -79,71 +79,84 @@ export function stateObjects({ entities, personas }: Snapshot): Map<string, stri
   return objects;
 }
 
-function mapStateProperties(
+/**
+ * Every place a state is written: requirements with the object or subject they belong to, and the property keys of step data
+ * and examples, which `keys` may replace.
+ */
+function walkState(
   snapshot: Snapshot,
-  propertyOf: (prefix: string, property: string) => string,
+  need: (entry: { subject: string; property: string }, prefix: string) => void,
+  keys: (object: string, example: Record<string, unknown>) => Record<string, unknown>,
 ): void {
   const objects = stateObjects(snapshot);
-  const rename = (entry: { subject: string; property: string }): void => {
-    const prefix = objects.get(entry.subject) ?? entry.subject;
-    entry.property = propertyOf(prefix, entry.property);
-  };
-  function renameKeys(object: string, example: Record<string, unknown>): Record<string, unknown> {
-    return Object.fromEntries(
-      Object.entries(example).map(([key, value]) => [propertyOf(object, key), value]),
-    );
-  }
+  const visit = (entry: { subject: string; property: string }): void =>
+    need(entry, objects.get(entry.subject) ?? entry.subject);
   for (const base of snapshot.useCases) {
     for (const item of [base, ...(base.variants ?? [])]) {
-      item.state?.forEach(rename);
-      if (typeof item.trigger === "object") item.trigger.state?.forEach(rename);
+      item.state?.forEach(visit);
+      if (typeof item.trigger === "object") item.trigger.state?.forEach(visit);
       for (const entry of [...(item.inputs ?? []), ...(item.outputs ?? [])]) {
-        entry.example = renameKeys(entry.object, entry.example);
+        entry.example = keys(entry.object, entry.example);
       }
     }
     for (const step of writtenSteps(base)) {
       for (const data of step.data ?? []) {
-        if (data.before) data.before = renameKeys(data.object, data.before);
-        if (data.after) data.after = renameKeys(data.object, data.after);
+        if (data.before) data.before = keys(data.object, data.before);
+        if (data.after) data.after = keys(data.object, data.after);
       }
     }
-    for (const branch of base.branches ?? []) branch.when.forEach(rename);
+    for (const branch of base.branches ?? []) branch.when.forEach(visit);
     for (const variant of base.variants ?? []) {
       for (const op of variant.steps ?? []) {
-        if (op.op === "add_branch" || op.op === "replace_branch") op.branch.when.forEach(rename);
+        if (op.op === "add_branch" || op.op === "replace_branch") op.branch.when.forEach(visit);
       }
     }
   }
 }
 
-function renameState(snapshot: Snapshot, ref: string, to: string): void {
+/**
+ * The spellings of the property a `state:` ref names, per object or subject (C18.7): compared like the checks do, and a ref
+ * is never split at a dot. Empty when nothing requires or produces it.
+ */
+export function stateSpellings(snapshot: Snapshot, ref: string): Map<string, Set<string>> {
   const properties = new Map<string, Set<string>>();
-  mapStateProperties(snapshot, (prefix, property) => {
-    if (ref.startsWith(stateRef(prefix, ""))) {
-      const names = properties.get(prefix) ?? new Set<string>();
-      names.add(property);
-      properties.set(prefix, names);
-    }
-    return property;
-  });
-  // Both parts can contain dots. Prefer an authored ref, then the longest matching prefix.
-  const prefixes = [...properties.keys()].sort((a, b) => b.length - a.length);
-  const propertyOf = (prefix: string): string => ref.slice(stateRef(prefix, "").length);
-  const exact = prefixes.find((prefix) => properties.get(prefix)!.has(propertyOf(prefix)));
-  for (const prefix of exact === undefined ? prefixes : [exact]) {
-    const names = properties.get(prefix)!;
-    const from = propertyOf(prefix);
-    const normalized = normalizedNames([...names, from]);
-    const target = normalized.get(from)!.join(" ");
-    const matches = new Set(
-      [...names].filter((name) => normalized.get(name)!.join(" ") === target),
-    );
-    if (!matches.size) continue;
-    mapStateProperties(snapshot, (owner, property) =>
-      owner === prefix && matches.has(property) ? to : property,
-    );
-    return;
+  const add = (prefix: string, property: string): void => {
+    const known = properties.get(prefix);
+    if (known) known.add(property);
+    else properties.set(prefix, new Set([property]));
+  };
+  walkState(
+    snapshot,
+    ({ property }, prefix) => add(prefix, property),
+    (object, example) => {
+      for (const property of Object.keys(example)) add(object, property);
+      return example;
+    },
+  );
+  const matches = new Map<string, Set<string>>();
+  for (const [prefix, known] of properties) {
+    const start = stateRef(prefix, "");
+    if (!ref.startsWith(start)) continue;
+    const source = ref.slice(start.length);
+    const names = normalizedNames([...known, source]);
+    const key = (property: string): string => names.get(property)!.join(" ");
+    const spellings = [...known].filter((property) => key(property) === key(source));
+    if (spellings.length) matches.set(prefix, new Set(spellings));
   }
+  return matches;
+}
+
+function renameState(snapshot: Snapshot, ref: string, to: string): void {
+  const matches = stateSpellings(snapshot, ref);
+  const named = (prefix: string, property: string): boolean => !!matches.get(prefix)?.has(property);
+  walkState(
+    snapshot,
+    (entry, prefix) => {
+      if (named(prefix, entry.property)) entry.property = to;
+    },
+    (object, example) =>
+      Object.fromEntries(Object.entries(example).map(([key, value]) => [named(object, key) ? to : key, value])),
+  );
 }
 
 export function applyRename(

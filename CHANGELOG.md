@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Features
 
 - **Plan analysis:** with the new tool `analyze`, agents get the gaps and contradictions of the use-case plan, for example personas no use case names, data that is read but never created, and screens nothing leads to.
+- **Context:** with `analyze` in mode `context`, agents get what surrounds a use case or a screen in one call: related use cases, screens and flows, data objects and open findings.
+- **Impact of a change:** before writing, agents can ask `analyze` what a proposed change or a rename touches and which findings it would introduce or resolve.
 - **Findings after each change:** `set_use_cases` tells the agent which gaps and contradictions its own change introduced or resolved.
 - **Accepting findings:** a finding that is intended can be acknowledged with a reason, in the project files, and stops coming back.
 - **App validation:** agents get a step-by-step plan of a use case or journey with `analyze` (mode `validation_plan`), record pass, fail or blocked per step with `set_use_cases` (`validations`), and see which results are stale because the spec changed.

@@ -935,7 +935,15 @@ Narrow with `scope` (`use_case:<id>`, `screen:<name>`, covering its variants,
 `checks` (id prefixes such as `lifecycle`). Pages hold 25 findings (`limit`, at
 most 100; follow `next_cursor`); the summaries come with the first page.
 `include: ["metrics"]` adds step counts per use case and the screen families.
-The modes `context`, `impact` and `validation_plan` are not available yet.
+`mode: "impact"` asks before a change what it touches and breaks, and writes
+nothing. Give exactly one of `proposal` (the input of `set_use_cases`, without
+`acknowledgements` and `validations`; refused the same way a write would be) or
+`rename` (`{ref: "data_object:<id>" | "state:<object>.<property>" |
+"screen:<name>", to: "<new bare name>"}`). The answer lists the `affected` use
+cases, screens, data objects and journeys, the findings the change would
+introduce and resolve, and the direct `upstream` and `downstream` use cases.
+
+The modes `context` and `validation_plan` are not available yet.
 
 ## Anti-pattern checklist
 

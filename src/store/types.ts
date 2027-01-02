@@ -1,4 +1,4 @@
-import type { Journey, Stage } from "../usecases/journey-schema.js";
+import type { Acknowledgement, Journey, Stage } from "../usecases/journey-schema.js";
 import type { ArtisignConfig } from "../init/artisign-config.js";
 import type { DataObject, PersonaPool, UseCase, World } from "../usecases/schema.js";
 
@@ -87,7 +87,7 @@ export type UseCaseFileIssue = { id: string; error: string };
 
 /** One entry of a pool file (`personas.json`, `world.json`, `data-objects.json`) that failed to validate. `list` is the array it sits in, `index` its position there; `id` is absent when the entry has none. */
 export type PoolEntryIssue = { file: string; list: PoolList; index: number; id?: string; error: string };
-export type PoolList = "dimensions" | "personas" | "entities" | "relationship_types" | "constellations" | "objects" | "stages";
+export type PoolList = "dimensions" | "personas" | "entities" | "relationship_types" | "constellations" | "objects" | "stages" | "acknowledgements";
 
 /**
  * The single boundary for all filesystem access. Every part of the codebase
@@ -221,6 +221,8 @@ export interface Store {
   /** Read path: valid entries are kept. `unreadable` is set instead of throwing when there is nothing to salvage. */
   readStagesLenient(): Promise<{ stages: Stage[]; invalid: PoolEntryIssue[]; unreadable?: string }>;
   writeStages(stages: Stage[]): Promise<void>;
+  /** `usecases/acknowledgements.json`, read like `readStagesLenient`. */
+  readAcknowledgements(): Promise<{ acknowledgements: Acknowledgement[]; invalid: PoolEntryIssue[]; unreadable?: string }>;
   /** Propagates `ENOENT` for a missing journey; throws `InvalidFileError` when it does not validate. */
   readJourney(id: string): Promise<Journey>;
   /** Every journey, sorted by id; files that do not validate are listed in `invalid` instead. */

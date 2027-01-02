@@ -13,13 +13,24 @@ import {
   ownerOf,
   RELATED_LIMIT,
   compareText,
+  applyChanges,
+  applyRename,
+  IMPACT_AFFECTED_LIMIT,
+  IMPACT_DEPENDENCIES_LIMIT,
+  impactOf,
+  stateSpellings,
+  WRITE_FINDINGS_LIMIT,
+  type Analysis,
+  type ImpactChange,
   type Finding,
   type Metrics,
   type NotCheckable,
   type Snapshot,
 } from "../analysis/index.js";
 import type { Store } from "../store/index.js";
+import { isValidId } from "../usecases/schema.js";
 import { ToolError, type Warning } from "./types.js";
+import { previewUseCases, SET_KEYS, type SetUseCasesInput } from "./usecases.js";
 
 type Mode = "findings" | "context" | "impact" | "validation_plan";
 type Field = "scope" | "checks" | "include" | "proposal" | "rename" | "cursor" | "limit";
@@ -160,10 +171,96 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   };
 }
 
+/** What set_use_cases gets from its input schema: the proposal is advertised as an open object, so the shape is checked here. */
+function parseProposal(proposal: Record<string, unknown>): SetUseCasesInput {
+  for (const key of ["acknowledgements", "validations"]) {
+    if (proposal[key] !== undefined) throw invalid(`proposal.${key} does not apply to mode "impact"`);
+  }
+  for (const key of SET_KEYS) {
+    const items = proposal[key];
+    if (items !== undefined && !(Array.isArray(items) && items.every((item) => typeof item === "object" && item !== null && !Array.isArray(item)))) {
+      throw invalid(`proposal.${key}: expected an array of objects`);
+    }
+  }
+  return proposal as SetUseCasesInput;
+}
+
+/** Refuses a rename whose source does not exist or whose new name is taken or not a bare name. */
+function checkRename({ ref, to }: { ref: string; to: string }, snapshot: Snapshot): void {
+  const [, kind, name] = /^(data_object|screen|state):(.+)$/.exec(ref) ?? [];
+  if (kind === undefined || name === undefined) throw invalid(`rename.ref "${ref}" must be data_object:, state: or screen:`);
+  const missing = (): ToolError => new ToolError("not_found", `"${ref}" was not found`);
+  const taken = (): ToolError => invalid(`rename.to "${to}" already exists`);
+  const malformed = (): ToolError => invalid(`rename.to "${to}" is not a ${kind === "state" ? "property" : kind === "screen" ? "screen" : "data object"} name`);
+  if (kind === "state") {
+    const sources = stateSpellings(snapshot, ref);
+    if (!sources.size) throw missing();
+    if (!to.trim() || /^(data_object|screen|state):/.test(to)) throw malformed();
+    for (const [prefix, spellings] of sources) {
+      // A new spelling of the same property is allowed, the authored name or another property is taken.
+      const targets = stateSpellings(snapshot, `state:${prefix}.${to}`).get(prefix) ?? new Set<string>();
+      if (ref === `state:${prefix}.${to}` || [...targets].some((property) => !spellings.has(property))) throw taken();
+    }
+    return;
+  }
+  const objects = kind === "data_object" ? buildModel(snapshot).crud : undefined;
+  const exists = (id: string): boolean => (objects ? objects.has(id) : snapshot.screens.some((screen) => screen.name === id));
+  if (!exists(name)) throw missing();
+  if (!(objects ? isValidId(to) : /^[\w-]+$/.test(to))) throw malformed();
+  if (exists(to)) throw taken();
+}
+
+async function compareImpact(
+  store: Store,
+  { snapshot, result }: Analysis,
+  after: Snapshot,
+  change: ImpactChange,
+  warnings: Warning[],
+): Promise<Record<string, unknown>> {
+  const stored = await store.readAcknowledgements();
+  const { affected, findings, upstream, downstream } = impactOf(snapshot, after, change, {
+    previous: result.findings,
+    acknowledged: new Set(stored.acknowledgements.map(({ id }) => id)),
+  });
+  const files = [...snapshot.invalid, ...(stored.unreadable !== undefined || stored.invalid.length ? ["usecases/acknowledgements.json"] : [])];
+  return {
+    affected: {
+      ...capped("use_cases", "use_case", affected.use_cases, IMPACT_AFFECTED_LIMIT),
+      ...capped("screens", "screen", affected.screens, IMPACT_AFFECTED_LIMIT),
+      ...capped("data_objects", "data_object", affected.data_objects, IMPACT_AFFECTED_LIMIT),
+      ...capped("journeys", "journey", affected.journeys, IMPACT_AFFECTED_LIMIT),
+    },
+    findings: {
+      ...capped("introduced", "introduced", findings.introduced.map(({ related: _related, ...finding }) => finding), WRITE_FINDINGS_LIMIT),
+      ...capped("resolved", "resolved", findings.resolved, WRITE_FINDINGS_LIMIT),
+      open: findings.open,
+    },
+    ...capped("upstream", "upstream", upstream, IMPACT_DEPENDENCIES_LIMIT),
+    ...capped("downstream", "downstream", downstream, IMPACT_DEPENDENCIES_LIMIT),
+    ...capped("warnings", "warning", [...invalidFileWarnings(files), ...warnings], INVALID_FILE_WARNINGS_LIMIT),
+  };
+}
+
+/** A dry run (ADR-019 §10): nothing is written or committed. */
+async function impact(store: Store, { proposal, rename }: AnalyzeInput): Promise<Record<string, unknown>> {
+  if ((proposal === undefined) === (rename === undefined)) throw invalid('mode "impact" takes exactly one of proposal and rename');
+  if (rename) {
+    const analysis = await analyzeStore(store);
+    checkRename(rename, analysis.snapshot);
+    return compareImpact(store, analysis, applyRename(analysis.snapshot, rename), { rename }, []);
+  }
+  const input = parseProposal(proposal!);
+  return previewUseCases(store, input, async (changes, warnings) => {
+    const analysis = await analyzeStore(store);
+    return compareImpact(store, analysis, applyChanges(analysis.snapshot, changes), { proposal: input }, warnings);
+  });
+}
+
 export async function analyze(store: Store, input: AnalyzeInput): Promise<Record<string, unknown>> {
   const mode = input.mode ?? "findings";
   const unfit = FIELDS.find((field) => input[field] !== undefined && !MODE_FIELDS[mode].includes(field));
   if (unfit) throw invalid(`${unfit} does not apply to mode "${mode}"`);
+  if (mode === "impact") return impact(store, input);
   if (mode !== "findings") throw invalid(`mode "${mode}" is not available yet`);
   return findings(store, input);
 }

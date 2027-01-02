@@ -66,6 +66,7 @@ import {
   type UseCaseFilter,
   type ValidationPools,
 } from "../usecases/index.js";
+import type { SnapshotChanges } from "../analysis/types.js";
 import { itemsRemovedWarnings } from "../usecases/items-removed.js";
 import { mappingRemovedWarnings } from "../usecases/mapping-removed.js";
 import { isGeneratedId } from "../model/node-id.js";
@@ -119,7 +120,7 @@ async function loadPools(store: Store, validating: boolean): Promise<{ pools: Va
   };
 }
 
-const POOL_ENTRY_KINDS: Record<PoolEntryIssue["list"], string> = { dimensions: "dimension", personas: "persona", entities: "entity", relationship_types: "relationship_type", constellations: "constellation", objects: "data_object", stages: "stage" };
+const POOL_ENTRY_KINDS: Record<PoolEntryIssue["list"], string> = { dimensions: "dimension", personas: "persona", entities: "entity", relationship_types: "relationship_type", constellations: "constellation", objects: "data_object", stages: "stage", acknowledgements: "acknowledgement" };
 
 /** One `invalid_file` warning per skipped pool entry: `target` is `<kind>:<id>` (`<kind>:#<index>` for an entry without an id), the message names the file and where the entry sits. */
 export function poolEntryWarnings(issues: PoolEntryIssue[]): Warning[] {
@@ -503,7 +504,7 @@ async function getUseCaseInner(store: Store, input: GetUseCaseInput): Promise<Re
 // ---------------------------------------------------------------------------
 
 const ENTITY_LIMIT = 5000;
-const SET_KEYS = ["dimensions", "personas", "entities", "relationship_types", "constellations", "data_objects", "use_cases", "stages", "journeys"] as const;
+export const SET_KEYS = ["dimensions", "personas", "entities", "relationship_types", "constellations", "data_objects", "use_cases", "stages", "journeys"] as const;
 
 export type SetUseCasesInput = {
   dimensions?: Record<string, unknown>[];
@@ -652,7 +653,8 @@ function accepted<T>(entries: CallEntry<T>[]): Parsed<T>[] {
   return entries.flatMap(({ id, value, created }) => (id !== undefined && value !== undefined ? [{ id, value, created }] : []));
 }
 
-async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: ToolHandlerContext | undefined): Promise<Record<string, unknown>> {
+/** Everything a set_use_cases call does before its first write: parse, check, and compute the state and warnings after it. */
+async function prepareUseCases(store: Store, input: SetUseCasesInput) {
   for (const key of SET_KEYS) {
     const items = input[key];
     if (items !== undefined && items.length > ENTITY_LIMIT) throw new ToolError("validation_failed", `${key}: at most ${ENTITY_LIMIT} per call, got ${items.length}`);
@@ -722,6 +724,21 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     warnings.push(...mappingRemovedWarnings(stored, useCase.value), ...itemsRemovedWarnings(stored, useCase.value));
   }
 
+  return {
+    dimensions, personas, entities, relationshipTypes, constellations, dataObjects, useCases,
+    stages: accepted(journeyCall?.stages ?? []),
+    journeys: accepted(journeyCall?.journeys ?? []),
+    storedStages: journeyCall?.storedStages ?? [],
+    nextDimensions, nextPersonas, nextWorld, nextObjects, warnings,
+  };
+}
+
+async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: ToolHandlerContext | undefined): Promise<Record<string, unknown>> {
+  const {
+    dimensions, personas, entities, relationshipTypes, constellations, dataObjects, useCases, stages, journeys,
+    storedStages, nextDimensions, nextPersonas, nextWorld, nextObjects, warnings,
+  } = await prepareUseCases(store, input);
+
   const files: string[] = [];
   if (dimensions.length > 0 || personas.length > 0) {
     await store.writePersonaPool({ dimensions: nextDimensions, personas: nextPersonas });
@@ -741,12 +758,10 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     files.push(...batch.map((useCase) => caseFile(useCase.id)));
   }
 
-  const stages = accepted(journeyCall?.stages ?? []);
   if (stages.length > 0) {
-    await store.writeStages(upsert(journeyCall!.storedStages, stages));
+    await store.writeStages(upsert(storedStages, stages));
     files.push(STAGES_FILE);
   }
-  const journeys = accepted(journeyCall?.journeys ?? []);
   for (let i = 0; i < journeys.length; i += WRITE_BATCH) {
     const batch = journeys.slice(i, i + WRITE_BATCH);
     await Promise.all(batch.map((journey) => store.writeJourney(journey.value)));
@@ -1075,6 +1090,32 @@ export const getUseCase = (store: Store, input: GetUseCaseInput): Promise<Record
 export const suggestVariants = (store: Store, input: SuggestVariantsInput): Promise<Record<string, unknown>> => guarded(() => suggestVariantsInner(store, input));
 export const setUseCases = (store: Store, input: SetUseCasesInput, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> =>
   guarded(() => serialized(store, () => setUseCasesInner(store, input, ctx)));
+/**
+ * A set_use_cases call that stops before writing: `use` gets the entries the call would upsert and its warnings, and runs in
+ * the writers' queue, so no write lands between the two.
+ */
+export const previewUseCases = <T>(
+  store: Store,
+  input: SetUseCasesInput,
+  use: (changes: SnapshotChanges, warnings: Warning[]) => Promise<T>,
+): Promise<T> =>
+  guarded(() =>
+    serialized(store, async () => {
+      const call = await prepareUseCases(store, input);
+      const values = <V>(entries: { value: V }[]): V[] => entries.map((entry) => entry.value);
+      const changes: SnapshotChanges = {
+        dimensions: values(call.dimensions),
+        personas: values(call.personas),
+        entities: values(call.entities),
+        constellations: values(call.constellations),
+        dataObjects: values(call.dataObjects),
+        useCases: values(call.useCases),
+        stages: values(call.stages),
+        journeys: values(call.journeys),
+      };
+      return use(changes, reportWarnings(call.warnings).warnings);
+    }),
+  );
 export const generatePersonas = (store: Store, input: GeneratePersonasInput, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> =>
   guarded(() => serialized(store, () => generatePersonasInner(store, input, ctx)));
 export const deleteUseCaseEntity = (store: Store, kind: UseCaseEntityKind, name: string, force: boolean, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> =>

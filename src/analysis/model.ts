@@ -6,9 +6,9 @@ import {
   type EffectiveUseCase,
 } from "../usecases/resolve.js";
 import { SYSTEM_ACTOR, type UseCaseStep } from "../usecases/schema.js";
-import { useCaseRef } from "./refs.js";
+import { stateRef, useCaseRef } from "./refs.js";
 import { stateObjects } from "./snapshot.js";
-import { singular, singularCandidates, tokens } from "./tokens.js";
+import { normalizedNames, singular, singularCandidates, tokens } from "./tokens.js";
 import type {
   CaseModel,
   CasePath,
@@ -306,6 +306,64 @@ function indexCases(model: Model): void {
     }
   }
   indexUnknownSteps(model);
+}
+
+/**
+ * The direct dependencies of a case, each with what it provides or uses (data object ids and state refs): upstream cases
+ * create or update what it reads, changes or deletes, or produce a state it requires; downstream is the reverse.
+ */
+export function dependencyIndex(
+  model: Model,
+): (id: string) => { upstream: Map<string, Set<string>>; downstream: Map<string, Set<string>> } {
+  type Index = Map<string, Set<string>>;
+  const add = (index: Index, key: string, value: string): void => {
+    const known = index.get(key);
+    if (known) known.add(value);
+    else index.set(key, new Set([value]));
+  };
+  const providers: Index = new Map();
+  const consumers: Index = new Map();
+  const needs: Index = new Map();
+  const provides: Index = new Map();
+  const need = (id: string, item: string): void => {
+    add(needs, id, item);
+    add(consumers, item, id);
+  };
+  const provide = (id: string, item: string): void => {
+    add(provides, id, item);
+    add(providers, item, id);
+  };
+  for (const [object, row] of model.crud) {
+    for (const id of [...row.read, ...row.update, ...row.delete]) need(id, object);
+    for (const id of [...row.create, ...row.update]) provide(id, object);
+  }
+
+  const produced: { object: string; property: string; id: string }[] = [];
+  for (const { useCase } of model.cases) {
+    const examples = [
+      ...useCase.outputs,
+      ...allSteps(useCase).flatMap((step) =>
+        (step.data ?? []).map(({ object, after }) => ({ object, example: after ?? {} })),
+      ),
+    ];
+    for (const { object, example } of examples) {
+      for (const property of Object.keys(example)) produced.push({ object, property, id: useCase.id });
+    }
+  }
+  const required = model.requirements.filter((r) => r.object !== undefined);
+  const names = normalizedNames([...produced, ...required].map((entry) => entry.property));
+  const key = (object: string, property: string): string => stateRef(object, names.get(property)!.join(" "));
+  for (const { object, property, id } of produced) provide(id, key(object, property));
+  for (const { object, property, caseId } of required) need(caseId, key(object!, property));
+
+  const linked = (id: string, own: Index, other: Index): Index => {
+    const result: Index = new Map();
+    for (const item of own.get(id) ?? []) {
+      for (const peer of other.get(item) ?? []) if (peer !== id) add(result, peer, item);
+    }
+    return result;
+  };
+  return (id) => ({ upstream: linked(id, needs, providers), downstream: linked(id, provides, consumers) });
 }
 
 export function buildModel(snapshot: Snapshot): Model {

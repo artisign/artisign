@@ -5,9 +5,9 @@
 import { createHash } from "node:crypto";
 import { collectFills, loadRegistry, type DesignSystemRegistry } from "../model/index.js";
 import { parseScreen } from "../model/parser.js";
-import type { FlowRecord, ScreenMeta, Store } from "../store/index.js";
-import type { Acknowledgement } from "../usecases/journey-schema.js";
+import type { FlowRecord, PoolEntryIssue, ScreenMeta, Store } from "../store/index.js";
 import { variantFields, variantLinks } from "../tools/variants.js";
+import type { Acknowledgement } from "../usecases/journey-schema.js";
 import { InvalidFileError } from "../usecases/schema.js";
 import { SCREEN_READ_CONCURRENCY } from "./constants.js";
 import { compareText } from "./refs.js";
@@ -22,12 +22,15 @@ type CachedScreen = {
 
 type State = {
   screens: Map<string, CachedScreen>;
-  acknowledgements?: { signature: string; entries: Acknowledgement[]; invalid: string[] };
+  acknowledgements?: { signature: string; value: Acknowledgements };
   edges?: { signature: string; value: Edge[] };
   registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
 };
+
+/** What `usecases/acknowledgements.json` holds, and what of it could not be read. */
+export type Acknowledgements = { entries: Map<string, Acknowledgement>; invalid: PoolEntryIssue[]; unreadable?: string };
 
 export type Sources = {
   signatures: Map<string, string>;
@@ -141,7 +144,7 @@ function mappedScreens(useCases: Snapshot["useCases"]): { mapped: Set<string>; b
   return { mapped, byNode };
 }
 
-async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"]): Promise<ScreenInfo[]> {
+async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], parseNodes: boolean): Promise<ScreenInfo[]> {
   const state = stateOf(store);
   const { signatures, registry, registryKey } = sources;
   const names = [...signatures.keys()]
@@ -169,7 +172,8 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
     }
     if (!mapped.has(name)) return;
     const signature = signatures.get(`screens/${name}.html`)!;
-    const needsNodes = byNode.has(name) && (cached.nodes?.signature !== signature || cached.nodes.registryKey !== registryKey);
+    const hasNodes = (): boolean => cached.nodes?.signature === signature && cached.nodes.registryKey === registryKey;
+    const needsNodes = parseNodes && byNode.has(name) && !hasNodes();
     if (needsNodes || cached.hash?.signature !== signature) {
       const html = await ignoreMissing(store.readScreen(name));
       if (html === undefined) return;
@@ -184,7 +188,7 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
         cached.nodes = { signature, registryKey, value: await parsed };
       }
     }
-    infos.set(name, { html_hash: cached.hash.value, ...(byNode.has(name) ? { nodes: cached.nodes!.value } : {}) });
+    infos.set(name, { html_hash: cached.hash.value, ...(byNode.has(name) && hasNodes() ? { nodes: cached.nodes!.value } : {}) });
   });
 
   const noMeta: ScreenMeta = { notes: "", tags: [] };
@@ -224,19 +228,25 @@ async function lenient<T>(file: string, read: Promise<T>, empty: T, invalid: Set
   }
 }
 
-export async function loadAcknowledgements(store: Store, sources: Sources): Promise<{ entries: Acknowledgement[]; invalid: string[] }> {
-  const signature = sources.signatures.get(ACKNOWLEDGEMENTS_FILE);
-  if (!signature || !store.readAcknowledgements) return { entries: [], invalid: [] };
-  const state = stateOf(store);
-  if (state.acknowledgements?.signature !== signature) {
-    const invalid = new Set<string>();
-    const entries = await lenient(ACKNOWLEDGEMENTS_FILE, store.readAcknowledgements(), [], invalid);
-    state.acknowledgements = { signature, entries, invalid: [...invalid] };
-  }
-  return state.acknowledgements;
+/** Whether the snapshot has everything a read needs about the screens steps map; without it a result is partial (C4). */
+export function isComplete({ screens, useCases }: Snapshot): boolean {
+  const { mapped, byNode } = mappedScreens(useCases);
+  return screens.every(({ name, html_hash, nodes }) => (!mapped.has(name) || html_hash !== undefined) && (!byNode.has(name) || nodes !== undefined));
 }
 
-export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {
+export async function loadAcknowledgements(store: Store, sources: Sources): Promise<Acknowledgements> {
+  const state = stateOf(store);
+  const signature = sources.signatures.get(ACKNOWLEDGEMENTS_FILE) ?? "";
+  if (state.acknowledgements?.signature !== signature) {
+    const { acknowledgements, invalid, unreadable } = await store.readAcknowledgementsLenient();
+    const value = { entries: new Map(acknowledgements.map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
+    state.acknowledgements = { signature, value };
+  }
+  return state.acknowledgements.value;
+}
+
+/** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
+export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
   if (current.invalidTokens) invalid.add(TOKENS_FILE);
@@ -262,7 +272,7 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     dataObjects: objects.objects,
     stages: stages.stages,
     journeys: journeys.journeys,
-    screens: await loadScreens(store, current, cases.useCases),
+    screens: await loadScreens(store, current, cases.useCases, parseNodes),
     edges,
     invalid: [...invalid].sort(compareText),
   };

@@ -1,6 +1,6 @@
 /** The `analyze` tool: validate the input against the mode, filter, page and cap (ADR-019 §10, C13). The findings come from `analysis/`. */
+import { analyzeReviewed } from "../analysis/cache.js";
 import {
-  analyzeStore,
   ANALYZE_MAX_LIMIT,
   buildModel,
   CHECK_IDS,
@@ -12,6 +12,8 @@ import {
   NOT_CHECKABLE_REFS_LIMIT,
   ownerOf,
   RELATED_LIMIT,
+  STALE_ACKNOWLEDGEMENTS_LIMIT,
+  staleIds,
   compareText,
   type Finding,
   type Metrics,
@@ -20,6 +22,8 @@ import {
 } from "../analysis/index.js";
 import type { Store } from "../store/index.js";
 import { ToolError, type Warning } from "./types.js";
+import { poolEntryWarnings } from "./usecases.js";
+import type { Acknowledgements } from "../analysis/load.js";
 
 type Mode = "findings" | "context" | "impact" | "validation_plan";
 type Field = "scope" | "checks" | "include" | "proposal" | "rename" | "cursor" | "limit";
@@ -92,9 +96,18 @@ function capped<T>(name: string, singular: string, value: T[], limit: number): R
   return { [name]: value.slice(0, limit), ...(value.length > limit ? { [`${singular}_count`]: value.length } : {}) };
 }
 
-function presentFinding(finding: Finding): Record<string, unknown> {
-  const { related, ...rest } = finding;
-  return { ...rest, ...capped("related", "related", related, RELATED_LIMIT) };
+function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements): Record<string, unknown> {
+  const accepted = entries.get(rest.id);
+  return {
+    ...rest,
+    ...capped("related", "related", related, RELATED_LIMIT),
+    ...(accepted ? { acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at } } : {}),
+  };
+}
+
+function acknowledgementWarnings({ invalid, unreadable }: Acknowledgements): Warning[] {
+  const file = "usecases/acknowledgements.json";
+  return [...(unreadable === undefined ? [] : [{ kind: "invalid_file", target: file, message: `${file} is not loaded: ${unreadable}` } satisfies Warning]), ...poolEntryWarnings(invalid)];
 }
 
 function groupNotCheckable(items: NotCheckable[]): { check: string; data_needed: string; refs: string[]; count: number }[] {
@@ -133,27 +146,32 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const offset = offsetOf(input.cursor);
   const limit = Math.min(input.limit ?? FINDINGS_DEFAULT_LIMIT, ANALYZE_MAX_LIMIT);
   const wanted = checkFilter(input.checks);
-  const { snapshot, result } = await analyzeStore(store);
+  const { snapshot, result, acknowledgements } = await analyzeReviewed(store);
   const inScope = scopeFilter(input.scope, snapshot);
-  const selected = result.findings.filter(({ check, refs, related }) => wanted(check) && (refs.some(inScope) || related.some(inScope)));
+  const matching = result.findings.filter(({ check, refs, related }) => wanted(check) && (refs.some(inScope) || related.some(inScope)));
+  const open = matching.filter((finding) => !acknowledgements.entries.has(finding.id));
+  const selected = input.include?.includes("acknowledged") ? matching : open;
   const end = offset + limit;
   const page = {
     total: selected.length,
-    findings: selected.slice(offset, end).map(presentFinding),
+    findings: selected.slice(offset, end).map((finding) => presentFinding(finding, acknowledgements)),
     ...(end < selected.length ? { next_cursor: String(end) } : {}),
   };
   // Summaries come on the first page only (C13).
   if (input.cursor !== undefined) return page;
 
   const counts: Record<string, number> = {};
-  for (const { check } of selected) counts[check] = (counts[check] ?? 0) + 1;
+  for (const { check } of open) counts[check] = (counts[check] ?? 0) + 1;
   const groups = groupNotCheckable(result.not_checkable.filter(({ check, ref }) => ref === "project" || (wanted(check) && inScope(ref))));
-  const warnings = invalidFileWarnings(snapshot.invalid);
+  const warnings = [...invalidFileWarnings(snapshot.invalid), ...acknowledgementWarnings(acknowledgements)];
+  const stale = staleIds(result, acknowledgements.entries.keys()).filter((id) => wanted(id.split("|", 1)[0]!));
   return {
     ...page,
     counts,
     ...capped("not_checkable", "not_checkable", groups, NOT_CHECKABLE_GROUPS_LIMIT),
     skipped: result.skipped,
+    acknowledged_count: matching.length - open.length,
+    ...capped("stale_acknowledgements", "stale_acknowledgement", stale, STALE_ACKNOWLEDGEMENTS_LIMIT),
     ...(input.include?.includes("metrics") ? { metrics: presentMetrics(result.metrics) } : {}),
     ...(warnings.length ? capped("warnings", "warning", warnings, INVALID_FILE_WARNINGS_LIMIT) : {}),
   };

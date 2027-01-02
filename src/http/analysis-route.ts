@@ -1,10 +1,12 @@
+/** `GET /api/analysis` and `GET /api/journeys`: what the preview shows, uncapped, with the titles the refs need (ADR-019 §14, C11, C22). */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { compareText, ownerOf, type Finding, type Snapshot } from "../analysis/index.js";
-import { analyzeStoreTagged, type TaggedAnalysis } from "../analysis/cache.js";
-import { completedChecks } from "../analysis/engine.js";
+import { ownerOf, staleIds, type Finding, type Snapshot } from "../analysis/index.js";
+import { analyzeReviewed, type Reviewed } from "../analysis/cache.js";
 import { layoutOf } from "../analysis/layout.js";
 import { cost, coverage, graph, lifecycle } from "./analysis-parts.js";
 import type { Store } from "../store/index.js";
+import { poolEntryWarnings } from "../tools/usecases.js";
+import type { Warning } from "../tools/types.js";
 import { sendJson } from "./json.js";
 
 const parts = new Map([
@@ -43,28 +45,21 @@ function openByUseCase(findings: Finding[]): Record<string, number> {
   return Object.fromEntries(counts);
 }
 
-function findings({ result, acknowledgements }: TaggedAnalysis): Record<string, unknown> {
-  const remaining = new Map(acknowledgements.map((entry) => [entry.id, entry]));
-  const open: Finding[] = [];
-  const marked = result.findings.map((finding) => {
-    const entry = remaining.get(finding.id);
-    if (!entry) {
-      open.push(finding);
-      return finding;
-    }
-    remaining.delete(finding.id);
-    const { reason, by, at } = entry;
-    return { ...finding, acknowledged: { reason, by, at } };
-  });
-  const completed = completedChecks(result);
+function findings({ result, acknowledgements: { entries } }: Reviewed): Record<string, unknown> {
   return {
-    findings: marked,
+    findings: result.findings.map((finding) => {
+      const accepted = entries.get(finding.id);
+      return accepted
+        ? {
+            ...finding,
+            acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at },
+          }
+        : finding;
+    }),
     not_checkable: result.not_checkable,
     skipped: result.skipped,
-    stale_acknowledgements: [...remaining.values()]
-      .filter(({ id }) => completed.has(id.split("|", 1)[0]!))
-      .sort((a, b) => compareText(a.id, b.id)),
-    open_by_use_case: openByUseCase(open),
+    stale_acknowledgements: staleIds(result, entries.keys()).map((id) => entries.get(id)),
+    open_by_use_case: openByUseCase(result.findings.filter((finding) => !entries.has(finding.id))),
   };
 }
 
@@ -73,8 +68,8 @@ function journeys({
   model,
   result,
   acknowledgements,
-}: TaggedAnalysis): Record<string, unknown> {
-  const accepted = new Set(acknowledgements.map(({ id }) => id));
+}: Reviewed): Record<string, unknown> {
+  const accepted = acknowledgements.entries;
   const findings: Record<string, string[]> = {};
   for (const { id, refs, related } of result.findings) {
     if (accepted.has(id)) continue;
@@ -97,6 +92,30 @@ function journeys({
   };
 }
 
+function warningsOf(
+  { invalid: files }: Snapshot,
+  { invalid, unreadable }: Reviewed["acknowledgements"],
+): Warning[] {
+  const file = "usecases/acknowledgements.json";
+  return [
+    ...files.map((path) => ({
+      kind: "invalid_file" as const,
+      target: path,
+      message: `${path} is not loaded`,
+    })),
+    ...(unreadable === undefined
+      ? []
+      : [
+          {
+            kind: "invalid_file" as const,
+            target: file,
+            message: `${file} is not loaded: ${unreadable}`,
+          },
+        ]),
+    ...poolEntryWarnings(invalid),
+  ];
+}
+
 export async function handleAnalysisRoute(
   req: IncomingMessage,
   res: ServerResponse,
@@ -109,8 +128,8 @@ export async function handleAnalysisRoute(
     sendJson(res, 400, { code: "validation_failed", message: `unknown part "${part}"` });
     return;
   }
-  const analysis = await analyzeStoreTagged(store, present === findings || present === journeys);
-  const { revision, snapshot, etag, invalid } = analysis;
+  const analysis = await analyzeReviewed(store, present === findings || present === journeys);
+  const { revision, snapshot, etag } = analysis;
   res.setHeader("etag", etag);
   if (req.headers["if-none-match"] === etag) {
     res.writeHead(304);
@@ -119,11 +138,7 @@ export async function handleAnalysisRoute(
   }
   sendJson(res, 200, {
     revision,
-    warnings: invalid.map((file) => ({
-      kind: "invalid_file",
-      target: file,
-      message: `${file} is not loaded`,
-    })),
+    warnings: warningsOf(snapshot, analysis.acknowledgements),
     titles: titles(snapshot),
     groups: Object.fromEntries(
       snapshot.useCases.flatMap((c) => (c.group === undefined ? [] : [[c.id, c.group]])),

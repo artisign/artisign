@@ -1,0 +1,9 @@
+{
+  "notes": "**148 findings.** Drawn in the dark theme on purpose, it is also the dark reference of the findings view.\n\n- **More than 50 open findings in the current filter:** one section per check instead of one per severity. Up to 50 it stays as on `analysis-findings`. The line in the header says \"Grouped by check, worst first.\"\n- **Order of the sections:** severity, then count. Two check ids that share a plain name (use cases and screens on no journey) are two sections, \"Use cases on no journey\" and \"Screens on no journey\"; the filter card keeps one entry with the sum.\n- **Section head:** name, count with the severity word, how many are on a journey (left out at 0).\n- **2 rows per section, then \"Show all 41\"** (`aria-expanded`). It opens the section in place, the label becomes \"Show fewer\"; the sections below move down, nothing else closes. The server's order puts findings on a journey first, so the two rows are the ones that matter most.\n- **Filter card:** a click on a check keeps only its findings and opens its section in full. Several checks can be chosen. Severity, Group and Persona combine with it. With filters the sections follow the same rules, so a filter down to 50 or fewer brings back the sections by severity.\n- **Links:** for a missing flow the arriving steps come from `related` (C12), each opens the exact step. At most 4 places per row, then \"2 more\".\n- **Limits:** an opened section is virtual from 200 rows; the section head sticks while its rows scroll. There is no \"acknowledge all\", every reason belongs to one finding.\n- Which sections are open is kept for the session, the filters are in the URL.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings",
+  "variant_kind": "state"
+}

@@ -19,6 +19,17 @@ type Item = {
 const objectFact = (object: string): string => `object:${object}`;
 const stateFact = (object: string, property: string): string => `state:${object}.${property}`;
 
+/** What writing `example` on `object` makes available as state, also for a subject without an object. */
+const stateFacts = (
+  object: string,
+  example: Record<string, unknown>,
+  key: (property: string) => string,
+): string[] =>
+  Object.keys(example).flatMap((property) => [
+    stateFact(object, key(property)),
+    stateFact("*", key(property)),
+  ]);
+
 function propertyKeys(model: Model): (property: string) => string {
   const names = normalizedNames([
     ...(model.producers.get("*") ?? []),
@@ -43,14 +54,21 @@ function required(
     ...(useCase.trigger?.state ?? []),
     ...(path.branch?.when ?? []),
   ];
-  // A branch condition is needed where the branch leaves, so the main steps before it count as earlier.
+  // A branch condition is needed where the branch leaves: the main steps up to there may meet it or be unknown for it.
   const from = useCase.steps.findIndex((step) => step.id === path.branch?.from);
-  const beforeBranch = path.steps.slice(0, from + 1).flatMap(({ step }) => unknownAt(node, step));
+  const mainSteps = path.steps.slice(0, from + 1);
+  const beforeBranch = mainSteps.flatMap(({ step }) => unknownAt(node, step));
+  const metOnTheWay = new Set(
+    mainSteps.flatMap(({ step }) =>
+      (step.data ?? []).flatMap(({ object, after }) => stateFacts(object, after ?? {}, key)),
+    ),
+  );
   const firstCondition = states.length - (path.branch?.when.length ?? 0);
   for (const [index, { subject, property }] of states.entries()) {
     const object = objects.get(subject);
     const name = key(property);
     const fact = stateFact(object ?? "*", name);
+    if (index >= firstCondition && metOnTheWay.has(fact)) continue;
     // One item per state key; `*` only matches producers.
     const id = object === undefined ? JSON.stringify([subject, name]) : fact;
     const ref = stateRef(object ?? subject, property);
@@ -90,15 +108,10 @@ function produced(node: VisitNode, key: (property: string) => string): string[] 
   const { useCase } = node.case;
   const { steps, branch } = node.path!;
   const facts: string[] = [];
-  function states(object: string, example: Record<string, unknown>): void {
-    for (const property of Object.keys(example)) {
-      facts.push(stateFact(object, key(property)), stateFact("*", key(property)));
-    }
-  }
   for (const { step } of steps) {
     for (const data of step.data ?? []) {
       if (operationOf(data) === "create") facts.push(objectFact(data.object));
-      if (data.after) states(data.object, data.after);
+      if (data.after) facts.push(...stateFacts(data.object, data.after, key));
     }
   }
   // Outputs exist once the path has passed the last main step.
@@ -107,7 +120,7 @@ function produced(node: VisitNode, key: (property: string) => string): string[] 
     const inputs = new Set(useCase.inputs.map(({ object }) => object));
     for (const { object, example } of useCase.outputs) {
       if (!inputs.has(object)) facts.push(objectFact(object));
-      states(object, example);
+      facts.push(...stateFacts(object, example, key));
     }
   }
   return facts;

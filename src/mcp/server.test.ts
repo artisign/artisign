@@ -46,6 +46,7 @@ describe("MCP server — protocol-level", () => {
     expect(client.getServerVersion()).toMatchObject({ name: "artisign", version });
   });
 
+  // CHR-1216 (ADR-019): analyze joins the palette: 37 to 38 tools.
   it("lists all 38 tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort());
@@ -354,6 +355,7 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   });
 
   it("advertises no $schema key on any inputSchema", () => {
+    // CHR-1216 (ADR-019): analyze adds one input schema: 37 to 38 tools.
     expect(tools).toHaveLength(38);
     for (const tool of tools) {
       expect(tool.inputSchema, tool.name).not.toHaveProperty("$schema");

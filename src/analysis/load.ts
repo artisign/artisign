@@ -24,7 +24,7 @@ type State = {
   screens: Map<string, CachedScreen>;
   edges?: { signature: string; value: Edge[] };
   acknowledgements?: { signature: string; value: Acknowledgements };
-  registry?: { input: string; value: DesignSystemRegistry; key: string };
+  registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
 };
@@ -36,6 +36,7 @@ export type Sources = {
   signatures: Map<string, string>;
   registry: DesignSystemRegistry;
   registryKey: string;
+  invalidTokens: boolean;
   /** Changes whenever a file findings depend on changes. */
   revision: string;
   /** Acknowledgements and validation results: they do not change findings, but what HTTP returns for them. */
@@ -67,12 +68,22 @@ export async function readSources(store: Store): Promise<Sources> {
   const [signatures, components] = await Promise.all([store.sourceSignatures(), store.listComponents()]);
   const input = JSON.stringify([signatures.get(TOKENS_FILE) ?? "", components]);
   if (state.registry?.input !== input) {
-    const value = await loadRegistry(store);
+    let value: DesignSystemRegistry;
+    let invalidTokens = false;
+    try {
+      value = await loadRegistry(store, components);
+    } catch {
+      // A missing file is a project without tokens; only one that is there is worth a warning (C25.2).
+      invalidTokens = signatures.has(TOKENS_FILE);
+      value = { componentNames: new Set(components), tokenPaths: new Set(), tokenFlatNames: new Set() };
+    }
     const key = sha256(JSON.stringify([[...value.componentNames].sort(), [...value.tokenFlatNames].sort()]));
-    state.registry = { input, value, key };
+    state.registry = { input, value, key, invalidTokens };
   }
-  const { value: registry, key: registryKey } = state.registry;
+  const { value: registry, key: registryKey, invalidTokens } = state.registry;
   const analysed: string[] = [];
+  // Readability changes warnings even when the registry still has no token names.
+  if (invalidTokens) analysed.push(TOKENS_FILE);
   const reviews: string[] = [];
   for (const [path, signature] of signatures) {
     // The registry key stands for the token file: a changed token value changes no finding.
@@ -83,6 +94,7 @@ export async function readSources(store: Store): Promise<Sources> {
     signatures,
     registry,
     registryKey,
+    invalidTokens,
     revision: sha256([...analysed.sort(), `registry ${registryKey}`].join("\n")),
     reviewHash: sha256(reviews.sort().join("\n")),
   };
@@ -231,6 +243,11 @@ export async function loadAcknowledgements(store: Store, sources: Sources): Prom
     state.acknowledgements = { signature, value };
   }
   return state.acknowledgements.value;
+}
+
+/** Every file to warn about. `snapshot.invalid` holds only plan files, which stop the absence checks; the token file is not one (C25.1). */
+export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Sources): string[] {
+  return invalidTokens ? [TOKENS_FILE, ...invalid].sort(compareText) : invalid;
 }
 
 /** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */

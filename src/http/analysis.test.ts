@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Finding, NotCheckable, Skipped } from "../analysis/index.js";
@@ -188,6 +188,48 @@ describe("GET /api/analysis", () => {
     const invalid = warnings.filter((w) => w.kind === "invalid_file");
     expect(invalid).toHaveLength(12);
     for (const id of ids) expect(JSON.stringify(invalid)).toContain(`${id}.json`);
+  });
+
+  it("warns about unreadable tokens.json even after caching a registry with no tokens", async () => {
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
+    await fx.store.writeTokens({ color: {} });
+    expect((await findings()).warnings).toEqual([]);
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { warnings } = await findings();
+    expect(warnings).toMatchObject([{ kind: "invalid_file" }]);
+    expect(JSON.stringify(warnings)).toContain("tokens.json");
+  });
+
+  it("keeps the coverage gap and clears the tokens.json warning when the broken file is removed", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "guest" }],
+      useCases: [{ id: "browse" }],
+    });
+    const before = await findings();
+    expect(before.findings).toMatchObject([
+      {
+        id: "coverage.persona|persona:guest",
+        check: "coverage.persona",
+        severity: "gap",
+        refs: ["persona:guest"],
+        related: [],
+        message: expect.stringContaining("guest"),
+      },
+    ]);
+
+    const path = join(fx.dir, "design-system/tokens.json");
+    await writeFile(path, "{");
+    const broken = await findings();
+    expect(broken.warnings).toMatchObject([{ kind: "invalid_file" }]);
+    expect(JSON.stringify(broken.warnings)).toContain("tokens.json");
+
+    await unlink(path);
+    const missing = await findings();
+    expect(missing.warnings).toEqual([]);
+    for (const body of [broken, missing]) {
+      expect(body.findings).toEqual(before.findings);
+      expect(body.not_checkable).toEqual([]);
+    }
   });
 
   it("returns 304 for a matching ETag and fresh findings immediately after a case changes", async () => {

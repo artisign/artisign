@@ -9,7 +9,7 @@ const suffixes = new Set(["data", "list", "item", "entry", "record", "info", "de
 function run({ crud, requirements }: Model): CheckResult {
   const groups: string[][] = [];
   function compare(names: Iterable<string>, ref: (name: string) => string): void {
-    const matches = groupBy(normalizedNames(names), ([, words]) => {
+    const matches = groupBy(normalizedNames(names, suffixes), ([, words]) => {
       while (words.length > 1 && suffixes.has(words.at(-1)!)) words.pop();
       return words.join(" ");
     });

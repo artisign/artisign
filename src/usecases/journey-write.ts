@@ -15,8 +15,11 @@ export function applyPatch(base: Record<string, unknown> | undefined, patch: Rec
   return merged;
 }
 
-/** One entry of the call. `value` is set when its shape is valid; `problems` collects shape and reference errors. */
-export type CallEntry<T> = { id?: string; at: string; value?: T; created: boolean; problems: string[] };
+/**
+ * One entry of the call, or a stored one being re-checked. `value` is set when its shape is valid; `problems` collects every
+ * error, `references` those among them that name something which does not exist.
+ */
+export type CallEntry<T> = { id?: string; at: string; value?: T; created: boolean; problems: string[]; references: string[] };
 
 /** A visit is named by its id in a path, by its index while the id itself is invalid. */
 function issuePath(path: PropertyKey[], value: Record<string, unknown>): string {
@@ -34,15 +37,15 @@ function parseCall<T>(label: string, items: Record<string, unknown>[] | undefine
   return (items ?? []).map((item, index): CallEntry<T> => {
     const id = typeof item.id === "string" ? item.id : undefined;
     const at = `${label}[${index}]${id ? ` (${id})` : ""}`;
-    if (id === undefined) return { at, created: false, problems: [`${at}: id is required`] };
-    if (seen.has(id)) return { id, at, created: false, problems: [`${at}: id appears twice in this call`] };
+    if (id === undefined) return { at, created: false, problems: [`${at}: id is required`], references: [] };
+    if (seen.has(id)) return { id, at, created: false, problems: [`${at}: id appears twice in this call`], references: [] };
     seen.add(id);
     const before = existing.get(id);
     const merged = applyPatch(before as Record<string, unknown> | undefined, item);
     const parsed = schema.safeParse(merged);
-    if (parsed.success) return { id, at, value: parsed.data, created: before === undefined, problems: [] };
+    if (parsed.success) return { id, at, value: parsed.data, created: before === undefined, problems: [], references: [] };
     const problems = (parsed.error as ZodError).issues.map((issue) => `${at}.${issuePath(issue.path, merged)}: ${issue.message}`);
-    return { id, at, created: before === undefined, problems };
+    return { id, at, created: before === undefined, problems, references: [] };
   });
 }
 
@@ -57,11 +60,17 @@ export type JourneyRefs = {
   /** `null`: the case exists, but its content is unknown (unreadable file, or rejected in this call). */
   useCases: ReadonlyMap<string, UseCase | null>;
   personas: ReadonlySet<string>;
-  /** `null`: the stage was rejected in this call, so nothing about it is checked. */
-  stages: ReadonlyMap<string, Stage | null>;
-  /** `null`: as above. */
+  /** `null`: the stage was rejected in this call or cannot be read, so nothing about it is checked. */
+  stages: Pick<ReadonlyMap<string, Stage | null>, "get">;
+  /** `null`: as above (an unreadable journey file is not a missing journey). */
   journeys: ReadonlyMap<string, Journey | null>;
 };
+
+/** A problem that names something which does not exist (any more). */
+function missing<T>(entry: CallEntry<T>, text: string): void {
+  entry.problems.push(`${entry.at}${text}`);
+  entry.references.push(`${entry.at}${text}`);
+}
 
 export function checkStage(entry: CallEntry<Stage>, refs: JourneyRefs): void {
   const stage = entry.value;
@@ -72,16 +81,16 @@ export function checkStage(entry: CallEntry<Stage>, refs: JourneyRefs): void {
     return;
   }
   const useCase = refs.useCases.get(caseId);
-  if (useCase === undefined) entry.problems.push(`${entry.at}.use_case: use case "${caseId}" does not exist`);
+  if (useCase === undefined) missing(entry, `.use_case: use case "${caseId}" does not exist`);
   else if (useCase && branch !== undefined && !useCase.branches?.some((b) => b.id === branch)) {
-    entry.problems.push(`${entry.at}.branch: use case "${caseId}" has no branch "${branch}"`);
+    missing(entry, `.branch: use case "${caseId}" has no branch "${branch}"`);
   }
 }
 
-/** The transitions a visit has: `next` as stored, otherwise the sequence to the following visit (none at an end). */
+/** The transitions a visit has: `next` as stored (an empty list is none), otherwise the sequence to the following visit (none at an end). */
 function transitionsOf(visits: Visit[], index: number): Transition[] {
   const visit = visits[index]!;
-  if (visit.next) return visit.next;
+  if (visit.next?.length) return visit.next;
   const following = visits[index + 1];
   return following && !visit.end ? [{ to: following.id, kind: "sequence" }] : [];
 }
@@ -92,7 +101,7 @@ export function checkJourney(entry: CallEntry<Journey>, refs: JourneyRefs): void
   const { visits } = journey;
   const problem = (text: string): void => void entry.problems.push(`${entry.at}${text}`);
 
-  if (!refs.personas.has(journey.id)) problem(`.id: persona "${journey.id}" does not exist`);
+  if (!refs.personas.has(journey.id)) missing(entry, `.id: persona "${journey.id}" does not exist`);
   if (!visits.some((v) => v.start !== undefined)) problem(".visits: no visit has start");
   if (!visits.some((v) => v.end === true)) problem(".visits: no visit has end");
 
@@ -111,16 +120,16 @@ export function checkJourney(entry: CallEntry<Journey>, refs: JourneyRefs): void
     if (indexOf.get(visit.id) !== index) problem(`${at}: duplicate visit id`);
 
     const stage = refs.stages.get(visit.stage);
-    if (stage === undefined) problem(`${at}.stage: stage "${visit.stage}" does not exist`);
+    if (stage === undefined) missing(entry, `${at}.stage: stage "${visit.stage}" does not exist`);
     else if (stage?.use_case !== undefined) {
       const useCase = refs.useCases.get(stage.use_case);
-      if (useCase === undefined) problem(`${at}.stage: stage "${visit.stage}" names use case "${stage.use_case}", which does not exist`);
+      if (useCase === undefined) missing(entry, `${at}.stage: stage "${visit.stage}" names use case "${stage.use_case}", which does not exist`);
       else if (useCase && visit.variant !== undefined && !useCase.variants?.some((v) => v.id === visit.variant)) {
-        problem(`${at}.variant: use case "${stage.use_case}" has no variant "${visit.variant}"`);
+        missing(entry, `${at}.variant: use case "${stage.use_case}" has no variant "${visit.variant}"`);
       }
     }
 
-    if (index === visits.length - 1 && visit.next === undefined && !visit.end) problem(`${at}: the last visit needs end or next`);
+    if (index === visits.length - 1 && !visit.next?.length && !visit.end) problem(`${at}: the last visit needs end or next`);
 
     const targets = new Set<string>();
     (visit.next ?? []).forEach((t, n) => {
@@ -139,7 +148,21 @@ export function checkJourney(entry: CallEntry<Journey>, refs: JourneyRefs): void
       if (meeting.journey === journey.id) return problem(`${meets}.journey: a meeting needs another persona`);
       const other = refs.journeys.get(meeting.journey);
       if (other === null) return;
-      if (!other?.visits.some((v) => v.id === meeting.visit)) problem(`${meets}: visit "${meeting.journey}/${meeting.visit}" does not exist`);
+      if (!other?.visits.some((v) => v.id === meeting.visit)) missing(entry, `${meets}: visit "${meeting.journey}/${meeting.visit}" does not exist`);
     });
   });
+}
+
+/** Stored stages and journeys that name something which no longer exists: the first such problem of each, stages first, by id. */
+export function brokenReferences(stages: Stage[], journeys: Journey[], refs: JourneyRefs): { target: string; message: string }[] {
+  const check = <T extends { id: string }>(kind: "stage" | "journey", items: T[], run: (entry: CallEntry<T>) => void) =>
+    [...items]
+      .sort((a, b) => (a.id < b.id ? -1 : 1))
+      .flatMap((value) => {
+        const entry: CallEntry<T> = { id: value.id, at: `${kind}s (${value.id})`, value, created: false, problems: [], references: [] };
+        run(entry);
+        const message = entry.references[0];
+        return message === undefined ? [] : [{ target: `${kind}:${value.id}`, message }];
+      });
+  return [...check("stage", stages, (entry) => checkStage(entry, refs)), ...check("journey", journeys, (entry) => checkJourney(entry, refs))];
 }

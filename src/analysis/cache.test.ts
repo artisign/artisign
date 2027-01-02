@@ -1,12 +1,16 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as parser from "../model/parser.js";
 import {
   analysisCase,
   analysisStep,
   findingsOf,
+  notCheckableOf,
   numberedIds,
   setupProject,
   writeAnalysisPlan,
+  writeInvalidCases,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
 import { setUseCases } from "../tools/usecases.js";
@@ -263,6 +267,64 @@ describe("analyzeStore", () => {
     await fx.store.writeTokens({ color: { ink: "#333333" } });
     expect((await read()).revision).toBe(first.revision);
     expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("uses the registry key for the same components and no token names when tokens.json is unreadable", async () => {
+    await catalog();
+    await fx.store.writeComponent("card", '<div id="card"></div>');
+    await fx.store.writeTokens({ color: { ink: "#111111" } });
+    await read();
+    const parse = vi.spyOn(parser, "parseScreen");
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { snapshot } = await read();
+    expect(snapshot.screens[0]?.nodes?.has("open")).toBe(true);
+    expect(parse).toHaveBeenCalledTimes(1);
+
+    parse.mockClear();
+    await fx.store.writeTokens({ color: {} });
+    await read();
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("keeps unreadable tokens.json out of snapshot.invalid and preserves coverage gaps", async () => {
+    await catalog();
+    const { result: before } = await read();
+    expect(before.findings).toMatchObject([
+      {
+        id: "coverage.persona|persona:reader",
+        check: "coverage.persona",
+        severity: "gap",
+        refs: ["persona:reader"],
+        related: [],
+        message: expect.stringContaining("reader"),
+      },
+    ]);
+
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { snapshot, result } = await read();
+    expect(snapshot.invalid).toEqual([]);
+    expect(result.findings).toEqual(before.findings);
+    expect(result.not_checkable).toEqual([]);
+  });
+
+  it("still stops coverage for an unreadable case and names only that plan file", async () => {
+    await catalog();
+    await writeInvalidCases(fx.dir, ["renew"]);
+    const { result: before } = await read();
+    expect(findingsOf(before, "coverage.persona")).toEqual([]);
+    expect(notCheckableOf(before, "coverage.persona")).toEqual([
+      {
+        check: "coverage.persona",
+        ref: "project",
+        data_needed: "readable files: usecases/cases/renew.json",
+      },
+    ]);
+
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { snapshot, result } = await read();
+    expect(snapshot.invalid).toEqual(["usecases/cases/renew.json"]);
+    expect(result.findings).toEqual(before.findings);
+    expect(result.not_checkable).toEqual(before.not_checkable);
   });
 
   it.each(["component", "token"])(

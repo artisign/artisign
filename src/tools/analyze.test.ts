@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -146,6 +146,27 @@ describe("analyze", () => {
       });
     }
 
+    it("names an unknown check prefix even alongside a valid one", async () => {
+      const prefix = "lifecycle.data";
+      await expect(run({ checks: ["coverage", prefix] })).rejects.toMatchObject({
+        code: "validation_failed",
+        message: expect.stringContaining(prefix),
+      });
+    });
+
+    // C16.10: remove each row when its mode ships.
+    it.each([
+      { mode: "context", scope },
+      { mode: "impact", proposal },
+      { mode: "validation_plan", scope },
+    ])("reports that $mode is not available yet", async (input) => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow" }] });
+      await expect(run(input)).rejects.toMatchObject({
+        code: "validation_failed",
+        message: `mode "${input.mode}" is not available yet`,
+      });
+    });
+
     it.each([
       "use_case:borrow",
       "screen:catalog",
@@ -211,6 +232,57 @@ describe("analyze", () => {
     expect(JSON.stringify(page.warnings)).toContain("borrow.json");
     expect(page).not.toHaveProperty("warning_count");
   });
+
+  it("still reports findings and warns about unreadable tokens.json", async () => {
+    await writeAnalysisPlan(fx.store, {
+      useCases: [{ id: "browse", reads: ["copy", "copies"] }],
+    });
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const page = await run({ checks: ["vocabulary"] });
+    expect(page.warnings).toMatchObject([{ kind: "invalid_file" }]);
+    expect(JSON.stringify(page.warnings)).toContain("tokens.json");
+    expect(page.findings).toMatchObject([
+      {
+        id: "vocabulary.near_duplicate|data_object:copies|data_object:copy",
+        check: "vocabulary.near_duplicate",
+        severity: "hint",
+        refs: ["data_object:copies", "data_object:copy"],
+        related: [],
+      },
+    ]);
+    for (const id of ["copies", "copy"]) expect(page.findings[0]!.message).toContain(id);
+  });
+
+  it.each(["unreadable", "missing"])(
+    "keeps the never_read gap with %s tokens.json and warns only for an unreadable file",
+    async (state) => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", creates: ["note"] }] });
+      const before = await run();
+      expect(before.findings).toMatchObject([
+        {
+          id: note,
+          check: READ,
+          severity: "gap",
+          refs: ["data_object:note"],
+          related: ["use_case:borrow"],
+          message: expect.stringContaining("note"),
+        },
+      ]);
+
+      const path = join(fx.dir, "design-system/tokens.json");
+      if (state === "missing") await unlink(path);
+      else await writeFile(path, "{");
+      const page = await run();
+      if (state === "missing") {
+        expect(page.warnings ?? []).toEqual([]);
+      } else {
+        expect(page.warnings).toMatchObject([{ kind: "invalid_file" }]);
+        expect(JSON.stringify(page.warnings)).toContain("tokens.json");
+      }
+      expect(page.findings).toEqual(before.findings);
+      expect(page.not_checkable).toEqual([]);
+    },
+  );
 
   async function lending() {
     await writeAnalysisPlan(fx.store, {
@@ -304,6 +376,24 @@ describe("analyze", () => {
     expect(family.findings).toEqual(found);
   });
 
+  it("returns a dead end in the scope of a case that leads to it, under the same id (C26)", async () => {
+    await fx.store.writeScreen("catalog", '<button id="open">Open</button>');
+    await fx.store.writeScreenMeta("catalog", { notes: "", tags: [], flow_role: "start" });
+    await fx.store.writeScreen("detail", '<main id="root"></main>');
+    await fx.store.writeFlows([{ from: "catalog.open", event: "tap", to: "detail" }]);
+    const steps = [analysisStep("read", { target: { screen: "detail" } })];
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", steps }] });
+    const page = await run({ scope: "use_case:borrow", checks: ["flow.dead_end"] });
+    expect(page.total).toBe(1);
+    expect(page.findings).toMatchObject([
+      {
+        id: "flow.dead_end|screen:detail",
+        refs: ["screen:detail"],
+        related: ["use_case:borrow/read"],
+      },
+    ]);
+  });
+
   it("pages a stable severity and id order with numeric offsets and first-page counts", async () => {
     const readers = numberedIds("reader", 26);
     await writeAnalysisPlan(fx.store, {
@@ -358,6 +448,47 @@ describe("analyze", () => {
     const next = await run({ checks: [PERSONA], cursor: first.next_cursor, limit: 1 });
     expect(next.findings.map((f) => f.id)).toEqual([personaId("reader-100")]);
     expect(next.next_cursor).toBe("101");
+  });
+
+  const borrowStep = "use_case:borrow/save-loan";
+  const renewStep = "use_case:renew/extend-loan";
+  it.each([
+    { input: { scope: "use_case:borrow" }, refs: [borrowStep] },
+    { input: { checks: [CREATED] }, refs: [borrowStep, renewStep] },
+    { input: { scope: "use_case:renew", checks: [CREATED] }, refs: [renewStep] },
+  ])("filters not_checkable before grouping for $input", async ({ input, refs }) => {
+    await writeAnalysisPlan(fx.store, {
+      useCases: [
+        {
+          id: "borrow",
+          reads: ["loan"],
+          steps: [analysisStep("save-loan")],
+          state: [{ subject: "system", property: "online", value: true }],
+        },
+        {
+          id: "renew",
+          reads: ["loan"],
+          creates: ["note"],
+          steps: [analysisStep("extend-loan"), analysisStep("save-note")],
+        },
+      ],
+    });
+    const page = await run(input);
+    expect(page.not_checkable).toEqual([
+      { check: CREATED, data_needed: 'data (before/after) for "loan"', refs, count: refs.length },
+    ]);
+  });
+
+  it("keeps project entries in not_checkable even outside the requested scope and checks", async () => {
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow" }] });
+    await writeInvalidCases(fx.dir, ["renew"]);
+    const page = await run({ scope: "use_case:borrow", checks: [STATE] });
+    expect(page.not_checkable).toContainEqual({
+      check: PERSONA,
+      data_needed: "readable files: usecases/cases/renew.json",
+      refs: ["project"],
+      count: 1,
+    });
   });
 
   it("groups by check and data needed, sorts by frequency then check and text, and caps groups and refs", async () => {

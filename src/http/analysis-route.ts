@@ -37,14 +37,14 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
     sendJson(res, 400, { code: "validation_failed", message });
     return;
   }
-  const { revision, snapshot, result, acknowledgements, etag } = await analyzeReviewed(store);
+  const { revision, snapshot, result, unreadable, acknowledgements, etag } = await analyzeReviewed(store);
   res.setHeader("etag", etag);
   if (req.headers["if-none-match"] === etag) {
     res.writeHead(304);
     res.end();
     return;
   }
-  const { entries, invalid, unreadable } = acknowledgements;
+  const { entries, invalid, unreadable: brokenAcknowledgements } = acknowledgements;
   const findings = result.findings.map((finding) => {
     const accepted = entries.get(finding.id);
     return accepted ? { ...finding, acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at } } : finding;
@@ -57,8 +57,8 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
     skipped: result.skipped,
     stale_acknowledgements: staleIds(result, entries.keys()).map((id) => entries.get(id)),
     warnings: [
-      ...snapshot.invalid.map((path) => ({ kind: "invalid_file", target: path, message: `${path} is not loaded` })),
-      ...(unreadable === undefined ? [] : [{ kind: "invalid_file", target: file, message: `${file} is not loaded: ${unreadable}` }]),
+      ...unreadable.map((path) => ({ kind: "invalid_file", target: path, message: `${path} is not loaded` })),
+      ...(brokenAcknowledgements === undefined ? [] : [{ kind: "invalid_file", target: file, message: `${file} is not loaded: ${brokenAcknowledgements}` }]),
       ...poolEntryWarnings(invalid),
     ],
     titles: titles(snapshot),

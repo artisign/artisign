@@ -122,7 +122,33 @@ export function createPopover(root) {
     root.ownerDocument.addEventListener("pointerdown", outside, true);
   }
 
-  return { open, close };
+  /**
+   * Redraws under an open popover. While its anchor is still there it stays open with the new content and the focus on the
+   * same entry (else the first); when the anchor is gone it closes and the view's heading takes the focus.
+   * @param {() => void} draw
+   */
+  function survive(draw) {
+    if (!el) return draw();
+    const active = root.ownerDocument.activeElement;
+    const inside = el.contains(active);
+    const key = active && root.contains(active) ? active.dataset.focus : null;
+    const anchor = anchorKey;
+    close(false);
+    draw();
+    const found = [...root.querySelectorAll("[data-focus]")].find((e) => e.dataset.focus === anchor);
+    if (found) {
+      found.click();
+      if (inside) focusByKey(el, key);
+      else focusByKey(root, key);
+      return;
+    }
+    const heading = root.querySelector("h1");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+
+  return { open, close, survive };
 }
 
 /** @param {HTMLElement} root @param {string | null | undefined} key */

@@ -127,5 +127,12 @@ export function graph({ snapshot, model }: Reviewed): Record<string, unknown> {
         ? { ...edge, objects: [...items].sort() }
         : { ...edge, count: items.size },
     );
-  return { nodes, edges };
+  // Which family a variant screen belongs to: a finding names the screen, the graph draws its family.
+  const families = Object.fromEntries(
+    [...model.familyOf]
+      .filter(([screen, family]) => screen !== family)
+      .sort(([a], [b]) => compareText(a, b))
+      .map(([screen, family]) => [`screen:${screen}`, `screen:${family}`]),
+  );
+  return { nodes, edges, families };
 }

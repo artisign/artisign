@@ -62,7 +62,7 @@ function under(a, b, depth) {
 
 /**
  * @param {{ el: HTMLElement, onGo: (target: Record<string, any>) => void, onFilter: (filters: Record<string, any>) => void,
- *   onNavigate?: (filters: { focus?: string, view?: "overview" }) => void, labels?: Record<string, string> }} options
+ *   onNavigate?: (filters: { focus?: string, view?: "overview" }, options?: { replace: boolean }) => void, labels?: Record<string, string> }} options
  */
 export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
   const root = h("div", { class: "an-page an-page--graph" });
@@ -357,7 +357,10 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
   function screenLine(ref, focus) {
     const users = new Set(data.edges.filter((e) => e.kind === "uses" && e.to === ref && e.from !== focus).map((e) => e.from));
     const deadEnd = openFinding(findings, (f) => f.check === "flow.dead_end" && f.refs.includes(ref));
-    const used = !users.size ? "only here" : isCase(focus) ? `in ${plural(users.size, "other use case")}` : `in ${plural(users.size, "use case")}`;
+    // "only here" speaks of the focused use case; beside a screen in focus a screen nobody uses is in no use case.
+    const used = isCase(focus)
+      ? users.size ? `in ${plural(users.size, "other use case")}` : "only here"
+      : users.size ? `in ${plural(users.size, "use case")}` : "in no use case";
     return deadEnd ? `${used}, no way out` : used;
   }
 
@@ -373,13 +376,13 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     );
   }
 
-  function moreButton(group, refs, label) {
+  function moreButton(group, refs, label, key = "more") {
     return h(
       "button",
       {
         type: "button",
         class: "an-graph-more",
-        dataset: { graphMore: group, focus: `more|${group}` },
+        dataset: { graphMore: group, focus: `${key}|${group}` },
         onClick: (event) =>
           popover.open(
             event.currentTarget,
@@ -391,9 +394,16 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     );
   }
 
-  /** The missing flows between two screens that are drawn. */
+  /** The missing flows between two screens that are drawn, each between the families of its screens, one per pair. */
   function missingFlows(shown) {
-    return findings.findings.filter((f) => !f.acknowledged && f.check === "flow.missing_edge" && shown.has(f.refs[0]) && shown.has(f.refs[1]));
+    const family = (ref) => data.families?.[ref] ?? ref;
+    const pairs = new Map();
+    for (const finding of findings.findings) {
+      if (finding.acknowledged || finding.check !== "flow.missing_edge") continue;
+      const [from, to] = finding.refs.map(family);
+      if (from !== to && shown.has(from) && shown.has(to) && !pairs.has(`${from}|${to}`)) pairs.set(`${from}|${to}`, { from, to, finding });
+    }
+    return [...pairs.values()];
   }
 
   function objectsLabel(edge) {
@@ -485,8 +495,7 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     }
     const shownRefs = new Set(boxes.keys());
     if (kinds.focus.has("flow")) {
-      for (const finding of missingFlows(shownRefs)) {
-        const [from, to] = finding.refs;
+      for (const { from, to, finding } of missingFlows(shownRefs)) {
         const path = curve(boxes.get(from), boxes.get(to));
         lines.push({ d: path.d, kind: "missing", arrow: "missing" });
         const below = [path.at[0], path.at[1] + 24];
@@ -505,8 +514,19 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     note.hidden = !alone;
     note.textContent = alone ? (screenFocus ? "Nothing is next to this screen." : "No other use case shares data or a screen with this one.") : "";
 
+    // In a narrow window the lists stand for the drawing: they say what they are about, and reach what it reaches.
+    const about = narrow && [
+      h(
+        "button",
+        { type: "button", class: "an-graph-about", dataset: { graphNode: focusRef, role: "focus", focus: "list|focus" }, onClick: () => open(focusRef) },
+        h("strong", null, isCase(focusRef) ? titleOf(focusRef) : nameOf(focusRef)),
+        h("span", null, isCase(focusRef) ? "Open in Use Cases" : "Open in Screens"),
+      ),
+      alone && h("p", { class: "an-graph-note" }, note.textContent),
+    ];
     fill(
       lists,
+      about,
       SIDES.map(([side, , text]) =>
         h(
           "section",
@@ -519,6 +539,7 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
               h("li", null, h("button", { type: "button", class: "an-ref", tabindex: narrow ? "0" : "-1", dataset: { focus: `list|${n.ref}` }, onClick: () => focus(n.ref) }, isCase(n.ref) ? titleOf(n.ref) : nameOf(n.ref))),
             ),
           ),
+          narrow && view.more[side].length > 0 && moreButton(side, view.more[side], screenFocus ? SCREEN_SIDES[side] : text, "list-more"),
         ),
       ),
     );
@@ -575,13 +596,13 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
       );
       elements.push(place(group.key, button, { x: group.column * (w + 160), y: 24 + row * (height + 60), w, h: height }));
     }
-    if (view.more.length) {
-      const button = h(
+    const moreGroups = (key) =>
+      h(
         "button",
         {
           type: "button",
           class: "an-graph-more",
-          dataset: { graphMore: "groups", focus: "more|groups" },
+          dataset: { graphMore: "groups", focus: `${key}|groups` },
           onClick: (event) => {
             const refs = data.nodes.map((n) => n.ref).filter((ref) => isCase(ref) && view.more.includes(groupOf(ref).split("/")[0]));
             popover.open(event.currentTarget, "More groups", refs.map((ref) => placeChip(ref, `${groupOf(ref) || "No group"}: ${titleOf(ref)}`, () => focus(ref))));
@@ -589,6 +610,8 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
         },
         plural(view.more.length, "more group"),
       );
+    if (view.more.length) {
+      const button = moreGroups("more");
       const bottom = Math.max(...[...boxes.values()].map((b) => b.y + b.h));
       elements.push(place("more|groups", button, { x: 0, y: bottom + 40, w: 160, h: SIZE.more[1] }));
     }
@@ -616,9 +639,22 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     }
     finishStage(elements, lines, labels);
     note.hidden = true;
-    fill(lists, h("section", { class: "an-graph-list" }, h("h2", { class: "an-section-title" }, "Groups"), h("ul", null, view.nodes.map((g) =>
-      h("li", null, h("button", { type: "button", class: "an-ref", tabindex: narrow ? "0" : "-1", dataset: { focus: `list|${g.key}` }, onClick: (event) => popover.open(event.currentTarget, g.label, groupCases(g)) }, `${g.label}, ${plural(g.useCases.length, "use case")}`)),
-    ))));
+    fill(
+      lists,
+      h(
+        "section",
+        { class: "an-graph-list" },
+        h("h2", { class: "an-section-title" }, "Groups"),
+        h(
+          "ul",
+          null,
+          view.nodes.map((g) =>
+            h("li", null, h("button", { type: "button", class: "an-ref", tabindex: narrow ? "0" : "-1", dataset: { focus: `list|${g.key}` }, onClick: (event) => popover.open(event.currentTarget, g.label, groupCases(g)) }, `${g.label}, ${plural(g.useCases.length, "use case")}`)),
+          ),
+        ),
+        narrow && view.more.length > 0 && moreGroups("list-more"),
+      ),
+    );
     return view;
   }
 
@@ -628,11 +664,15 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     root.toggleAttribute("data-narrow", narrow);
     if (mode === "overview") {
       const view = drawOverview();
-      const cases = view.nodes.reduce((sum, g) => sum + g.useCases.length, 0);
+      const cases = data.nodes.filter((n) => isCase(n.ref)).length;
       drawHeader(`${plural(view.nodes.length + view.more.length, "group")}, ${plural(cases, "use case")}. A thicker line means more links. Computed from data, screens and flows.`);
     } else {
       focusRef = wanted && data.nodes.some((n) => n.ref === wanted) ? wanted : startFocus(data, findings.open_by_use_case ?? {}, lastFocus);
       drawHeader("One use case and everything one step away from it. Computed from data, screens and flows.");
+      if (focusRef && focusRef !== wanted) {
+        wanted = focusRef;
+        onNavigate({ focus: focusRef }, { replace: true });
+      }
       if (focusRef) {
         lastFocus = focusRef;
         drawFocus();
@@ -650,8 +690,7 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     render(nextData, nextFindings) {
       data = nextData;
       findings = nextFindings;
-      popover.close(false);
-      keepFocus(root, draw);
+      popover.survive(() => keepFocus(root, draw));
       drawResults();
     },
     /** What the route says: a focus, the overview, or neither (the start). */

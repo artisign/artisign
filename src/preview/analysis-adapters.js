@@ -31,9 +31,9 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
           return project()?.split("/").pop();
         },
       },
-      onNavigate: (filters) => {
+      onNavigate: (filters, { replace = false } = {}) => {
         route = filters;
-        onRoute(analysisRouteFor(id, filters), { replace: false });
+        onRoute(analysisRouteFor(id, filters), { replace });
       },
     });
     view.setState?.(route);

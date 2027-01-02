@@ -135,7 +135,10 @@ describe("parallel updates to flows.json (CHR-1620)", () => {
     await expectFlows(fx.store, [edge("music"), edge("films"), edge("maps")]);
   });
 
-  it.each([false, true])("delete_entity preserves screen files until flows.json is repaired (cascade=%s)", async (cascade) => {
+  const deleteCases = ["git conflict", "{}", "null", "[{}]", "[null]"].flatMap((input) =>
+    [false, true].map((cascade) => ({ input, cascade })),
+  );
+  it.each(deleteCases)("delete_entity preserves screen files until flows.json is repaired ($input, cascade=$cascade)", async ({ input, cascade }) => {
     const screens = cascade ? ["books", "details", "preview"] : ["books"];
     for (const [index, screen] of screens.entries()) {
       await createScreen(fx.store, screen);
@@ -148,12 +151,12 @@ describe("parallel updates to flows.json (CHR-1620)", () => {
     const before = await Promise.all(files.map((file) => readFile(file, "utf8")));
     const flows = join(fx.dir, "flows.json");
     const valid = await readFile(flows, "utf8");
-    const conflict = `<<<<<<< HEAD\n${valid}=======\n[]\n>>>>>>> other\n`;
-    await writeFile(flows, conflict);
+    const invalid = input === "git conflict" ? `<<<<<<< HEAD\n${valid}=======\n[]\n>>>>>>> other\n` : input;
+    await writeFile(flows, invalid);
 
     const remove = () => deleteEntity(fx.store, { kind: "screen", name: "books", cascade });
     await expect(remove()).rejects.toThrow();
-    expect(await readFile(flows, "utf8")).toBe(conflict);
+    expect(await readFile(flows, "utf8")).toBe(invalid);
     for (const [index, file] of files.entries()) {
       await expect(readFile(file, "utf8")).resolves.toBe(before[index]);
     }

@@ -707,3 +707,48 @@ describe("C43: an assumed state belongs to its subject", () => {
     expect(run("hall")).toEqual([]);
   });
 });
+
+describe("C38.7, C43.3: a join of a path that produces a state and one that assumes it", () => {
+  const needs = (id: string): CaseSpec => ({
+    id,
+    state: [{ subject: "reader", property: "online", value: true }],
+  });
+  const useCases: CaseSpec[] = [
+    { id: "enter" },
+    { id: "login", steps: [dataStep("sign", "session", { after: { online: true } })] },
+    needs("browse"),
+    needs("collect"),
+    { id: "skip" },
+  ];
+  const run = (ways: string[], browse: { start?: "self" } = {}) => {
+    const list: Visits = [
+      {
+        id: "enter",
+        stage: "enter",
+        start: "handoff",
+        next: ways.map((to) => ({ to, kind: "alternative" as const })),
+      },
+      ...ways.map((id) => ({
+        id,
+        stage: id,
+        ...(id === "browse" ? browse : {}),
+        next: [{ to: "collect", kind: "sequence" as const }],
+      })),
+      { id: "collect", stage: "collect", end: true },
+    ];
+    return pathRefs(onPath(useCases, list)).sort();
+  };
+  const at = (visit: string) => [`journey:reader/${visit}`, "state:reader.online"];
+
+  it("reports it once, where it is assumed", () => {
+    expect(run(["login", "browse"])).toEqual([at("browse")]);
+  });
+
+  it("reports nothing when that visit is a self start", () => {
+    expect(run(["login", "browse"], { start: "self" })).toEqual([]);
+  });
+
+  it("still reports the join that a third path reaches without either", () => {
+    expect(run(["login", "browse", "skip"])).toEqual([at("browse"), at("collect")]);
+  });
+});

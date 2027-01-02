@@ -825,3 +825,115 @@ describe("the persona filter with the daemon's actors", () => {
     expect(rows()).toEqual(matches.map((f) => f.id));
   });
 });
+
+describe("the filter menus", () => {
+  const items = () => $$(".chrome-menu [data-value]");
+  const checked = () => items().filter((el) => el.getAttribute("aria-checked") === "true").map((el) => el.dataset.value);
+  const chip = (name) => filter(name).closest(".uc-filter-chip");
+
+  async function pick(name, value) {
+    filter(name).click();
+    $(`.chrome-menu [data-value="${value}"]`).click();
+    await tick();
+  }
+
+  it.each([
+    ["severity", ["gap", "hint", "inconsistency"]],
+    ["group", ["Circles", "Lending"]],
+    ["persona", ["guest", "member", "organiser", "reader", "volunteer"]],
+  ])("offers every %s once, with nothing checked", async (name, values) => {
+    await show();
+    filter(name).click();
+    expect(items().map((el) => el.dataset.value).sort()).toEqual(values);
+    expect(checked()).toEqual([]);
+  });
+
+  it.each([
+    ["severity", "gap", "Gap", { severity: ["gap"] }, [flow, stage, note]],
+    ["group", "Lending", "Lending", { group: "Lending" }, [mapping, flow, note]],
+    ["persona", "volunteer", "Olive", { persona: "volunteer" }, [stage]],
+  ])("picks a %s, names it on the chip and drops it again", async (name, value, label, filters, matches) => {
+    await show();
+    await pick(name, value);
+    expect(view.filters()).toEqual({ ...empty, ...filters });
+    expect(rows()).toEqual(matches.map((f) => f.id));
+    expect(text(chip(name))).toContain(label);
+    filter(name).click();
+    expect(checked()).toEqual([value]);
+    $(".uc-filter-clear", chip(name)).click();
+    await tick();
+    expect(view.filters()).toEqual(empty);
+    expect(rows()).toEqual(open.map((f) => f.id));
+    expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings", { replace: true });
+  });
+
+  it("adds a second severity and takes one away when it is picked again", async () => {
+    await show();
+    await pick("severity", "gap");
+    await pick("severity", "inconsistency");
+    expect(rows()).toEqual([mapping, flow, stage, note].map((f) => f.id));
+    await pick("severity", "gap");
+    expect(view.filters().severity).toEqual(["inconsistency"]);
+    expect(rows()).toEqual([mapping.id]);
+  });
+});
+
+describe("what the list says besides its rows", () => {
+  const broken = ["usecases/cases/join.json", "usecases/personas.json"];
+  const warnings = broken.map((target) => ({ kind: "invalid_file", target, message: `${target} is not loaded` }));
+
+  it.each([
+    ["with findings", open],
+    ["with nothing open", []],
+  ])("names the files that were not loaded, %s", async (_, findings) => {
+    await show(findingsData(findings, { warnings }));
+    expect(text(root)).toContain("not loaded");
+    for (const file of broken) expect(text(root)).toContain(file);
+  });
+
+  it("says nothing about files when all are loaded", async () => {
+    await show();
+    expect(text(root)).not.toContain("not loaded");
+  });
+
+  it("shows the other places of one row when its count is clicked", async () => {
+    const related = [...flow.related, "use_case:reserve/review", "use_case:reserve/view"];
+    await show(findingsData([{ ...flow, related }, mapping]));
+    $$("button", row(flow)).find((el) => text(el) === "2 more").click();
+    await tick();
+    expect($$("[data-place]", row(flow)).map((el) => el.dataset.place)).toEqual([...flow.refs, ...related]);
+    expect(text(row(flow))).not.toContain("2 more");
+    // Only the row that was asked: the other one still links its one existing place.
+    expect($$("[data-place]", row(mapping))).toHaveLength(1);
+  });
+});
+
+describe("with no use case yet", () => {
+  const none = () => findingsData([], {
+    titles: {}, groups: {},
+    skipped: ["plan", "screens", "flows", "journeys"].map((level) => ({ level, reason: "no_use_cases" })),
+  });
+  const state = () => $('[data-analysis-empty="no-use-cases"]');
+  const copy = () => $('[aria-label="Copy the prompt"]', state());
+
+  it("copies the prompt it shows, and offers to copy it again", async () => {
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    await show(none());
+    const prompt = $("code", state()).textContent;
+    expect(prompt).toContain("reading-circles");
+    copy().click();
+    await tick();
+    expect(writeText.mock.calls).toEqual([[prompt]]);
+    expect(text(copy())).toMatch(/Copied|check/);
+    await tick(1500);
+    // The glyph is an icon again, not its ligature name in the text font.
+    expect($(".icon", copy())?.textContent).toBe("content_copy");
+  });
+
+  it("opens Use Cases", async () => {
+    await show(none());
+    $$("button", state()).find((el) => text(el) === "Open Use Cases").click();
+    expect(onGo.mock.calls).toEqual([[{ view: "usecases" }]]);
+  });
+});

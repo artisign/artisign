@@ -3,7 +3,7 @@ import { compareText, ownerOf, type Finding, type Snapshot } from "../analysis/i
 import { analyzeStoreTagged, type TaggedAnalysis } from "../analysis/cache.js";
 import { completedChecks } from "../analysis/engine.js";
 import { layoutOf } from "../analysis/layout.js";
-import { cost, coverage, graph, lifecycle } from "./analysis-parts.js";
+import { actorsByUseCase, cost, coverage, graph, lifecycle } from "./analysis-parts.js";
 import type { Store } from "../store/index.js";
 import { sendJson } from "./json.js";
 
@@ -43,7 +43,7 @@ function openByUseCase(findings: Finding[]): Record<string, number> {
   return Object.fromEntries(counts);
 }
 
-function findings({ result, acknowledgements }: TaggedAnalysis): Record<string, unknown> {
+function findings({ snapshot, result, acknowledgements }: TaggedAnalysis): Record<string, unknown> {
   const remaining = new Map(acknowledgements.map((entry) => [entry.id, entry]));
   const open: Finding[] = [];
   const marked = result.findings.map((finding) => {
@@ -65,6 +65,7 @@ function findings({ result, acknowledgements }: TaggedAnalysis): Record<string, 
       .filter(({ id }) => completed.has(id.split("|", 1)[0]!))
       .sort((a, b) => compareText(a.id, b.id)),
     open_by_use_case: openByUseCase(open),
+    actors: actorsByUseCase(snapshot),
   };
 }
 

@@ -60,6 +60,12 @@ describe("coverageTable", () => {
     ]);
   });
 
+  it("heads a dimension with its own name, and with a readable id only when there is none", () => {
+    const named = { ...data, titles: { ...titles, "dimension:size": "Size of the branch" } };
+    const labels = Object.fromEntries(coverageTable(named, findings).sections.map((s) => [s.key, s.label]));
+    expect(labels).toMatchObject({ "dimension:size": "Size of the branch", "dimension:venue": "Venue" });
+  });
+
   it("keeps each open group followed by its cases in title order, with distinct cell keys", () => {
     const table = coverageTable(data, findings, { open: ["Reading circles", "Circulation"] });
     expect(table.columns.map((c) => [c.kind, c.label, c.group])).toEqual([

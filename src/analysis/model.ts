@@ -320,8 +320,10 @@ function indexCases(model: Model): void {
   indexUnknownSteps(model);
 }
 
+type OrderedNode<T> = { before: { from: T }[] };
+
 /** Whether `to` is `from` or follows it in the precedence graph built so far. */
-function follows(from: VisitNode, to: VisitNode): boolean {
+export function follows<T extends OrderedNode<T>>(from: T, to: T): boolean {
   // Walks backwards from `to`, because a node only knows its incoming precedence edges.
   const seen = new Set([to]);
   for (const node of seen) {
@@ -331,20 +333,23 @@ function follows(from: VisitNode, to: VisitNode): boolean {
   return false;
 }
 
-function topologicalOrder(visits: VisitNode[]): VisitNode[] {
-  const order: VisitNode[] = [];
-  const seen = new Set<VisitNode>();
-  function place(node: VisitNode): void {
+export function topologicalOrder<T extends OrderedNode<T>>(nodes: T[]): T[] {
+  const order: T[] = [];
+  const seen = new Set<T>();
+  function place(node: T): void {
     if (seen.has(node)) return;
     seen.add(node);
     for (const edge of node.before) place(edge.from);
     order.push(node);
   }
-  visits.forEach(place);
+  nodes.forEach(place);
   return order;
 }
 
-function journeyGraph(snapshot: Snapshot, cases: CaseModel[]): JourneyGraph {
+export function journeyGraph(
+  snapshot: Pick<Snapshot, "stages" | "journeys">,
+  cases: CaseModel[],
+): JourneyGraph {
   const stages = new Map(snapshot.stages.map((stage) => [stage.id, stage]));
   const caseKey = (id: string, variant?: string): string => JSON.stringify([id, variant ?? null]);
   const byKey = new Map(cases.map((item) => [caseKey(item.useCase.id, item.variant), item]));
@@ -384,11 +389,11 @@ function journeyGraph(snapshot: Snapshot, cases: CaseModel[]): JourneyGraph {
   for (const { persona, visits } of journeys) {
     for (const node of visits) {
       const following = visits[node.index + 1];
-      const transitions =
-        node.visit.next ??
-        (node.visit.end || !following
+      const transitions = node.visit.next?.length
+        ? node.visit.next
+        : node.visit.end || !following
           ? []
-          : [{ to: following.visit.id, kind: "sequence" as const }]);
+          : [{ to: following.visit.id, kind: "sequence" as const }];
       for (const { to, kind } of transitions) {
         const target = nodes.get(`journey:${persona}/${to}`);
         if (!target) continue;

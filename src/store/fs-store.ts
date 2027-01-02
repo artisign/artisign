@@ -9,7 +9,7 @@ import { atomicWrite, ensureCacheGitignore } from "./atomic-write.js";
 import { autoCommit, autoCommitPaths, getHeadCommit } from "./git.js";
 import { watchProject } from "./watcher.js";
 import { InvalidFileError, constellationSchema, dataObjectSchema, dataObjectsDocSchema, describeIssues, dimensionSchema, entitySchema, isValidId, personaPoolSchema, personaSchema, relationshipTypeSchema, useCaseSchema, worldSchema, type DataObject, type PersonaPool, type UseCase, type World } from "../usecases/schema.js";
-import { journeySchema, stageSchema, stagesDocSchema, type Journey, type Stage } from "../usecases/journey-schema.js";
+import { acknowledgementsDocSchema, journeySchema, stageSchema, stagesDocSchema, type Acknowledgement, type Journey, type Stage } from "../usecases/journey-schema.js";
 import type { Store, UseCaseFileIssue, PoolEntryIssue, PoolList, TokensDocument, FlowRecord, ProjectChangeEvent, ScreenMeta, VariantKind, TagMeta, DesignSystemMeta, DesignDecision, CommitResult, HeadCommitResult, MockupMeta, MockupVariantMeta } from "./types.js";
 
 type PoolListSpec = { key: PoolList; schema: { safeParse: (value: unknown) => { success: true; data: { id: string } } | { success: false; error: ZodError } } };
@@ -647,6 +647,10 @@ export class FsStore implements Store {
   async deleteUseCase(id: string): Promise<void> {
     await rm(this.casePath(id), { force: true });
     this.caseCache.delete(id);
+  }
+
+  async readAcknowledgements(): Promise<Acknowledgement[]> {
+    return (await this.readUseCaseDocument("acknowledgements.json", (v) => acknowledgementsDocSchema.safeParse(v), { acknowledgements: [] })).acknowledgements;
   }
 
   async readStages(): Promise<Stage[]> {

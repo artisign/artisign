@@ -62,6 +62,11 @@ function journeyOwners({ journeyCases, families }: Model): Set<string> {
 }
 
 export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
+  return analyzeModel(buildModel(snapshot));
+}
+
+export function analyzeModel(model: Model): AnalysisResult {
+  const { snapshot } = model;
   if (!snapshot.useCases.length) {
     return {
       findings: [],
@@ -70,7 +75,6 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
       metrics: { use_cases: [], families: [], journeys: [] },
     };
   }
-  const model = buildModel(snapshot);
   const skipped = skippedLevels(model);
   const owners = journeyOwners(model);
   const onJourney = (ref: string): boolean =>
@@ -111,6 +115,14 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
     skipped,
     metrics: metrics(model),
   };
+}
+
+export function completedChecks({ skipped, not_checkable }: AnalysisResult): Set<string> {
+  const incomplete = new Set(not_checkable.map(({ check }) => check));
+  const levels = new Set(skipped.map(({ level }) => level));
+  return new Set(
+    checks.filter(({ id, level }) => !incomplete.has(id) && !levels.has(level)).map(({ id }) => id),
+  );
 }
 
 export function diffFindings(

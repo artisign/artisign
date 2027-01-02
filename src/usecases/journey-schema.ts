@@ -60,6 +60,10 @@ export const acknowledgementSchema = z.strictObject({
   ...attribution,
 });
 
+export const acknowledgementsDocSchema = z.strictObject({
+  acknowledgements: z.array(acknowledgementSchema),
+});
+
 const stepRefSchema = z.string().refine((ref) => {
   const match = /^use_case:([^#/]+)(?:#([^/]+))?\/(.+)$/.exec(ref);
   return match !== null && match.slice(1).every((id) => id === undefined || isValidId(id));

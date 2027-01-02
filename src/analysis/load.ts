@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { collectFills, loadRegistry, type DesignSystemRegistry } from "../model/index.js";
 import { parseScreen } from "../model/parser.js";
 import type { FlowRecord, ScreenMeta, Store } from "../store/index.js";
+import type { Acknowledgement } from "../usecases/journey-schema.js";
 import { variantFields, variantLinks } from "../tools/variants.js";
 import { InvalidFileError } from "../usecases/schema.js";
 import { SCREEN_READ_CONCURRENCY } from "./constants.js";
@@ -21,6 +22,7 @@ type CachedScreen = {
 
 type State = {
   screens: Map<string, CachedScreen>;
+  acknowledgements?: { signature: string; entries: Acknowledgement[]; invalid: string[] };
   edges?: { signature: string; value: Edge[] };
   registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
@@ -53,7 +55,8 @@ export function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-const isReviewFile = (path: string): boolean => path === "usecases/acknowledgements.json" || path.startsWith("usecases/validations/");
+const ACKNOWLEDGEMENTS_FILE = "usecases/acknowledgements.json";
+const isReviewFile = (path: string): boolean => path === ACKNOWLEDGEMENTS_FILE || path.startsWith("usecases/validations/");
 
 const TOKENS_FILE = "design-system/tokens.json";
 
@@ -219,6 +222,18 @@ async function lenient<T>(file: string, read: Promise<T>, empty: T, invalid: Set
     invalid.add(file);
     return empty;
   }
+}
+
+export async function loadAcknowledgements(store: Store, sources: Sources): Promise<{ entries: Acknowledgement[]; invalid: string[] }> {
+  const signature = sources.signatures.get(ACKNOWLEDGEMENTS_FILE);
+  if (!signature || !store.readAcknowledgements) return { entries: [], invalid: [] };
+  const state = stateOf(store);
+  if (state.acknowledgements?.signature !== signature) {
+    const invalid = new Set<string>();
+    const entries = await lenient(ACKNOWLEDGEMENTS_FILE, store.readAcknowledgements(), [], invalid);
+    state.acknowledgements = { signature, entries, invalid: [...invalid] };
+  }
+  return state.acknowledgements;
 }
 
 export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {

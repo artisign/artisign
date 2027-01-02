@@ -29,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Bugfixes
 
 - Screens, components and deletes written in parallel no longer lose each other's flow edges.
-- The preview now also loads when you already have five or more tabs of it open: a tab you are not looking at gives its live connection back and catches up when you return to it.
+- The preview now also loads when you have many tabs of it open: from the fifth tab on, the tab you have not looked at for the longest gives its live connection back and catches up when you return to it. Activity entries and Follow from that time are not replayed in that tab.
 
 ## [2.5.0] - 2026-12-30
 

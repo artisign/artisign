@@ -5,11 +5,10 @@
 // broadcast to every connected client regardless of which project (or none)
 // it resolved to.
 //
-// CHR-1623: the browser allows six connections per host, and each tab holds one here. So a tab that
-// is hidden gives its connection back and takes a new one on return (which resyncs like after a drop).
+// CHR-1623: each page holds one of the browser's six connections per host here. A hidden page gives it back
+// when other pages need it (live-pages.js) and takes a new one on return, which resyncs like after a drop.
 
-/** How long a tab has to be hidden before its connection is released. */
-const RELEASE_AFTER_HIDDEN_MS = 5000;
+import { sharePages } from "./live-pages.js";
 
 /**
  * @param {{
@@ -39,13 +38,12 @@ const RELEASE_AFTER_HIDDEN_MS = 5000;
  *     replays messages sent after it re-opens, never the gap)
  *   onDisconnect?: () => void,
  * }} options
- *   A release on purpose (hidden tab, page left) never calls `onDisconnect`.
- * @returns {{ close: () => void }} `close()` ends the connection, its timer and its page listeners
+ *   A release on purpose (hidden page making room, page left) never calls `onDisconnect`.
+ * @returns {{ close: () => void }} `close()` ends the connection and its page listeners
  */
 export function connectEvents({ project, onChange, onLifecycle, onBoardState, onActivity, onAgents, onOpen, onDisconnect }) {
   const url = project ? `/events?project=${encodeURIComponent(project)}` : "/events";
   let source = null; // null while released
-  let releaseTimer = null;
   let hasOpenedBefore = false; // across releases: the first open after one resyncs, as after a drop
 
   const dispatch = (evt) => {
@@ -67,8 +65,16 @@ export function connectEvents({ project, onChange, onLifecycle, onBoardState, on
     }
   };
 
+  const release = () => {
+    pages.leave();
+    source?.close();
+    source = null;
+  };
+  const pages = sharePages(release);
+
   const connect = () => {
     if (source) return;
+    pages.join(); // announced before the connection is opened, so that another page can make room
     source = new EventSource(url);
     source.onopen = () => {
       onOpen?.(hasOpenedBefore);
@@ -78,37 +84,19 @@ export function connectEvents({ project, onChange, onLifecycle, onBoardState, on
     source.onmessage = dispatch;
   };
 
-  const keep = () => {
-    clearTimeout(releaseTimer);
-    releaseTimer = null;
-  };
-  const release = () => {
-    keep();
-    source?.close();
-    source = null;
-  };
-  const releaseWhileHidden = () => {
-    if (document.visibilityState === "hidden")
-      releaseTimer ??= setTimeout(release, RELEASE_AFTER_HIDDEN_MS);
-  };
-
   const onVisibilityChange = () => {
-    if (document.visibilityState === "hidden") return releaseWhileHidden();
-    keep();
-    connect();
+    if (source) pages.turned();
+    else if (document.visibilityState !== "hidden") connect();
   };
   // Leaving the page: a page kept in the back/forward cache must not hold a connection.
   const onPageShow = (evt) => {
-    if (!evt.persisted) return;
-    connect();
-    releaseWhileHidden();
+    if (evt.persisted) connect();
   };
 
   document.addEventListener("visibilitychange", onVisibilityChange);
   window.addEventListener("pagehide", release);
   window.addEventListener("pageshow", onPageShow);
   connect();
-  releaseWhileHidden();
 
   return {
     close() {
@@ -116,6 +104,7 @@ export function connectEvents({ project, onChange, onLifecycle, onBoardState, on
       window.removeEventListener("pagehide", release);
       window.removeEventListener("pageshow", onPageShow);
       release();
+      pages.close();
     },
   };
 }

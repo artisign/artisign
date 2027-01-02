@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **App validation:** agents get a step-by-step plan of a use case or journey with `analyze` (mode `validation_plan`), record pass, fail or blocked per step with `set_use_cases` (`validations`), and see which results are stale because the spec changed.
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
 - **Analysis tab (Beta):** the preview lists the findings of the plan analysis with filters and search, opens the place of each one, and lets you acknowledge a finding with a reason or take that back.
+- **Analysis tab, four more views:** Coverage (personas and dimension values against the use case groups), Data objects (who creates, reads, changes and deletes each one), Cost (user steps, screens away and steps per year, plus the journeys) and Graph (one use case with its neighbours, or all groups).
 - **Journeys:** agents can describe the order in which each persona passes the use cases, with stages, visits, transitions and meeting points, through `set_use_cases`; `list_use_cases` and `get_use_case` return them.
 
 ### Changes

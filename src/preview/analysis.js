@@ -5,11 +5,18 @@
 import { h, icon } from "./usecases-dom.js";
 import { ANALYSIS_VIEWS, analysisRouteFor } from "./analysis-route.js";
 import { createFindingsView } from "./analysis-findings.js";
+import { clampBarCenter } from "./canvas-insets.js";
+import { TABLE_VIEW_FACTORIES } from "./analysis-adapters.js";
 
-const VIEW_FACTORIES = { findings: createFindingsView };
-const VIEW_ICONS = { findings: "checklist" };
+const VIEW_FACTORIES = { findings: createFindingsView, ...TABLE_VIEW_FACTORIES };
+const VIEW_ICONS = { findings: "checklist", coverage: "grid_on", objects: "database", cost: "timer", graph: "hub" };
+/** A view shows its own part, and all but Findings the findings beside it. */
+const partsOf = (view) => (view.part === "findings" ? ["findings"] : [view.part, "findings"]);
 /** The body stays empty this long before it says that it is working. */
 const SLOW_MS = 300;
+/** The floating bars the view switch has to keep clear of, and the room it leaves beside them. */
+const BARS = "#tool-bar, #agent-bar, .an-card";
+const BAR_GAP = 8;
 
 /**
  * @param {{
@@ -30,6 +37,8 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   let loadedFor = null;
   /** The last answer per part, kept while the project stays. */
   const cache = new Map();
+  /** The answers each view has drawn: a part another view has fetched meanwhile is new to it, even when the daemon says "not modified". */
+  const drawn = new Map();
   let request = 0;
   let slowTimer = null;
 
@@ -45,6 +54,8 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
         now,
         hasScreens,
         onFilters: (filters) => onRoute(analysisRouteFor(v.id, filters), { replace: true }),
+        onFilter: (filters) => showFindings(filters),
+        onRoute,
         refresh: () => refresh(),
       }),
     ]),
@@ -67,6 +78,71 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   const body = h("div", { class: "an-body" });
   rootEl.append(switchEl, body);
 
+  // As the Use Cases switch: arrows and Home/End move between the tabs and open them; the arrows wrap.
+  switchEl.addEventListener("keydown", (event) => {
+    const ids = ANALYSIS_VIEWS.map((v) => v.id);
+    const at = ids.indexOf(event.target.closest("[data-analysis-view]")?.dataset.analysisView);
+    const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: ids.length - 1 }[event.key];
+    if (at === -1 || next === undefined) return;
+    event.preventDefault();
+    const id = ids[(next + ids.length) % ids.length];
+    select(id);
+    tabs[id].el.focus();
+  });
+
+  const barEl = switchEl.firstElementChild;
+
+  /**
+   * As the Use Cases switch (CHR-1365): when the full switch would meet a bar, the tabs other than the selected one are their
+   * icon alone. It stays centred on the window while it fits there, else it moves into the room between the bars.
+   */
+  function layoutSwitch() {
+    const compact = (on) => {
+      barEl.classList.toggle("is-compact", on);
+      for (const v of ANALYSIS_VIEWS) {
+        const { el, count } = tabs[v.id];
+        if (on && v.id !== current) {
+          el.dataset.tooltip = count.textContent ? `${v.label}, ${count.textContent}` : v.label;
+          el.setAttribute("aria-label", el.dataset.tooltip);
+        } else {
+          delete el.dataset.tooltip;
+          el.removeAttribute("aria-label");
+        }
+      }
+    };
+    compact(false);
+    switchEl.style.left = "";
+    const own = barEl.getBoundingClientRect();
+    const frame = rootEl.getBoundingClientRect();
+    if (!own.width || !frame.width) return; // not on screen
+    const centre = frame.left + frame.width / 2;
+    let left = frame.left + BAR_GAP;
+    let right = frame.right - BAR_GAP;
+    for (const bar of rootEl.ownerDocument.querySelectorAll(BARS)) {
+      const box = bar.getBoundingClientRect();
+      if (!box.width || box.bottom <= own.top || box.top >= own.bottom) continue;
+      if (box.left + box.right < 2 * centre) left = Math.max(left, box.right + BAR_GAP);
+      else right = Math.min(right, box.left - BAR_GAP);
+    }
+    const room = 2 * Math.min(centre - left, right - centre);
+    if (own.width <= room) return;
+    compact(true);
+    const { width } = barEl.getBoundingClientRect();
+    if (width > room) switchEl.style.left = `${clampBarCenter(centre, width, left, right) - frame.left}px`;
+  }
+
+  const view = rootEl.ownerDocument.defaultView;
+  view.addEventListener("resize", layoutSwitch);
+  view.document.fonts?.ready?.then(layoutSwitch); // the icon font changes the widths once loaded
+  // The bars fold, are dragged and come and go with the view.
+  const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layoutSwitch);
+  const moved = new view.MutationObserver(layoutSwitch);
+  resized?.observe(barEl);
+  for (const bar of view.document.querySelectorAll(BARS)) {
+    resized?.observe(bar);
+    moved.observe(bar, { attributes: true, attributeFilter: ["style", "hidden", "data-collapsed"] });
+  }
+
   function select(id) {
     if (id === current) return;
     setView(id);
@@ -74,9 +150,30 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     if (shown) void refresh();
   }
 
+  /** From another view to a finding: Findings with these filters only, as a history entry of its own. */
+  function showFindings(filters) {
+    setView("findings", filters);
+    onRoute(analysisRouteFor("findings", views.findings.filters()), { replace: false });
+    if (shown) void refresh();
+  }
+
+  /** Where each view was scrolled to when it was taken out: an element that leaves the page loses its position. */
+  const scrolled = new Map();
+
+  function attach(el) {
+    const old = body.firstElementChild;
+    if (old) scrolled.set(old, [...old.querySelectorAll("*")].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollTop, e.scrollLeft]));
+    body.replaceChildren(el);
+    for (const [e, top, left] of scrolled.get(el) ?? []) {
+      e.scrollTop = top;
+      e.scrollLeft = left;
+      e.dispatchEvent(new Event("scroll")); // a long table draws what is visible there
+    }
+  }
+
   function draw() {
     const view = views[current];
-    if (view.el.parentNode !== body) body.replaceChildren(view.el);
+    if (view.el.parentNode !== body) attach(view.el);
     for (const v of ANALYSIS_VIEWS) {
       const selected = v.id === current;
       const count = views[v.id].count(cache.get(views[v.id].part)?.data ?? null);
@@ -84,9 +181,22 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       tabs[v.id].el.tabIndex = selected ? 0 : -1;
       tabs[v.id].count.textContent = count === null ? "" : String(count);
     }
+    layoutSwitch();
   }
 
-  const state = (extra = {}) => ({ data: cache.get(views[current].part)?.data ?? null, error: null, slow: false, ...extra });
+  const state = (extra = {}) => ({
+    data: cache.get(views[current].part)?.data ?? null,
+    findings: cache.get("findings")?.data ?? null,
+    error: null,
+    slow: false,
+    ...extra,
+  });
+
+  function paint(view, extra) {
+    drawn.set(view, partsOf(view).map((part) => cache.get(part)));
+    view.render(state(extra));
+    layoutSwitch(); // the view's own card comes with what it draws
+  }
 
   async function refresh() {
     const root = project();
@@ -103,27 +213,44 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       draw();
       return view.load();
     }
-    const cached = cache.get(view.part);
+    const parts = partsOf(view);
+    const complete = parts.every((part) => cache.has(part));
     const mine = ++request;
     clearTimeout(slowTimer);
-    if (!cached) {
+    if (!complete) {
       draw();
       view.render(state());
-      slowTimer = setTimeout(() => view.render(state({ slow: true })), SLOW_MS);
+      slowTimer = setTimeout(() => {
+        if (view === views[current]) view.render(state({ slow: true }));
+      }, SLOW_MS);
+    } else if (view.pending?.() || parts.some((part, i) => drawn.get(view)?.[i] !== cache.get(part))) {
+      draw();
+      paint(view);
     }
-    const res = await api.fetchAnalysis(root, view.part, cached?.etag);
+    const answers = await Promise.all(parts.map((part) => api.fetchAnalysis(root, part, cache.get(part)?.etag)));
     if (mine !== request || project() !== root) return;
     clearTimeout(slowTimer);
-    if (res.ok && res.notModified) {
+    // An answer belongs to the view that asked: one that was left keeps it for when it is opened again.
+    const left = view !== views[current];
+    if (answers.every((res) => res.ok && res.notModified)) {
+      if (left) return;
       if (view.failed()) view.render(state()); // the daemon answers again: only the notice goes
+      view.settle?.();
       return;
     }
-    if (res.ok) cache.set(view.part, { data: res.data, etag: res.etag });
+    let error = null;
+    answers.forEach((res, i) => {
+      if (!res.ok) error ??= res.message;
+      else if (!res.notModified) cache.set(parts[i], { data: res.data, etag: res.etag });
+    });
     draw();
-    view.render(state({ error: res.ok ? null : res.message }));
+    if (left) return;
+    paint(view, { error });
+    view.settle?.();
   }
 
   function setView(id, filters) {
+    if (id !== current) views[current].settle?.();
     current = views[id] ? id : ANALYSIS_VIEWS[0].id;
     if (filters) views[current].setFilters(filters);
     draw();
@@ -132,7 +259,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   return {
     async show() {
       shown = true;
-      if (!views[current].load && loadedFor !== project()) views[current].render({ data: null, error: null, slow: false });
+      if (!views[current].load && loadedFor !== project()) views[current].render({ data: null, findings: null, error: null, slow: false });
       draw();
       await refresh();
     },

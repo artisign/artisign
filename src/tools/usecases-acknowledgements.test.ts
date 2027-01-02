@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
+import * as engine from "../analysis/engine.js";
 import {
   ACKNOWLEDGEMENT_REASON_MAX,
   STALE_ACKNOWLEDGEMENTS_LIMIT,
@@ -10,10 +11,13 @@ import {
 import { acknowledgementSchema, type Acknowledgement } from "../usecases/journey-schema.js";
 import { findTool } from "./registry.js";
 import {
+  analysisCase,
   analysisStep,
   numberedIds,
   setupProject,
+  staleAcknowledgementPlans,
   writeAnalysisPlan,
+  writeStaleAcknowledgementPlan,
   type ProjectFixture,
 } from "./test-fixtures.js";
 import type { ToolHandlerContext } from "./types.js";
@@ -160,10 +164,96 @@ describe("finding acknowledgements", () => {
     await expectRejected({ ...reader, [key]: value }, new RegExp(`\\b${key}\\b`));
   });
 
-  it("warns about an unknown finding and still stores it", async () => {
-    const entry = { id: "coverage.persona|persona:guest", reason: "Visits with a member" };
-    expect((await write([entry])).warnings).toContainEqual(unknownFinding);
-    expect(await stored()).toMatchObject([entry]);
+  describe("acknowledgement-only writes (C31)", () => {
+    const guest = { id: "coverage.persona|persona:guest", reason: "Visits with a member" };
+    const books = {
+      id: "mapping.missing_screen|use_case:browse/open|catalog.books",
+      reason: "The book list is already present",
+    };
+    const reserve = {
+      id: "mapping.missing_screen|use_case:browse/select|catalog.reserve",
+      reason: "Reservations are handled at the desk",
+    };
+
+    beforeEach(async () => {
+      await fx.store.writeScreen("catalog", '<main id="books"></main>');
+      await fx.store.writeUseCase(
+        analysisCase({
+          id: "browse",
+          steps: [
+            analysisStep("open", { target: { screen: "catalog", node: "books" } }),
+            analysisStep("select", { target: { screen: "catalog", node: "reserve" } }),
+          ],
+        }),
+      );
+    });
+
+    it.each(["available", "throwing"])(
+      "stores unchecked ids on a cold cache without reading screens or running the %s engine",
+      async (state) => {
+        const reads = vi.spyOn(fx.store, "readScreen");
+        const runs = vi.spyOn(engine, "analyzeSnapshot");
+        if (state === "throwing") {
+          runs.mockImplementation(() => {
+            throw new Error("Analysis unavailable");
+          });
+        }
+        const result = await write([guest, books]);
+        expect(await stored()).toMatchObject([guest, books]);
+        expect(result).not.toHaveProperty("findings");
+        expect.soft(result.warnings).not.toContainEqual(unknownFinding);
+        expect
+          .soft(result.warnings)
+          .not.toContainEqual(expect.objectContaining({ kind: "analysis_failed" }));
+        expect.soft(reads).toHaveBeenCalledTimes(0);
+        expect.soft(runs).toHaveBeenCalledTimes(0);
+
+        runs.mockRestore();
+        expect((await run()).stale_acknowledgements).toEqual([guest.id, books.id]);
+      },
+    );
+
+    it.each([
+      { check: "coverage.persona", known: reader, unknown: guest },
+      { check: "mapping.missing_screen", known: reserve, unknown: books },
+    ])(
+      "warns only for an unknown $check id in the complete current result and still stores it",
+      async ({ known, unknown }) => {
+        await run();
+        const runs = vi.spyOn(engine, "analyzeSnapshot");
+        expect((await write([known])).warnings).toEqual([]);
+        expect((await write([unknown])).warnings).toContainEqual(unknownFinding);
+        expect(runs).toHaveBeenCalledTimes(0);
+        expect(await stored()).toContainEqual(expect.objectContaining(unknown));
+      },
+    );
+
+    it.each(["plan", "screen"])("ignores the cached result after a %s change", async (change) => {
+      await run();
+      if (change === "plan") {
+        const browse = await fx.store.readUseCase("browse");
+        await fx.store.writeUseCase({ ...browse, title: "Browse the catalogue" });
+      } else {
+        await fx.store.writeScreen("catalog", '<main id="books">Reading list</main>');
+      }
+      const runs = vi.spyOn(engine, "analyzeSnapshot");
+      const reads = vi.spyOn(fx.store, "readScreen");
+      const result = await write([guest]);
+      expect.soft(result.warnings).not.toContainEqual(unknownFinding);
+      expect.soft(reads).toHaveBeenCalledTimes(0);
+      expect(runs).toHaveBeenCalledTimes(0);
+    });
+
+    it("leaves an incomplete result for analyze to check and report stale ids", async () => {
+      await setUseCases(fx.store, { personas: [{ id: "librarian", name: "Librarian" }] });
+      const runs = vi.spyOn(engine, "analyzeSnapshot");
+      const reads = vi.spyOn(fx.store, "readScreen");
+      const result = await write([books, reserve]);
+      expect.soft(result.warnings).not.toContainEqual(unknownFinding);
+      expect.soft(reads).toHaveBeenCalledTimes(0);
+      expect.soft(runs).toHaveBeenCalledTimes(0);
+      expect((await run()).stale_acknowledgements).toEqual([books.id]);
+    });
   });
 
   it("reads a missing file like an empty one", async () => {
@@ -239,6 +329,21 @@ describe("finding acknowledgements", () => {
       findings: [{ id: host.id }],
     });
   });
+
+  it.each(staleAcknowledgementPlans)(
+    "lists ids without a check as stale with $name (C35)",
+    async ({ name, skipped }) => {
+      const { stale, withheld } = await writeStaleAcknowledgementPlan(fx.store, name);
+      const result = await write([...stale, withheld]);
+      expect(result.warnings).not.toContainEqual(unknownFinding);
+      const page = await run();
+      expect(page).toMatchObject({ skipped, acknowledged_count: 0 });
+      if (name !== "no use cases") {
+        expect(page.findings.map((finding) => finding.id)).toContain(reader.id);
+      }
+      expect(page.stale_acknowledgements).toEqual(stale.map(({ id }) => id));
+    },
+  );
 
   it("withholds stale ids for the entire check with missing data, but only that check", async () => {
     const loan = { id: "lifecycle.data_object.never_created|data_object:loan", reason: "Imported" };

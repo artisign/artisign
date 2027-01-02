@@ -261,19 +261,23 @@ describe(STAGE, () => {
     on_journey: true,
   };
 
-  it("reports a deleted case once with all visits and personas, even with an invalid file", () => {
-    const result = analyze({
-      ...shared,
-      stages: [{ id: "extend", use_case: "extend-loan" }],
-      invalid: ["usecases/journeys/helper.json"],
-    });
-    expect(findingsOf(result, STAGE)).toEqual([
-      {
-        ...expected,
-        message: 'stage "extend" names "extend-loan", which does not exist',
-      },
-    ]);
-  });
+  it.each(["usecases/journeys/helper.json", "usecases/cases/return.json"])(
+    "reports a deleted case once with all visits and personas even when %s is invalid",
+    (file) => {
+      const result = analyze({
+        ...shared,
+        stages: [{ id: "extend", use_case: "extend-loan" }],
+        invalid: [file],
+      });
+      expect(notCheckableOf(result, STAGE)).toEqual([]);
+      expect(findingsOf(result, STAGE)).toEqual([
+        {
+          ...expected,
+          message: 'stage "extend" names "extend-loan", which does not exist',
+        },
+      ]);
+    },
+  );
 
   it("reports a deleted branch even when its case still exists", () => {
     const stages = [{ id: "extend", use_case: "renew", branch: "by-phone" }];
@@ -283,6 +287,107 @@ describe(STAGE, () => {
         message: 'stage "extend" names branch "by-phone" of "renew", which does not exist',
       },
     ]);
+  });
+
+  const quickReply = {
+    id: "reader",
+    visits: [{ id: "reply", stage: "decline", start: "self", variant: "quick", end: true }],
+  };
+  const replies: SnapshotSpec = {
+    personas: [{ id: "reader" }, { id: "host" }],
+    useCases: [
+      {
+        id: "respond",
+        steps: [analysisStep("agree")],
+        branches: [
+          {
+            id: "no-time",
+            title: "No time",
+            when: [{ subject: "reader", property: "busy", value: true }],
+            steps: [analysisStep("decline")],
+          },
+        ],
+        variants: [
+          {
+            id: "quick",
+            title: "Quick reply",
+            when: { mode: ["quick"] },
+            steps: [{ op: "remove_branch", branch_id: "no-time" }],
+          },
+        ],
+      },
+    ],
+    journeys: [
+      { id: "host", visits: [{ id: "reply", stage: "decline", start: "self", end: true }] },
+      quickReply,
+    ],
+  };
+
+  it("reports only visits whose effective case removes the stage's branch", () => {
+    const result = analyze({
+      ...replies,
+      stages: [{ id: "decline", use_case: "respond", branch: "no-time" }],
+    });
+    expect(notCheckableOf(result, STAGE)).toEqual([]);
+    const findings = findingsOf(result, STAGE);
+    expect(findings).toMatchObject([
+      {
+        check: STAGE,
+        id: "journey.stage_without_use_case|stage:decline",
+        severity: "gap",
+        refs: ["stage:decline"],
+        message:
+          'stage "decline" names branch "no-time" of "respond", which does not exist in variant "quick"',
+        on_journey: true,
+      },
+    ]);
+    // C23.1 specifies the affected visits but does not say whether their personas stay.
+    expect(findings[0]!.related.filter((ref) => ref !== "persona:reader")).toEqual([
+      "journey:reader/reply",
+    ]);
+  });
+
+  it.each([
+    {
+      visits: "base and quick",
+      journeys: replies.journeys,
+      related: ["journey:host/reply", "journey:reader/reply", "persona:host", "persona:reader"],
+    },
+    {
+      visits: "quick only",
+      journeys: [quickReply],
+      related: ["journey:reader/reply", "persona:reader"],
+    },
+  ])(
+    "keeps the deleted-branch message when the base lacks the branch ($visits)",
+    ({ journeys, related }) => {
+      const result = analyze({
+        ...replies,
+        journeys,
+        stages: [{ id: "decline", use_case: "respond", branch: "away" }],
+      });
+      expect(notCheckableOf(result, STAGE)).toEqual([]);
+      expect(findingsOf(result, STAGE)).toEqual([
+        {
+          check: STAGE,
+          id: "journey.stage_without_use_case|stage:decline",
+          severity: "gap",
+          refs: ["stage:decline"],
+          related,
+          message: 'stage "decline" names branch "away" of "respond", which does not exist',
+          on_journey: true,
+        },
+      ]);
+    },
+  );
+
+  it.each([
+    ["usecases/stages.json", []],
+    ["usecases/cases/extend-loan.json", [{ id: "extend", use_case: "extend-loan" }]],
+  ] as const)("needs %s before reporting a missing stage or case", (file, stages) => {
+    const result = analyze({ ...shared, stages: [...stages], invalid: [file] });
+    expect(findingsOf(result, STAGE)).toEqual([]);
+    expect(notCheckableOf(result, STAGE).map((entry) => entry.data_needed)).toContain(file);
   });
 
   it("reports a deleted stage once with all visits and personas", () => {
@@ -298,6 +403,45 @@ describe(STAGE, () => {
 });
 
 describe("visit reachability", () => {
+  it.each(["omitted", "empty"])(
+    "follows the list from open through read to close with next %s",
+    (kind) => {
+      const extra = kind === "empty" ? { next: [] } : {};
+      const snapshot = readerJourney(
+        [{ id: "browse" }],
+        [
+          { id: "open", stage: "browse", start: "self", ...extra },
+          { id: "read", stage: "browse" },
+          { id: "close", stage: "browse", end: true },
+        ],
+      );
+      const result = analyzeSnapshot(snapshot);
+      expect(findingsOf(result, UNREACHABLE)).toEqual([]);
+      expect(findingsOf(result, NO_END)).toEqual([]);
+    },
+  );
+
+  it("keeps an end with an empty next list from reaching the following visit", () => {
+    const snapshot = readerJourney(
+      [{ id: "browse" }],
+      [
+        { id: "open", stage: "browse", start: "self", end: true, next: [] },
+        { id: "close", stage: "browse", end: true },
+      ],
+    );
+    expect(findingsOf(analyzeSnapshot(snapshot), UNREACHABLE)).toEqual([
+      {
+        check: UNREACHABLE,
+        id: "journey.unreachable_visit|journey:reader/close",
+        severity: "gap",
+        refs: ["journey:reader/close"],
+        related: [],
+        message: '"close" cannot be reached from a start',
+        on_journey: true,
+      },
+    ]);
+  });
+
   it("can reach an earlier visit and an end through a loop alone", () => {
     const result = analyzeSnapshot(
       readerJourney(
@@ -385,16 +529,60 @@ describe("visit reachability", () => {
 
 describe(MEETING, () => {
   const single = { id: "open", stage: "browse", start: "self", end: true };
-  const run = (journeys: SnapshotSpec["journeys"]) =>
-    findingsOf(
-      analyze({
-        journeys,
-        personas: [{ id: "reader" }, { id: "host" }],
-        useCases: [{ id: "browse" }],
-        stages: [{ id: "browse", use_case: "browse" }],
-      }),
-      MEETING,
-    );
+  const meetings = (journeys: SnapshotSpec["journeys"], invalid: string[] = []) =>
+    analyze({
+      journeys,
+      invalid,
+      personas: [{ id: "reader" }, { id: "host" }],
+      useCases: [{ id: "browse" }],
+      stages: [{ id: "browse", use_case: "browse" }],
+    });
+  const run = (journeys: SnapshotSpec["journeys"]) => findingsOf(meetings(journeys), MEETING);
+
+  const invite = [{ journey: "host", visit: "invite", kind: "invitation" }];
+  const handoff = { ...single, start: "handoff" };
+  const missingInvite = {
+    check: MEETING,
+    id: "journey.unmatched_meeting_point|journey:reader/open|journey:host/invite",
+    severity: "inconsistency",
+    refs: ["journey:reader/open", "journey:host/invite"],
+    related: [],
+    message: '"open" meets "host/invite", which does not exist',
+    on_journey: true,
+  };
+  const missingHandoff = {
+    check: MEETING,
+    id: "journey.unmatched_meeting_point|journey:reader/open",
+    severity: "inconsistency",
+    refs: ["journey:reader/open"],
+    related: [],
+    message: 'nobody hands over to "open"',
+    on_journey: true,
+  };
+
+  it.each([
+    ["meeting", { ...single, meets: invite }],
+    ["handoff", handoff],
+    ["meeting and handoff", { ...handoff, meets: invite }],
+  ] as const)("needs the unreadable host journey to check a %s", (_what, visit) => {
+    const file = "usecases/journeys/host.json";
+    const result = meetings([{ id: "reader", visits: [visit] }], [file]);
+    expect(findingsOf(result, MEETING)).toEqual([]);
+    expect(notCheckableOf(result, MEETING).map((entry) => entry.data_needed)).toContain(file);
+  });
+
+  const clerkFile = "usecases/journeys/clerk.json";
+  it.each([
+    ["usecases/cases/renew.json", [missingHandoff, missingInvite], []],
+    [clerkFile, [missingInvite], [clerkFile]],
+  ] as const)(
+    "reports only the links that can be checked with invalid %s",
+    (file, expected, needed) => {
+      const result = meetings([{ id: "reader", visits: [{ ...handoff, meets: invite }] }], [file]);
+      expect(findingsOf(result, MEETING)).toEqual(expected);
+      expect(notCheckableOf(result, MEETING).map((entry) => entry.data_needed)).toEqual(needed);
+    },
+  );
 
   it.each([
     ["journey", "invitation", []],
@@ -402,15 +590,7 @@ describe(MEETING, () => {
   ] as const)("names a missing %s in source-to-target order", (_what, kind, other) => {
     const meets = [{ journey: "host", visit: "invite", kind }];
     expect(run([{ id: "reader", visits: [{ ...single, meets }] }, ...other])).toEqual([
-      {
-        check: MEETING,
-        id: "journey.unmatched_meeting_point|journey:reader/open|journey:host/invite",
-        severity: "inconsistency",
-        refs: ["journey:reader/open", "journey:host/invite"],
-        related: [],
-        message: '"open" meets "host/invite", which does not exist',
-        on_journey: true,
-      },
+      missingInvite,
     ]);
   });
 
@@ -421,16 +601,6 @@ describe(MEETING, () => {
         { id: "host", visits: [{ ...single, meets }] },
         { id: "reader", visits: [{ ...single, start: "handoff" }] },
       ]),
-    ).toEqual([
-      {
-        check: MEETING,
-        id: "journey.unmatched_meeting_point|journey:reader/open",
-        severity: "inconsistency",
-        refs: ["journey:reader/open"],
-        related: [],
-        message: 'nobody hands over to "open"',
-        on_journey: true,
-      },
-    ]);
+    ).toEqual([missingHandoff]);
   });
 });

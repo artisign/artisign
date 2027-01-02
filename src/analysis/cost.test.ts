@@ -41,6 +41,27 @@ describe(LONG_PATH, () => {
     expect(run(frequency, FREQUENT_STEP_LIMIT)).toEqual([]);
   });
 
+  // Literals, so that a changed limit does not move the rows with it.
+  it.each([
+    [7, []],
+    [8, ["cost.frequent_long_path|use_case:borrow"]],
+  ])("draws the limit between 7 and 8 user steps: %i gives %j", (count, ids) => {
+    expect(run("daily", count).map((finding) => finding.id)).toEqual(ids);
+  });
+
+  it("looks at the base case only, not at a longer variant (C16.7)", () => {
+    const variant = {
+      id: "junior",
+      title: "Junior",
+      when: { membership: ["child"] },
+      steps: [{ op: "append", step: analysisStep("ask-guardian", { actor: "reader" }) }],
+    };
+    const result = analyze([
+      { id: "borrow", frequency: "daily", steps: borrowSteps(7), variants: [variant] },
+    ]);
+    expect(findingsOf(result, LONG_PATH)).toEqual([]);
+  });
+
   it.each(["monthly", "seasonal", "once"])("is quiet even at 20 user steps for %s", (frequency) => {
     expect(run(frequency, 20)).toEqual([]);
   });

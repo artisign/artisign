@@ -43,7 +43,7 @@ import type { Store } from "../store/index.js";
 import { isValidId } from "../usecases/schema.js";
 import { assertValidEntityName } from "./name-validation.js";
 import { ToolError, type Warning } from "./types.js";
-import { poolEntryWarnings, previewUseCases, SET_KEYS, type SetUseCasesInput } from "./usecases.js";
+import { poolEntryWarnings, previewUseCases, SET_KEYS, type SetUseCasesInput, type ReportedWarnings } from "./usecases.js";
 import type { Acknowledgements } from "../analysis/load.js";
 import { invalidFileWarnings, validationPlan } from "./validation-plan.js";
 
@@ -77,7 +77,7 @@ function offsetOf(cursor: string | undefined): number {
 }
 
 function checkFilter(prefixes: string[] | undefined): (check: string) => boolean {
-  if (prefixes === undefined) return () => true;
+  if (!prefixes?.length) return () => true;
   const matches = (check: string, prefix: string): boolean => check === prefix || check.startsWith(`${prefix}.`);
   for (const prefix of prefixes) {
     if (!CHECK_IDS.some((check) => matches(check, prefix))) throw invalid(`checks: "${prefix}" matches no check`);
@@ -118,11 +118,11 @@ function capped<T>(name: string, singular: string, value: T[], limit: number): R
   return { [name]: value.slice(0, limit), ...(value.length > limit ? { [`${singular}_count`]: value.length } : {}) };
 }
 
-function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements): Record<string, unknown> {
+function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements, relatedLimit = RELATED_LIMIT): Record<string, unknown> {
   const accepted = entries.get(rest.id);
   return {
     ...rest,
-    ...capped("related", "related", related, RELATED_LIMIT),
+    ...capped("related", "related", related, relatedLimit),
     ...(accepted ? { acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at } } : {}),
   };
 }
@@ -244,11 +244,20 @@ function checkRename({ ref, to }: { ref: string; to: string }, snapshot: Snapsho
   if (exists(to)) throw taken();
 }
 
+/** Plan files first, then those of the proposal; the count is the full one, though the proposal's list arrives cut (C40.2). */
+function impactWarnings(files: Warning[], { warnings, warning_count = warnings.length }: ReportedWarnings): Record<string, unknown> {
+  const total = files.length + warning_count;
+  return {
+    warnings: [...files, ...warnings].slice(0, INVALID_FILE_WARNINGS_LIMIT),
+    ...(total > INVALID_FILE_WARNINGS_LIMIT ? { warning_count: total } : {}),
+  };
+}
+
 function compareImpact(
   { snapshot, result, unreadable, acknowledgements }: Analysis & { acknowledgements: Acknowledgements },
   after: Snapshot,
   change: ImpactChange,
-  warnings: Warning[],
+  proposed: ReportedWarnings,
 ): Record<string, unknown> {
   const { affected, findings, upstream, downstream } = impactOf(snapshot, after, change, {
     previous: result.findings,
@@ -268,7 +277,7 @@ function compareImpact(
     },
     ...capped("upstream", "upstream", upstream, IMPACT_DEPENDENCIES_LIMIT),
     ...capped("downstream", "downstream", downstream, IMPACT_DEPENDENCIES_LIMIT),
-    ...capped("warnings", "warning", [...planWarnings(unreadable, acknowledgements), ...warnings], INVALID_FILE_WARNINGS_LIMIT),
+    ...impactWarnings(planWarnings(unreadable, acknowledgements), proposed),
   };
 }
 
@@ -278,7 +287,7 @@ async function impact(store: Store, { proposal, rename }: AnalyzeInput): Promise
   if (rename) {
     const analysis = await analyzeReviewed(store);
     checkRename(rename, analysis.snapshot);
-    return compareImpact(analysis, applyRename(analysis.snapshot, rename), { rename }, []);
+    return compareImpact(analysis, applyRename(analysis.snapshot, rename), { rename }, { warnings: [] });
   }
   const input = parseProposal(proposal!);
   return previewUseCases(store, input, async (changes, warnings) => {
@@ -325,7 +334,7 @@ async function context(store: Store, { scope }: AnalyzeInput): Promise<Record<st
     }),
     ...(related ? { related: cutLists(related as Record<string, unknown>, Object.fromEntries(lists.map((name) => [name, CONTEXT_RELATED_LIMIT]))) } : {}),
     ...(flows ? { flows: cutLists(flows as Record<string, unknown>, { in: CONTEXT_FLOWS_LIMIT, out: CONTEXT_FLOWS_LIMIT }) } : {}),
-    ...capped("findings", "finding", (findings as Finding[]).map((finding) => presentFinding(finding, { entries: new Map(), invalid: [] })), CONTEXT_FINDINGS_LIMIT),
+    ...capped("findings", "finding", (findings as Finding[]).map((finding) => presentFinding(finding, { entries: new Map(), invalid: [] }, CONTEXT_ENTRY_LIMIT)), CONTEXT_FINDINGS_LIMIT),
     ...(warnings.length ? capped("warnings", "warning", warnings, INVALID_FILE_WARNINGS_LIMIT) : {}),
   };
 }

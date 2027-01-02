@@ -1,0 +1,7 @@
+{
+  "notes": "**Cost: how much work the plan asks of people.** Data: `part=cost` (`metrics`, `frequency`, `limits`, `factors`).\n\n- **Every column names its basis.** Proxy (`user_steps`, `entry_depth`, `steps_to_first_value`, loop `user_steps`) is a count in the plan that stands for effort. Estimate (`weighted_cost`) is that count times an assumed frequency. Numbers are never shown as time.\n- \"Screens away\" = `entry_depth`, screens from the nearest start screen. `null` reads \"Unknown\", with the reason in the `title` (\"No start screen is marked\" or \"Cannot be reached\").\n- \"Over 7\" comes from `limits.frequent_steps` and links to the hint; only for daily and weekly use cases.\n- Sorted by steps per year, then user steps. A use case without `frequency` has no value and no bar: \"No frequency\", sorted last. Is none set in the whole project, the last column disappears and the sort is by user steps.\n- The bar is relative to the largest value in the list. It repeats the number, it never replaces it.\n- **Journeys:** `steps_to_first_value` `null` reads \"No first value marked\". Several loops are one line each. A row opens the split map with this persona alone.\n- The rule under the tables is built from `factors`.\n\n**Semantics:** two native tables, sortable heads with `aria-sort`. **Limits:** 6 rows first, then \"Show 10 more\" opens the whole list, virtual above 100. **Narrow:** stacked rows, the bar is left out.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ]
+}

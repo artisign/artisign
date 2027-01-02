@@ -171,6 +171,8 @@ export type Model = {
   producers: Map<string, Set<string>>;
   journeyCases: Set<string>;
   journeys: JourneyGraph;
+  /** Objects a step without data names, by the step's ref in its own effective case. */
+  unknownObjects: Map<string, Set<string>>;
 };
 
 export type CheckResult = {

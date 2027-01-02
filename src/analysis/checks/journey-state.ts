@@ -21,6 +21,17 @@ type Item = {
 const objectFact = (object: string): string => `object:${object}`;
 const stateFact = (object: string, property: string): string => `state:${object}.${property}`;
 
+/** What writing `example` on `object` makes available as state, also for a subject without an object. */
+const stateFacts = (
+  object: string,
+  example: Record<string, unknown>,
+  key: (property: string) => string,
+): string[] =>
+  Object.keys(example).flatMap((property) => [
+    stateFact(object, key(property)),
+    stateFact("*", key(property)),
+  ]);
+
 function propertyKeys(model: Model): (property: string) => string {
   const names = normalizedNames([
     ...(model.producers.get("*") ?? []),
@@ -45,17 +56,36 @@ function required(
     ...(useCase.trigger?.state ?? []),
     ...(path.branch?.when ?? []),
   ];
-  for (const state of states) {
+  // A branch condition is needed where the branch leaves: the main steps up to there may meet it or be unknown for it.
+  const from = useCase.steps.findIndex((step) => step.id === path.branch?.from);
+  const mainSteps = path.steps.slice(0, from + 1);
+  const beforeBranch = mainSteps.flatMap(({ step }) => unknownAt(node, step));
+  const metOnTheWay = new Set(
+    mainSteps.flatMap(({ step }) =>
+      (step.data ?? []).flatMap(({ object, after }) => stateFacts(object, after ?? {}, key)),
+    ),
+  );
+  const firstCondition = states.length - (path.branch?.when.length ?? 0);
+  for (const [index, state] of states.entries()) {
     if (asksForAbsence(state)) continue;
     const { subject, property } = state;
     const object = objects.get(subject);
-    const fact = stateFact(object ?? "*", key(property));
+    const name = key(property);
+    const fact = stateFact(object ?? "*", name);
+    if (index >= firstCondition && metOnTheWay.has(fact)) continue;
     const ref = stateRef(object ?? subject, property);
-    const held = object === undefined ? `subject:${subject}.${key(property)}` : fact;
+    // One item per `held` key; `*` only matches producers.
+    const held = object === undefined ? `subject:${subject}.${name}` : fact;
     const known = items.get(held);
-    if (!known || ref < known.ref) {
-      items.set(held, { fact, held, ref, subject: object === undefined ? subject : undefined });
-    }
+    if (known && ref >= known.ref) continue;
+    items.set(held, {
+      fact,
+      held,
+      ref,
+      object,
+      subject: object === undefined ? subject : undefined,
+      earlier: known ? known.earlier : index < firstCondition ? [] : beforeBranch,
+    });
   }
 
   const created = new Set<string>();
@@ -92,15 +122,10 @@ function produced(model: Model, node: VisitNode, key: (property: string) => stri
   const { useCase } = node.case;
   const { steps, branch } = node.path!;
   const facts: string[] = [];
-  function states(object: string, example: Record<string, unknown>): void {
-    for (const property of Object.keys(example)) {
-      facts.push(stateFact(object, key(property)), stateFact("*", key(property)));
-    }
-  }
   for (const { step } of steps) {
     for (const data of step.data ?? []) {
       if (operationOf(data, model.clearlyCreated) === "create") facts.push(objectFact(data.object));
-      if (data.after) states(data.object, data.after);
+      if (data.after) facts.push(...stateFacts(data.object, data.after, key));
     }
   }
   // Outputs exist once the path has passed the last main step.
@@ -109,7 +134,7 @@ function produced(model: Model, node: VisitNode, key: (property: string) => stri
     const inputs = new Set(useCase.inputs.map(({ object }) => object));
     for (const { object, example } of useCase.outputs) {
       if (!inputs.has(object)) facts.push(objectFact(object));
-      states(object, example);
+      facts.push(...stateFacts(object, example, key));
     }
   }
   return facts;
@@ -118,21 +143,13 @@ function produced(model: Model, node: VisitNode, key: (property: string) => stri
 type UnknownAt = (node: VisitNode, step: CasePath["steps"][number]["step"]) => [string, string][];
 
 /** The objects a step of the visit's path names without carrying data: `[object, step ref]`. */
-function unknownSteps(model: Model): UnknownAt {
-  const byStep = new Map<string, string[]>();
-  for (const [object, { unknown }] of model.crud) {
-    for (const ref of unknown) {
-      const objects = byStep.get(ref);
-      if (objects) objects.push(object);
-      else byStep.set(ref, [object]);
-    }
-  }
+function unknownSteps({ unknownObjects }: Model): UnknownAt {
   return (node, step) => {
-    if (step.data !== undefined) return [];
     const { useCase, variant } = node.case!;
     const own = `${useCaseRef(useCase.id, variant)}/${step.id}`;
-    const ref = byStep.has(own) ? own : `${useCaseRef(useCase.id)}/${step.id}`;
-    return (byStep.get(ref) ?? []).map((object) => [object, ref]);
+    // A step the variant leaves as it is goes by its base ref.
+    const ref = step.change === undefined ? `${useCaseRef(useCase.id)}/${step.id}` : own;
+    return [...(unknownObjects.get(own) ?? [])].map((object) => [object, ref]);
   };
 }
 
@@ -157,10 +174,14 @@ function incoming(node: VisitNode, out: Map<VisitNode, Reached>): Reached {
   const unknown = new Map<string, [string, string]>();
   for (const { from, kind } of node.before) {
     const previous = out.get(from)!;
-    for (const [id, entry] of previous.unknown) unknown.set(id, entry);
+    const joins = kind === "merge" || kind === "meeting";
+    // A start visit begins empty, so ordinary transitions bring it no unknown steps either.
+    if (joins || !node.visit.start) {
+      for (const [id, entry] of previous.unknown) unknown.set(id, entry);
+    }
     // Nothing assumed is ever handed to another persona.
     const own = from.persona === node.persona;
-    if (kind === "merge" || kind === "meeting") {
+    if (joins) {
       added.push(previous.available);
       if (own) addedAssumed.push(previous.assumed);
     } else {

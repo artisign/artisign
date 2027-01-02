@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDaemon, type DaemonHandle } from "../daemon/start.js";
+import { FsStore } from "../store/fs-store.js";
 import { analyze } from "../tools/analyze.js";
 import {
   analysisCase,
@@ -243,6 +244,44 @@ describe("GET /api/validation", () => {
       const next = await get(query, tag!);
       expect(next.status).toBe(200);
       expect(await next.json()).toMatchObject(summary("pass"));
+    },
+  );
+
+  it.each(["", detail])(
+    "sends no ETag at %j while a file that is there cannot be read (C37)",
+    async (query) => {
+      await fx.store.writeScreen("catalog", '<main id="root"></main>');
+      const meta = { notes: "", tags: [], flow_role: "start" as const };
+      await fx.store.writeScreenMeta("catalog", meta);
+      await fx.store.writeUseCase(analysisCase(circleCase()));
+      await seed([saved]);
+      const healthy = await get(query);
+      const previous = healthy.headers.get("etag")!;
+      const good = (await healthy.json()) as Record<string, unknown>;
+
+      // Written again, so the sidecar is read again; nothing on disk changes after this.
+      await fx.store.writeScreenMeta("catalog", meta);
+      const failure = Object.assign(new Error("permission denied"), { code: "EACCES" });
+      const spy = vi.spyOn(FsStore.prototype, "readScreenMeta").mockRejectedValue(failure);
+      try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const response = await get(query, previous);
+          expect(response.status).toBe(200);
+          expect(response.headers.get("etag")).toBeNull();
+          expect(((await response.json()) as { warnings: unknown[] }).warnings).toMatchObject([
+            { kind: "invalid_file", target: "screens/catalog.meta.json" },
+          ]);
+        }
+      } finally {
+        spy.mockRestore();
+      }
+
+      const recovered = await get(query, previous);
+      expect(recovered.status).toBe(200);
+      const tag = recovered.headers.get("etag")!;
+      expect(tag).toMatch(/^"[^"]+"$/);
+      expect(await recovered.json()).toEqual(good);
+      expect((await get(query, tag)).status).toBe(304);
     },
   );
 

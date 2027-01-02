@@ -55,6 +55,7 @@ const gap = {
 describe(CHECK, () => {
   const transitions: [string, Visit[]][] = [
     ["implicit sequence", [start, end]],
+    ["implicit sequence with empty next", [{ ...start, next: [] }, end]],
     ["sequence", [{ ...start, next: [{ to: "take", kind: "sequence" }] }, end]],
     [
       "alternative",
@@ -126,6 +127,20 @@ describe(CHECK, () => {
     );
     expect(findingsOf(result, CHECK)).toEqual([]);
     expect(notCheckableOf(result, CHECK)).toEqual(expected);
+  });
+
+  it.each([
+    // Unreadable flows leave no edges at all; an unreadable sidecar may have made a variant a main screen.
+    ["flows.json", []],
+    ["screens/catalog-empty.meta.json", library.edges!],
+  ])("is not checkable while %s cannot be read (C34)", (file, edges) => {
+    const snapshot = readerJourney([browse, borrow], [start, end], { ...library, edges });
+    const result = analyzeSnapshot({ ...snapshot, invalid: [file] });
+    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(notCheckableOf(result, CHECK)).toEqual([
+      { check: CHECK, ref: "project", data_needed: `readable files: ${file}` },
+    ]);
+    expect(result.skipped.map(({ level }) => level)).not.toContain("journeys");
   });
 
   it("does not infer a broken transition without edges", () => {

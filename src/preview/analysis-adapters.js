@@ -4,6 +4,7 @@
 import { h, fill } from "./usecases-dom.js";
 import { createCostView, createCoverageView, createObjectsView } from "./analysis-tables.js";
 import { createGraphView } from "./analysis-graph.js";
+import { noUseCases } from "./analysis-findings.js";
 import { analysisRouteFor } from "./analysis-route.js";
 import { pageHeader } from "./analysis-view-parts.js";
 
@@ -11,7 +12,7 @@ import { pageHeader } from "./analysis-view-parts.js";
  * @param {{ part: string, title: string, create: Function, count?: (data: any) => number | null }} view
  * @param {Record<string, any>} shell the options the shell gives every view
  */
-function adapt({ part, title, create, count = () => null }, { project, projectName = () => "", onGo, canGo, onFilter, onRoute, refresh, id }) {
+function adapt({ part, title, create, count = () => null }, { project, projectName = () => "", hasScreens = () => true, onGo, canGo, onFilter, onRoute, refresh, id }) {
   const host = h("div", { class: "an-view" });
   const waiting = h("div", { class: "an-page an-page--waiting" });
   const notice = h("p", { class: "an-page-notice", role: "alert", hidden: true });
@@ -90,7 +91,17 @@ function adapt({ part, title, create, count = () => null }, { project, projectNa
         wait(state);
         return;
       }
+      // Without a use case there is nothing to say about any of them.
+      if (state.findings.skipped?.some((s) => s.reason === "no_use_cases")) {
+        view?.destroy();
+        view = null;
+        place = null;
+        const empty = noUseCases({ projectName: projectName(), project: project(), hasScreens: hasScreens(), onGo });
+        host.replaceChildren(h("div", { class: "an-page an-page--empty" }, empty));
+        return;
+      }
       waiting.remove();
+      host.querySelector(":scope > .an-page--empty")?.remove();
       if (mount().render(state.data, state.findings, place ?? undefined)) place = null;
       notice.textContent = state.error ?? "";
       notice.hidden = !notice.textContent;

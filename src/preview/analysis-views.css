@@ -734,6 +734,22 @@ th .an-basis {
   white-space: nowrap;
 }
 
+/* A long object name is cut; the full words are in the tooltip. */
+.an-page[data-mode="focus"] .an-link-label--provides {
+  max-width: 170px;
+}
+
+.an-link-label > span:not(.icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.an-list-links {
+  color: var(--chrome-text-tertiary);
+  font-size: var(--ui-xs);
+}
+
 .an-link-label[hidden] {
   display: none;
 }

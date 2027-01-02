@@ -48,6 +48,7 @@ import {
   validateRelationshipType,
   validateUseCase,
   applyPatch,
+  brokenReferences,
   checkJourney,
   checkStage,
   parseJourneys,
@@ -228,20 +229,45 @@ function invalidCaseWarnings(invalid: UseCaseFileIssue[]): Warning[] {
   return invalid.map((file): Warning => ({ kind: "invalid_file", target: `use_case:${file.id}`, message: `usecases/cases/${file.id}.json is not loaded: ${file.error}` }));
 }
 
+type StageRead = Awaited<ReturnType<Store["readStagesLenient"]>>;
+
+function stageFileWarnings({ invalid, unreadable }: StageRead): Warning[] {
+  return [
+    ...(unreadable !== undefined ? [{ kind: "invalid_file", target: "stages", message: `${STAGES_FILE} is not loaded: ${unreadable}` } satisfies Warning] : []),
+    ...poolEntryWarnings(invalid),
+  ];
+}
+
+const journeyFileWarnings = (invalid: UseCaseFileIssue[]): Warning[] =>
+  invalid.map((file): Warning => ({ kind: "invalid_file", target: `journey:${file.id}`, message: `${journeyFile(file.id)} is not loaded: ${file.error}` }));
+
 /** Stages and journeys as reads see them: what does not load is left out and reported. */
-async function loadJourneys(store: Store): Promise<{ stages: Stage[]; journeys: Journey[]; warnings: { stages: Warning[]; journeys: Warning[] } }> {
+async function loadJourneys(store: Store) {
   const [stages, journeys] = await Promise.all([store.readStagesLenient(), store.readJourneys()]);
   return {
     stages: stages.stages,
     journeys: journeys.journeys,
-    warnings: {
-      stages: [
-        ...(stages.unreadable !== undefined ? [{ kind: "invalid_file", target: "stages", message: `${STAGES_FILE} is not loaded: ${stages.unreadable}` } satisfies Warning] : []),
-        ...poolEntryWarnings(stages.invalid),
-      ],
-      journeys: journeys.invalid.map((file): Warning => ({ kind: "invalid_file", target: `journey:${file.id}`, message: `${journeyFile(file.id)} is not loaded: ${file.error}` })),
-    },
+    read: { stages, journeys },
+    warnings: { stages: stageFileWarnings(stages), journeys: journeyFileWarnings(journeys.invalid) },
   };
+}
+
+/** `dangling_reference` warnings for the stored stages and journeys. What cannot be read is unknown, not missing. */
+function storedReferenceWarnings(data: Awaited<ReturnType<typeof loadJourneys>>, cases: { useCases: UseCase[]; invalid: UseCaseFileIssue[] }, personas: Persona[], issues: PoolEntryIssue[]): Warning[] {
+  const { stages, journeys } = data.read;
+  const unknownStages = new Set(stages.invalid.flatMap((i) => (i.id !== undefined ? [i.id] : [])));
+  const stageMap = new Map(data.stages.map((s) => [s.id, s]));
+  const useCases = new Map<string, UseCase | null>(cases.useCases.map((u) => [u.id, u]));
+  for (const file of cases.invalid) useCases.set(file.id, null);
+  const journeyMap = new Map<string, Journey | null>(data.journeys.map((j) => [j.id, j]));
+  for (const file of journeys.invalid) journeyMap.set(file.id, null);
+  const refs = {
+    useCases,
+    personas: new Set([...personas.map((p) => p.id), ...issues.flatMap((i) => (i.list === "personas" && i.id !== undefined ? [i.id] : []))]),
+    stages: { get: (id: string) => stageMap.get(id) ?? (stages.unreadable !== undefined || unknownStages.has(id) ? null : undefined) },
+    journeys: journeyMap,
+  };
+  return brokenReferences(data.stages, data.journeys, refs).map((w): Warning => ({ kind: "dangling_reference", ...w }));
 }
 
 /** The messages of the "unknown …" warnings, each with the id they quote and the pool lists that id would have lived in. */
@@ -313,9 +339,11 @@ async function listUseCasesInner(store: Store, input: ListUseCasesInput): Promis
   };
   if (offset + limit < matches.length) response.next_cursor = String(offset + limit);
 
+  let personaList: Persona[] = [];
   const wantsPools = (input.include ?? []).length > 0;
   if (input.cursor === undefined || wantsPools) {
     const { dimensions, personas, objects, issues } = await loadPools(store, false);
+    personaList = personas;
     poolIssues.push(...issues);
     if (input.cursor === undefined) {
       response.counts = { use_cases: useCases.length, personas: personas.length, dimensions: dimensions.length, data_objects: objects.length };
@@ -330,8 +358,10 @@ async function listUseCasesInner(store: Store, input: ListUseCasesInput): Promis
   const journeyWarnings: Warning[] = [];
   const wantsJourneys = input.include?.includes("journeys") ?? false;
   if (input.cursor === undefined || wantsJourneys) {
-    const { stages, journeys, warnings } = await loadJourneys(store);
+    const data = await loadJourneys(store);
+    const { stages, journeys, warnings } = data;
     journeyWarnings.push(...warnings.stages.slice(0, 10), ...warnings.journeys.slice(0, 10));
+    if (wantsJourneys) journeyWarnings.push(...storedReferenceWarnings(data, { useCases, invalid }, personaList, poolIssues).slice(0, 10));
     if (input.cursor === undefined) {
       const counts = response.counts as Record<string, number>;
       if (stages.length > 0) counts.stages = stages.length;
@@ -647,17 +677,21 @@ async function prepareJourneys(store: Store, input: SetUseCasesInput, personaIds
   }
   for (const { id, value } of useCases) caseMap.set(id, value);
 
-  const after = <T extends { id: string }>(stored: T[], changes: CallEntry<T>[]): Map<string, T | null> => {
+  const after = <T extends { id: string }>(stored: T[], changes: CallEntry<T>[], unreadable: UseCaseFileIssue[] = []): Map<string, T | null> => {
     const map = new Map<string, T | null>(stored.map((item) => [item.id, item]));
+    for (const file of unreadable) map.set(file.id, null);
     for (const entry of changes) {
       if (entry.id !== undefined) map.set(entry.id, entry.value ?? map.get(entry.id) ?? null);
     }
     return map;
   };
-  const refs = { useCases: caseMap, personas: personaIds, stages: after<Stage>(storedStages, stages), journeys: after<Journey>(others.journeys, journeys) };
+  const refs = { useCases: caseMap, personas: personaIds, stages: after<Stage>(storedStages, stages), journeys: after<Journey>(others.journeys, journeys, others.invalid) };
   for (const entry of stages) checkStage(entry, refs);
   for (const entry of journeys) checkJourney(entry, refs);
-  return { storedStages, stages, journeys, problems: [...stages, ...journeys].flatMap((entry) => entry.problems) };
+  // A meeting into an unreadable journey is not checked; the response says which file that is.
+  const met = new Set(journeys.flatMap((entry) => entry.value?.visits.flatMap((v) => (v.meets ?? []).map((m) => m.journey)) ?? []));
+  const unchecked = journeyFileWarnings(others.invalid.filter((file) => met.has(file.id)));
+  return { storedStages, stages, journeys, unchecked, problems: [...stages, ...journeys].flatMap((entry) => entry.problems) };
 }
 
 /** The entries of a call that passed, in the shape the other lists have. */
@@ -739,6 +773,7 @@ async function prepareUseCases(store: Store, input: SetUseCasesInput, ctx?: Tool
     const touched = [...constellationMembers(constellation)].some((id) => touchedParticipants.has(id)) || constellation.relationships.some((r) => touchedTypes.has(r.type));
     if (touched) warnings.push(...validateConstellation(constellation, pools));
   }
+  warnings.push(...(journeyCall?.unchecked ?? []));
   const lookup = new ScreenLookup(store);
   for (const useCase of useCases) warnings.push(...(await validateUseCase(useCase.value, pools, lookup)));
   for (const useCase of useCases) {
@@ -980,13 +1015,30 @@ export function acceptsForce(kind: string): boolean {
   return (FORCE_ENTITY_KINDS as readonly string[]).includes(kind);
 }
 
+/** The files behind `invalid_file` warnings, each once: the message starts with the path. */
+function unreadableFiles(warnings: Warning[]): string {
+  return [...new Set(warnings.map((w) => w.message.split(" ")[0]!))].slice(0, EXAMPLE_IDS).join(", ");
+}
+
+/** One warning per journey with a meeting into the deleted journey `name`. */
+function meetingWarnings(journeys: Journey[], name: string): Warning[] {
+  return journeys.flatMap((journey): Warning[] => {
+    if (journey.id === name) return [];
+    for (const visit of journey.visits) {
+      const meeting = visit.meets?.find((m) => m.journey === name);
+      if (meeting) return [{ kind: "dangling_reference", target: `journey:${journey.id}`, message: `visit "${visit.id}" meets "${name}/${meeting.visit}", which no longer exists` }];
+    }
+    return [];
+  });
+}
+
 async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, name: string, force: boolean, ctx: ToolHandlerContext | undefined): Promise<Record<string, unknown>> {
   const notFound = (): ToolError => new ToolError("not_found", `${kind.replace("_", " ")} "${name}" was not found`);
   let path: string;
   let warnings: Warning[] = [];
   let invalidCases: { id: string; error: string }[] = [];
-  /** Stage or journey files the reference scan could not load. */
-  let unreadable: string[] = [];
+  /** Stage or journey files the reference scan could not load: refuses the delete unless forced, then reported. */
+  let unreadable: Warning[] = [];
 
   // Called after the scan and before the write: refuses a referenced entry or an incomplete check unless forced.
   // `scansCases` is true when this delete's scan reads the case files (relationship_type never does).
@@ -997,7 +1049,7 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
       throw new ToolError("conflict", `${referenced.map((w) => w.message).join("; ")} — remove these references first (set_use_cases), or pass force: true to delete anyway`);
     }
     if (unreadable.length > 0) {
-      throw new ToolError("conflict", `cannot safely delete ${kind.replace("_", " ")} "${name}" — reference check is incomplete because the following file(s) failed to load: ${unreadable.slice(0, EXAMPLE_IDS).join(", ")} — repair them, or pass force: true to delete anyway`);
+      throw new ToolError("conflict", `cannot safely delete ${kind.replace("_", " ")} "${name}" — reference check is incomplete because the following file(s) failed to load: ${unreadableFiles(unreadable)} — repair them, or pass force: true to delete anyway`);
     }
     if (scansCases && invalidCases.length > 0) {
       const files = invalidCases.slice(0, EXAMPLE_IDS).map((f) => `usecases/cases/${f.id}.json`).join(", ");
@@ -1018,15 +1070,13 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
   } else if (kind === "use_case") {
     path = caseFile(name);
     if (!isValidId(name) || !(await store.listUseCaseIds()).includes(name)) throw notFound();
-    const [{ stages, invalid: stageIssues, unreadable: stagesBroken }, { journeys, invalid: journeyIssues }] = await Promise.all([store.readStagesLenient(), store.readJourneys()]);
-    const naming = new Set(stages.filter((s) => s.use_case === name).map((s) => s.id));
+    const [stageRead, { journeys, invalid }] = await Promise.all([store.readStagesLenient(), store.readJourneys()]);
+    const naming = new Set(stageRead.stages.filter((s) => s.use_case === name).map((s) => s.id));
     const visiting = journeys.filter((j) => j.visits.some((v) => naming.has(v.stage))).map((j) => j.id);
     warnings = [...dangling("use_case", name, [...naming], "stage(s)", Infinity), ...dangling("use_case", name, visiting, "journey(s) through these stages", Infinity)];
-    unreadable = [
-      ...(stagesBroken !== undefined || stageIssues.length > 0 ? [STAGES_FILE] : []),
-      // A journey only reaches a case through a stage that names it.
-      ...(naming.size > 0 ? journeyIssues.map((f) => journeyFile(f.id)) : []),
-    ];
+    const stageWarnings = stageFileWarnings(stageRead);
+    // A journey only reaches a case through a stage that names it, or that cannot be read.
+    unreadable = [...stageWarnings, ...(naming.size > 0 || stageWarnings.length > 0 ? journeyFileWarnings(invalid) : [])];
     gate(false, warnings);
     await store.deleteUseCase(name);
     if (await store.deleteValidations(name)) alsoRemoved.push(validationFile(name));
@@ -1036,7 +1086,7 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
     if (!stages.some((s) => s.id === name)) throw notFound();
     const { journeys, invalid } = await store.readJourneys();
     warnings = dangling("stage", name, journeys.filter((j) => j.visits.some((v) => v.stage === name)).map((j) => j.id), "journey(s)", Infinity);
-    unreadable = invalid.map((f) => journeyFile(f.id));
+    unreadable = journeyFileWarnings(invalid);
     gate(false, warnings);
     await store.writeStages(stages.filter((s) => s.id !== name));
   } else if (kind === "acknowledgement") {
@@ -1049,6 +1099,8 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
     const { journeys, invalid } = await store.readJourneys();
     // An unreadable journey can be removed too: that is one way to repair it.
     if (!isValidId(name) || !(journeys.some((j) => j.id === name) || invalid.some((f) => f.id === name))) throw notFound();
+    warnings = meetingWarnings(journeys, name);
+    unreadable = journeyFileWarnings(invalid.filter((f) => f.id !== name));
     await store.deleteJourney(name);
   } else if (kind === "entity" || kind === "constellation" || kind === "relationship_type") {
     path = WORLD_FILE;
@@ -1148,6 +1200,7 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
     ];
     if (invalidCases.length > 10) invalidCount = invalidCases.length;
   }
+  warnings = [...warnings, ...unreadable];
   const invalidOmitted = invalidCount !== undefined ? invalidCount - 10 : undefined;
   const commitResult = await commitUseCaseWrite(store, ctx, "delete_entity", `${kind}:${name}`, [path, ...alsoRemoved]);
   return { kind, name, path, ...commitFields(commitResult), ...reportWarnings(warnings), ...(invalidCount !== undefined ? { invalid_file_count: invalidCount, invalid_file_omitted_count: invalidOmitted } : {}) };

@@ -663,11 +663,12 @@ export function describeLoadProblem(message) {
 
 /**
  * list_use_cases / GET /api/world answer one invalid_file warning per unreadable file or skipped pool entry. A case file is `use_case:<id>` (or has no
- * target); anything else is an entry of personas.json, world.json or data-objects.json.
+ * target). Stage and journey files (`stages`, `stage:<id>`, `journey:<id>`) count as files too: no write from this tab reads them, so they
+ * never pause saving. Anything else is an entry of personas.json, world.json or data-objects.json.
  */
 export function splitInvalidWarnings(warnings) {
   const entries = [];
   const files = [];
-  for (const warning of warnings ?? []) (warning?.target && !String(warning.target).startsWith("use_case:") ? entries : files).push(warning);
+  for (const warning of warnings ?? []) (warning?.target && !/^(use_case:|stages$|stage:|journey:)/.test(warning.target) ? entries : files).push(warning);
   return { entries, files };
 }

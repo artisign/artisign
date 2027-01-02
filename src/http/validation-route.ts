@@ -4,7 +4,17 @@ import { analyzeReviewed } from "../analysis/cache.js";
 import { screenHashes, validationSpecs } from "../analysis/plan.js";
 import { statusOf } from "../analysis/validation-status.js";
 import type { Store } from "../store/index.js";
+import type { Warning } from "../tools/types.js";
+import type { UseCaseFileIssue } from "../store/types.js";
 import { sendJson } from "./json.js";
+
+/** An unreadable result file is named by its path; its steps count as open (C27.2). */
+export function validationWarnings(invalid: UseCaseFileIssue[]): Warning[] {
+  return invalid.map(({ id }) => {
+    const file = `usecases/validations/${id}.json`;
+    return { kind: "invalid_file", target: file, message: `${file} is not loaded` };
+  });
+}
 
 export async function handleValidationRoute(
   req: IncomingMessage,
@@ -12,7 +22,7 @@ export async function handleValidationRoute(
   store: Store,
   url: URL,
 ): Promise<void> {
-  const [{ snapshot, model, etag }, { results }] = await Promise.all([
+  const [{ snapshot, model, etag }, { results, invalid }] = await Promise.all([
     analyzeReviewed(store),
     store.readAllValidations(),
   ]);
@@ -30,6 +40,7 @@ export async function handleValidationRoute(
     return;
   }
 
+  const warnings = validationWarnings(invalid);
   const hashes = screenHashes(snapshot);
   const recorded = new Map(results.map((result) => [result.id, result]));
   const summaries = own
@@ -39,13 +50,10 @@ export async function handleValidationRoute(
       return { id: item.useCase.id, status, counts, steps };
     });
   if (id === null) {
-    sendJson(
-      res,
-      200,
-      Object.fromEntries(
-        summaries.map(({ id: caseId, status, counts }) => [caseId, { status, counts }]),
-      ),
+    const useCases = Object.fromEntries(
+      summaries.map(({ id: caseId, status, counts }) => [caseId, { status, counts }]),
     );
+    sendJson(res, 200, { use_cases: useCases, warnings });
     return;
   }
   // The status is the base flow's; the step list also has the refs of the variants.
@@ -54,5 +62,5 @@ export async function handleValidationRoute(
     own.flatMap((item) => validationSpecs(item, hashes)),
     recorded,
   );
-  sendJson(res, 200, { status, counts, steps });
+  sendJson(res, 200, { status, counts, steps, warnings });
 }

@@ -74,7 +74,8 @@ export async function readSources(store: Store): Promise<Sources> {
     try {
       value = await loadRegistry(store, components);
     } catch {
-      invalidTokens = true;
+      // A missing file is a project without tokens; only one that is there is worth a warning (C25.2).
+      invalidTokens = signatures.has(TOKENS_FILE);
       value = { componentNames: new Set(components), tokenPaths: new Set(), tokenFlatNames: new Set() };
     }
     const key = sha256(JSON.stringify([[...value.componentNames].sort(), [...value.tokenFlatNames].sort()]));
@@ -245,11 +246,15 @@ export async function loadAcknowledgements(store: Store, sources: Sources): Prom
   return state.acknowledgements.value;
 }
 
+/** Every file to warn about. `snapshot.invalid` holds only plan files, which stop the absence checks; the token file is not one (C25.1). */
+export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Sources): string[] {
+  return invalidTokens ? [TOKENS_FILE, ...invalid].sort(compareText) : invalid;
+}
+
 /** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
 export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
-  if (current.invalidTokens) invalid.add(TOKENS_FILE);
   const [cases, personas, world, objects, stages, journeys, edges] = await Promise.all([
     store.readUseCases(),
     lenient("usecases/personas.json", store.readPersonaPoolLenient(), { pool: { dimensions: [], personas: [] }, invalid: [] }, invalid),

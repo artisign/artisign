@@ -492,7 +492,7 @@ set_use_cases {project: "reading-circles",
 {"stages": {"created": 2}, "journeys": {"created": 1}}
 ```
 
-In **Analysis**, choose **Journeys** to trace Ana's visits. **Graph** shows
+In **Analysis**, choose **Journey map** to trace Ana's visits. **Graph** shows
 what links the two cases. Both use the same circle.
 
 **Decide what to do with the hint.** Where did North come from? The

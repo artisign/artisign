@@ -854,6 +854,12 @@ journey stays). `force` on any other kind
 override. Guard order: `variant`, then `cascade`, then `force`, then the lookup
 (`not_found`), then the reference scan.
 
+A screen, pattern, mockup or journey is never refused because something uses
+it. A screen with variants still needs `cascade: true`, and steps that map a
+deleted screen warn `mapping_stale`. A use case that other cases use only
+through their data is not refused either. Read `context` first and delete a
+screen or a use case only when you know who uses it.
+
 If a case file under `usecases/cases/` fails to load, the scan cannot rule out a referrer.
 For `persona`, `dimension`, `data_object`, `constellation` and `entity` (an entity only
 while no persona has the same id) the delete is then refused with `conflict` even when
@@ -1005,14 +1011,21 @@ is unknown. That turns a potential lifecycle finding for the object into
 `not_checkable`. Free text in `source` cannot establish where an object
 comes from.
 
+A `before` of `{}` or `{exists: false}` counts like no `before`. A step whose
+`before` values are all `null` creates the object only if nothing else clearly
+creates it: an output that is not also an input, a step without an earlier state
+or a world entity that names the object. Otherwise it is an update, such as a
+return date that was `null`. So a plan that only records the return date of a
+loan nobody creates gets no `never_created` finding.
+
 | Check id | Severity | What it needs and tests | Example |
 |---|---|---|---|
-| `coverage.persona` | `gap`, or `hint` if `generated: true` | A pool persona absent from case and variant `personas`, actor maps, trigger actors and step actors. Constellation membership alone does not count. | No case names the librarian. |
+| `coverage.persona` | `gap` | A pool persona absent from case and variant `personas`, actor maps, trigger actors and step actors. Constellation membership alone does not count. A `generated: true` persona is a suggestion and gives no finding. The Coverage view still lists it. | No case names the librarian. |
 | `coverage.dimension` | `gap` or `hint` | Dimension `values` and case `personas` or `constellations` according to `scope`. Without those participants the check is `not_checkable`. A value in the pool that no participant trait or variant `when` covers is a gap. Only unspecified traits or no pool match give a hint. | The pool includes students but only staff borrow books. |
-| `lifecycle.data_object.never_created` | `hint` for one case, `gap` for two or more | Cases read, update or delete the object. No case creates it and no entity names it in `object`. | Two cases read loans that nobody creates. |
-| `lifecycle.data_object.never_read` | `gap` | A case creates an object. Nothing reads, updates or deletes it and no other object's `ref` or `list` field references it. | A saved circle has no reader. |
+| `lifecycle.data_object.never_created` | `hint` for one case, `gap` for two or more | Cases read, update or delete the object. No case creates it and no entity names it in `object`. Silent when one case only takes it as input and no step data uses it. | Two cases read loans that nobody creates. |
+| `lifecycle.data_object.never_read` | `hint` | A case creates an object. Nothing reads, updates or deletes it and no other object's `ref` or `list` field references it. | A saved circle has no reader. |
 | `lifecycle.data_object.never_deleted` | `hint` | Cases in the same `group` create two objects. The plan deletes only one of them. | Lending deletes reservations but keeps loans. |
-| `state.producer` | `hint` | A case `state`, `trigger.state` or branch `when` needs a property absent from step `data[].after` and output examples. Without an entity's `object`, a property missing everywhere is `not_checkable`. | A copy must be reserved but nothing sets `reserved`. |
+| `state.producer` | `hint` | A case `state`, `trigger.state` or branch `when` needs a property of a data object (the subject is an entity with `object`) absent from step `data[].after` and output examples. A condition that asks for `false`, `0`, `null` or `""` with `eq` needs no producer. A state of a persona or of `system` without a producer is not reported at all. Any other subject without `object` is `not_checkable`. | A copy must be reserved but nothing sets `reserved`. |
 | `vocabulary.near_duplicate` | `hint` | Two object ids or two required properties of the same object or subject match after word splitting, case and plural handling, and removal of suffixes such as `record`. | `loan` and `loan-record`. |
 | `cost.frequent_long_path` | `hint` | Base `frequency` is `daily` or `weekly` and more than seven main steps have an operator. | Weekly renewals take eight user steps. |
 | `cost.unknown_frequency` | `hint` | At least one case sets `frequency` and another omits it. | Renewals run weekly. Returns have no frequency. |
@@ -1031,6 +1044,11 @@ keep the current viewer. Before the first operator acts, the viewer defaults
 to the trigger actor or the first operator on the path. Mark entry points
 and intended exits with [screen metadata](#screen-variants).
 
+A step without a `target` may be the way from one screen to the next. When the
+operator takes such a step between two mappings and some chain of flows leads
+from the first screen to the second, the pair is no finding. It is
+`not_checkable` with `data_needed: "target on the step"`.
+
 | Check id | Severity | What it needs and tests | Example |
 |---|---|---|---|
 | `flow.missing_edge` | `gap` or `hint` | Successive mappings to different screens for one viewer need a direct edge if the operator acts at or between them. No edge between families is a gap. An edge only on other variants or a missing link within a family gives a hint. State variants share flows across families and need no link within one. | A reader selects a book but the catalogue has no flow to its details. |
@@ -1044,11 +1062,11 @@ journey persona's mappings if available, then the first operator's.
 
 | Check id | Severity | What it needs and tests | Example |
 |---|---|---|---|
-| `journey.off_journey.use_case` | `gap` | No visited stage names the case and it lacks `cross_cutting: true`. | Nobody visits the case for cancelling a session. |
+| `journey.off_journey.use_case` | `hint` | No visited stage names the case and it lacks `cross_cutting: true`. | Nobody visits the case for cancelling a session. |
 | `journey.off_journey.screen` | `hint` | Only cases flagged by the preceding check target the family. | Only cancellation opens the refund screen. |
 | `journey.stage_without_use_case` | `gap` | A visit names a missing stage, a stage with no valid `use_case` or a `branch` absent from every version of that case. | A late reply has a stage but no case. |
 | `journey.transition_without_flow` | `gap` | Needs edges and two visits with cases linked by a transition other than `wait`. Missing step `target` mappings for the viewer make it `not_checkable`. No path connects the last mapped family to the next visit's first. | No route leads from a circle to its calendar. |
-| `journey.state_missing_on_path` | `gap` | A visit needs `state`, `trigger.state`, branch `when` or an object it uses before creating it. Only objects created somewhere count. A missing object with unknown earlier step `data` is `not_checkable`. So is a property with no producer anywhere and no entity `object`. | One route skips creating the circle before scheduling. |
+| `journey.state_missing_on_path` | `hint` | A visit needs `state`, `trigger.state`, branch `when` or an object it uses before creating it. Only objects created somewhere count. A missing object with unknown earlier step `data` is `not_checkable`. So is a property with no producer anywhere and no entity `object`, unless the subject is a persona or `system`: that is silent. | One route skips creating the circle before scheduling. |
 | `journey.no_path_to_end` | `gap` | A visit's transitions reach no `end: true` visit. | Retry loops forever. |
 | `journey.unreachable_visit` | `gap` | No `start` reaches the visit through transitions. | Both choices skip the review. |
 | `journey.unmatched_meeting_point` | `inconsistency` | A `meets` target disappeared, a directed meeting contradicts visit order or a `handoff` start lacks an incoming directed meeting. | A host starts by invitation but nobody invites them. |
@@ -1059,6 +1077,23 @@ incoming data. Loops and joint meetings supply nothing. The path check
 looks for state at visit entry, even for a branch condition. An output
 counts when the path reaches the last main step.
 
+`journey.state_missing_on_path` reports a gap once:
+
+- A condition that asks for `false`, `0`, `null` or `""` with `eq` is never
+  missing.
+- A visit with `start: "self"` brings the state it needs. The data objects it
+  works with are still required.
+- What a visit requires counts as there for the later visits of the same
+  journey, never for another persona. A path that skips that visit still gets
+  its finding.
+- An input is not required when the same path creates it before any step
+  reads, updates or deletes it.
+- Such an assumed state of a persona or of `system` belongs to its subject.
+
+Two limits. A persona's state is matched by object and property, not per
+person. And a recorded "no", such as an inspection that found no damage, is not
+asked for.
+
 #### Review a change
 
 **Context.** Inspect the mapped screens and nodes, shared objects and
@@ -1068,6 +1103,12 @@ Upstream cases supply what it needs. Downstream cases use what it writes.
 Both context and impact follow direct dependencies only. They trace a
 state property only when its subject is an entity linked by `object`.
 A matching property name alone is too weak to establish a dependency.
+
+Every list of a context answer holds at most 5 entries, only `screens` holds
+10. Every list inside an entry holds 2, also the `related` of a finding. A cut
+list carries its full count, such as `use_case_count`. Get the rest with
+`get_use_case` or `mode: "findings"` and the same scope. Read `warnings` first:
+an unreadable file is missing from the answer.
 
 These calls use the [reading circles example](./design-workflow-tutorial.md#reading-circles)
 after the acknowledgement. Answers show selected fields.
@@ -1120,7 +1161,8 @@ in a state ref when it has no object.
    `introduced_count` and `resolved_count` give the totals when cut.
 2. `findings.open` counts all unacknowledged findings left in the project.
    Both writes and impact omit `mapping.missing_screen` from the comparison
-   and the count. Check `mapping_stale` warnings and run `analyze` for the
+   and the count. Writes also omit `journey.off_journey.screen`, because the
+   finding of its use case says the same. Check `mapping_stale` warnings and run `analyze` for the
    full picture. A write with only acknowledgements or validation results
    returns no `findings`. If you see `analysis_failed`, the write succeeded.
    Rerun analysis before editing again.
@@ -1181,6 +1223,8 @@ Request `include: ["metrics"]` in findings mode for project metrics, up to
 ### Checking a running app (`validation_plan`)
 
 1. Request `analyze {project: "reading-circles", mode: "validation_plan", scope: "journey:organiser"}`.
+   Read `warnings` first. A use case with an unreadable file is missing from
+   `segments` and `gaps`, so the run would look complete without it.
    Use `use_case:<id>[#<variant>]` for a main path or append
    `/branch:<branch-id>` for one branch path. For a journey, the plan
    follows the visit list once in order. `segments` lists paths with steps.

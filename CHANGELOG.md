@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
 - **Journeys** let agents put use cases in order for each persona and show where people meet.
 - In the new **Analysis** tab, filter **Findings** by severity, group or persona and acknowledge a finding with a reason.
-- The **Journeys** map lets you switch between shared stages and a separate path for each persona.
+- The **Journey map** lets you switch between shared stages and a separate path for each persona.
 - **Coverage** shows which personas and values in your world model the use cases leave out.
 - In **Data objects**, you can see which cases create, read, change or delete each object.
 - **Cost** lets you compare estimated steps per year and see how many steps lead to the first benefit on a journey.

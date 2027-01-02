@@ -903,7 +903,7 @@ condition subject — per case and per variant), conflicting
 traits (`trait_conflict`), an entity in no constellation (`entity_unrelated`),
 a branch `from` / `rejoin` that is no main-flow step (`branch_from_missing`,
 `branch_rejoin_missing`), a step rewritten without the `target` it had, or a variant `replace` op whose
-step lacks the base step's `target` (`mapping_removed`, `set_use_cases` only, and only when this write causes it: the variant or the step in it is new, the step had a target before, or the base step gets its target with this write — resend the `target` to keep the mapping), or a replaced `steps`, `branches` or `variants` list that dropped stored ids (`items_removed`, `set_use_cases` only — one warning per case and list, ids in stored order). Data-object references are checked only when
+step lacks the base step's `target` (`mapping_removed`, `set_use_cases` only, never for a new case and only when this write causes it: the variant or the step in it is new, the step had a target before, or the base step gets its target with this write — resend the `target` to keep the mapping), or a replaced `steps`, `branches` or `variants` list that dropped stored ids (`items_removed`, `set_use_cases` only — one warning per case and list, ids in stored order). Data-object references are checked only when
 `data-objects.json` exists (an empty file counts). `get_use_case` also checks
 the world objects of its bundle; `set_use_cases` re-checks the constellations
 whose members or relationship types the call touches.

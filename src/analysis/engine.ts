@@ -34,7 +34,9 @@ const checks = [
 ];
 /** Every check the engine runs, for validating a `checks` filter. */
 export const CHECK_IDS: readonly string[] = checks.map((check) => check.id);
-const CHECK_LEVELS: ReadonlyMap<string, Level> = new Map(checks.map((check) => [check.id, check.level]));
+const CHECK_LEVELS: ReadonlyMap<string, Level> = new Map(
+  checks.map((check) => [check.id, check.level]),
+);
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];
 
 /** Edges come from flows.json; variants and start screens, which the flow checks need too, from the sidecars (C34.1). */
@@ -68,6 +70,11 @@ function journeyOwners({ journeyCases, families }: Model): Set<string> {
 }
 
 export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
+  return analyzeModel(buildModel(snapshot));
+}
+
+export function analyzeModel(model: Model): AnalysisResult {
+  const { snapshot } = model;
   if (!snapshot.useCases.length) {
     return {
       findings: [],
@@ -76,7 +83,6 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
       metrics: { use_cases: [], families: [], journeys: [] },
     };
   }
-  const model = buildModel(snapshot);
   const skipped = skippedLevels(model);
   const owners = journeyOwners(model);
   const onJourney = (ref: string): boolean =>

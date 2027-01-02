@@ -256,7 +256,7 @@ describe("MCP server — instructions budget", () => {
   // CHR-1451 (ADR-016): the WORKSPACE block names get_branch_diff (+66 chars): 1347.5 to 1364, measured at 1364.
   // CHR-1538 (ADR-018): external repositories take open_branch too: 1364 to 1363.5 (-2 chars).
   // CHR-1243 (ADR-019): stages and journeys join the LIFECYCLE delete kinds: 1363.5 to 1367.25 (+15 chars).
-  // CHR-1216 (ADR-019): the USE CASES block points to analyze: 1367.25 to 1377.5 (+41 chars).
+  // CHR-1216 (ADR-019): USE CASES points to analyze for gaps and contradictions: 1367.25 to 1377.5 (+41 chars).
   // CHR-1218 (ADR-019): the LIFECYCLE line names the acknowledgement kind of delete_entity: 1377.5 to 1381.5 (+16 chars).
   // CHR-1217 (ADR-019): the USE CASES block names the findings a write returns: 1381.5 to 1409.25 (+111 chars).
   it("pins the measured instructions size as information, not a limit (~1409 tokens, chars/4 heuristic)", () => {

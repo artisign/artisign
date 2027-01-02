@@ -24,9 +24,9 @@ type CachedScreen = {
 
 type State = {
   screens: Map<string, CachedScreen>;
+  acknowledgements?: { signature: string; value: Acknowledgements };
   /** No `value`: flows.json cannot be read. */
   edges?: { signature: string; value?: Edge[] };
-  acknowledgements?: { signature: string; value: Acknowledgements };
   registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
@@ -75,7 +75,8 @@ export function sha256(text: string): string {
   return createHash("sha256").update(text).digest("hex");
 }
 
-const isReviewFile = (path: string): boolean => path === "usecases/acknowledgements.json" || path.startsWith("usecases/validations/");
+const ACKNOWLEDGEMENTS_FILE = "usecases/acknowledgements.json";
+const isReviewFile = (path: string): boolean => path === ACKNOWLEDGEMENTS_FILE || path.startsWith("usecases/validations/");
 
 const TOKENS_FILE = "design-system/tokens.json";
 
@@ -277,10 +278,10 @@ export function isComplete({ screens, useCases, invalid }: Snapshot): boolean {
 
 export async function loadAcknowledgements(store: Store, sources: Sources): Promise<Acknowledgements> {
   const state = stateOf(store);
-  const signature = sources.signatures.get("usecases/acknowledgements.json") ?? "";
+  const signature = sources.signatures.get(ACKNOWLEDGEMENTS_FILE) ?? "";
   if (state.acknowledgements?.signature !== signature) {
     const { acknowledgements, invalid, unreadable } = await store.readAcknowledgementsLenient();
-    const value = { entries: new Map(acknowledgements.map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
+    const value = { entries: new Map(byId(acknowledgements).map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
     state.acknowledgements = { signature, value };
   }
   return state.acknowledgements.value;
@@ -290,6 +291,8 @@ export async function loadAcknowledgements(store: Store, sources: Sources): Prom
 export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Sources): string[] {
   return invalidTokens ? [TOKENS_FILE, ...invalid].sort(compareText) : invalid;
 }
+
+const byId = <T extends { id: string }>(entries: T[]): T[] => [...entries].sort((a, b) => compareText(a.id, b.id));
 
 /** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
 export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
@@ -310,15 +313,16 @@ export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes
   for (const { file } of [...personas.invalid, ...world.invalid, ...objects.invalid, ...stages.invalid]) invalid.add(file);
   if (stages.unreadable !== undefined) invalid.add("usecases/stages.json");
   const screens = await loadScreens(store, current, cases.useCases, parseNodes, invalid, unread);
+  // By id, as after a write (applyChanges): one revision means one order (C44.3).
   const snapshot: Snapshot = {
-    useCases: cases.useCases,
-    dimensions: personas.pool.dimensions,
-    personas: personas.pool.personas,
-    entities: world.world.entities,
-    constellations: world.world.constellations,
-    dataObjects: objects.objects,
-    stages: stages.stages,
-    journeys: journeys.journeys,
+    useCases: byId(cases.useCases),
+    dimensions: byId(personas.pool.dimensions),
+    personas: byId(personas.pool.personas),
+    entities: byId(world.world.entities),
+    constellations: byId(world.world.constellations),
+    dataObjects: byId(objects.objects),
+    stages: byId(stages.stages),
+    journeys: byId(journeys.journeys),
     screens,
     edges,
     invalid: [...invalid].sort(compareText),

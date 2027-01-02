@@ -1,43 +1,138 @@
-/** `GET /api/analysis`: the findings for the preview, uncapped, with the titles their refs need (ADR-019 §14, C11). */
+/** `GET /api/analysis` and `GET /api/journeys`: what the preview shows, uncapped, with the titles the refs need (ADR-019 §14, C11, C22). */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { ownerOf, staleIds, type Finding, type Snapshot } from "../analysis/index.js";
-import { analyzeReviewed } from "../analysis/cache.js";
+import { analyzeReviewed, type Reviewed } from "../analysis/cache.js";
+import { layoutOf } from "../analysis/layout.js";
+import { cost, coverage, graph, lifecycle } from "./analysis-parts.js";
 import type { Store } from "../store/index.js";
 import { poolEntryWarnings } from "../tools/usecases.js";
+import type { Warning } from "../tools/types.js";
 import { sendJson } from "./json.js";
 
-const LATER_PARTS = ["coverage", "lifecycle", "cost", "graph"];
+const parts = new Map([
+  ["findings", findings],
+  ["coverage", coverage],
+  ["lifecycle", lifecycle],
+  ["cost", cost],
+  ["graph", graph],
+]);
 
-function titles({ useCases, personas, dataObjects, dimensions, stages }: Snapshot): Record<string, string> {
+function titles({
+  useCases,
+  personas,
+  dataObjects,
+  dimensions,
+  constellations,
+  stages,
+}: Snapshot): Record<string, string> {
   return Object.fromEntries([
     ...useCases.map((c) => [`use_case:${c.id}`, c.title]),
     ...personas.map((p) => [`persona:${p.id}`, p.name]),
     ...dataObjects.map((o) => [`data_object:${o.id}`, o.name]),
+    ...constellations.map((c) => [`constellation:${c.id}`, c.name]),
+    ...dimensions.map((d) => [`dimension:${d.id}`, d.name]),
     ...dimensions.flatMap((d) => d.values.map((v) => [`dimension:${d.id}/${v.id}`, v.label])),
     ...stages.map((s) => [`stage:${s.id}`, s.title]),
   ]);
 }
 
 function openByUseCase(findings: Finding[]): Record<string, number> {
-  const counts: Record<string, number> = {};
+  const counts = new Map<string, number>();
   for (const { refs, related } of findings) {
     for (const owner of new Set([...refs, ...related].map(ownerOf))) {
       if (!owner.startsWith("use_case:")) continue;
       const id = owner.slice("use_case:".length);
-      counts[id] = (counts[id] ?? 0) + 1;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
   }
-  return counts;
+  return Object.fromEntries(counts);
 }
 
-export async function handleAnalysisRoute(req: IncomingMessage, res: ServerResponse, store: Store, url: URL): Promise<void> {
+function findings({ result, acknowledgements: { entries } }: Reviewed): Record<string, unknown> {
+  return {
+    findings: result.findings.map((finding) => {
+      const accepted = entries.get(finding.id);
+      return accepted
+        ? {
+            ...finding,
+            acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at },
+          }
+        : finding;
+    }),
+    not_checkable: result.not_checkable,
+    skipped: result.skipped,
+    stale_acknowledgements: staleIds(result, entries.keys()).map((id) => entries.get(id)),
+    open_by_use_case: openByUseCase(result.findings.filter((finding) => !entries.has(finding.id))),
+  };
+}
+
+function journeys({
+  snapshot,
+  model,
+  result,
+  acknowledgements,
+}: Reviewed): Record<string, unknown> {
+  const accepted = acknowledgements.entries;
+  const findings: Record<string, string[]> = {};
+  for (const { id, refs, related } of result.findings) {
+    if (accepted.has(id)) continue;
+    for (const ref of new Set([...refs, ...related])) {
+      if (ref.startsWith("stage:") || (ref.startsWith("journey:") && ref.includes("/"))) {
+        (findings[ref] ??= []).push(id);
+      }
+    }
+  }
+  return {
+    stages: snapshot.stages,
+    journeys: snapshot.journeys,
+    layout: layoutOf(model.journeys),
+    findings,
+    cross_cutting: snapshot.useCases
+      .filter((c) => c.cross_cutting)
+      .map((c) => c.id)
+      .sort(),
+    validation: {}, // CHR-1619 supplies status and counts by stage and visit ref.
+  };
+}
+
+function warningsOf(
+  files: string[],
+  { invalid, unreadable }: Reviewed["acknowledgements"],
+): Warning[] {
+  const file = "usecases/acknowledgements.json";
+  return [
+    ...files.map((path) => ({
+      kind: "invalid_file" as const,
+      target: path,
+      message: `${path} is not loaded`,
+    })),
+    ...(unreadable === undefined
+      ? []
+      : [
+          {
+            kind: "invalid_file" as const,
+            target: file,
+            message: `${file} is not loaded: ${unreadable}`,
+          },
+        ]),
+    ...poolEntryWarnings(invalid),
+  ];
+}
+
+export async function handleAnalysisRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  store: Store,
+  url: URL,
+): Promise<void> {
   const part = url.searchParams.get("part") ?? "findings";
-  if (part !== "findings") {
-    const message = LATER_PARTS.includes(part) ? `part "${part}" is not available yet` : `unknown part "${part}"`;
-    sendJson(res, 400, { code: "validation_failed", message });
+  const present = url.pathname === "/api/journeys" ? journeys : parts.get(part);
+  if (!present) {
+    sendJson(res, 400, { code: "validation_failed", message: `unknown part "${part}"` });
     return;
   }
-  const { revision, snapshot, result, unreadable, acknowledgements, etag } = await analyzeReviewed(store);
+  const analysis = await analyzeReviewed(store, present === findings || present === journeys);
+  const { revision, snapshot, etag } = analysis;
   if (etag !== undefined) {
     res.setHeader("etag", etag);
     if (req.headers["if-none-match"] === etag) {
@@ -46,25 +141,13 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
       return;
     }
   }
-  const { entries, invalid, unreadable: brokenAcknowledgements } = acknowledgements;
-  const findings = result.findings.map((finding) => {
-    const accepted = entries.get(finding.id);
-    return accepted ? { ...finding, acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at } } : finding;
-  });
-  const file = "usecases/acknowledgements.json";
   sendJson(res, 200, {
     revision,
-    findings,
-    not_checkable: result.not_checkable,
-    skipped: result.skipped,
-    stale_acknowledgements: staleIds(result, entries.keys()).map((id) => entries.get(id)),
-    warnings: [
-      ...unreadable.map((path) => ({ kind: "invalid_file", target: path, message: `${path} is not loaded` })),
-      ...(brokenAcknowledgements === undefined ? [] : [{ kind: "invalid_file", target: file, message: `${file} is not loaded: ${brokenAcknowledgements}` }]),
-      ...poolEntryWarnings(invalid),
-    ],
+    warnings: warningsOf(analysis.unreadable, analysis.acknowledgements),
     titles: titles(snapshot),
-    groups: Object.fromEntries(snapshot.useCases.flatMap((c) => (c.group === undefined ? [] : [[c.id, c.group]]))),
-    open_by_use_case: openByUseCase(result.findings.filter((finding) => !entries.has(finding.id))),
+    groups: Object.fromEntries(
+      snapshot.useCases.flatMap((c) => (c.group === undefined ? [] : [[c.id, c.group]])),
+    ),
+    ...present(analysis),
   });
 }

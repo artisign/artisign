@@ -99,9 +99,6 @@ class FakeStore implements Store {
   }
   async writeJourney() {}
   async deleteJourney() {}
-  async sourceSignatures(): Promise<Map<string, string>> {
-    return new Map();
-  }
   async readAcknowledgements(): Promise<Acknowledgement[]> {
     return [];
   }
@@ -109,6 +106,9 @@ class FakeStore implements Store {
     return { acknowledgements: [], invalid: [] };
   }
   async writeAcknowledgements() {}
+  async sourceSignatures(): Promise<Map<string, string>> {
+    return new Map();
+  }
   async listTagMetas(): Promise<string[]> {
     return [];
   }

@@ -62,7 +62,7 @@ export async function handlePreviewRoutes(req: IncomingMessage, res: ServerRespo
   if (req.method !== "GET") return false;
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
 
-  if (url.pathname === "/api/analysis") {
+  if (url.pathname === "/api/analysis" || url.pathname === "/api/journeys") {
     await handleAnalysisRoute(req, res, store, url);
     return true;
   }

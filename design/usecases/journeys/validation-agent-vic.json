@@ -1,0 +1,47 @@
+{
+  "id": "validation-agent-vic",
+  "description": "Validates the running app against the specs.",
+  "visits": [
+    {
+      "id": "validate",
+      "stage": "validate-running-app",
+      "start": "handoff",
+      "end": true,
+      "next": [
+        {
+          "to": "revalidate",
+          "kind": "wait",
+          "label": "Coda fixed the app"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "product-owner-pablo",
+          "visit": "review",
+          "kind": "answer",
+          "label": "results"
+        }
+      ]
+    },
+    {
+      "id": "revalidate",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "revalidate",
+          "kind": "loop",
+          "label": "another fix"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "product-owner-pablo",
+          "visit": "review-fix",
+          "kind": "answer",
+          "label": "results of the second run"
+        }
+      ]
+    }
+  ]
+}

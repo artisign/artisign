@@ -453,6 +453,76 @@ describe("use case tools", () => {
         const noBase = await setUseCases(fx.store, { use_cases: [borrowCase({ variants: [{ id: "staff", title: "Staff", when: { membership: ["staff"] }, steps: [{ op: "replace", step_id: "done", step: { id: "done", actor: "system", action: "x" } }] }] })] });
         expect(removed(noBase)).toEqual([]);
       });
+
+      describe("with a stored variant (C45.2)", () => {
+        const pick = { id: "pick", actor: "staff-lee", action: "Picks" };
+        const shown = { ...pick, target: { screen: "sheet" } };
+        const replace = (step: { id: string } & Record<string, unknown>) => ({
+          op: "replace",
+          step_id: step.id,
+          step,
+        });
+        const staff = (...steps: unknown[]) => ({
+          id: "staff",
+          title: "Staff",
+          when: { membership: ["staff"] },
+          steps,
+        });
+        const write = (change: Record<string, unknown>) =>
+          setUseCases(fx.store, { use_cases: [{ id: "borrow-book", ...change }] });
+        const targets = (res: Record<string, unknown>) => removed(res).map((w) => w.target);
+        const tapped = { id: "tap-book", actor: "member-ana", action: "Taps the book" };
+
+        it.each([
+          ["only the status changes", { status: "ready" }],
+          [
+            "another step changes",
+            {
+              steps: [
+                { ...tapped, action: "Taps it", target: { screen: "shelf", node: "book-14" } },
+                { id: "pick", actor: "member-ana", action: "Picks a copy", target: { screen: "sheet" } },
+              ],
+            },
+          ],
+          ["the variant is written again as it is", { variants: [staff(replace(pick))] }],
+        ])("is silent when %s", async (_what, change) => {
+          await seed();
+          await write({ variants: [staff(replace(pick))] });
+          expect(targets(await write(change))).toEqual([]);
+        });
+
+        it("warns when the step is new in a stored variant", async () => {
+          await seed();
+          await write({ variants: [staff()] });
+          const res = await write({ variants: [staff(replace(pick))] });
+          expect(targets(res)).toEqual(["use_case:borrow-book#staff/pick"]);
+        });
+
+        it("warns when the step had a target before", async () => {
+          await seed();
+          await write({ variants: [staff(replace(shown))] });
+          const res = await write({ variants: [staff(replace(pick))] });
+          expect(targets(res)).toEqual(["use_case:borrow-book#staff/pick"]);
+        });
+
+        it("warns when the step loses its own target and the base step never had one", async () => {
+          await seed();
+          const base = { id: "done", actor: "system", action: "Confirms" };
+          await write({ steps: [base] });
+          await write({ variants: [staff(replace({ ...base, target: { screen: "sheet" } }))] });
+          const res = await write({ variants: [staff(replace(base))] });
+          expect(targets(res)).toEqual(["use_case:borrow-book#staff/done"]);
+        });
+
+        it("warns when the base step gains its target in this write", async () => {
+          await seed();
+          const base = { id: "done", actor: "system", action: "Confirms" };
+          await write({ steps: [base] });
+          await write({ variants: [staff(replace({ ...base, action: "Confirms to staff" }))] });
+          const res = await write({ steps: [{ ...base, target: { screen: "sheet" } }] });
+          expect(targets(res)).toEqual(["use_case:borrow-book#staff/done"]);
+        });
+      });
     });
 
     it("caps and de-duplicates a flood of warnings but reports the count", async () => {

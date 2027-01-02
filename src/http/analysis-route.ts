@@ -93,7 +93,7 @@ function journeys({
 }
 
 function warningsOf(
-  { invalid: files }: Snapshot,
+  files: string[],
   { invalid, unreadable }: Reviewed["acknowledgements"],
 ): Warning[] {
   const file = "usecases/acknowledgements.json";
@@ -138,7 +138,7 @@ export async function handleAnalysisRoute(
   }
   sendJson(res, 200, {
     revision,
-    warnings: warningsOf(snapshot, analysis.acknowledgements),
+    warnings: warningsOf(analysis.unreadable, analysis.acknowledgements),
     titles: titles(snapshot),
     groups: Object.fromEntries(
       snapshot.useCases.flatMap((c) => (c.group === undefined ? [] : [[c.id, c.group]])),

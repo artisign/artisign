@@ -6,9 +6,11 @@ import {
   analysisCase,
   analysisStep,
   findingsOf,
+  notCheckableOf,
   numberedIds,
   setupProject,
   writeAnalysisPlan,
+  writeInvalidCases,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
 import { setUseCases } from "../tools/usecases.js";
@@ -282,6 +284,47 @@ describe("analyzeStore", () => {
     await fx.store.writeTokens({ color: {} });
     await read();
     expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("keeps unreadable tokens.json out of snapshot.invalid and preserves coverage gaps", async () => {
+    await catalog();
+    const { result: before } = await read();
+    expect(before.findings).toMatchObject([
+      {
+        id: "coverage.persona|persona:reader",
+        check: "coverage.persona",
+        severity: "gap",
+        refs: ["persona:reader"],
+        related: [],
+        message: expect.stringContaining("reader"),
+      },
+    ]);
+
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { snapshot, result } = await read();
+    expect(snapshot.invalid).toEqual([]);
+    expect(result.findings).toEqual(before.findings);
+    expect(result.not_checkable).toEqual([]);
+  });
+
+  it("still stops coverage for an unreadable case and names only that plan file", async () => {
+    await catalog();
+    await writeInvalidCases(fx.dir, ["renew"]);
+    const { result: before } = await read();
+    expect(findingsOf(before, "coverage.persona")).toEqual([]);
+    expect(notCheckableOf(before, "coverage.persona")).toEqual([
+      {
+        check: "coverage.persona",
+        ref: "project",
+        data_needed: "readable files: usecases/cases/renew.json",
+      },
+    ]);
+
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { snapshot, result } = await read();
+    expect(snapshot.invalid).toEqual(["usecases/cases/renew.json"]);
+    expect(result.findings).toEqual(before.findings);
+    expect(result.not_checkable).toEqual(before.not_checkable);
   });
 
   it.each(["component", "token"])(

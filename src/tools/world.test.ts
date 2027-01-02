@@ -257,14 +257,23 @@ describe("world pool (ADR-011)", () => {
   });
 
   describe("tool surface", () => {
-    it("names every use-case kind and the new set_use_cases keys in the tool definitions", () => {
+    it("accepts every delete_entity kind and names the pool keys in set_use_cases", () => {
       const del = TOOLS.find((t) => t.name === "delete_entity")!;
-      for (const kind of ["persona", "dimension", "entity", "relationship_type", "constellation", "data_object", "use_case"]) expect(del.description).toContain(kind);
       const delShape = z.object(del.inputShape);
-      expect(delShape.safeParse({ kind: "constellation", name: "x" }).success).toBe(true);
+      for (const kind of [
+        "screen", "component", "pattern", "mockup", "persona", "dimension", "entity",
+        "relationship_type", "constellation", "data_object", "use_case", "stage", "journey",
+      ]) {
+        expect(delShape.safeParse({ kind, name: "x" }).success, kind).toBe(true);
+      }
       expect(delShape.safeParse({ kind: "nonsense", name: "x" }).success).toBe(false);
       const set = TOOLS.find((t) => t.name === "set_use_cases")!;
-      for (const key of ["entities", "relationship_types", "constellations"]) expect(set.description).toContain(key);
+      for (const key of [
+        "dimensions", "personas", "entities", "relationship_types", "constellations",
+        "data_objects", "use_cases", "stages", "journeys",
+      ]) {
+        expect(set.description).toContain(key);
+      }
     });
   });
 });

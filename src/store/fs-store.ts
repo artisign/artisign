@@ -684,6 +684,10 @@ export class FsStore implements Store {
     const result = journeySchema.safeParse(json);
     if (!result.success) return { error: describeIssues(result.error) };
     if (result.data.id !== id) return { error: `id "${result.data.id}" does not match the filename` };
+    // Checked here, not in the schema: a write names this problem its own way (Journeys §5).
+    const visitIds = result.data.visits.map((visit) => visit.id);
+    const duplicate = visitIds.find((visitId, i) => visitIds.indexOf(visitId) !== i);
+    if (duplicate !== undefined) return { error: `duplicate visit id "${duplicate}"` };
     return { journey: result.data };
   }
 

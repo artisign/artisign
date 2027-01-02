@@ -9,6 +9,7 @@ import {
   setupArtisignHome,
   setupProject,
   writeAnalysisPlan,
+  writeInvalidCases,
   type ArtisignHomeFixture,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
@@ -161,6 +162,59 @@ describe("GET /api/journeys", () => {
       "journey.unreachable_visit|journey:volunteer/late",
     );
     for (const key of Object.keys(findings)) expect(key).toMatch(/^(stage:|journey:[^/]+\/)/);
+  });
+
+  it("lists a finding under a visit that only its related refs name (C22.4)", async () => {
+    await writePlan();
+    const { findings } = await body();
+    for (const key of ["stage:answer-late", "journey:volunteer/first", "journey:volunteer/late"]) {
+      expect(findings[key], key).toContain("journey.stage_without_use_case|stage:answer-late");
+    }
+  });
+
+  it("leaves out acknowledged findings (C22.4)", async () => {
+    await writePlan();
+    const acknowledgements = [
+      {
+        id: "journey.stage_without_use_case|stage:answer-late",
+        reason: "Answered by phone",
+        by: "human",
+        at: "2027-01-02T00:00:00Z",
+      },
+    ];
+    await writeFile(
+      join(fx.dir, "usecases", "acknowledgements.json"),
+      JSON.stringify({ acknowledgements }),
+    );
+    const { findings } = await body();
+    expect(Object.values(findings).flat()).not.toContain(acknowledgements[0]!.id);
+    expect(findings["journey:volunteer/late"]).toContain(
+      "journey.unreachable_visit|journey:volunteer/late",
+    );
+  });
+
+  it("carries the revision and the warnings (C22.5)", async () => {
+    await writePlan();
+    const clean = await body();
+    const analysis = await fetch(`http://127.0.0.1:${daemon!.port}/api/analysis`);
+    const { revision } = (await analysis.json()) as { revision: string };
+    expect(clean).toMatchObject({ revision, warnings: [] });
+
+    await writeInvalidCases(fx.dir, ["borrow"]);
+    expect(await body()).toMatchObject({
+      warnings: [
+        expect.objectContaining({ kind: "invalid_file", target: "usecases/cases/borrow.json" }),
+      ],
+    });
+  });
+
+  it("keeps a visit of a deleted stage in the layout (C22.7)", async () => {
+    await writePlan();
+    await fx.store.writeStages(stages.filter((s) => s.id !== "answer-late"));
+    const result = await body();
+    expect(result.stages.map((s) => s.id)).toEqual(["ask"]);
+    expect(result.layout.stages["answer-late"]).toMatchObject({ personas: ["volunteer"] });
+    expect(result.layout.visits["journey:volunteer/first"]).toEqual({ index: 0, rank: 1 });
   });
 
   it("reads the project of the query and refuses an unopened one", async () => {

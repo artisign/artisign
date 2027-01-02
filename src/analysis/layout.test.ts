@@ -244,6 +244,17 @@ describe("journeyLayout: rules", () => {
     expect(Object.keys(layout.stages)).toEqual(["one"]);
   });
 
+  it("keeps a visit whose stage was deleted under that stage id (C22.7)", () => {
+    const layout = journeyLayout([line("ana", ["one", "gone", "three"])], stages("one", "three"));
+    expect(ranks(layout, "ana")).toEqual({ one: 0, gone: 1, three: 2 });
+    expect(columns(layout)).toEqual({ one: 0, gone: 1, three: 2 });
+    expect(layout.stages["gone"]).toEqual({ column: 1, lane: "self", personas: ["ana"] });
+    expect(layout.merged_edges).toEqual([
+      edge("gone", "three", ["ana"]),
+      edge("one", "gone", ["ana"]),
+    ]);
+  });
+
   it("keeps two visits of one stage apart in the split view and joins them in the merged one", () => {
     const layout = journeyLayout(
       [

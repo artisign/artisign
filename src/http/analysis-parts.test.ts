@@ -10,6 +10,7 @@ import {
   setupArtisignHome,
   setupProject,
   writeAnalysisPlan,
+  writeInvalidCases,
   type ArtisignHomeFixture,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
@@ -257,6 +258,19 @@ describe("GET /api/analysis parts", () => {
       { ref: "use_case:request-loan", title: "Request a loan" },
     ]);
     expect(body.groups).toEqual({ "request-loan": "Lending" });
+  });
+
+  it.each(PARTS)("carries the revision and the warnings on %s (C22.5)", async (part) => {
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
+    const { revision } = await read<{ revision: string }>("findings");
+    expect(await read(part)).toMatchObject({ revision, warnings: [] });
+
+    await writeInvalidCases(fx.dir, ["borrow"]);
+    expect(await read(part)).toMatchObject({
+      warnings: [
+        expect.objectContaining({ kind: "invalid_file", target: "usecases/cases/borrow.json" }),
+      ],
+    });
   });
 
   it.each(PARTS)("tags %s with the revision and answers 304 until a case changes", async (part) => {

@@ -593,3 +593,104 @@ describe("flow rules across cases, variants and viewers", () => {
     expect(entry(["home>catalog", "catalog>detail", "loans>detail"], ["home", "loans"])).toBe(1);
   });
 });
+
+describe("viewer walk with other operators in between", () => {
+  const list = screens("catalog", "detail", "loans", "returns", "done", "fines", "confirm");
+  const run = (steps: unknown[]) =>
+    findingsOf(
+      analyze({
+        personas: [...personas, { id: "clerk" }],
+        screens: [...list, ...spare],
+        edges: elsewhere,
+        useCases: [{ id: "a", steps }],
+      }),
+      MISSING,
+    ).map((f) => [...f.refs, ...f.related]);
+  const gap = (from: string, to: string, step: string) => [
+    `screen:${from}`,
+    `screen:${to}`,
+    `use_case:a/${step}`,
+  ];
+
+  it("keeps a viewer's transition across another operator's screen", () => {
+    const steps = [user("a", "catalog"), by("librarian", "b", "loans"), user("c", "detail")];
+    expect(run(steps)).toEqual([gap("catalog", "detail", "c")]);
+  });
+
+  it("follows each of three alternating operators on their own", () => {
+    const steps = [
+      user("a", "catalog"),
+      by("librarian", "b", "loans"),
+      by("clerk", "c", "done"),
+      user("d", "detail"),
+      by("librarian", "e", "returns"),
+      by("clerk", "f", "fines"),
+    ];
+    expect(run(steps)).toEqual([
+      gap("catalog", "detail", "d"),
+      gap("done", "fines", "f"),
+      gap("loans", "returns", "e"),
+    ]);
+  });
+
+  it("gives a system step between them to the viewer of the step before it", () => {
+    const steps = [
+      user("a", "catalog"),
+      by("librarian", "b", "loans"),
+      system("c", "done"),
+      user("d", "detail"),
+    ];
+    expect(run(steps)).toEqual([gap("catalog", "detail", "d"), gap("loans", "done", "c")]);
+  });
+});
+
+describe("flow rules: start roles, state exception and instance edges", () => {
+  const walk = (...targets: string[]): CaseSpec[] => [
+    { id: "a", steps: targets.map((t, i) => user(`s${i}`, t)) },
+  ];
+
+  it("counts a start on a variant, without a not_checkable", () => {
+    const result = analyze({
+      screens: [screen("home"), { ...variantOf("home-new", "home"), flow_role: "start" }],
+      edges: elsewhere,
+      useCases: walk("home"),
+    });
+    expect(findingsOf(result, UNREACHABLE)).toEqual([]);
+    expect(notCheckableOf(result, UNREACHABLE)).toEqual([]);
+  });
+
+  it("does not take a terminal screen as a start", () => {
+    const result = analyze({
+      screens: [screen("home", { flow_role: "terminal" }), ...spare],
+      edges: elsewhere,
+      useCases: walk("home"),
+    });
+    expect(findingsOf(result, UNREACHABLE)).toEqual([]);
+    expect(notCheckableOf(result, UNREACHABLE).map((n) => n.ref)).toEqual(["project"]);
+  });
+
+  it.each([
+    ["catalog", "detail-empty"],
+    ["detail-empty", "catalog"],
+  ])("reports a state variant of another family: %s to %s", (from, to) => {
+    const result = analyze({
+      screens: [...screens("catalog", "detail"), variantOf("detail-empty", "detail", "state")],
+      edges: elsewhere,
+      useCases: walk(from, to),
+    });
+    expect(findingsOf(result, MISSING)).toMatchObject([
+      { severity: "gap", refs: [`screen:${from}`, `screen:${to}`] },
+    ]);
+  });
+
+  it("counts an edge of a component instance as a direct edge", () => {
+    const result = analyze({
+      screens: screens("catalog", "detail"),
+      edges: [
+        { from_screen: "catalog", from_node: "tab-bar--next", event: "tap", to_screen: "detail" },
+      ],
+      useCases: walk("catalog", "detail"),
+    });
+    expect(findingsOf(result, MISSING)).toEqual([]);
+  });
+});

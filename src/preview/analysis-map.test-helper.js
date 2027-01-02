@@ -7,12 +7,18 @@ export function journeysResponse({ stages, journeys, ...rest }) {
   const parsedJourneys = journeys
     .map((j) => journeySchema.parse(j))
     .sort((a, b) => (a.id < b.id ? -1 : 1));
+  const { titles, ...other } = rest;
   return {
     revision: "fixture",
     warnings: [],
     titles: {
       ...Object.fromEntries(parsedStages.map((s) => [`stage:${s.id}`, s.title])),
+      // The server titles every use case of the project; none at all means there are no use cases.
+      ...Object.fromEntries(
+        parsedStages.flatMap((s) => (s.use_case ? [[`use_case:${s.use_case}`, s.title]] : [])),
+      ),
       ...Object.fromEntries(parsedJourneys.map((j) => [`persona:${j.id}`, `The ${j.id}`])),
+      ...titles,
     },
     groups: {},
     stages: parsedStages,
@@ -21,7 +27,7 @@ export function journeysResponse({ stages, journeys, ...rest }) {
     findings: {},
     cross_cutting: [],
     validation: {},
-    ...rest,
+    ...other,
   };
 }
 
@@ -139,6 +145,7 @@ export function large() {
   const main = Array.from({ length: 9 }, (_, i) => `s${i}`);
   const sides = [["h1", "h2", "h3"], ["h4", "h5", "h6"], ["h7", "h8"], ["h9", "h10"], ["h11"]];
   return journeysResponse({
+    titles: { "use_case:spare": "Spare" },
     stages: [...main, ...sides.flat()].map((id) => ({ id })),
     journeys: [
       line("p1", main),

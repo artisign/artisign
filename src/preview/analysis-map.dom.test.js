@@ -193,7 +193,12 @@ beforeEach(() => {
   reduced = false;
   project = PROJECT;
   prefs = storage();
-  calls = { onGo: vi.fn(), onRoute: vi.fn(), onAcknowledge: vi.fn() };
+  calls = {
+    onGo: vi.fn(),
+    onRoute: vi.fn(),
+    onAcknowledge: vi.fn(),
+    agentNote: vi.fn(async () => null),
+  };
   api = {
     fetchJourneys: vi.fn((_project, etag) => ok(journeys, etag ?? "j1")()),
     fetchAnalysis: vi.fn((_project, part) =>
@@ -874,6 +879,123 @@ describe("off-journey panel", () => {
   });
 });
 
+describe("the persona of previous and next", () => {
+  const line_ = (persona) => $(`[data-map-edge][data-persona="${persona}"]`);
+  const pick = (persona) =>
+    line_(persona).dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  const previous = async () => {
+    action("previous", panel()).click();
+    await flush();
+    return panel().dataset.stage;
+  };
+
+  it("is the one whose line was clicked, without opening the panel", async () => {
+    await open();
+    pick("co-organiser");
+    await flush();
+    expect(panel()).toBeNull();
+    await openStage("plan-sessions");
+    expect(await previous()).toBe("register");
+  });
+
+  it("is kept on another station it visits", async () => {
+    await open();
+    pick("co-organiser");
+    await openStage("plan-sessions");
+    await openStage("session-covered");
+    expect(await previous()).toBe("plan-sessions");
+  });
+
+  it("gives way to the first visible one where it does not go", async () => {
+    await open();
+    pick("co-organiser");
+    await openStage("ask-volunteers");
+    expect(await previous()).toBe("plan-sessions");
+  });
+
+  it("is the persona of the visit in the split view", async () => {
+    await open();
+    pick("organiser");
+    toSplit();
+    visit("journey:co-organiser/plan").click();
+    await flush();
+    expect(await previous()).toBe("register");
+  });
+});
+
+describe("the agent's note", () => {
+  const note = {
+    text: "Two requests <i>go out</i> at once.",
+    by: "planner",
+    at: "2027-01-01T10:00:00Z",
+  };
+
+  it("is shown as the agent's, as text", async () => {
+    calls.agentNote = vi.fn(async () => note);
+    await open();
+    await openStage("ask-volunteers");
+    expect(calls.agentNote).toHaveBeenLastCalledWith("ask-volunteers");
+    const agent = section("agent", panel());
+    expect(text(agent)).toContain("What the agent makes of it");
+    expect(text(agent)).toContain(note.text);
+    expect(text(agent)).toContain("planner");
+    expect(agent.innerHTML).not.toContain("<i>go out");
+  });
+
+  const nothing = {
+    "there is none": async () => null,
+    "it fails": async () => Promise.reject(new Error("boom")),
+  };
+  for (const [name, result] of Object.entries(nothing)) {
+    it(`is left out when ${name}`, async () => {
+      calls.agentNote = vi.fn(result);
+      await open();
+      await openStage("ask-volunteers");
+      expect(section("agent", panel())).toBeNull();
+      expect(section("findings", panel())).not.toBeNull();
+    });
+  }
+
+  it("is dropped when it arrives for a stage that is not open any more", async () => {
+    let answer;
+    calls.agentNote = vi.fn((id) =>
+      id === "ask-volunteers"
+        ? new Promise((resolve) => (answer = resolve))
+        : Promise.resolve(null),
+    );
+    await open();
+    await openStage("ask-volunteers");
+    await openStage("register");
+    answer(note);
+    await flush();
+    expect(section("agent", panel())).toBeNull();
+  });
+});
+
+describe("a project without use cases", () => {
+  it("says so like the shell, and not that journeys are missing", async () => {
+    await open({ data: journeysResponse({ stages: [], journeys: [] }), found: [] });
+    const empty = $('[data-analysis-empty="no-use-cases"]');
+    expect(text(empty)).toContain("Nothing to analyse yet");
+    expect(text(empty)).toContain("It needs at least one use case.");
+    expect(text(empty)).toContain("Write use cases for");
+    expect(text(empty)).toContain("library");
+    expect($('[data-analysis-empty="no-journeys"]')).toBeNull();
+    expect($("[data-map-strip]:not([hidden])")).toBeNull();
+  });
+});
+
+describe("show in the graph", () => {
+  it("targets the graph focused on the use case", async () => {
+    await open();
+    await openStage("ask-volunteers");
+    action("show-in-graph", panel()).click();
+    expect(calls.onGo.mock.calls).toEqual([
+      [{ view: "analysis", section: "graph", focus: "use_case:ask-volunteers" }],
+    ]);
+  });
+});
+
 describe("keyboard", () => {
   const tabStops = (attr) => $$(`[${attr}][tabindex="0"]`);
   const column = (data, el) => mergedPositions(data).stations[el.dataset.mapStage].column;
@@ -943,7 +1065,8 @@ describe("hidden lists", () => {
 });
 
 describe("empty states", () => {
-  const none = () => journeysResponse({ stages: [], journeys: [] });
+  const none = () =>
+    journeysResponse({ stages: [], journeys: [], titles: { "use_case:register": "Register" } });
 
   it("without journeys offers a prompt that names the project, and nothing of the map", async () => {
     await open({ data: none() });
@@ -1047,6 +1170,7 @@ describe("strings from the server", () => {
   it("are text, never HTML", async () => {
     const evil = '<img src=x onerror="boom()">';
     const data = journeysResponse({
+      titles: { "use_case:spare": "Spare" },
       stages: [
         { id: "a", title: evil },
         { id: "b", title: "B" },

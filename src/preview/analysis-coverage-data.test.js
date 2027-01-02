@@ -113,6 +113,34 @@ describe("coverageTable", () => {
     }
   });
 
+  it.each([
+    ["membership", "size", "personas", { constellations: ["branch"] }],
+    ["size", "membership", "constellations", { personas: ["reader"] }],
+  ])("keeps the reason for unchecked %s separate from %s, even under Only gaps", (unchecked, checked, pool, participants) => {
+    const plan = analysisSnapshot({
+      useCases: [{ id: "borrow", ...participants }],
+      personas: snapshot.personas,
+      constellations: snapshot.constellations,
+      dimensions: snapshot.dimensions.filter((d) => [unchecked, checked].includes(d.id)),
+    });
+    const model = buildModel(plan);
+    const result = analyzeModel(model);
+    const part = coverage({ snapshot: plan, model, result, revision: "r1", etag: '"r1"', acknowledgements: [], invalid: [] });
+    const table = coverageTable(
+      { ...part, titles, groups },
+      findingsData(result.findings, { titles, groups, not_checkable: result.not_checkable }),
+    );
+    const gaps = onlyGaps(table);
+    for (const { sections } of [table, gaps]) {
+      const section = (id) => sections.find((s) => s.key === `dimension:${id}`);
+      expect(section(unchecked).notCheckable).toBe(`${pool} on use cases`);
+      expect(section(checked).notCheckable).toBeFalsy();
+      expect(section(checked)).toMatchObject({ covered: 1, total: 2 });
+    }
+    expect(gaps.sections.find((s) => s.key === `dimension:${unchecked}`).rows).toEqual([]);
+    expect(gaps.sections.find((s) => s.key === `dimension:${checked}`).rows).toHaveLength(1);
+  });
+
   it("distinguishes any from explicit coverage and from no participation in each column", () => {
     const table = coverageTable(data, findings, { open: ["Circulation"] });
     const [group, reserve, borrow, circles, none] = table.columns.map((c) => c.key);

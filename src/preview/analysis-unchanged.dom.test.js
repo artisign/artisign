@@ -1,18 +1,22 @@
 // @vitest-environment jsdom
 // CHR-1226 — "not modified" means the daemon has nothing new, not that every view has drawn what it last sent.
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { numberedIds } from "../tools/test-fixtures.ts";
 import { createAnalysisView } from "./analysis.js";
-import { findingsData, flow, note, project, stage } from "./analysis.test-helper.js";
+import { analysisFromRoute } from "./analysis-route.js";
+import { destinations, findingsData, flow, note, project, stage } from "./analysis.test-helper.js";
 
 const noCosts = {
-  revision: "r1", metrics: { use_cases: [], journeys: [] }, frequency: {}, limits: { frequent_steps: 5 }, factors: {},
+  revision: "r1", metrics: { use_cases: [], families: [], journeys: [] }, frequency: {}, limits: { frequent_steps: 5 }, factors: {},
   titles: {}, groups: {}, warnings: [],
 };
-let root, view, findings;
+let root, view, findings, parts, onGo, onRoute;
+const tab = (id) => root.querySelector(`[data-analysis-view="${id}"]`);
+const row = (ref) => root.querySelector(`[data-row="${ref}"]`);
 const rows = () => [...root.querySelectorAll("[data-finding]")].map((el) => el.dataset.finding);
 const tick = () => vi.advanceTimersByTimeAsync(0);
 const open = async (id) => {
-  root.querySelector(`[data-analysis-view="${id}"]`).click();
+  tab(id).click();
   await tick();
 };
 
@@ -20,21 +24,43 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("CSS", { escape: (s) => s });
+  Element.prototype.scrollIntoView = vi.fn();
   root = document.createElement("div");
   document.body.replaceChildren(root);
   findings = findingsData([flow, stage], { revision: "r1" });
+  const common = { revision: "r1", titles: findings.titles, groups: findings.groups, warnings: [] };
+  parts = {
+    cost: noCosts,
+    coverage: {
+      ...common,
+      personas: ["reader", "volunteer"].map((id) => ({ id, generated: false, use_cases: ["join"] })),
+      dimensions: ["membership", ...numberedIds("format", 8)].map((id) => ({
+        id, scope: "personas", values: [{ id: "child", use_cases: [], any: [] }],
+      })),
+    },
+    lifecycle: {
+      ...common,
+      data_objects: ["loan", "note"].map((id) => ({
+        id, create: ["borrow"], read: [], update: [], delete: [], unknown: [],
+      })),
+    },
+    graph: { ...common, nodes: [{ ref: "use_case:join", title: "Enter a reading circle" }], edges: [] },
+  };
   const fetchAnalysis = vi.fn(async (_root, part, tag) => {
-    const data = part === "findings" ? findings : noCosts;
+    const data = part === "findings" ? findings : await parts[part];
     const etag = `"${data.revision}"`;
     return tag === etag ? { ok: true, notModified: true } : { ok: true, data: structuredClone(data), etag };
   });
-  view = createAnalysisView({ rootEl: root, project: () => project, api: { fetchAnalysis }, onGo: vi.fn(), onRoute: vi.fn() });
+  onGo = vi.fn();
+  onRoute = vi.fn();
+  view = createAnalysisView({ rootEl: root, project: () => project, api: { fetchAnalysis }, onGo, onRoute });
   await view.show();
 });
 
 afterEach(() => {
   view.hide();
   document.body.replaceChildren();
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -54,3 +80,138 @@ it("leaves a view alone that has drawn the last answer", async () => {
   await open("findings");
   expect(root.querySelector("[data-finding]")).toBe(first);
 });
+
+function selectRoute(hash) {
+  const route = analysisFromRoute(hash);
+  view.setView(route.view, route.filters);
+}
+
+it("restores the latest Coverage rows on Back after an update arrived while leaving it", async () => {
+  await open("coverage");
+  expect(row("persona:reader").textContent).toContain("Sam");
+  const updated = {
+    ...parts.coverage, revision: "r2", titles: { ...findings.titles, "persona:reader": "Library member" },
+  };
+  const pending = Promise.withResolvers();
+  parts.coverage = pending.promise;
+  const refresh = view.refresh();
+  selectRoute("#/analysis/cost");
+  pending.resolve(updated);
+  await refresh;
+  await view.refresh();
+
+  selectRoute("#/analysis/coverage");
+  await view.refresh();
+  expect(row("persona:reader")?.textContent ?? "").toContain("Library member");
+});
+
+it("keeps a late Coverage answer out of Cost and draws all of Coverage on return", async () => {
+  const pending = Promise.withResolvers();
+  const coverage = parts.coverage;
+  parts.coverage = pending.promise;
+  await open("coverage");
+  selectRoute("#/analysis/cost");
+  pending.resolve(coverage);
+  await tick();
+  expect(view.view()).toBe("cost");
+  expect(row("persona:reader")).toBeNull();
+  await open("coverage");
+  expect([...root.querySelectorAll("[data-row]")].map((el) => el.dataset.row)).toEqual(
+    expect.arrayContaining(["persona:reader", "persona:volunteer"]),
+  );
+});
+
+it("finishes a late table refresh safely when the restored view already has findings", async () => {
+  await open("objects");
+  const pending = Promise.withResolvers();
+  const updated = {
+    ...parts.lifecycle, revision: "r2", titles: { ...findings.titles, "data_object:loan": "Book loan" },
+  };
+  parts.lifecycle = pending.promise;
+  const refresh = view.refresh();
+  selectRoute("#/analysis/findings");
+  pending.resolve(updated);
+  await refresh;
+  expect(rows()).toEqual([flow.id, stage.id]);
+  await open("objects");
+  expect(row("data_object:loan").textContent).toContain("Book loan");
+});
+
+it.each([
+  ["findings", "ArrowRight", "coverage", '[data-row="persona:reader"]'],
+  ["objects", "ArrowLeft", "coverage", '[data-row="persona:reader"]'],
+  ["coverage", "Home", "findings", "[data-finding]"],
+  ["coverage", "End", "graph", "[data-graph-search]"],
+  ["graph", "ArrowRight", "findings", "[data-finding]"],
+  ["findings", "ArrowLeft", "graph", "[data-graph-search]"],
+])("from %s, %s focuses and opens %s as the only tab stop", async (from, key, to, content) => {
+  await open(from);
+  onRoute.mockClear();
+  tab(from).focus();
+  tab(from).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  await tick();
+  expect(view.view()).toBe(to);
+  expect(document.activeElement).toBe(tab(to));
+  expect(tab(to).getAttribute("aria-selected")).toBe("true");
+  expect([...root.querySelectorAll("[data-analysis-view]")].filter((el) => el.tabIndex === 0)).toEqual([tab(to)]);
+  expect(root.querySelector(content)).not.toBeNull();
+  const pushes = onRoute.mock.calls.filter(([, options]) => !options.replace);
+  expect(pushes.map(([hash]) => hash.split("?")[0])).toEqual([`#/analysis/${to}`]);
+});
+
+it("restores the scroll position and visible rows of a long Coverage grid after a tab switch", async () => {
+  parts.coverage.personas = numberedIds("reader", 150).map((id) => ({ id, generated: false, use_cases: ["join"] }));
+  parts.coverage.dimensions = [];
+  // Give jsdom uniform rows and a table body that moves with the scroller.
+  const height = 40;
+  const tableHeight = (parts.coverage.personas.length + 1) * height;
+  const bottom = tableHeight - window.innerHeight;
+  vi.spyOn(HTMLTableRowElement.prototype, "offsetHeight", "get").mockReturnValue(height);
+  vi.spyOn(HTMLTableSectionElement.prototype, "getBoundingClientRect").mockImplementation(function () {
+    return new DOMRect(0, -(this.closest("[data-scroll]")?.scrollTop ?? 0), 400, tableHeight);
+  });
+  await open("coverage");
+  vi.advanceTimersToNextFrame();
+  const grid = root.querySelector("[data-scroll]");
+  expect(row("persona:reader-149")).toBeNull();
+  grid.scrollTop = bottom;
+  grid.dispatchEvent(new Event("scroll"));
+  vi.advanceTimersToNextFrame();
+  expect(row("persona:reader-149")).not.toBeNull();
+
+  // The final scroll event may be drawn after the scroller lost its layout on detach.
+  grid.dispatchEvent(new Event("scroll"));
+  await open("cost");
+  if (!grid.isConnected) grid.scrollTop = 0;
+  vi.advanceTimersToNextFrame();
+  await open("coverage");
+  vi.advanceTimersToNextFrame();
+  expect.soft(root.querySelector("[data-scroll]").scrollTop).toBe(bottom);
+  expect(row("persona:reader-149")).not.toBeNull();
+});
+
+it.each(destinations.filter(([, target]) => ["coverage", "objects"].includes(target.section)))(
+  "opens the exact place %s from Findings, including on an unchanged response",
+  async (ref, target, finding) => {
+    findings = findingsData([finding], { revision: "r2" });
+    // First follow a place that no longer exists, then a live one in the same cached view.
+    const missing = target.object ? { object: "old-loan" }
+      : target.persona ? { persona: "former-reader" } : { dimension: target.dimension, value: "former" };
+    view.setView(target.section, { ...target, ...missing });
+    await view.refresh();
+    expect(view.view()).toBe(target.section);
+    expect(root.querySelector("[data-scroll]")).not.toBeNull();
+    expect(root.querySelector('[data-analysis-empty="error"]')).toBeNull();
+    await open("findings");
+    Element.prototype.scrollIntoView.mockClear();
+    root.querySelector(`[data-place="${ref}"]`).click();
+    expect(onGo).toHaveBeenCalledWith(target);
+    view.setView(target.section, target);
+    await view.refresh();
+    vi.advanceTimersToNextFrame();
+    expect(view.view()).toBe(target.section);
+    expect(row(ref)).not.toBeNull();
+    expect(document.activeElement.closest("[data-row]")?.dataset.row).toBe(ref);
+    expect(Element.prototype.scrollIntoView.mock.contexts.map((el) => el.closest("[data-row]")?.dataset.row)).toContain(ref);
+  },
+);

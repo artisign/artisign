@@ -31,7 +31,12 @@ function stubDaemon() {
     if (pathname === "/api/analysis") {
       const root = searchParams.get("project");
       requests.push({ root, part: searchParams.get("part"), tag: new Headers(init?.headers).get("If-None-Match") });
-      const data = root === project ? changes : findingsData([note], { revision: "town" });
+      const data = searchParams.get("part") === "coverage"
+        ? {
+          revision: changes.revision, titles: changes.titles, groups: changes.groups, warnings: [],
+          personas: [{ id: "reader", generated: false, use_cases: ["borrow"] }], dimensions: [],
+        }
+        : root === project ? changes : findingsData([note], { revision: "town" });
       return Response.json(data, { headers: { etag: `"${data.revision}"` } });
     }
     if (pathname === "/api/screens") return json({ screens: [] });
@@ -161,6 +166,22 @@ describe("Analysis in the preview", () => {
       expect($('[data-filter="q"]').value).toBe(q);
       expect(rows()).toEqual([finding.id]);
     }
+  });
+
+  it("loads unvisited Coverage on Back and updated Findings on Forward within Analysis", async () => {
+    history.replaceState(null, "", "#/analysis/coverage");
+    history.pushState(null, "", route);
+    await boot(location.hash);
+    expect(rows()).toEqual([flow.id, stage.id]);
+
+    await traverse("back");
+    expect(location.hash).toBe("#/analysis/coverage");
+    expect.soft($('#analysis-view [data-row="persona:reader"]')?.textContent ?? "").toContain("Sam");
+
+    changes = findingsData([mapping], { revision: "r2" });
+    await traverse("forward");
+    expect(location.hash).toBe(route);
+    expect(rows()).toEqual([mapping.id]);
   });
 
   it("drops the old project's filters, etag and rows when the current project closes", async () => {

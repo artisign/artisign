@@ -468,6 +468,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     }
     setRoving(roving);
     for (const list of lists) list.update();
+    padScroll();
     column.scrollTop = scroll;
     if (mark) el.querySelector(mark)?.focus({ preventScroll: true });
     if (wanted && data) queueMicrotask(focusWanted); // the shell may still be showing the view
@@ -483,6 +484,23 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   }
 
   // --- Keyboard and scrolling ------------------------------------------------------------------------------------------
+
+  /** What lies on the list (a pinned section head above, the status pill below) is no room for a focused row. */
+  function padScroll() {
+    const head = Math.max(0, ...[...content.querySelectorAll(".an-section-head")].map((el) => el.offsetHeight));
+    const pill = statusEl.childElementCount > 0 ? column.getBoundingClientRect().bottom - statusEl.getBoundingClientRect().top : 0;
+    column.style.scrollPaddingTop = head > 0 ? `${head + 4}px` : "";
+    column.style.scrollPaddingBottom = pill > 0 ? `${pill + 4}px` : "";
+  }
+
+  const focusedRow = () => (content.contains(document.activeElement) ? document.activeElement.closest("[data-finding]") : null);
+
+  // A head may get taller at another width.
+  if (typeof ResizeObserver === "function") new ResizeObserver(padScroll).observe(content);
+  // The browser leaves a row that Tab reaches where it is, as long as a part of it shows.
+  column.addEventListener("keyup", (event) => {
+    if (event.key === "Tab") focusedRow()?.scrollIntoView({ block: "nearest" });
+  });
 
   function focusRow(id) {
     if (id === null || id === undefined) return false;
@@ -528,7 +546,10 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   function announce(text, undo) {
     clearTimeout(undoTimer);
     fill(statusEl, text ? h("span", null, text) : null, undo ? h("button", { type: "button", class: "dialog-btn", dataset: { action: "undo" }, onClick: undo }, "Undo") : null);
-    if (text) undoTimer = setTimeout(() => announce(""), UNDO_MS);
+    padScroll();
+    if (!text) return;
+    focusedRow()?.scrollIntoView({ block: "nearest" });
+    undoTimer = setTimeout(() => announce(""), UNDO_MS);
   }
 
   function acknowledge(id) {

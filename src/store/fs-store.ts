@@ -173,6 +173,7 @@ const LAST_WRITE_SOURCES = [CONFIG_FILENAME, "screens", "design-system", "mockup
 
 /** How many case files are read at once — enough to hide disk latency, few enough to stay clear of the fd limit. */
 const CASE_READ_CONCURRENCY = 64;
+const SIGNATURE_CONCURRENCY = 64;
 
 type CachedCase = { signature: string; value: { useCase: UseCase } | { error: string } };
 
@@ -248,6 +249,31 @@ export class FsStore implements Store {
     };
     for (const source of LAST_WRITE_SOURCES) await visit(this.path(source));
     return newest > 0 ? new Date(newest).toISOString() : undefined;
+  }
+
+  async sourceSignatures(): Promise<Map<string, string>> {
+    const usecases = async (dir: string): Promise<string[]> => {
+      const entries = await listEntries(this.path(dir), (entry) => (entry.isDirectory() ? `${entry.name}/` : entry.name.endsWith(".json") ? entry.name : undefined));
+      const nested = await Promise.all(entries.map((name) => (name.endsWith("/") ? usecases(`${dir}/${name.slice(0, -1)}`) : [`${dir}/${name}`])));
+      return nested.flat();
+    };
+    const screens = await listEntries(this.path("screens"), (entry) => (entry.name.endsWith(".html") || entry.name.endsWith(".meta.json") ? `screens/${entry.name}` : undefined));
+    const paths = ["flows.json", "design-system/tokens.json", ...screens, ...(await usecases("usecases"))];
+    const signatures = new Map<string, string>();
+    let next = 0;
+    const worker = async (): Promise<void> => {
+      for (let i = next++; i < paths.length; i = next++) {
+        const path = paths[i]!;
+        try {
+          const info = await stat(this.path(path));
+          signatures.set(path, `${info.ino}:${info.mtimeMs}:${info.size}`);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(SIGNATURE_CONCURRENCY, paths.length) }, worker));
+    return signatures;
   }
 
   async readScreenMeta(name: string): Promise<ScreenMeta> {
@@ -658,6 +684,10 @@ export class FsStore implements Store {
     const result = journeySchema.safeParse(json);
     if (!result.success) return { error: describeIssues(result.error) };
     if (result.data.id !== id) return { error: `id "${result.data.id}" does not match the filename` };
+    // Checked here, not in the schema: a write names this problem its own way (Journeys §5).
+    const visitIds = result.data.visits.map((visit) => visit.id);
+    const duplicate = visitIds.find((visitId, i) => visitIds.indexOf(visitId) !== i);
+    if (duplicate !== undefined) return { error: `duplicate visit id "${duplicate}"` };
     return { journey: result.data };
   }
 

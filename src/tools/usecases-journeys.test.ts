@@ -418,6 +418,36 @@ describe("journeys as project files", () => {
     expect(await readFile(file(path), "utf8")).toBe(broken);
   });
 
+  describe("a hand-edited journey with duplicate visit ids", () => {
+    const path = "journeys/reader.json";
+    const edited = JSON.stringify({
+      id: "reader",
+      visits: [
+        { id: "read", stage: "schedule", start: "self" },
+        { id: "read", stage: "schedule", end: true },
+      ],
+    } satisfies Journey);
+
+    beforeEach(async () => {
+      await write(library);
+      await writeFile(file(path), edited);
+    });
+
+    it("lists the other journey and warns about the skipped file", async () => {
+      const read = await list();
+      expect(read.journeys).toEqual([host]);
+      expect(read.warnings ?? []).toContainEqual(expect.objectContaining({ kind: "invalid_file", target: "journey:reader" }));
+    });
+
+    it("refuses a valid replacement and leaves the file unchanged", async () => {
+      await expect(write({ journeys: [reader] })).rejects.toMatchObject({
+        code: "invalid_state",
+        message: expect.stringContaining(`usecases/${path}`),
+      });
+      expect(await readFile(file(path), "utf8")).toBe(edited);
+    });
+  });
+
   it.each([
     { entry: { id: "shelf", title: 7 }, target: "stage:shelf" },
     { entry: { title: "At the shelf" }, target: "stage:#0" },

@@ -752,3 +752,69 @@ describe("C38.7, C43.3: a join of a path that produces a state and one that assu
     expect(run(["login", "browse", "skip"])).toEqual([at("browse"), at("collect")]);
   });
 });
+
+describe("C45.1: what the constellation of a case contains exists", () => {
+  const world = (held: Record<string, unknown>) => ({
+    entities: [
+      { id: "first-loan", object: "loan" },
+      { id: "front-desk", object: "desk" },
+    ],
+    constellations: [
+      { id: "borrower", relationships: [held] },
+      { id: "visitor", relationships: [{ from: "reader", type: "visits", to: "front-desk" }] },
+    ],
+  });
+  const holds = { from: "reader", type: "holds", to: "first-loan" };
+  const collect = { id: "collect", reads: ["loan"], constellations: ["borrower"] };
+  const missing = (visit: string) => [`journey:reader/${visit}`, "data_object:loan"];
+  const run = (useCases: CaseSpec[], list: Visits, held: Record<string, unknown> = holds) =>
+    pathRefs(onPath([...useCases, loanCreator], list, world(held)));
+
+  it.each(["self", "handoff"] as const)("has the object at a first visit, start %s", (start) => {
+    expect(run([collect], visits(start, "collect"))).toEqual([]);
+  });
+
+  it("finds the entity at either end of a relationship", () => {
+    const heldBy = { from: "first-loan", type: "held-by", to: "reader" };
+    expect(run([collect], visits("handoff", "collect"), heldBy)).toEqual([]);
+  });
+
+  it("has it from then on, at a visit without the constellation", () => {
+    const enter = { id: "enter", constellations: ["borrower"] };
+    const renew = { id: "return", reads: ["loan"] };
+    expect(run([enter, renew], visits("handoff", "enter", "return"))).toEqual([]);
+  });
+
+  it.each([
+    ["is in another constellation", ["visitor"]],
+    ["has no constellation", []],
+  ])("gives nothing to a case that %s", (_which, constellations) => {
+    const other = { ...collect, constellations };
+    expect(run([other], visits("handoff", "collect"))).toEqual([missing("collect-0")]);
+  });
+
+  it("gives the object only: a required property still needs its producer", () => {
+    const renewed = {
+      ...collect,
+      state: [{ subject: "first-loan", property: "renewed", value: true }],
+    };
+    const result = onPath([renewed, loanCreator], visits("handoff", "collect"), world(holds));
+    expect(pathRefs(result)).toEqual([["journey:reader/collect-0", "state:loan.renewed"]]);
+    expect(findingsOf(result, PRODUCER).map((f) => f.refs)).toEqual([["state:loan.renewed"]]);
+  });
+
+  it.each([
+    ["borrower", "visitor", [missing("collect")]],
+    ["visitor", "borrower", []],
+  ])("counts a variant with its own constellations: base %s, variant %s", (base, own, expected) => {
+    const useCase = {
+      ...collect,
+      constellations: [base],
+      variants: [{ id: "kid", title: "Kid", when: { a: ["b"] }, constellations: [own] }],
+    };
+    const list: Visits = [
+      { id: "collect", stage: "collect", variant: "kid", start: "handoff", end: true },
+    ];
+    expect(run([useCase], list)).toEqual(expected);
+  });
+});

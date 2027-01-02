@@ -12,12 +12,12 @@ artisign holds what the app must do (use cases) and how it looks (screens). It r
 `analyze {mode: "validation_plan", scope}`:
 
 - `use_case:<id>` — the main path; `use_case:<id>#<variant>` — a variant;
-- `use_case:<id>/branch:<branch id>` — one alternative or error path (`get_use_case {id}` lists them);
+- `use_case:<id>/branch:<branch id>` — one alternative or error path (`get_use_case {id}` lists them); of a variant: `use_case:<id>#<variant>/branch:<branch id>`;
 - `journey:<persona id>` — all visits of one persona in order.
 
 The answer holds `segments`, one per case or visit, each with `preconditions`, `steps` and `expect`. Each step has `id`, `actor`, `action`, `screen`, `node`, `data`, `spec` and, if checked before, `last` (`stale` there: the step or its screen changed, check it again). `gaps` names stages without a use case: report them. Follow `next_cursor` until it is gone.
 
-A journey plan has only the path each stage names (the main path or one branch). Check the other branches of its use cases with their own `use_case:<id>/branch:<branch id>` plan.
+A journey plan has only the path each stage names (the main path or one branch). Check the other branches of its use cases with their own `use_case:<id>/branch:<branch id>` plan; if the segment of the visit has a `variant`, `use_case:<id>#<variant>/branch:<branch id>`.
 
 ## 2. Set up
 
@@ -44,7 +44,9 @@ Looking at the app: with artisign capture, `list_targets`, then `capture`, then 
 - `note`: for `fail` what differs, expected and seen; for `blocked` what stopped you.
 - `capture`: the capture id (`cap_xxxxxx`) that shows it. `app_version`: the version or commit you tested.
 
-Never record `pass` for anything you did not see, and never from reading the code or from a green test run. Several results fit into one call; record after each segment at the latest, so nothing is lost. A new result replaces the stored one.
+Never record `pass` for anything you did not see, and never from reading the code or from a green test run. Several results fit into one call; record after each segment at the latest, so nothing is lost.
+
+A new result replaces the stored one, and the same step ids recur in branch plans and in several visits. Within one run the worst result of a step stays: never replace a `fail` you recorded with a `pass` or `blocked` from another path, and never record as `blocked` a step you already checked. Only a check in a new run, for example after a fix, replaces it.
 
 One cause can fail several steps: record every step that shows it and name the cause in each note. Without artisign capture, or without the human's approval for it, leave `capture` out and describe in the `note` what you saw; never invent an id.
 

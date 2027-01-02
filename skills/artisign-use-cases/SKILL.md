@@ -39,14 +39,14 @@ Place every new case on a journey, or mark it `cross_cutting: true` (used from a
 1. Read the context.
 2. Draft.
 3. `set_use_cases {...}`. The entries merge by `id` at top level; a `steps`, `branches` or `variants` list you send replaces the stored one.
-4. Read `warnings`, then `findings.introduced` (`introduced_count` when more). Fix them in the plan with the next write.
-5. Repeat until none are left or the rest need a human decision. If the same finding is still there after three writes, stop and ask.
+4. Read `warnings`, then `findings.introduced` (`introduced_count` when more). It compares only with the state just before this write, so keep the ids introduced by all your writes in one list and tick off those in `findings.resolved`. Fix the open ones with the next write.
+5. Repeat until your list is empty or the rest need a human decision. If a finding on it is still there after three writes, stop and ask. Before you stop, check the list with `analyze {scope: "use_case:<id>"}` for each case you wrote.
 
 Then check the journeys once: `analyze {scope: "journey:<persona id>"}`. `not_checkable` means data is missing, not that the plan is wrong; a `hint` is often intended.
 
 ## Before a rename or a removal
 
-`analyze {mode: "impact", rename: {ref, to}}` with `ref` `data_object:<id>`, `state:<object>.<property>` or `screen:<name>`, or `analyze {mode: "impact", proposal: {...}}` with what you would pass to `set_use_cases`. It writes nothing and lists what is affected and which findings would appear or disappear. It does not carry out a rename: you make the changes. To remove a whole case or data object, check `context` for who depends on it, then `delete_entity`; it refuses while something still refers to the entry. Do not use `force` without the human's yes.
+`analyze {mode: "impact", rename: {ref, to}}` with `ref` `data_object:<id>`, `state:<object>.<property>` or `screen:<name>`, or `analyze {mode: "impact", proposal: {...}}` with what you would pass to `set_use_cases`. It writes nothing and lists what is affected and which findings would appear or disappear. It does not carry out a rename: you make the changes. Before you remove a case, see who depends on it with `context`; for a data object use `analyze {scope: "data_object:<id>"}` (`context` takes only `use_case:` and `screen:`). Then `delete_entity`; it refuses while something still refers to the entry and names the referrers. Do not use `force` without the human's yes.
 
 ## Do not
 

@@ -91,7 +91,9 @@ const DRY_RUN_PERSONA_CAP = 50;
  * (`use_case:x#v1` / `#v2`) and pool entries (`persona:a` / `persona:b`) stay separate, as the preview marks
  * orphaned conditions per variant. The other kinds describe a place and keep one line per target.
  */
-function reportWarnings(warnings: Warning[]): { warnings: Warning[]; warning_count?: number } {
+export type ReportedWarnings = { warnings: Warning[]; warning_count?: number };
+
+function reportWarnings(warnings: Warning[]): ReportedWarnings {
   const seen = new Set<string>();
   const unique = warnings.filter((w) => {
     const key = w.kind.startsWith("unknown_") ? `${w.kind}|${w.message}|${(w.target ?? "").split("/")[0]}` : `${w.kind}|${w.target ?? ""}|${w.message}`;
@@ -1220,12 +1222,12 @@ export const setUseCases = (store: Store, input: SetUseCasesInput, ctx?: ToolHan
 export const previewUseCases = <T>(
   store: Store,
   input: SetUseCasesInput,
-  use: (changes: SnapshotChanges, warnings: Warning[]) => Promise<T>,
+  use: (changes: SnapshotChanges, warnings: ReportedWarnings) => Promise<T>,
 ): Promise<T> =>
   guarded(() =>
     serialized(store, async () => {
       const { changes, warnings } = await prepareUseCases(store, input);
-      return use(changes, reportWarnings(warnings).warnings);
+      return use(changes, reportWarnings(warnings));
     }),
   );
 export const generatePersonas = (store: Store, input: GeneratePersonasInput, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> =>

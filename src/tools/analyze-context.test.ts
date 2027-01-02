@@ -195,11 +195,8 @@ describe("analyze in context mode", () => {
         message: 'data object "loan" is read by 6 use case(s) but never created',
       },
     ]);
-    // C13 and tool-texts §5 disagree on three vs five for finding.related.
-    const { related } = page.findings[0]!;
-    expect(related.length).toBeGreaterThanOrEqual(3);
-    expect(related.length).toBeLessThan(6);
-    expect(related).toEqual(cases.slice(0, related.length).map((id) => `use_case:${id}`));
+    // C40.1: three in context, not the five of the findings mode.
+    expect(page.findings[0]!.related).toEqual(cases.slice(0, 3).map((id) => `use_case:${id}`));
   });
 
   it("omits counts throughout both responses when no list is cut", async () => {
@@ -268,7 +265,7 @@ describe("analyze in context mode", () => {
       checkCap(row, "provides", "provide_count", inputs.length, 3);
     for (const row of related.downstream) checkCap(row, "uses", "use_count", outputs.length, 3);
     checkCap(page, "screens", "screen_count", screens.length, 10);
-    checkCap(page, "data_objects", "data_object_count", inputs.length + outputs.length, 10);
+    checkCap(page, "data_objects", "data_object_count", inputs.length + outputs.length, 6);
     for (const screen of page.screens) {
       checkCap(screen, "nodes", "node_count", nodes.length, 3);
       checkCap(screen, "use_cases", "use_case_count", peers.length, 3);
@@ -329,7 +326,7 @@ describe("analyze in context mode", () => {
 
     const page = await forScreen("catalog-view-000");
     expect(page.screen.family).toBe("catalog");
-    checkCap(page, "use_cases", "use_case_count", n, 10);
+    checkCap(page, "use_cases", "use_case_count", n, 6);
     checkCap(page, "variants", "variant_count", n, 10);
     for (const row of page.use_cases) checkCap(row, "steps", "step_count", n, 3);
     for (const row of page.variants) checkCap(row, "use_cases", "use_case_count", n, 3);
@@ -373,6 +370,25 @@ describe("analyze in context mode", () => {
     expect(page.findings.map((f) => f.id)).toEqual(
       rooms.slice(0, 5).map((room) => `flow.missing_edge|screen:catalog|screen:${room}`),
     );
+  });
+
+  it.each([6, 7])("holds six data objects and six cases, here %i (C40.1)", async (n) => {
+    await fx.store.writeScreen("catalog", '<main id="books"></main>');
+    // Every case of the fixtures also reads the baseline object.
+    const objects = numberedIds("note", n - 1);
+    const open = analysisStep("open", { target: { screen: "catalog" } });
+    await writeAnalysisPlan(fx.store, {
+      useCases: numberedIds("browse", n).map((id) => ({ id, reads: objects, steps: [open] })),
+    });
+    checkCap(await forCase("browse-000"), "data_objects", "data_object_count", n, 6);
+    checkCap(await forScreen("catalog"), "use_cases", "use_case_count", n, 6);
+  });
+
+  it.each([3, 4])("names three related refs of a finding with %i (C40.1)", async (n) => {
+    const cases = numberedIds("renew", n);
+    await writeAnalysisPlan(fx.store, { useCases: cases.map((id) => ({ id, reads: ["loan"] })) });
+    const [finding] = (await forCase("renew-000")).findings;
+    checkCap(finding as Finding & { related_count?: number }, "related", "related_count", n, 3);
   });
 
   it("fits each scope in the context budget on a project with 1,000 use cases", async () => {

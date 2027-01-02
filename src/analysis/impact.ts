@@ -60,6 +60,10 @@ function touchedByProposal(before: Snapshot, after: Snapshot, proposal: SetUseCa
     for (const { object } of named(proposal.entities, snapshot.entities)) {
       if (object !== undefined) data_objects.add(object);
     }
+    // The snapshot holds no relationship types, so the proposal itself says which object it names.
+    for (const { field } of (proposal.relationship_types ?? []) as { field?: { object?: string } }[]) {
+      if (field?.object !== undefined) data_objects.add(field.object);
+    }
     for (const { use_case } of named(proposal.stages, snapshot.stages)) {
       if (use_case !== undefined) use_cases.add(use_case);
     }

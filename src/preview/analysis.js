@@ -52,6 +52,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
         onFilter: (filters) => showFindings(filters),
         onRoute,
         refresh: () => refresh(),
+        onCount: () => draw(),
       }),
     ]),
   );

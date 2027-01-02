@@ -27,11 +27,14 @@ export async function fetchJourneys(project, etag) {
 export async function latestAgentNote(project, useCase) {
   const { comments } = await fetchUseCaseComments(project);
   const own = `use_case:${useCase}`;
+  // The status of a thread is its root's: a reply has the status of its root.
+  const resolved = new Set(comments.filter((c) => !c.parent_id && c.resolved).map((c) => c.id));
   const note = comments
-    .filter((c) => c.author === "agent" && c.body && c.status !== "resolved" && (c.node_id === own || c.node_id?.startsWith(`${own}/`)))
-    .sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
+    .filter((c) => c.author === "agent" && c.text && !resolved.has(c.parent_id ?? c.id))
+    .filter((c) => c.node_id === own || c.node_id?.startsWith(`${own}/`))
+    .sort((a, b) => (a.ts < b.ts ? -1 : 1))
     .at(-1);
-  return note ? { text: note.body, by: note.agent ?? "an agent", at: note.created_at } : null;
+  return note ? { text: note.text, by: note.agent ?? "an agent", at: note.ts } : null;
 }
 
 /**
@@ -39,7 +42,7 @@ export async function latestAgentNote(project, useCase) {
  *   onFilters: (filters: Record<string, string>) => void, now?: () => number,
  *   onFold?: (fold: boolean) => void, prefs: { getItem: Function, setItem: Function } }} args
  */
-export function createJourneyView({ project, onGo, onFilters, now, onFold, prefs }) {
+export function createJourneyView({ project, onGo, onFilters, onCount, now, onFold, prefs }) {
   const el = h("div", { class: "an-journey" });
   const drafts = new Map();
   let filters = {};
@@ -53,6 +56,7 @@ export function createJourneyView({ project, onGo, onFilters, now, onFold, prefs
       onFilters(filters);
     },
     onFold,
+    onData: onCount,
     prefs,
     now,
     agentNote: (useCase) => latestAgentNote(project(), useCase),
@@ -80,11 +84,16 @@ export function createJourneyView({ project, onGo, onFilters, now, onFold, prefs
     count: () => map.count(),
     render: () => {},
     failed: () => false,
-    filters: () => filters,
+    /** The mode in them is the one that is shown, whatever the reason. */
+    filters() {
+      const selection = { ...filters };
+      delete selection.view;
+      return project() && map.mode() === "split" ? { view: "split", ...selection } : selection;
+    },
     /** A route or a finding's place: the mode first, then what is selected. */
     setFilters({ view, stage, visit }) {
       filters = Object.fromEntries(Object.entries({ view, stage, visit }).filter(([, value]) => value));
-      map.setMode(view === "split" ? "split" : "merged");
+      map.applyMode(view);
       map.select(stage ? `stage:${stage}` : visit ? `journey:${visit}` : null);
     },
     hide: () => map.hide(),

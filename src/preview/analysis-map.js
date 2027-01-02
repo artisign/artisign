@@ -60,6 +60,7 @@ const MIN_ZOOM = 0.25;
 const MAX_ZOOM = 2;
 const MIN_FIT = 0.6;
 const STATION_BOX = 108;
+const FINDINGS_FAILED = "Findings could not be loaded";
 const KIND_ICONS = {
   wait: "hourglass_top",
   loop: "replay",
@@ -109,6 +110,7 @@ export function createJourneyMap({
   api,
   onGo,
   onRoute,
+  onData = () => {},
   onAcknowledge = () => {},
   agentNote,
   personas,
@@ -131,6 +133,11 @@ export function createJourneyMap({
   let graphError = null;
   let etags = {};
   let loadError = null;
+  /** The findings could not be loaded: nothing may then read as "nothing found". */
+  let findingsFailed = false;
+  /** Answers that arrived during the change between the views; they are taken when it has ended. */
+  let held = null;
+  let graphRequest = 0;
   let selected = null; // { stage, persona, visit }
   let cursor = null; // the station that is the tab stop
   let activePersona = null;
@@ -161,6 +168,9 @@ export function createJourneyMap({
   const stageTitle = (id) => data.stages.find((s) => s.id === id)?.title ?? id;
   const modeKey = () => `artisign.analysis.map-mode:${project()}`;
   const readMode = () => (prefs.getItem(modeKey()) === "split" ? "split" : "merged");
+  /** The mode a route names, until the switch is used; else the stored one. */
+  let routed = null;
+  const wantedMode = () => routed ?? readMode();
   const go = (target) => target && onGo(target);
   const copy = (text) => void navigator.clipboard?.writeText(text).catch(() => {});
 
@@ -321,6 +331,8 @@ export function createJourneyMap({
     graphError = null;
     etags = {};
     loadError = null;
+    findingsFailed = false;
+    held = null;
     selected = cursor = activePersona = panelKind = hovered = null;
     pendingSelect = undefined;
     Object.assign(view, { zoom: 1, x: 0, y: 0, top: 0, placed: false });
@@ -336,7 +348,7 @@ export function createJourneyMap({
       forget();
       pendingSelect = wanted;
       loadedFor = root;
-      mode = readMode();
+      mode = wantedMode();
       render();
     }
     const mine = ++request;
@@ -346,6 +358,17 @@ export function createJourneyMap({
       personas?.(root).catch(() => null),
     ]);
     if (mine !== request || project() !== root) return;
+    if (transition) {
+      held = { journeys, found, who };
+      return;
+    }
+    if (take({ journeys, found, who })) render({ animate: true });
+    onData();
+    if (panelKind === "stage") void loadGraph(true);
+  }
+
+  /** Takes the daemon's answers over; true when something to draw has changed. */
+  function take({ journeys, found, who }) {
     let changed = false;
     if (journeys.ok && !journeys.notModified) {
       data = journeys.data;
@@ -357,6 +380,14 @@ export function createJourneyMap({
       etags.findings = found.etag;
       changed = true;
     }
+    if (findingsFailed === found.ok) {
+      findingsFailed = !found.ok;
+      changed = true;
+    }
+    if (!found.ok) {
+      findings = [];
+      delete etags.findings; // the next good answer is taken whole
+    }
     if (who && JSON.stringify([...who]) !== JSON.stringify([...people])) {
       people = who;
       changed = true;
@@ -366,17 +397,23 @@ export function createJourneyMap({
       loadError = error;
       changed = true;
     }
-    // During a change the new data waits: finish() draws it.
-    if (changed && !transition) render({ animate: true });
-    if (panelKind === "stage") void loadGraph(true);
+    return changed;
+  }
+
+  function takeHeld() {
+    if (!held) return;
+    take(held);
+    held = null;
+    onData();
   }
 
   async function loadGraph(again = false) {
     if (graph && !again) return;
     const root = project();
+    const mine = ++graphRequest;
     graphError = null;
     const res = await api.fetchAnalysis(root, "graph", etags.graph);
-    if (project() !== root) return;
+    if (mine !== graphRequest || project() !== root) return;
     if (res.ok && res.notModified) return;
     if (res.ok) {
       graph = res.data;
@@ -409,6 +446,7 @@ export function createJourneyMap({
     }
     fill(empty);
     keepSelection();
+    if (findingsFailed && panelKind === "off") panelKind = null; // its lists would read as "nothing"
     drawHeader();
     const before = animate && !reducedMotion() ? stations : null;
     if (mode === "merged") drawMerged();
@@ -514,6 +552,7 @@ export function createJourneyMap({
           "A journey puts the use cases of one persona in order, from the first contact to the end. The map then shows where personas meet, which stage has no use case, and which use cases nobody gets to.",
         ),
         ask(`Write a journey for each persona in ${projectName()}`),
+        findingsFailed && h("p", { class: "an-empty-text", role: "status" }, FINDINGS_FAILED),
         h(
           "div",
           { class: "an-empty-foot" },
@@ -647,6 +686,14 @@ export function createJourneyMap({
           marks.findings[severity] > 0 &&
           mark(severity, SEVERITY_ICONS[severity], `${marks.findings[severity]} ${severity}`),
       ),
+      findingsFailed &&
+        faded(
+          h(
+            "span",
+            { class: "jm-mark is-unavailable", role: "img", "aria-label": FINDINGS_FAILED, title: FINDINGS_FAILED },
+            icon("sync_problem"),
+          ),
+        ),
       marks.firstValue && mark("first-value", STAGE_MARKS.firstValue.icon, STAGE_MARKS.firstValue.label),
       joint &&
         faded(
@@ -674,7 +721,7 @@ export function createJourneyMap({
       {
         type: "button",
         class: ["jm-stage", dimmed && "is-dimmed", gap && "is-gap"].filter(Boolean).join(" "),
-        "aria-label": label,
+        "aria-label": findingsFailed ? `${label}, ${FINDINGS_FAILED}` : label,
         tabindex: "-1",
         onClick: () => choose(id),
         onFocus: () => setCursor(id),
@@ -1116,8 +1163,21 @@ export function createJourneyMap({
         "div",
         { class: "jm-strip-off", "data-map-count": "off-journey" },
         h("b", null, "On no journey"),
-        h("span", { class: "visually-hidden" }, `${off.useCases.length + screens}`),
-        off.useCases.length + screens === 0
+        findingsFailed && [
+          h("span", { class: "jm-muted", role: "status" }, icon("sync_problem"), FINDINGS_FAILED),
+          h(
+            "button",
+            {
+              type: "button",
+              class: "jm-text-btn",
+              dataset: { action: "retry-findings" },
+              onClick: () => void refresh(),
+            },
+            "Try again",
+          ),
+        ],
+        !findingsFailed && h("span", { class: "visually-hidden" }, `${off.useCases.length + screens}`),
+        findingsFailed ? null : off.useCases.length + screens === 0
           ? h("span", { class: "jm-muted" }, "0. Every use case is on a journey")
           : [
               count(
@@ -1133,17 +1193,18 @@ export function createJourneyMap({
                 worst("journey.off_journey.screen", "screen.unused"),
               ),
             ],
-        h(
-          "button",
-          {
-            type: "button",
-            class: "jm-text-btn",
-            dataset: { action: "show-off-journey" },
-            "aria-expanded": String(panelKind === "off"),
-            onClick: () => toggleOff(),
-          },
-          panelKind === "off" ? "Hide" : "Show",
-        ),
+        !findingsFailed &&
+          h(
+            "button",
+            {
+              type: "button",
+              class: "jm-text-btn",
+              dataset: { action: "show-off-journey" },
+              "aria-expanded": String(panelKind === "off"),
+              onClick: () => toggleOff(),
+            },
+            panelKind === "off" ? "Hide" : "Show",
+          ),
       ),
       h(
         "div",
@@ -1186,7 +1247,8 @@ export function createJourneyMap({
               ...data,
               layout: { ...data.layout, stages: { [visit.stage]: { personas: [] } } },
             };
-            return h("li", null, stageName(alone, visit.stage, named(marks)));
+            const name = stageName(alone, visit.stage, named(marks));
+            return h("li", null, findingsFailed ? `${name}, ${FINDINGS_FAILED}` : name);
           }),
         ),
       ),
@@ -1253,11 +1315,57 @@ export function createJourneyMap({
   const nextOptions = () =>
     selected?.visit ? neighbours(data, selected.visit) : { previous: [], next: [] };
 
+  /** What a control in the panel is, so that the same one can be found after a redraw. */
+  const controlKey = (node) =>
+    [
+      node.tagName,
+      node.dataset.action,
+      node.dataset.mapNext,
+      node.dataset.place,
+      node.closest("[data-finding]")?.getAttribute("data-finding"),
+      node.closest("[data-section]")?.getAttribute("data-section"),
+      node.dataset.action ? "" : node.textContent,
+    ].join("|");
+
+  /** Redraws a part of the panel and keeps scroll position and focus. */
+  function keepingPlace(draw) {
+    const active = document.activeElement;
+    const focused = stagePanel.contains(active) ? controlKey(active) : null;
+    const at = stagePanel.querySelector(".jm-panel-body")?.scrollTop ?? 0;
+    draw();
+    if (focused !== null && !stagePanel.contains(document.activeElement)) {
+      const same = [...stagePanel.querySelectorAll("button, a, [tabindex]")].find(
+        (node) => controlKey(node) === focused,
+      );
+      same?.focus({ preventScroll: true });
+    }
+    const body = stagePanel.querySelector(".jm-panel-body");
+    if (body) body.scrollTop = at;
+  }
+
   function drawStagePanel() {
+    const shownVisit = selected.visit ?? "";
+    const same =
+      stagePanel.dataset.stage === selected.stage &&
+      stagePanel.dataset.visit === shownVisit &&
+      stagePanel.firstChild !== null;
+    if (!same) return buildStagePanel(null);
+    const menuOpen = stagePanel.querySelector('[role="menu"]:not([hidden])') !== null;
+    const note = stagePanel.querySelector('[data-section="agent"]');
+    keepingPlace(() => {
+      buildStagePanel(note);
+      if (menuOpen) openMenu();
+    });
+  }
+
+  let openMenu = () => {};
+
+  function buildStagePanel(keptNote) {
     const token = ++panelToken;
     const id = selected.stage;
     const stage = data.stages.find((s) => s.id === id);
     stagePanel.dataset.stage = id;
+    stagePanel.dataset.visit = selected.visit ?? "";
     stagePanel.setAttribute("aria-label", stageTitle(id));
     const here = personaOrder(data).filter((p) => data.layout.stages[id]?.personas.includes(p));
     const found = stageFindings(data, findingsById(), id);
@@ -1292,9 +1400,8 @@ export function createJourneyMap({
       onward.setAttribute("aria-haspopup", "menu");
       onward.setAttribute("aria-expanded", "false");
     }
-    onward.addEventListener("click", () => {
-      if (next.length < 2) return next[0] && walk(next[0].visit, "next");
-      if (!menu.hidden) return closeMenu();
+    openMenu = () => {
+      if (next.length < 2) return;
       fill(
         menu,
         next.map(({ visit, label }) =>
@@ -1313,6 +1420,11 @@ export function createJourneyMap({
       );
       menu.hidden = false;
       onward.setAttribute("aria-expanded", "true");
+    };
+    onward.addEventListener("click", () => {
+      if (next.length < 2) return next[0] && walk(next[0].visit, "next");
+      if (!menu.hidden) return closeMenu();
+      openMenu();
       menu.firstElementChild.focus();
     });
     menu.addEventListener("keydown", (event) => {
@@ -1342,13 +1454,17 @@ export function createJourneyMap({
       ),
     );
     if (stage?.use_case) {
-      void loadGraph();
+      // The note shown stays until the new answer is there.
+      if (keptNote) stagePanel.querySelector(".jm-panel-body").append(keptNote);
+      void loadGraph(true);
       void agentNote?.(stage.use_case).then(
         (note) => {
-          if (note && token === panelToken)
-            stagePanel
-              .querySelector(".jm-panel-body")
-              .append(agentSection(note, () => go({ view: "usecases", useCase: stage.use_case })));
+          if (token !== panelToken) return;
+          const old = stagePanel.querySelector('[data-section="agent"]');
+          if (!note) return old?.remove();
+          const next = agentSection(note, () => go({ view: "usecases", useCase: stage.use_case }));
+          if (!old) stagePanel.querySelector(".jm-panel-body").append(next);
+          else if (old.textContent !== next.textContent) keepingPlace(() => old.replaceWith(next));
         },
         () => {},
       );
@@ -1390,7 +1506,7 @@ export function createJourneyMap({
     if (panelKind !== "stage") return;
     const old = stagePanel.querySelector('[data-section="connections"]');
     const useCase = data.stages.find((s) => s.id === selected.stage)?.use_case;
-    if (old && useCase) old.replaceWith(connectionsNode(useCase));
+    if (old && useCase) keepingPlace(() => old.replaceWith(connectionsNode(useCase)));
   }
 
   // ---- selection and route ----
@@ -1467,7 +1583,8 @@ export function createJourneyMap({
   }
 
   function select(ref) {
-    if (!data || emptyKind() !== null) {
+    // A hidden view is not attached yet, so a station could not be brought into view.
+    if (!shown || !data || emptyKind() !== null) {
       pendingSelect = ref;
       return;
     }
@@ -1656,9 +1773,14 @@ export function createJourneyMap({
     }
     const sign = key === "ArrowDown" ? 1 : -1;
     return nearest(
-      all.filter((s) => (s.order - here.order) * sign > 0),
+      all.filter((s) =>
+        s.order === here.order
+          ? (s.y - here.y) * sign > 1 && dx(s) <= 1
+          : (s.order - here.order) * sign > 0,
+      ),
       (s) => Math.abs(s.order - here.order),
       dx,
+      dy,
     );
   }
 
@@ -1913,6 +2035,7 @@ export function createJourneyMap({
     transition = null;
     view.x = t.pan.toX;
     view.y = t.pan.toY;
+    takeHeld();
     const active = document.activeElement;
     const focused = stationLayer.contains(active) ? active.dataset.mapVisit : null;
     render();
@@ -1922,10 +2045,14 @@ export function createJourneyMap({
       });
   }
 
-  function setMode(next) {
+  /** The switch stores its choice; a route only applies it. */
+  function setMode(next, { store = true } = {}) {
     if (next !== "merged" && next !== "split") return;
     const previous = mode;
-    if (project()) prefs.setItem(modeKey(), next);
+    if (store) {
+      routed = null;
+      if (project()) prefs.setItem(modeKey(), next);
+    }
     mode = next;
     if (next === previous) return;
     if (selected && next === "split" && !selected.visit) selected = null;
@@ -1954,9 +2081,11 @@ export function createJourneyMap({
 
   return {
     async show() {
+      const opening = !shown;
       shown = true;
-      if (loadedFor === project() && data) {
-        mode = readMode();
+      // A view that is already on is only redrawn when the daemon has something new.
+      if (opening && loadedFor === project() && data) {
+        mode = wantedMode();
         render();
       }
       await refresh();
@@ -1965,10 +2094,18 @@ export function createJourneyMap({
         pendingSelect = undefined;
         select(ref);
       }
+      // The URL names the mode that is shown, also when it came from the stored choice.
+      if (opening && shown && data && mode === "split") route();
     },
     hide() {
       shown = false;
-      transition = null;
+      const t = transition;
+      if (t) {
+        transition = null;
+        view.x = t.pan.toX;
+        view.y = t.pan.toY;
+        takeHeld();
+      }
       pointers.clear();
       if (isPopoverOpen(personaList)) personaList.hidePopover();
       fold();
@@ -1976,13 +2113,19 @@ export function createJourneyMap({
     refresh,
     reset() {
       forget();
+      routed = null;
       loadedFor = null;
       render();
       if (shown) void refresh();
     },
     select,
-    mode: () => (loadedFor === project() ? mode : readMode()),
-    setMode,
+    mode: () => (loadedFor === project() ? mode : wantedMode()),
+    setMode: (next) => setMode(next),
+    /** The mode a route names, or none. */
+    applyMode(next) {
+      routed = next === "split" || next === "merged" ? next : null;
+      if (project()) setMode(wantedMode(), { store: false });
+    },
     /** The tool bar's "Key to the marks". */
     finding: (id) => findings.find((f) => f.id === id),
     /** What the view's tab counts. */

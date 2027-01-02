@@ -856,7 +856,7 @@ const analysis = createAnalysisView({
     history[replace ? "replaceState" : "pushState"](null, "", location.pathname + location.search + hash);
   },
   onView: (id) => analysisKey.setView(id),
-  onFold: (fold) => agentBar.setAutoFolded(fold), // CHR-1246: beside the journey map's panel and split view
+  onFold: (fold) => agentBar.setAutoFolded(fold, "journey-map"), // CHR-1246: beside the journey map's panel and split view
   prefs: prefsStorage,
   hasScreens: () => screens.length > 0,
 });

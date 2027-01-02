@@ -174,7 +174,7 @@ export function createUseCasesView(options) {
     onActive: (key) => {
       list.activeKey = key;
     },
-    onNeedMore: () => loadMore(null),
+    onNeedMore: () => (hasMarkFilter(filters) ? undefined : loadMore(null)), // every page is read already; only Retry reads again
     onDrawn: () => options.onPresenceChange?.(), // CHR-1343: the rows are drawn again (scroll, filter): their avatars with them
     onRetry: (path) => loadMore(path),
   });
@@ -395,6 +395,7 @@ export function createUseCasesView(options) {
     list.loading = true;
     list.error = "";
     list.groupErrors = new Map();
+    list.all = null; // the cases of an earlier run are gone for the mark filters
     const stale = () => req !== list.req || forProject !== project;
     const first = await api.listUseCases(forProject, { ...query, sort, limit: marked ? PAGE_MAX : sort === "group" ? 1 : FLAT_PAGE });
     if (stale()) return;
@@ -441,9 +442,11 @@ export function createUseCasesView(options) {
         else all.push(...(page.data.use_cases ?? []));
         cursor = page.ok ? page.data.next_cursor : undefined;
       }
-      list.all = all;
       list.flat = { items: [], cursor: null, loading: false, error };
-      applyMarkFilter();
+      if (error === "") {
+        list.all = all;
+        applyMarkFilter();
+      } else list.total = 0; // a run that failed has no cases to filter
     } else if (sort === "group" && groupComplete) {
       list.mode = "tree";
       list.tree = buildGroupTree(list.facets.group);
@@ -489,22 +492,33 @@ export function createUseCasesView(options) {
     if (filters.query?.trim()) await selectFirstHit(req);
   }
 
+  /** Filters the cases of the finished run; without the response a filter needs there are none to show yet. */
   function applyMarkFilter() {
+    const missing = marks.missing(filters);
     const known = { validation: marks.validation, findings: marks.findings };
-    list.flat.items = (list.all ?? []).filter((u) => matchesMarks({ states: filters.validation, hasFindings: filters.hasFindings }, u.id, known));
+    list.flat.items = missing ? [] : list.all.filter((u) => matchesMarks({ states: filters.validation, hasFindings: filters.hasFindings }, u.id, known));
     list.total = list.flat.items.length;
+    list.flat.loading = missing === "loading";
+    list.flat.error = missing === "failed" ? "the marks could not be read" : "";
   }
 
   /** The validation or findings responses changed: the marks of the list and of the open case follow, nothing moves. */
   function onMarks() {
-    if (hasMarkFilter(filters) && !list.loading) applyMarkFilter();
-    renderList();
-    if (caseOnScreen() && JSON.stringify(caseMarks()) !== drawnCaseMarks) {
-      renderCoverageSection();
-      storyboard.show({ ...detailCtx(), project, keepOpen: drawer?.pinned() === true });
-      drawnCaseMarks = JSON.stringify(caseMarks());
-      syncDrawer();
+    // A run that is still reading its pages draws the list itself when it is done.
+    if (!hasMarkFilter(filters)) renderList();
+    else if (list.all) {
+      applyMarkFilter();
+      renderList();
     }
+    syncCaseMarks();
+  }
+
+  /** Brings the case on screen up to the current marks; while the tab is hidden, `show` does it. */
+  function syncCaseMarks() {
+    if (!caseOnScreen() || JSON.stringify(caseMarks()) === drawnCaseMarks) return;
+    storyboard.mark(detailCtx());
+    drawnCaseMarks = JSON.stringify(caseMarks());
+    syncDrawer();
   }
 
   /** What the open case shows: null in a project (and case) without results and findings. Steps are those of the shown flow, in its order. */
@@ -584,7 +598,13 @@ export function createUseCasesView(options) {
   }
 
   async function loadMore(path) {
-    if (hasMarkFilter(filters)) return list.flat.error ? loadList() : undefined; // every page is read already: only Retry
+    if (hasMarkFilter(filters)) {
+      // Retry: the failed run, or a response the filters need.
+      if (!list.all) return list.flat.error ? loadList() : undefined;
+      marks.retry(filters);
+      applyMarkFilter();
+      return renderList();
+    }
     const req = list.req;
     if (list.mode === "flat" || path === null) {
       // Without a cursor only a failed first page (no rows, an error) may load: that is Retry.
@@ -1277,6 +1297,7 @@ export function createUseCasesView(options) {
       if (isPoolSection() && content.querySelector(".uc-pool-page")) attachPoolBlock(); // back on the tab: the pool's block is the canvas again
       project = options.getProject();
       if (project && loadedFor !== project) await start();
+      else syncCaseMarks(); // marks that arrived while the tab was hidden
     },
     hide() {
       visible = false;
@@ -1367,9 +1388,11 @@ export function createUseCasesView(options) {
       if (visible) start();
     },
     /** SSE `usecases` change event: { name: "personas" | "data-objects" | "cases/<id>" | "usecases" | "cases" }. */
-    onChange() {
+    onChange(event) {
       // Also while the tab is hidden (once it has loaded): otherwise the list, the detail and the pool a later edit works from would be stale.
       if (!project || loadedFor !== project) return;
+      // A recorded result changes the marks only: reading the case again would close what is open on it.
+      if (/^validations(\/|$)/.test(event?.name ?? "")) return marks.schedule();
       scheduleReload();
     },
     /** A `flows`, `screen` or `design-system` change: findings and outdated checks follow it. */
@@ -1401,9 +1424,11 @@ export function createUseCasesView(options) {
     /** CHR-1226: opens one use case, its variant and the named step (the tab itself is shown by the caller). */
     async showStep(id, variantId, stepId) {
       await this.showTarget({ kind: "use_case", name: id, variant: variantId });
+      if (detail?.id !== id) return; // another case was opened meanwhile: it stays, with its own read
       // Where the case failed in the app comes before the step Analysis named.
       await marks.showCase(id);
-      const steps = detail?.id === id ? caseMarks()?.steps : null;
+      if (detail?.id !== id) return;
+      const steps = caseMarks()?.steps;
       const open = steps ? firstStepToOpen(steps, stepId) : stepId;
       if (open) storyboard.select(open, { reveal: true });
     },

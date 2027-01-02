@@ -17,7 +17,7 @@ import { constellationMembers, participant, numberBranches, lanesAtStep, branchS
 import { participantAvatar, whenLine } from "./usecases-world-view.js";
 import { mappingFor, stepScope, formatValue, plural } from "./usecases-data.js";
 import { createShotLoader, noShot } from "./usecases-shot.js";
-import { buildHeader, buildWorldPanel, worldFacts, WORLD_PANEL_ID } from "./usecases-storyboard-head.js";
+import { buildHeader, markHeader, buildWorldPanel, worldFacts, WORLD_PANEL_ID } from "./usecases-storyboard-head.js";
 import { diffOf, diffSummary, changeBadge, badgeKind, changeWords, branchChange, branchEmptied, ghostStep, ghostLane } from "./usecases-storyboard-diff.js";
 import { createFlowZoom } from "./usecases-storyboard-zoom.js";
 import { validationChip } from "./usecases-validation.js";
@@ -88,6 +88,16 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
       if (on && reveal) flowZoom?.reveal(card);
     }
     if (notify) handlers.onSelect?.(stepId);
+  }
+
+  /** The marks of the case on screen changed: they change in place, nothing else is drawn again. @param {Record<string, any>} ctx the detail context of the controller */
+  function mark(ctx) {
+    if (!board) return;
+    markHeader(board, ctx);
+    markSentence(board, ctx.marks?.sentence);
+    for (const card of cards()) markCard(card, stepState(ctx, { id: card.dataset.step }));
+    syncScrollers();
+    flowZoom?.refit(); // a chip can change a card's height
   }
 
   /** @param {Record<string, any>} ctx the detail context of the controller plus `project`; `keepOpen`: a pinned drawer follows to the first step of another case */
@@ -190,6 +200,7 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
 
   return {
     show,
+    mark,
     select,
     /** Pans the selected card into the free area (the drawer took room from the canvas). */
     reveal() {
@@ -251,7 +262,7 @@ function buildFlow(ctx, w, loader) {
   const meta = [plural(steps.length, "step"), numbered.length > 0 ? plural(numbered.length, "branch", "branches") : null, screenText].filter(Boolean).join(", ");
   const diff = ctx.diff;
   const sentence = ctx.marks?.sentence;
-  const head = h("div", { class: "sb-flow-head" }, h("h2", { class: "sb-flow-title" }, "Flow"), h("span", { class: "sb-flow-meta" }, sentence ? `${meta}.` : meta), sentence ? h("span", { class: "sb-flow-meta", dataset: { validationSummary: "" } }, sentence) : null, diff ? diffSummary(ctx) : null);
+  const head = h("div", { class: "sb-flow-head" }, h("h2", { class: "sb-flow-title" }, "Flow"), h("span", { class: "sb-flow-meta" }, sentence ? `${meta}.` : meta), sentence ? sentenceEl(sentence) : null, diff ? diffSummary(ctx) : null);
   if (steps.length === 0 && numbered.length === 0 && !diff) return { el: h("section", { class: "sb-flow-section" }, head, h("p", { class: "uc-muted sb-flow-empty" }, "No steps yet.")), stepIds };
 
   // The columns of the main flow in reading order: a step, or the ghost of a step the variant removes (it keeps its place).
@@ -323,6 +334,35 @@ function buildFlow(ctx, w, loader) {
 /** The validation state a card shows: null while the case has no result at all. */
 const stepState = (ctx, step) => (ctx.marks?.chips ? (ctx.marks.steps?.[step.id]?.status ?? "open") : null);
 const stateWords = (state) => (state ? `, ${VALIDATION_LABELS[state].toLowerCase()}` : "");
+
+/** The "In the app: ..." sentence after the flow's counts. */
+function markSentence(board, sentence) {
+  const meta = board.querySelector(".sb-flow-meta");
+  if (!meta) return;
+  const counts = meta.textContent.replace(/\.$/, "");
+  meta.textContent = sentence ? `${counts}.` : counts;
+  board.querySelector("[data-validation-summary]")?.remove();
+  if (sentence) meta.after(sentenceEl(sentence));
+}
+
+const sentenceEl = (sentence) => h("span", { class: "sb-flow-meta", dataset: { validationSummary: "" } }, sentence);
+
+/** A step card's chip and the state word of its accessible name. */
+function markCard(card, state) {
+  const old = card.querySelector(".an-validation");
+  const name = card.getAttribute("aria-label");
+  const tail = `${stateWords(old?.dataset.validation)}: ${card.title}`;
+  card.setAttribute("aria-label", `${name.slice(0, -tail.length)}${stateWords(state)}: ${card.title}`);
+  const chip = state ? validationChip(state) : null;
+  if (!chip) return old?.remove();
+  if (old) return old.replaceWith(chip);
+  const foot = card.querySelector(".sb-foot");
+  if (foot) return foot.prepend(chip);
+  const home = card.querySelector(".sb-lane-step-text") ?? card;
+  const note = home.querySelector(".sb-orphan-note");
+  if (note) note.before(chip);
+  else home.append(chip);
+}
 
 /** One card of the main flow (design uc-step-card). */
 function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {

@@ -59,19 +59,30 @@ export function createMarks({ getProject, onChange }) {
   function resource(fetch, read) {
     let held = null; // { key, etag, value }
     let request = 0;
+    let failed = false; // the last read failed and there is nothing to show for it
     return {
       get: (key) => (held?.key === key ? held.value : null),
+      /** Of the value for `key`: "ok", "loading" or "failed". */
+      state: (key) => (held?.key === key ? "ok" : failed ? "failed" : "loading"),
       reset() {
         held = null;
+        failed = false;
         request++;
       },
       async load(key) {
         const project = getProject();
         const at = ++request;
+        failed = false;
         const res = await fetch(project, key, held?.key === key ? held.etag : undefined);
         if (at !== request || project !== getProject() || res.notModified) return;
-        const next = res.ok ? { key, etag: res.etag, value: read(res.data) } : null;
-        const same = JSON.stringify(plain(next?.value)) === JSON.stringify(plain(held?.key === key ? held.value : null));
+        // A failed refresh keeps what is shown; a failed first read leaves the mark out.
+        if (!res.ok) {
+          if (held?.key === key) return;
+          failed = true;
+          return onChange();
+        }
+        const next = { key, etag: res.etag, value: read(res.data) };
+        const same = JSON.stringify(plain(next.value)) === JSON.stringify(plain(held?.key === key ? held.value : null));
         held = next;
         if (!same) onChange();
       },
@@ -82,6 +93,9 @@ export function createMarks({ getProject, onChange }) {
   const summaries = resource((project, _key, etag) => fetchValidation(project, null, etag), (data) => data.use_cases ?? {});
   const findings = resource((project, _key, etag) => fetchFindings(project, etag), (data) => findingsByUseCase(data.findings));
   const cases = resource((project, id, etag) => fetchValidation(project, id, etag), (data) => data);
+
+  /** The responses the list filters work on. */
+  const needed = ({ validation, hasFindings }) => [validation.length > 0 ? summaries : null, hasFindings ? findings : null].filter(Boolean);
 
   function refresh() {
     summaries.load("");
@@ -103,6 +117,15 @@ export function createMarks({ getProject, onChange }) {
       return cases.load(id);
     },
     refresh,
+    /** What keeps these filters from working: "failed", "loading" or null. */
+    missing(filters) {
+      const states = needed(filters).map((r) => r.state(""));
+      return states.includes("failed") ? "failed" : states.includes("loading") ? "loading" : null;
+    },
+    /** Reads the failed responses these filters need again. */
+    retry(filters) {
+      for (const r of needed(filters)) if (r.state("") === "failed") r.load("");
+    },
     /** The plan or a screen changed: one read per burst. */
     schedule() {
       clearTimeout(timer);

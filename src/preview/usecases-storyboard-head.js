@@ -56,6 +56,23 @@ export function worldFacts(ctx, w) {
   return { ids, byId, known, unknown: ids.length - known.length, rows, caseWarnings: w.case, count: warnings.length + (ids.length - known.length) };
 }
 
+const findingsButton = (counts, onClick) => h("button", { type: "button", class: "sb-findings", id: "sb-findings", dataset: { action: "open-findings" }, title: "Open the findings of this use case", onClick }, severityMarks(counts, { words: true }));
+
+/** New marks on a header that stays: the state and the findings change in place, so focus, menus and the world panel are left alone. */
+export function markHeader(root, { marks, handlers }) {
+  const chips = root.querySelector(".sb-chips");
+  if (!chips) return;
+  const old = chips.querySelector(".an-validation");
+  const chip = marks?.status ? validationChip(marks.status) : null;
+  if (!chip) old?.remove();
+  else if (old) old.replaceWith(chip);
+  else chips.firstElementChild.after(chip); // after the status badge
+  const button = chips.querySelector("#sb-findings");
+  if (!marks?.findings) button?.remove();
+  else if (button) button.replaceChildren(...severityMarks(marks.findings, { words: true }));
+  else (chips.querySelector(".an-validation") ?? chips.firstElementChild).after(findingsButton(marks.findings, handlers.onOpenFindings));
+}
+
 /**
  * @param {Record<string, any>} ctx the storyboard's context
  * @param {{ worldOpen: boolean, facts: ReturnType<typeof worldFacts>, onToggleWorld: () => void }} state
@@ -78,7 +95,7 @@ export function buildHeader(ctx, w, { worldOpen, facts, onToggleWorld }) {
         { class: "sb-chips" },
         statusBadge(useCase.status),
         ctx.marks?.status ? validationChip(ctx.marks.status) : null,
-        ctx.marks?.findings ? h("button", { type: "button", class: "sb-findings", id: "sb-findings", dataset: { action: "open-findings" }, title: "Open the findings of this use case", onClick: handlers.onOpenFindings }, severityMarks(ctx.marks.findings, { words: true })) : null,
+        ctx.marks?.findings ? findingsButton(ctx.marks.findings, handlers.onOpenFindings) : null,
         (useCase.tags ?? []).map((tag) => h("span", { class: "uc-chip" }, tag)),
         facts.count > 0 ? h("button", { type: "button", class: "sb-warn-chip", "aria-controls": WORLD_PANEL_ID, "aria-expanded": String(worldOpen), title: "Open the world panel", onClick: onToggleWorld }, icon("warning"), warningsText) : null,
       ),

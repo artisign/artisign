@@ -85,7 +85,7 @@ export function openMenu(spec) {
   function toggle(item) {
     item.checked = !item.checked;
     draw();
-    list.querySelector(`[data-value="${item.value}"]`)?.focus();
+    focusItem(itemButtons().findIndex((button) => button.dataset.value === item.value)); // the arrows go on from here
     onPick(item.value);
   }
 

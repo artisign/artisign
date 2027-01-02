@@ -35,7 +35,7 @@ export function flowSentence(steps) {
 
 export function staleText(stale, screen) {
   const step = stale.includes("step");
-  if (!stale.includes("screen")) return "The step was changed after this check.";
+  if (!stale.includes("screen") || !screen) return "The step was changed after this check.";
   return step ? `The step and the screen ${screen} were changed after this check.` : `The screen ${screen} was changed after this check.`;
 }
 

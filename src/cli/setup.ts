@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline/promises";
 import { CLIENTS, defaultClientEnv, type Client, type ClientEnv } from "../setup/clients.js";
 import { connectClients, detectClients, disconnectClients, runningDaemonInfo, type DetectedClient } from "../setup/connect.js";
-import { installSkill, readSkill, removeSkills, skillStatus } from "../setup/skill.js";
+import { installSkill, readCompanionSkills, readSkill, removeSkills, skillStatus } from "../setup/skill.js";
 import { findRunningDaemon } from "../daemon/lock.js";
 import { isNewer, readVersion } from "../version.js";
 import { runStart } from "./start.js";
@@ -182,7 +182,7 @@ async function installSkills(opts: SetupOptions, deps: SetupDeps, detected: Dete
   const results: SkillStepResult[] = [];
   for (const client of clients) {
     try {
-      const { status, path } = await skillStatus(client, deps.env, content);
+      const { status, changed } = await skillStatus(client, deps.env, content);
       if (status === "installed") {
         log(`The artisign skill in ${client.name} is up to date.`);
         continue;
@@ -191,10 +191,14 @@ async function installSkills(opts: SetupOptions, deps: SetupDeps, detected: Dete
       while (!yes) {
         const question =
           status === "outdated"
-            ? `Update the artisign skill for ${client.name}? It replaces the changed copy at ${path}. [Y/n/r] `
-            : `Install the artisign skill for ${client.name}? [Y/n/r] `;
+            ? `Update the artisign skills for ${client.name}? It replaces or adds: ${changed!.join(", ")}. [Y/n/r] `
+            : changed
+              ? `Install the artisign skills for ${client.name}? It replaces: ${changed.join(", ")}. [Y/n/r] `
+              : `Install the artisign skill for ${client.name}? [Y/n/r] `;
         const answer = (await deps.ask(question)).trim();
-        if (/^r/i.test(answer)) log(content.replace(/\n$/, ""));
+        if (/^r/i.test(answer)) {
+          for (const skill of [content, ...(await readCompanionSkills()).map((s) => s.content)]) log(skill.replace(/\n$/, ""));
+        }
         else if (/^n/i.test(answer)) break;
         else yes = true;
       }

@@ -17,9 +17,13 @@ artisign holds what the app must do (use cases) and how it looks (screens). It r
 
 The answer holds `segments`, one per case or visit, each with `preconditions`, `steps` and `expect`. Each step has `id`, `actor`, `action`, `screen`, `node`, `data`, `spec` and, if checked before, `last` (`stale` there: the step or its screen changed, check it again). `gaps` names stages without a use case: report them. Follow `next_cursor` until it is gone.
 
+A journey plan has only the path each stage names (the main path or one branch). Check the other branches of its use cases with their own `use_case:<id>/branch:<branch id>` plan.
+
 ## 2. Set up
 
 Bring the app into the `preconditions`: starting state, `when` conditions of a branch, constellations, input data with the example values. artisign evaluates none of this. Use a test instance and test data, never production, unless the human says so. If you cannot reach a state, that is `blocked`, not a guess.
+
+Journeys meet (`meets`): one persona's step may need the other's first, so switch roles in that order. Two visits that need opposite states (accepted, declined) take separate runs with fresh data.
 
 ## 3. Each step, in order
 
@@ -41,6 +45,8 @@ Looking at the app: with artisign capture, `list_targets`, then `capture`, then 
 - `capture`: the capture id (`cap_xxxxxx`) that shows it. `app_version`: the version or commit you tested.
 
 Never record `pass` for anything you did not see, and never from reading the code or from a green test run. Several results fit into one call; record after each segment at the latest, so nothing is lost. A new result replaces the stored one.
+
+One cause can fail several steps: record every step that shows it and name the cause in each note. Without artisign capture, or without the human's approval for it, leave `capture` out and describe in the `note` what you saw; never invent an id.
 
 After a `fail`, go on with the next step if the app allows it; otherwise record the rest as `blocked`.
 

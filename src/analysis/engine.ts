@@ -19,6 +19,8 @@ import type {
 } from "./types.js";
 
 const checks = [...coverage, ...lifecycle, ...state, ...vocabulary, ...mapping, ...flow];
+/** Every check the engine runs, for validating a `checks` filter. */
+export const CHECK_IDS: readonly string[] = checks.map((check) => check.id);
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];
 
 function skippedLevels({ snapshot, edges }: Model): Skipped[] {

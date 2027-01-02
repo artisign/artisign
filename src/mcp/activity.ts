@@ -52,6 +52,7 @@ const READ_TOOLS = new Set([
   "inspect_node",
   "list_use_cases",
   "get_use_case",
+  "analyze",
   "suggest_use_case_variants",
   "get_branch_diff",
 ]);

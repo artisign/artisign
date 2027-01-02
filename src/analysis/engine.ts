@@ -111,7 +111,7 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
 
 /**
  * The acknowledged ids whose finding is gone for good: it does not occur, and its check ran on every level and reported
- * nothing as `not_checkable`. Sorted.
+ * nothing as `not_checkable`. An id of a check that does not exist is always gone (C35). Sorted.
  */
 export function staleIds(result: AnalysisResult, ids: Iterable<string>): string[] {
   const current = new Set(result.findings.map((finding) => finding.id));
@@ -122,7 +122,7 @@ export function staleIds(result: AnalysisResult, ids: Iterable<string>): string[
       if (current.has(id)) return false;
       const check = id.split("|", 1)[0]!;
       const level = CHECK_LEVELS.get(check);
-      return level !== undefined && !skipped.has(level) && !unchecked.has(check);
+      return level === undefined || (!skipped.has(level) && !unchecked.has(check));
     })
     .sort(compareText);
 }

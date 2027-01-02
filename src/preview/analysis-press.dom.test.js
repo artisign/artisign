@@ -494,17 +494,35 @@ describe("a press of Space is never lost either (41)", () => {
 describe("a press is over only when no press is held (43)", () => {
   beforeEach(() => openView("#/analysis"));
 
-  it("is a Space press still while the pointer moves without a button", async () => {
-    const pressed = station("register");
-    await holdSpace(pressed, rename(OTHER));
-    pressed.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, buttons: 0 }));
+  /** Space goes down on the control, the pointer does `then`, the 20 ms of a released press pass, and only then an agent writes. */
+  async function spaceThen(control, then) {
+    control.focus();
+    keyboard(control, "keydown");
+    then(control);
     await settle();
-    expect(shows(NEW), "the move is no release of Space").toBe(false);
-    expect(pressed.isConnected).toBe(true);
-    await releaseSpace(pressed);
-    expect(panel()).not.toBeNull();
+    write("r2", rename(OTHER));
+    await settle();
+    expect(shows(NEW), "Space is still held").toBe(false);
+    expect(control.isConnected).toBe(true);
+    await releaseSpace(control);
+    expect(panel(), "the click of Space").not.toBeNull();
     expect(shows(NEW)).toBe(true);
+  }
+
+  it("is a Space press still after one pointer move without a button", async () => {
+    await spaceThen(station("register"), (control) =>
+      control.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, buttons: 0 })),
+    );
   });
+
+  it.each(["pointerup", "pointercancel"])(
+    "is a Space press still after %s of a pointer press it began in",
+    async (type) => {
+      const control = station("register");
+      pointer(control, "pointerdown");
+      await spaceThen(control, () => pointer(control, type));
+    },
+  );
 
   const section = (name) => $(`[data-section="${name}"]`, panel());
   /** Reads `name` is on its way from here on, until `arrive()`. */

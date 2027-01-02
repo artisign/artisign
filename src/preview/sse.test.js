@@ -189,11 +189,6 @@ describe("connectEvents in a hidden tab (CHR-1623)", () => {
     Object.defineProperty(event, "persisted", { value: persisted });
     window.dispatchEvent(event);
   };
-  const release = async () => {
-    hide();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(live()).toHaveLength(0);
-  };
   function connect(handlers = {}) {
     const connection = connectEvents({ project: "/library", onChange: () => {}, ...handlers });
     opened.push(connection);
@@ -215,66 +210,6 @@ describe("connectEvents in a hidden tab (CHR-1623)", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     globalThis.EventSource = realEventSource;
-  });
-
-  it("releases the connection after 5 s hidden, not before", async () => {
-    connect();
-    only().open();
-    hide();
-    await vi.advanceTimersByTimeAsync(4999);
-    expect(live()).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(live()).toHaveLength(0);
-  });
-
-  it("does nothing when the tab is visible again before that, and counts anew the next time", async () => {
-    connect();
-    const first = only();
-    hide();
-    await vi.advanceTimersByTimeAsync(4000);
-    show();
-    await vi.advanceTimersByTimeAsync(10_000);
-    expect(only()).toBe(first);
-    hide();
-    await vi.advanceTimersByTimeAsync(4999);
-    expect(only()).toBe(first);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(live()).toHaveLength(0);
-    expect(FakeEventSource.instances).toHaveLength(1);
-  });
-
-  it("connects a tab opened in the background and releases it 5 s later", async () => {
-    visibility = "hidden";
-    connect();
-    only().open();
-    await vi.advanceTimersByTimeAsync(4999);
-    expect(live()).toHaveLength(1);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(live()).toHaveLength(0);
-  });
-
-  it.each([
-    ["had been open", true],
-    ["had never been open", false],
-  ])("connects at once on return; the connection %s: onOpen(%s)", async (_name, wasOpen) => {
-    const onOpen = vi.fn();
-    const onChange = vi.fn();
-    connect({ onOpen, onChange });
-    const first = only();
-    if (wasOpen) first.open();
-    await release();
-    onOpen.mockClear();
-    show();
-    const next = only();
-    expect(next).not.toBe(first);
-    expect(next.url).toBe(first.url);
-    next.open();
-    expect(onOpen.mock.calls).toEqual([[wasOpen]]);
-    next.error();
-    next.open();
-    expect(onOpen.mock.calls).toEqual([[wasOpen], [true]]);
-    next.emit({ type: "change", kind: "screen", name: "catalog" });
-    expect(onChange).toHaveBeenCalledWith({ type: "change", kind: "screen", name: "catalog" });
   });
 
   it.each([true, false])("closes at once on pagehide (persisted: %s)", (persisted) => {
@@ -305,12 +240,9 @@ describe("connectEvents in a hidden tab (CHR-1623)", () => {
     expect(FakeEventSource.instances).toHaveLength(1);
   });
 
-  it("never reports a release as a drop", async () => {
+  it("never reports leaving the page as a drop", () => {
     const onDisconnect = vi.fn();
     connect({ onDisconnect });
-    only().open();
-    await release();
-    show();
     only().open();
     page("pagehide", true);
     page("pageshow", true);
@@ -332,49 +264,10 @@ describe("connectEvents in a hidden tab (CHR-1623)", () => {
     expect(FakeEventSource.instances).toHaveLength(1);
   });
 
-  it("holds one connection at most through every order of hiding, leaving and returning", async () => {
-    connect();
-    await release();
-    // Leaving into the back/forward cache and coming back, in the browser's order.
-    show();
-    page("pagehide", true);
-    hide();
-    await vi.advanceTimersByTimeAsync(6000);
-    show();
-    page("pageshow", true);
-    expect(live()).toHaveLength(1);
-    show();
-    page("pageshow", true);
-    hide();
-    show();
-    hide();
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(live()).toHaveLength(0);
-    show();
-    expect(live()).toHaveLength(1);
-    expect(FakeEventSource.most).toBe(1);
-  });
-
-  it("starts over for a new project while released, and releases that one too if still hidden", async () => {
-    const first = connect();
-    await release();
-    first.close();
-    connectAndTrack();
-    function connectAndTrack() {
-      opened.push(connectEvents({ project: "/town-library", onChange: () => {} }));
-    }
-    expect(only().url).toBe(`/events?project=${encodeURIComponent("/town-library")}`);
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(live()).toHaveLength(0);
-    show();
-    expect(only().url).toBe(`/events?project=${encodeURIComponent("/town-library")}`);
-    expect(FakeEventSource.most).toBe(1);
-  });
-
   it.each([
     ["while visible", async () => {}],
-    ["while the 5 s run", async () => hide()],
-    ["after a release", release],
+    ["while hidden", () => hide()],
+    ["after pagehide", () => page("pagehide", true)],
   ])("ends everything on close() %s: connection, timer and listeners", async (_name, before) => {
     const targets = [document, window];
     const added = targets.map((target) => vi.spyOn(target, "addEventListener"));

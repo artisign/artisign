@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-// CHR-1623 — through app.js: a hidden tab gives its /events connection back, and on return everything is as it was,
-// with the changes made on disk meanwhile. Each case runs for a hidden tab and for a drop, which keeps it today.
+// CHR-1623 — through app.js: a hidden tab that had to give its /events connection back to other tabs is, on return,
+// as it was, with the changes made on disk meanwhile. Each case runs for such a tab and for a drop, which keeps it today.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import html from "./index.html?raw";
 import { findingsData, flow, project, stage, unused } from "./analysis.test-helper.js";
 import { installDialogStubs } from "./dialog-stub.test-helper.js";
+import { fakeOrigin } from "./events-pages.test-helper.js";
 import { baseBundle } from "./usecases.test-helper.js";
 
 const body = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
@@ -19,13 +20,16 @@ const screenCurrent = (name) =>
   screenRow(name).querySelector("button[aria-current]").getAttribute("aria-current");
 
 let sources, visibility, findings, cases, screens, listeners, documentListeners;
-const live = () => sources.filter((source) => !source.closed);
+/** The app's own connections; the other tabs' are for another project. */
+const own = () => sources.filter((source) => !source.url.includes("other-library"));
+const live = () => own().filter((source) => !source.closed);
 
 function stubDaemon() {
   vi.stubGlobal(
     "EventSource",
     class {
-      constructor() {
+      constructor(url) {
+        this.url = url;
         this.closed = false;
         sources.push(this);
       }
@@ -34,6 +38,9 @@ function stubDaemon() {
       }
     },
   );
+  const shared = fakeOrigin().forPage("tab");
+  vi.stubGlobal("BroadcastChannel", shared.BroadcastChannel);
+  Object.defineProperty(navigator, "locks", { value: shared.locks, configurable: true });
   vi.stubGlobal("requestAnimationFrame", (cb) => cb());
   vi.stubGlobal(
     "ResizeObserver",
@@ -130,6 +137,7 @@ afterEach(() => {
   for (const [type, handler, options] of documentListeners.mock.calls)
     document.removeEventListener(type, handler, options);
   history.replaceState(null, "", location.pathname);
+  delete navigator.locks;
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -139,7 +147,7 @@ async function boot(hash = "") {
   history.replaceState(null, "", location.pathname + hash);
   await import("./app.js");
   await tick();
-  sources.at(-1).onopen();
+  own().at(-1).onopen();
   await tick(500);
 }
 
@@ -156,21 +164,35 @@ const setVisibility = async (state, ms = 0) => {
   await tick(ms);
 };
 
+/** Four more tabs of the same browser connect: with the app's that is one more than may stay while some are hidden. */
+async function openOtherTabs() {
+  const others = [];
+  for (let i = 0; i < 4; i++) {
+    vi.resetModules();
+    const { connectEvents } = await import("./sse.js");
+    others.push(connectEvents({ project: "/other-library", onChange: () => {} }));
+    await tick(100);
+  }
+  return () => others.forEach((other) => other.close());
+}
+
 /** The two ways to miss a change: the tab was hidden (and gave its connection back), or the connection dropped. */
 const ABSENCES = {
   "a hidden tab": async (change) => {
-    await setVisibility("hidden", 5000);
+    await setVisibility("hidden", 1000);
+    const closeOtherTabs = await openOtherTabs();
     expect.soft(live(), "released").toHaveLength(0);
     change();
     await setVisibility("visible");
     expect.soft(live(), "connected again").toHaveLength(1);
     live().at(-1)?.onopen();
     await tick(1000);
+    closeOtherTabs();
   },
   "a drop": async (change) => {
-    sources.at(-1).onerror();
+    own().at(-1).onerror();
     change();
-    sources.at(-1).onopen();
+    own().at(-1).onopen();
     await tick(1000);
   },
 };
@@ -272,7 +294,7 @@ describe("the Live chip while a tab is hidden and back (L5)", () => {
 
   it("says Offline for a drop while visible", async () => {
     await boot("#/analysis/findings");
-    sources.at(-1).onerror();
+    own().at(-1).onerror();
     expect($("#connection-label").textContent).toBe("Offline");
   });
 });

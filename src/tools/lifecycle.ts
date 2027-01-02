@@ -758,7 +758,7 @@ export async function deleteEntity(store: Store, input: DeleteEntityInput, ctx?:
     throw new ToolError("validation_failed", "cascade only applies to kind \"screen\"");
   }
   if (input.force === true && !acceptsForce(input.kind)) {
-    throw new ToolError("validation_failed", "force only applies to kinds persona, dimension, data_object, entity, constellation, relationship_type");
+    throw new ToolError("validation_failed", "force only applies to kinds persona, dimension, data_object, entity, constellation, relationship_type, use_case, stage");
   }
   if (isUseCaseEntityKind(input.kind)) {
     return deleteUseCaseEntity(store, input.kind, input.name, input.force === true, ctx);

@@ -9,6 +9,7 @@ import { atomicWrite, ensureCacheGitignore } from "./atomic-write.js";
 import { autoCommit, autoCommitPaths, getHeadCommit } from "./git.js";
 import { watchProject } from "./watcher.js";
 import { InvalidFileError, constellationSchema, dataObjectSchema, dataObjectsDocSchema, describeIssues, dimensionSchema, entitySchema, isValidId, personaPoolSchema, personaSchema, relationshipTypeSchema, useCaseSchema, worldSchema, type DataObject, type PersonaPool, type UseCase, type World } from "../usecases/schema.js";
+import { journeySchema, stageSchema, stagesDocSchema, type Journey, type Stage } from "../usecases/journey-schema.js";
 import type { Store, UseCaseFileIssue, PoolEntryIssue, PoolList, TokensDocument, FlowRecord, ProjectChangeEvent, ScreenMeta, VariantKind, TagMeta, DesignSystemMeta, DesignDecision, CommitResult, HeadCommitResult, MockupMeta, MockupVariantMeta } from "./types.js";
 
 type PoolListSpec = { key: PoolList; schema: { safeParse: (value: unknown) => { success: true; data: { id: string } } | { success: false; error: ZodError } } };
@@ -620,6 +621,88 @@ export class FsStore implements Store {
   async deleteUseCase(id: string): Promise<void> {
     await rm(this.casePath(id), { force: true });
     this.caseCache.delete(id);
+  }
+
+  async readStages(): Promise<Stage[]> {
+    return (await this.readUseCaseDocument("stages.json", (v) => stagesDocSchema.safeParse(v), { stages: [] })).stages;
+  }
+
+  async readStagesLenient(): Promise<{ stages: Stage[]; invalid: PoolEntryIssue[]; unreadable?: string }> {
+    try {
+      const { kept, invalid } = await this.readPoolEntries("stages.json", [{ key: "stages", schema: stageSchema }]);
+      return { stages: kept.stages as Stage[], invalid };
+    } catch (err) {
+      if (!(err instanceof InvalidFileError)) throw err;
+      return { stages: [], invalid: [], unreadable: err.message };
+    }
+  }
+
+  async writeStages(stages: Stage[]): Promise<void> {
+    const checked = stagesDocSchema.safeParse({ stages });
+    if (!checked.success) throw new InvalidFileError("usecases/stages.json", `refusing to write: ${describeIssues(checked.error)}`);
+    await atomicWrite(this.path("usecases", "stages.json"), `${JSON.stringify(checked.data, null, 2)}\n`);
+  }
+
+  private journeyPath(id: string): string {
+    if (!isValidId(id)) throw new Error(`invalid journey id "${id}": must be lowercase kebab-case`);
+    return this.path("usecases", "journeys", `${id}.json`);
+  }
+
+  private parseJourney(id: string, raw: string): { journey: Journey } | { error: string } {
+    let json: unknown;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return { error: "not valid JSON" };
+    }
+    const result = journeySchema.safeParse(json);
+    if (!result.success) return { error: describeIssues(result.error) };
+    if (result.data.id !== id) return { error: `id "${result.data.id}" does not match the filename` };
+    // Checked here, not in the schema: a write names this problem its own way (Journeys §5).
+    const visitIds = result.data.visits.map((visit) => visit.id);
+    const duplicate = visitIds.find((visitId, i) => visitIds.indexOf(visitId) !== i);
+    if (duplicate !== undefined) return { error: `duplicate visit id "${duplicate}"` };
+    return { journey: result.data };
+  }
+
+  async readJourney(id: string): Promise<Journey> {
+    const parsed = this.parseJourney(id, await readFile(this.journeyPath(id), "utf-8"));
+    if ("error" in parsed) throw new InvalidFileError(`usecases/journeys/${id}.json`, parsed.error);
+    return parsed.journey;
+  }
+
+  async readJourneys(): Promise<{ journeys: Journey[]; invalid: UseCaseFileIssue[] }> {
+    const ids = await listEntries(this.path("usecases", "journeys"), (entry) => (entry.isFile() && entry.name.endsWith(".json") ? entry.name.slice(0, -".json".length) : undefined));
+    const journeys: Journey[] = [];
+    const invalid: UseCaseFileIssue[] = [];
+    // One file per persona: few enough to read one after the other.
+    for (const id of ids) {
+      if (!isValidId(id)) {
+        invalid.push({ id, error: "the filename is not a valid journey id (lowercase kebab-case)" });
+        continue;
+      }
+      let raw: string;
+      try {
+        raw = await readFile(this.journeyPath(id), "utf-8");
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") continue; // deleted since the listing
+        throw err;
+      }
+      const parsed = this.parseJourney(id, raw);
+      if ("error" in parsed) invalid.push({ id, error: parsed.error });
+      else journeys.push(parsed.journey);
+    }
+    return { journeys, invalid };
+  }
+
+  async writeJourney(journey: Journey): Promise<void> {
+    const checked = journeySchema.safeParse(journey);
+    if (!checked.success) throw new InvalidFileError(`usecases/journeys/${journey.id}.json`, `refusing to write: ${describeIssues(checked.error)}`);
+    await atomicWrite(this.journeyPath(checked.data.id), `${JSON.stringify(checked.data, null, 2)}\n`);
+  }
+
+  async deleteJourney(id: string): Promise<void> {
+    await rm(this.journeyPath(id), { force: true });
   }
 
   async readCacheIndex(): Promise<unknown | undefined> {

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { savingPausedReason } from "./usecases-problem.js";
 import { slugify, uniqueId, isValidId, initials, avatarOf, actorName, buildQuery, hasActiveFilters, EMPTY_FILTERS, buildGroupTree, groupAncestors, flattenTree, pageSize, formatValue, flattenFlat, rowTops, visibleWindow, treeKeyNav, changedKeys, ioChangedKeys, formatExample, parseExample, undeclaredExampleKeys, invalidExampleValues, stepScope, mappingFor, variantChangeCount, whenEntries, coverageMatrix, traitCounts, matchesPersonaQuery, warningSummary, plural, indexById, safeColor, parseOrKeep, isCanonicalGroup, removeStepTarget, describeLoadProblem, splitInvalidWarnings } from "./usecases-data.js";
 
 describe("ids and text", () => {
@@ -471,6 +472,20 @@ describe("load problems (CHR-1124)", () => {
     const bare = { kind: "invalid_file", message: "no target" };
     expect(splitInvalidWarnings([caseFile, entry, bare])).toEqual({ entries: [entry], files: [caseFile, bare] });
     expect(splitInvalidWarnings(undefined)).toEqual({ entries: [], files: [] });
+  });
+
+  it.each([
+    ["stages", "usecases/stages.json"],
+    ["stage:schedule", "usecases/stages.json stages[0] (schedule)"],
+    ["stage:#0", "usecases/stages.json stages[0]"],
+    ["journey:reader", "usecases/journeys/reader.json"],
+  ])("an invalid_file warning for %s does not pause saving or hide a broken persona pool", (target, path) => {
+    const warning = { kind: "invalid_file", target, message: `${path} is not loaded: invalid input` };
+    const persona = { kind: "invalid_file", target: "persona:reader", message: "usecases/personas.json personas[0] (reader) is not loaded" };
+    const reason = (warnings) => savingPausedReason({ problems: [], warnings: splitInvalidWarnings(warnings).entries });
+    expect(reason([warning])).toBe("");
+    expect(reason([warning, persona])).toBe(reason([persona]));
+    expect(reason([persona])).toContain("usecases/personas.json");
   });
 });
 

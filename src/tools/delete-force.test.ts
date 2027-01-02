@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { setupProject, type ProjectFixture } from "./test-fixtures.js";
+import { circleJourney, setupProject, type ProjectFixture } from "./test-fixtures.js";
 import { deleteEntity } from "./lifecycle.js";
 import { setUseCases } from "./usecases.js";
 import type { Warning } from "./types.js";
@@ -161,16 +161,32 @@ describe("delete_entity refuses a referenced pool entry unless force (CHR-1125)"
     });
   });
 
-  it("never refuses a use_case, and rejects force on it", async () => {
-    await expect(
-      deleteEntity(fx.store, { kind: "use_case", name: "borrow-book", force: true }),
-    ).rejects.toMatchObject({ code: "validation_failed" });
-    await expect(
-      deleteEntity(fx.store, { kind: "use_case", name: "borrow-book", force: false }),
-    ).resolves.toMatchObject({ kind: "use_case" });
+  it("deletes an unreferenced use case without force", async () => {
+    await deleteEntity(fx.store, { kind: "use_case", name: "borrow-book" });
+    expect(await fx.store.listUseCaseIds()).not.toContain("borrow-book");
   });
 
-  it.each(["screen", "component", "pattern", "mockup", "use_case"] as const)(
+  it("refuses a use case named by a stage unless forced", async () => {
+    await setUseCases(fx.store, {
+      stages: [{ id: "checkout", title: "Check out a book", use_case: "borrow-book" }],
+    });
+    const target = { kind: "use_case", name: "borrow-book" } as const;
+    await expect(deleteEntity(fx.store, target)).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("checkout"),
+    });
+    expect(await fx.store.listUseCaseIds()).toContain("borrow-book");
+    await deleteEntity(fx.store, { ...target, force: true });
+    expect(await fx.store.listUseCaseIds()).not.toContain("borrow-book");
+  });
+
+  it.each([false, true])("answers not_found for an unknown use case with force: %s", async (force) => {
+    await expect(
+      deleteEntity(fx.store, { kind: "use_case", name: "missing", force }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it.each(["screen", "component", "pattern", "mockup"] as const)(
     "rejects force on %s with validation_failed before not_found",
     async (kind) => {
       await expect(
@@ -198,6 +214,25 @@ describe("delete_entity refuses a referenced pool entry unless force (CHR-1125)"
     await expect(
       deleteEntity(fx.store, { kind: "persona", name: "nobody", force: true }),
     ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it.each([
+    { kind: "stage", name: "schedule" },
+    { kind: "persona", name: "visitor" },
+  ] as const)("refuses to delete the $kind of an unreadable journey without force", async ({ kind, name }) => {
+    await setUseCases(fx.store, {
+      stages: [{ id: "schedule", title: "Session schedule" }],
+      journeys: [circleJourney("visitor")],
+    });
+    await writeFile(join(fx.dir, "usecases/journeys/visitor.json"), "{ not JSON");
+    const stages = await fx.store.readStages();
+    const pool = await fx.store.readPersonaPool();
+    await expect(deleteEntity(fx.store, { kind, name })).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("visitor"),
+    });
+    expect(await fx.store.readStages()).toEqual(stages);
+    expect(await fx.store.readPersonaPool()).toEqual(pool);
   });
 
   describe("an unreadable case file", () => {

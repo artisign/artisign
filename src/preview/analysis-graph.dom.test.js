@@ -225,9 +225,17 @@ describe("around a use case", () => {
     await open(borrow);
     const edge = $('[data-graph-edge][data-from="screen:desk"][data-to="screen:catalog"]');
     expect(text(edge)).toContain("No flow");
-    const onFindings = () => pushed().filter((hash) => hash.startsWith("#/analysis/findings"));
     await click(edge);
-    expect(onFindings()).toHaveLength(1);
+    // The shell opens Findings without other filters and shows that row.
+    expect(shell.view()).toBe("findings");
+    expect(shell.filters()).toMatchObject({
+      q: "",
+      severity: [],
+      check: [],
+      group: null,
+      persona: null,
+    });
+    expect($(`[data-finding="${missing.id}"]`)).not.toBeNull();
   });
 
   it("counts the objects on an edge that carries several", async () => {

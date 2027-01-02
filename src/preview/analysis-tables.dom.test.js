@@ -163,7 +163,10 @@ describe("coverage", () => {
     [...row("persona:child").querySelectorAll("button, a")]
       .find((b) => text(b).includes("Nobody"))
       .click();
-    expect(handlers.onFilter).toHaveBeenCalledTimes(1);
+    const gap = findings.findings.find(
+      (f) => f.check === "coverage.persona" && f.refs[0] === "persona:child",
+    );
+    expect(handlers.onFilter.mock.calls).toEqual([[{ finding: gap.id }]]);
   });
 
   it("opens and closes groups into their cases, several at a time", () => {
@@ -365,14 +368,15 @@ describe("data objects", () => {
 
   it("leads from the message to the finding and from the name to the object", () => {
     mount(createObjectsView, data, findings);
-    const { message } = objectRows(data, findings).find((r) => r.id === "note").finding;
+    const { id, message } = objectRows(data, findings).find((r) => r.id === "note").finding;
     [...row(ref("note")).querySelectorAll("button, a")]
       .find((b) => text(b).includes(message))
       .click();
-    expect(handlers.onFilter).toHaveBeenCalledTimes(1);
+    expect(handlers.onFilter.mock.calls).toEqual([[{ finding: id }]]);
     $("th button, th a", row(ref("note"))).click();
-    expect(handlers.onGo).toHaveBeenCalledTimes(1);
-    expect(JSON.stringify(handlers.onGo.mock.calls[0][0])).toContain("note");
+    expect(handlers.onGo.mock.calls).toEqual([
+      [{ view: "usecases", section: "data-objects", object: "note" }],
+    ]);
   });
 
   it("names what could not be checked, and leaves the section out when there is nothing", () => {
@@ -459,13 +463,14 @@ function costFixture(useCases, extra = {}) {
     screens: [{ name: "home", flow_role: "start" }, { name: "list" }, { name: "desk" }],
     ...extra,
   });
+  const result = analyzeSnapshot(snapshot);
   const titles = Object.fromEntries([
     ...snapshot.useCases.map((c) => [`use_case:${c.id}`, c.title]),
     ...snapshot.personas.map((p) => [`persona:${p.id}`, p.name]),
   ]);
   return {
-    data: { ...cost({ snapshot, result: analyzeSnapshot(snapshot) }), titles, groups: {} },
-    findings: findingsData([], { titles }),
+    data: { ...cost({ snapshot, result }), titles, groups: {} },
+    findings: findingsData(result.findings, { titles }),
   };
 }
 
@@ -542,7 +547,11 @@ describe("cost", () => {
     [...row(ref("join")).querySelectorAll("button, a")]
       .find((b) => text(b).includes("Over 7"))
       .click();
-    expect(handlers.onFilter.mock.calls.length + handlers.onGo.mock.calls.length).toBe(1);
+    const hint = findings.findings.find(
+      (f) => f.check === "cost.frequent_long_path" && f.refs[0] === "use_case:join",
+    );
+    expect(handlers.onFilter.mock.calls).toEqual([[{ finding: hint.id }]]);
+    expect(handlers.onGo).not.toHaveBeenCalled();
   });
 
   it("sorts by a column and back, unknown values last, with aria-sort", () => {

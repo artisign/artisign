@@ -22,12 +22,15 @@ function titles({
   personas,
   dataObjects,
   dimensions,
+  constellations,
   stages,
 }: Snapshot): Record<string, string> {
   return Object.fromEntries([
     ...useCases.map((c) => [`use_case:${c.id}`, c.title]),
     ...personas.map((p) => [`persona:${p.id}`, p.name]),
     ...dataObjects.map((o) => [`data_object:${o.id}`, o.name]),
+    ...constellations.map((c) => [`constellation:${c.id}`, c.name]),
+    ...dimensions.map((d) => [`dimension:${d.id}`, d.name]),
     ...dimensions.flatMap((d) => d.values.map((v) => [`dimension:${d.id}/${v.id}`, v.label])),
     ...stages.map((s) => [`stage:${s.id}`, s.title]),
   ]);

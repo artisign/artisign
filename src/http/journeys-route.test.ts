@@ -108,6 +108,20 @@ describe("GET /api/journeys", () => {
     for (const journey of journeys) await fx.store.writeJourney(journey);
   }
 
+  it("sends stages by id, whatever the order in the file, so one ETag means one answer (C44.3)", async () => {
+    await fx.store.writeStages(
+      ["z-last", "a-first", "middle"].map((id) => stageSchema.parse({ id, title: id })),
+    );
+    expect((await body()).stages.map(({ id }) => id)).toEqual(["a-first", "middle", "z-last"]);
+
+    const before = await get();
+    await daemon!.stop();
+    daemon = await startDaemon({ port: 0, projects: [fx.dir] });
+    const after = await get();
+    expect(after.headers.get("etag")).toBe(before.headers.get("etag"));
+    expect(await after.text()).toBe(await before.text());
+  });
+
   it("returns empty lists and an empty layout for a project without journeys", async () => {
     expect(await body()).toMatchObject({
       stages: [],

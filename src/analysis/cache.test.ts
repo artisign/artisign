@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as parser from "../model/parser.js";
@@ -325,6 +325,45 @@ describe("analyzeStore", () => {
     expect(snapshot.invalid).toEqual(["usecases/cases/renew.json"]);
     expect(result.findings).toEqual(before.findings);
     expect(result.not_checkable).toEqual(before.not_checkable);
+  });
+
+  /** Whether the next call comes from the cache: no file content is read again. */
+  async function servedFromCache(previous: Loaded): Promise<void> {
+    const reads = (
+      [
+        "readUseCases",
+        "readPersonaPoolLenient",
+        "readWorldLenient",
+        "readDataObjectsLenient",
+        "readScreen",
+        "readScreenMeta",
+        "readFlows",
+        "readTokens",
+        "readComponent",
+      ] as const
+    ).map((method) => vi.spyOn(fx.store, method));
+    expect(await read()).toEqual(previous);
+    for (const spy of reads) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
+  }
+
+  it("serves a project without tokens.json from the cache (C37)", async () => {
+    await catalog();
+    await rm(join(fx.dir, "design-system/tokens.json"), { force: true });
+    await servedFromCache(await read());
+  });
+
+  it("caches the new result after tokens.json is deleted (C37)", async () => {
+    await catalog();
+    await fx.store.writeTokens({ color: { ink: "#111111" } });
+    const before = await read();
+    await rm(join(fx.dir, "design-system/tokens.json"));
+    const after = await read();
+    // The token names are gone, so the registry and the revision are others.
+    expect(after.revision).not.toBe(before.revision);
+    await servedFromCache(after);
   });
 
   it.each([

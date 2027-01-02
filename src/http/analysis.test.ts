@@ -16,6 +16,7 @@ import {
   type ArtisignHomeFixture,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
+import { FsStore } from "../store/fs-store.js";
 import * as version from "../version.js";
 import type { Warning } from "../tools/types.js";
 
@@ -263,6 +264,45 @@ describe("GET /api/analysis", () => {
     } finally {
       spy.mockRestore();
     }
+  });
+
+  it("sends no ETag while a file that is there cannot be read, so nobody keeps that result (C37)", async () => {
+    await fx.store.writeScreen("catalog", '<main id="root"></main>');
+    const meta = { notes: "", tags: [], flow_role: "start" as const };
+    await fx.store.writeScreenMeta("catalog", meta);
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "reader" }],
+      useCases: [{ id: "browse" }],
+    });
+    const healthy = await get();
+    const previous = healthy.headers.get("etag")!;
+    const good = (await healthy.json()) as Findings;
+
+    // Written again, so the sidecar is read again; nothing on disk changes after this.
+    await fx.store.writeScreenMeta("catalog", meta);
+    const failure = Object.assign(new Error("permission denied"), { code: "EACCES" });
+    const spy = vi.spyOn(FsStore.prototype, "readScreenMeta").mockRejectedValue(failure);
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const broken = await get(undefined, { "If-None-Match": previous });
+        expect(broken.status).toBe(200);
+        expect(broken.headers.get("etag")).toBeNull();
+        expect(((await broken.json()) as Findings).warnings).toMatchObject([
+          { kind: "invalid_file", target: "screens/catalog.meta.json" },
+        ]);
+      }
+    } finally {
+      spy.mockRestore();
+    }
+
+    const recovered = await get(undefined, { "If-None-Match": previous });
+    expect(recovered.status).toBe(200);
+    const tag = recovered.headers.get("etag")!;
+    expect(tag).toMatch(/^"[^"]+"$/);
+    const body = (await recovered.json()) as Findings;
+    expect(body.warnings).toEqual([]);
+    expect(body.findings).toEqual(good.findings);
+    expect((await get(undefined, { "If-None-Match": tag })).status).toBe(304);
   });
 
   it("returns 304 for a matching ETag and fresh findings immediately after a case changes", async () => {

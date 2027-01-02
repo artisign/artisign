@@ -301,31 +301,51 @@
       "rejoin": "find-app"
     },
     {
-      "id": "step-not-checkable",
+      "id": "step-without-screen",
       "title": "A step names no screen",
-      "from": "return-plan",
+      "from": "capture-step",
       "when": [
         {
           "subject": "system",
-          "property": "step_without_screen_count",
-          "op": "gt",
-          "value": 0
+          "property": "step_has_screen",
+          "value": false
         }
       ],
       "steps": [
         {
-          "id": "skip-not-checkable",
+          "id": "compare-without-screen",
           "actor": "validation-agent-vic",
-          "action": "Leaves the step without a result instead of guessing what it should show, and tells Pablo which step needs a screen",
+          "action": "Compares the capture with the action and data of the step only, because the plan names no screen for it",
           "data": [
             {
               "object": "validation-plan"
             }
           ],
-          "via": "chat"
+          "via": "MCP"
+        },
+        {
+          "id": "record-without-screen",
+          "actor": "validation-agent-vic",
+          "action": "Records the step as passed and notes that no screen was compared; its fingerprint covers the step only",
+          "data": [
+            {
+              "object": "validation-result",
+              "after": {
+                "id": "use_case:return-order/create-label",
+                "result": "pass",
+                "spec": "b70c2d9e4f11",
+                "note": "Judged by action and data, the step names no screen.",
+                "capture": "cap_9h3n6c",
+                "app_version": "1.8.0-test.3",
+                "by": "claude-code",
+                "at": "2027-01-02T14:06:00Z"
+              }
+            }
+          ],
+          "via": "MCP"
         }
       ],
-      "rejoin": "find-app"
+      "rejoin": "finish-run"
     },
     {
       "id": "app-not-reachable",

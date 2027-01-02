@@ -122,7 +122,12 @@
                 "id": "request-return"
               },
               {
-                "id": "send-parcel"
+                "id": "send-parcel",
+                "data": [
+                  {
+                    "object": "return-label"
+                  }
+                ]
               }
             ]
           },
@@ -133,10 +138,23 @@
                 "id": "request-return"
               },
               {
-                "id": "create-label"
+                "id": "create-label",
+                "data": [
+                  {
+                    "object": "return-label",
+                    "after": {
+                      "status": "created"
+                    }
+                  }
+                ]
               },
               {
-                "id": "send-parcel"
+                "id": "send-parcel",
+                "data": [
+                  {
+                    "object": "return-label"
+                  }
+                ]
               }
             ]
           }

@@ -19,7 +19,7 @@
     "via": "browser preview"
   },
   "goal": "The finding stops coming back, and everyone can read why.",
-  "outcome": "The acknowledgement stands in the project files with reason, person and time. The finding is out of the open list and still shown on request.",
+  "outcome": "The acknowledgement stands in the project files with its reason, who wrote it and when. The finding is out of the open list and still shown on request.",
   "inputs": [
     {
       "object": "finding",
@@ -211,6 +211,18 @@
             {
               "object": "acknowledgement",
               "before": {
+                "id": "lifecycle.data_object.never_deleted|data_object:invoice"
+              }
+            },
+            {
+              "object": "finding",
+              "before": {
+                "id": "lifecycle.data_object.never_deleted|data_object:invoice",
+                "acknowledged": {
+                  "reason": "Invoices are kept for ten years, nobody deletes them."
+                }
+              },
+              "after": {
                 "id": "lifecycle.data_object.never_deleted|data_object:invoice"
               }
             }

@@ -142,8 +142,24 @@
     {
       "id": "place-entry",
       "actor": "design-agent-dex",
-      "action": "Places the entry on order-detail, where the related use cases already start",
+      "action": "Adds a button for the exchange to order-detail, where the related use cases already start, and links it to the new state",
       "data": [
+        {
+          "object": "screen",
+          "before": {
+            "screen": "order-detail",
+            "tags": [
+              "chr-123"
+            ]
+          },
+          "after": {
+            "screen": "order-detail",
+            "tags": [
+              "chr-123",
+              "chr-124"
+            ]
+          }
+        },
         {
           "object": "flow",
           "after": {
@@ -312,8 +328,24 @@
         {
           "id": "enter-new-screen",
           "actor": "design-agent-dex",
-          "action": "Places its entry on order-detail, so the new screen can be reached",
+          "action": "Adds a button for the exchange to order-detail and links it, so the new screen can be reached",
           "data": [
+            {
+              "object": "screen",
+              "before": {
+                "screen": "order-detail",
+                "tags": [
+                  "chr-123"
+                ]
+              },
+              "after": {
+                "screen": "order-detail",
+                "tags": [
+                  "chr-123",
+                  "chr-124"
+                ]
+              }
+            },
             {
               "object": "flow",
               "after": {

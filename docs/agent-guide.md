@@ -1106,9 +1106,25 @@ A matching property name alone is too weak to establish a dependency.
 
 Every list of a context answer holds at most 5 entries, only `screens` holds
 10. Every list inside an entry holds 2, also the `related` of a finding. A cut
-list carries its full count, such as `use_case_count`. Get the rest with
-`get_use_case` or `mode: "findings"` and the same scope. Read `warnings` first:
-an unreadable file is missing from the answer.
+list carries its full count, such as `use_case_count`. Read `warnings` first:
+an unreadable file is missing from the answer. The rest of a cut list is one
+call away. A family is the screen and its variants, so repeat a screen call
+for each of them.
+
+| Cut list | Where the full one is |
+|---|---|
+| `findings`, their `related` | `analyze {scope: "use_case:<id>"}` or `scope: "screen:<name>"`, paged with `cursor` |
+| `missing_edges` | `analyze {scope: "screen:<name>", checks: ["flow.missing_edge"]}` |
+| `screens` and `data_objects` of a case, their `nodes` | `get_use_case {id}` |
+| `use_cases` of a screen or of an entry in `screens`, `shares_screens` | `list_use_cases {screen: "<name>"}` |
+| `steps` of a use case on a screen | `get_use_case {id}` |
+| `flows.out` and its triggers | `get_screen {screen, fields: ["flows"]}` |
+| `flows.in` | `get_screen {screen, view: "full", fields: ["reached_from"]}` |
+| `variants` | `get_screen {screen, view: "full", fields: ["variants"]}` on the root screen |
+
+No tool call returns the full `shares_objects`, `upstream`, `downstream` or
+the cases behind each operation on a data object. Narrow the question: ask for
+the context of a case named in the answer.
 
 These calls use the [reading circles example](./design-workflow-tutorial.md#reading-circles)
 after the acknowledgement. Answers show selected fields.

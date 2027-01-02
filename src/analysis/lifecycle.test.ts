@@ -86,6 +86,22 @@ describe(NEVER_CREATED, () => {
     expect(found[0]!.message).toContain("loan");
   });
 
+  it("counts updating and deleting cases as reading cases", () => {
+    const found = run([
+      { id: "a", steps: [dataStep("edit", "loan", { before: { s: 1 }, after: { s: 2 } })] },
+      { id: "b", steps: [deleteStep("drop", "loan")] },
+    ]);
+    expect(found).toMatchObject([{ severity: "gap", related: ["use_case:a", "use_case:b"] }]);
+  });
+
+  it("names a case by its base ref when only a variant reads the object", () => {
+    const steps = [{ op: "append", step: dataStep("look", "loan") }];
+    const variants = [{ id: "kid", title: "Kid", when: { age: ["child"] }, steps }];
+    expect(run([{ id: "a", variants }])).toMatchObject([
+      { severity: "hint", related: ["use_case:a"] },
+    ]);
+  });
+
   it("is a hint with one reading case", () => {
     expect(run([{ id: "a", reads: ["loan"] }])).toMatchObject([
       { severity: "hint", related: ["use_case:a"] },
@@ -273,6 +289,12 @@ describe(NEVER_READ, () => {
       },
     ]);
     expect(found[0]!.message).toContain("audit-note");
+  });
+
+  it("names a case by its base ref when only a variant creates the object", () => {
+    const steps = [{ op: "append", step: createStep("make", "audit-note") }];
+    const variants = [{ id: "kid", title: "Kid", when: { age: ["child"] }, steps }];
+    expect(run([{ id: "a", variants }])).toMatchObject([{ related: ["use_case:a"] }]);
   });
 
   it.each(["ref", "list"])("is quiet when a %s field of another object names it", (type) => {

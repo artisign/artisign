@@ -13,12 +13,15 @@ const analyze = (useCases: CaseSpec[], spec: SnapshotSpec = {}) =>
   analyzeSnapshot(analysisSnapshot({ ...spec, useCases }));
 
 describe("state.producer", () => {
-  // The entity id equals its object, so the subject and the object give the same state ref.
   const entities = [
-    { id: "copy", object: "copy" },
     { id: "copy-dune", object: "copy" },
+    { id: "copy-emma", object: "copy" },
   ];
-  const need = (subject = "copy", property = "reserved") => ({ subject, property, value: true });
+  const need = (subject = "copy-dune", property = "reserved") => ({
+    subject,
+    property,
+    value: true,
+  });
   const requiring: CaseSpec = { id: "a", state: [need()] };
   const run = (useCases: CaseSpec[]) =>
     findingsOf(analyze(useCases, { entities }), "state.producer");
@@ -73,16 +76,32 @@ describe("state.producer", () => {
     expect(run([requiring, made])).toEqual([]);
   });
 
-  it("matches the object behind the entity subject", () => {
-    expect(
-      run([{ id: "a", state: [need("copy-dune")] }, dataAfter("copy", { reserved: true })]),
-    ).toEqual([]);
+  it("reports one finding for two entities of one object", () => {
+    const found = run([
+      { id: "b", state: [need("copy-emma")] },
+      { id: "a", state: [need("copy-dune")] },
+    ]);
+    expect(found).toMatchObject([
+      { id: "state.producer|state:copy.reserved", related: ["use_case:a", "use_case:b"] },
+    ]);
+  });
+
+  it("names a case related by its base ref when only a variant requires the key", () => {
+    const variants = [{ id: "kid", title: "Kid", when: { age: ["child"] }, state: [need()] }];
+    expect(run([{ id: "a", variants }])[0]!.related).toEqual(["use_case:a"]);
+  });
+
+  it("keeps the authored subject for an entity without an object", () => {
+    const result = analyze([{ id: "a", state: [need("hall", "open")] }], {
+      entities: [{ id: "hall" }],
+    });
+    expect(notCheckableOf(result, "state.producer").map((n) => n.ref)).toEqual(["state:hall.open"]);
   });
 
   it("compares properties by normalised tokens", () => {
     expect(
       run([
-        { id: "a", state: [need("copy", "isReserved")] },
+        { id: "a", state: [need("copy-dune", "isReserved")] },
         dataAfter("copy", { is_reserved: true }),
       ]),
     ).toEqual([]);
@@ -112,7 +131,10 @@ describe("state.producer", () => {
       });
       expect(findingsOf(result, "state.producer")).toEqual([]);
       expect(notCheckableOf(result, "state.producer")).toMatchObject([
-        { data_needed: `an entity with "object" for "${subject}"` },
+        {
+          ref: `state:${subject}.network_down`,
+          data_needed: `an entity with "object" for "${subject}"`,
+        },
       ]);
     },
   );
@@ -177,6 +199,16 @@ describe("vocabulary.near_duplicate", () => {
     ["dish", "dishes"],
     ["bus", "buses"],
     ["tie", "ties"],
+    ["release", "releases"],
+    ["status", "statuses"],
+    ["warehouse", "warehouses"],
+    ["class", "classes"],
+    ["branch", "branches"],
+    ["entry", "entries"],
+    ["case", "cases"],
+    ["size", "sizes"],
+    ["cause", "causes"],
+    ["house", "houses"],
   ])("treats %s and %s as one name", (a, b) => {
     const refs = [`data_object:${a}`, `data_object:${b}`].sort();
     expect(pairs([a, b])).toEqual([refs]);

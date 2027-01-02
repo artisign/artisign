@@ -49,7 +49,6 @@ describe("use case metrics", () => {
 
 describe("screen family metrics", () => {
   const on = (screen: string) => by("system", `open-${screen}`, { target: { screen } });
-  const ids = (useCases: string[]) => useCases.map((id) => id.replace(/^use_case:/, ""));
 
   it("groups screens under the root of variant_of, with the variant count and the cases that touch them", () => {
     const { families } = metrics({
@@ -64,9 +63,20 @@ describe("screen family metrics", () => {
         { id: "a", steps: [on("catalog")] },
       ],
     });
-    expect(families.map((f) => [f.screen, f.variants, ids(f.use_cases)])).toEqual([
+    expect(families.map((f) => [f.screen, f.variants, f.use_cases])).toEqual([
       ["catalog", 2, ["a", "b"]],
       ["detail", 0, ["b"]],
+    ]);
+  });
+
+  it("lists families no use case touches", () => {
+    const { families } = metrics({
+      screens: [{ name: "detail" }, { name: "catalog" }],
+      useCases: [{ id: "a", steps: [on("detail")] }],
+    });
+    expect(families.map((f) => [f.screen, f.use_cases])).toEqual([
+      ["catalog", []],
+      ["detail", ["a"]],
     ]);
   });
 

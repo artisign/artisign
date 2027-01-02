@@ -60,10 +60,11 @@ describe("analyzeSnapshot: missing data", () => {
   });
 
   it("skips screens, flows and journeys when there are none, but not the plan", () => {
-    const { skipped } = analyze({ useCases: [{ id: "a" }] });
-    expect(skipped.map((s) => s.level)).toEqual(["screens", "flows", "journeys"]);
-    expect(skipped).toContainEqual({ level: "screens", reason: "no_screens" });
-    expect(skipped).toContainEqual({ level: "journeys", reason: "no_journeys" });
+    expect(analyze({ useCases: [{ id: "a" }] }).skipped).toEqual([
+      { level: "screens", reason: "no_screens" },
+      { level: "flows", reason: "no_screens" },
+      { level: "journeys", reason: "no_journeys" },
+    ]);
   });
 
   it("skips flows without edges", () => {
@@ -108,6 +109,13 @@ describe("analyzeSnapshot: invalid files", () => {
 
   it("still runs checks that do not conclude from absence", () => {
     expect(findingsOf(analyze(build(invalid)), "vocabulary.near_duplicate")).toHaveLength(1);
+  });
+
+  it("skips every level when no valid use case is left", () => {
+    const result = analyze({ invalid, personas: [{ id: "reader" }] });
+    expect(result.findings).toEqual([]);
+    expect(result.not_checkable).toEqual([]);
+    expect(result.skipped).toEqual(skippedAll);
   });
 
   it("sorts not_checkable by check and ref", () => {

@@ -142,6 +142,36 @@ describe("coverage.dimension (persona scope)", () => {
     ]);
   });
 
+  it("takes the first matching row: covered without the trait beats nobody carrying it", () => {
+    const spec = {
+      dimensions: [membership("senior")],
+      personas: [plain],
+      useCases: [{ id: "borrow", personas: ["plain-pat"] }],
+    };
+    expect(shape(spec)).toEqual([row("senior", "hint", [])]);
+    expect(run(spec)[0]!.message).toContain("without that trait");
+  });
+
+  it("covers a value through the personas of a variant", () => {
+    const variants = [
+      { id: "kid", title: "Kid", when: { age: ["young"] }, personas: ["child-cem"] },
+    ];
+    const useCases = [{ id: "borrow", personas: ["adult-ana"], variants }];
+    expect(
+      run({ dimensions: [membership("child", "adult")], personas: [adult, child], useCases }),
+    ).toEqual([]);
+  });
+
+  it("does not count a persona that is only a step actor", () => {
+    const steps = [analysisStep("ring", { actor: "child-cem" })];
+    const spec = {
+      dimensions: [membership("child", "adult")],
+      personas: [adult, child],
+      useCases: [{ id: "borrow", personas: ["adult-ana"], steps }],
+    };
+    expect(shape(spec)).toEqual([row("child", "gap", ["persona:child-cem"])]);
+  });
+
   it("reports a hint when no pool entry carries a value", () => {
     const spec = {
       dimensions: [membership("adult", "senior")],

@@ -5,8 +5,8 @@ import {
   analysisStep,
   findingsOf,
 } from "../tools/test-fixtures.js";
-import { analyzeSnapshot } from "./engine.js";
-import { diffFindings } from "./index.js";
+import { analyzeSnapshot, diffFindings } from "./engine.js";
+import * as api from "./index.js";
 import { applyChanges, applyRename } from "./snapshot.js";
 import type { Finding } from "./types.js";
 
@@ -126,5 +126,72 @@ describe("diffFindings", () => {
       introduced: [],
       resolved: [],
     });
+  });
+});
+
+describe("public API", () => {
+  it.each([
+    "analyzeSnapshot",
+    "diffFindings",
+    "findingId",
+    "compareFindings",
+    "ownerOf",
+    "applyChanges",
+    "applyRename",
+  ])("exports %s from the index", (name) => {
+    expect(api).toHaveProperty(name, expect.any(Function));
+  });
+});
+
+describe("applyRename of a state key", () => {
+  const need = (subject: string) => ({ subject, property: "reserved", value: true });
+  const build = () =>
+    analysisSnapshot({
+      entities: [
+        { id: "copy-dune", object: "copy" },
+        { id: "copy-emma", object: "copy" },
+      ],
+      useCases: [
+        {
+          id: "a",
+          state: [need("copy-dune"), need("system")],
+          trigger: { text: "Reserved", state: [need("copy-emma")] },
+          branches: [
+            {
+              id: "taken",
+              title: "Taken",
+              when: [need("copy-emma")],
+              steps: [analysisStep("wait")],
+            },
+          ],
+          variants: [
+            { id: "kid", title: "Kid", when: { age: ["child"] }, state: [need("copy-emma")] },
+          ],
+        },
+      ],
+    });
+
+  it("renames the property on every subject with that key and no other", () => {
+    const snapshot = build();
+    const [renamed] = applyRename(snapshot, { ref: "state:copy.reserved", to: "held" }).useCases;
+
+    expect(snapshot).toEqual(build());
+    expect(renamed!.state?.map((s) => [s.subject, s.property])).toEqual([
+      ["copy-dune", "held"],
+      ["system", "reserved"],
+    ]);
+    const trigger = renamed!.trigger as { state: { property: string }[] };
+    expect(trigger.state[0]!.property).toBe("held");
+    expect(renamed!.branches![0]!.when[0]!.property).toBe("held");
+    expect(renamed!.variants![0]!.state![0]!.property).toBe("held");
+  });
+
+  it("changes the id of the finding about the key", () => {
+    const result = analyzeSnapshot(
+      applyRename(build(), { ref: "state:copy.reserved", to: "held" }),
+    );
+    expect(findingsOf(result, "state.producer").map((f) => f.id)).toEqual([
+      "state.producer|state:copy.held",
+    ]);
   });
 });

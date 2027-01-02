@@ -1,0 +1,10 @@
+{
+  "notes": "**No use cases** (`skipped` with `no_use_cases` on every level). The same state stands on all six Analysis views, only the selected tab differs; the tabs carry no counts. Without screens the prompt is \"Write use cases for reading-circles\".",
+  "tags": [
+    "chr-1223",
+    "chr-1244",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings",
+  "variant_kind": "state"
+}

@@ -1,0 +1,9 @@
+{
+  "notes": "**Acknowledged shown.** The toggle carries the number of acknowledged and outdated ones together.\n\n- **Outdated acknowledgements** (`stale_acknowledgements`): the finding no longer occurs, so there is no message any more. The row shows the id in the code face, the reason, who and when. \"Remove\" deletes the acknowledgement at once, without a dialog; a status line offers Undo for 8 seconds.\n- **Acknowledged:** reason, who (Human or the agent's name) and when. \"Reopen\" puts the finding back into the open list at once, same Undo.\n- Both sections come first, because they are what the toggle asked for. Neither counts as open.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings",
+  "variant_kind": "state"
+}

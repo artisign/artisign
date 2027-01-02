@@ -1,3 +1,4 @@
+import { checks as cost } from "./checks/cost.js";
 import { checks as coverage } from "./checks/coverage.js";
 import { checks as flow } from "./checks/flow.js";
 import { checks as journeyState } from "./checks/journey-state.js";
@@ -29,6 +30,7 @@ const checks = [
   ...flow,
   ...journey,
   ...journeyState,
+  ...cost,
 ];
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];
 

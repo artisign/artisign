@@ -352,7 +352,9 @@ describe("list", () => {
     expect($("[data-validation-summary]")).toBeNull();
     expect(text(row("Take a book home"))).toContain("Ready");
     expect(text(row("Hold a copy"))).toContain("Draft");
-    expect(document.body.textContent).not.toContain("Not validated");
+    // Only the Use Cases tab: the key of the Analysis tab lists every validation word.
+    for (const pane of [$("#usecases-view"), $("#uc-list-card")])
+      expect(text(pane)).not.toContain("Not validated");
   });
 
   it("shows findings and their filter in a project nobody has validated yet", async () => {

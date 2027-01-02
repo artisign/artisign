@@ -828,6 +828,30 @@ describe("analyze in impact mode", () => {
       expect(impact.affected.journeys).toEqual(["organiser", "reader"]);
     });
 
+    it("counts every warning of the proposal, as the write does (C40.2)", async () => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew" }] });
+      const steps = numberedIds("room", 80).map((room) =>
+        analysisStep(`open-${room}`, { target: { screen: room } }),
+      );
+      const proposal = { use_cases: [analysisCase({ id: "browse", steps })] };
+      const impact = await unchanged(() => run({ proposal }));
+      const written = (await setUseCases(fx.store, proposal)) as {
+        warnings: Warning[];
+        warning_count?: number;
+      };
+      expect(written.warning_count).toBe(81);
+      expect(impact).toHaveProperty("warning_count", 81);
+      expect(impact.warnings).toEqual(written.warnings.slice(0, 10));
+    });
+
+    it("names the object of a proposed relationship type's field (C40.3)", async () => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew" }] });
+      const field = { object: "loan", name: "code" };
+      const proposal = { relationship_types: [{ id: "holds", label: "holds", field }] };
+      const impact = await unchanged(() => run({ proposal }));
+      expect(impact.affected.data_objects).toEqual(["loan"]);
+    });
+
     it.each([
       ["title", { title: "Pick a session" }, []],
       ["use case", { use_case: "renew" }, ["renew", "view-session"]],

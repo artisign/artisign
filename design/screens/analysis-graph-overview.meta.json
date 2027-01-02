@@ -1,0 +1,9 @@
+{
+  "notes": "**All groups.** A node is a top-level use-case group (`groups`), never a use case. Cases without group: \"No group\".\n\n- The pill between two groups names the data object, or \"3 objects\", and the number of `provides` edges between their use cases. Line width 2 to 6 px by that number, logarithmic. Dashed: number of screens both use.\n- Columns by longest path along the data edges, like the merged map; loops are ignored for the order. Inside a column by name.\n- \"n links inside\" counts data edges within the group. Severity counts are the open findings of its use cases.\n- Click a group: its use cases as a list in a popover, each leads to the focused graph. Groups with subgroups open into those first.\n- More than 20 groups: the 20 with most links, the others as one node \"n more groups\".\n- Flows is off here by default, because nearly every group is connected by a flow.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-graph",
+  "variant_kind": "state"
+}

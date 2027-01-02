@@ -17692,5 +17692,191 @@
     "event": "tap",
     "to": "analysis-journey-map-key",
     "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.node-focus",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.label-gap",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.graph-view-groups",
+    "event": "tap",
+    "to": "analysis-graph-overview",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.an-tab-findings",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.group-sessions",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.graph-view-one",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.an-tab-findings",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-graph-overview.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
   }
 ]

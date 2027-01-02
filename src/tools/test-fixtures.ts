@@ -289,6 +289,50 @@ export function numberedIds(prefix: string, count: number): string[] {
   return Array.from({ length: count }, (_, i) => `${prefix}-${String(i).padStart(3, "0")}`);
 }
 
+export const staleAcknowledgementPlans = [
+  { name: "all levels active", skipped: [] },
+  { name: "no flows", skipped: [{ level: "flows", reason: "no_flows" }] },
+  { name: "no journeys", skipped: [{ level: "journeys", reason: "no_journeys" }] },
+  {
+    name: "no use cases",
+    skipped: ["plan", "screens", "flows", "journeys"].map((level) => ({
+      level,
+      reason: "no_use_cases",
+    })),
+  },
+] as const;
+
+/** C35: leave the cache cold and the real reader finding open whenever the plan runs. */
+export async function writeStaleAcknowledgementPlan(
+  store: FsStore,
+  name: (typeof staleAcknowledgementPlans)[number]["name"],
+) {
+  await writeAnalysisPlan(store, {
+    personas: [{ id: "reader" }, { id: "host" }],
+    useCases: [{ id: "browse", personas: ["host"] }],
+  });
+  if (name === "no use cases") await store.deleteUseCase("browse");
+  if (name !== "no journeys" && name !== "no use cases") {
+    await store.writeStages([{ ...sessionStage, use_case: "browse" }]);
+    await store.writeJourney(circleJourney("host"));
+  }
+  await store.writeScreen("catalog", '<button id="open">Open</button>');
+  await store.writeScreen("detail", '<main id="book"></main>');
+  if (name !== "no flows") {
+    await store.writeFlows([{ from: "catalog.open", event: "tap", to: "detail" }]);
+  }
+
+  const stale = ["coverage.personas|persona:reader", "persona:reader", "|persona:reader"].map(
+    (id) => ({ id, reason: "Reads the printed catalogue" }),
+  );
+  // Without a start screen, flow.unreachable is either skipped or not_checkable.
+  const withheld =
+    name === "no use cases"
+      ? { id: "coverage.persona|persona:reader", reason: "Reads at home" }
+      : { id: "flow.unreachable|screen:catalog", reason: "Opened from a link" };
+  return { stale, withheld };
+}
+
 export async function writeInvalidCases(dir: string, ids: string[]): Promise<void> {
   const cases = join(dir, "usecases", "cases");
   await mkdir(cases, { recursive: true });

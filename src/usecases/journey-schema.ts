@@ -56,12 +56,16 @@ const attribution = { by: z.string(), at: z.iso.datetime() };
 
 export const acknowledgementSchema = z.strictObject({
   id: z.string().min(1),
-  reason: z.string().max(ACKNOWLEDGEMENT_REASON_MAX).regex(/\S/, "reason must not be blank"),
+  reason: z
+    .string()
+    .max(ACKNOWLEDGEMENT_REASON_MAX, `must have at most ${ACKNOWLEDGEMENT_REASON_MAX} characters`)
+    .regex(/\S/, "must not be blank"),
   ...attribution,
 });
 
+/** `usecases/acknowledgements.json`. */
 export const acknowledgementsDocSchema = z.strictObject({
-  acknowledgements: z.array(acknowledgementSchema),
+  acknowledgements: z.array(acknowledgementSchema).default([]).superRefine((items, ctx) => uniqueIds(items, ctx, "acknowledgement")),
 });
 
 const stepRefSchema = z.string().refine((ref) => {

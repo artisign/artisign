@@ -18,7 +18,7 @@ import { createObjectPool } from "./usecases-object-pool.js";
 import { createPersonaPool } from "./usecases-persona-pool.js";
 import { openUseCaseDialog, draftFromSource } from "./usecases-forms.js";
 import { blankVariant } from "./usecases-variant-edit.js";
-import { openPersonaDialog, openDimensionDialog, openObjectDialog, openGenerateDialog } from "./usecases-forms-pool.js";
+import { openPersonaDialog, openDimensionDialog, openObjectDialog, openGenerateDialog, refusalText } from "./usecases-forms-pool.js";
 import { openEntityDialog, openRelationshipTypeDialog, openConstellationDialog } from "./usecases-forms-world.js";
 import { confirmDialog } from "./usecases-dialog.js";
 import { openMenu, closeMenu } from "./usecases-menu.js";
@@ -103,6 +103,8 @@ export function createUseCasesView(options) {
   let listEntryWarnings = []; // skipped entries of personas.json / data-objects.json, from the list read
   let entryTotal = 0; // the real number of skipped entries in the list read (the list carries at most 10)
   let worldEntryWarnings = []; // skipped entries of world.json, from GET /api/world
+  let unreadableFiles = { warnings: [], total: undefined }; // files the list read could not load
+  let brokenReferences = []; // stages and journeys naming something that no longer exists, from the pool read
 
   const pool = emptyPool();
   const list = { req: 0, loading: false, error: "", total: 0, counts: null, facets: null, facetsTruncated: [], mode: "tree", tree: null, expanded: new Set(), groupState: new Map(), groupErrors: new Map(), ungrouped: { count: 0, rows: [], loading: false }, flat: { items: [], cursor: null, loading: false, error: "" }, activeKey: null };
@@ -240,7 +242,7 @@ export function createUseCasesView(options) {
 
   async function loadPool() {
     const forProject = project;
-    const [res, worldRes] = await Promise.all([api.listUseCases(forProject, { limit: 1, include: ["personas", "dimensions", "data_objects"] }), api.fetchWorldSource(forProject)]);
+    const [res, worldRes] = await Promise.all([api.listUseCases(forProject, { limit: 1, include: ["personas", "dimensions", "data_objects", "journeys"] }), api.fetchWorldSource(forProject)]);
     if (forProject !== project) return;
     poolProblem = res.ok ? "" : errorMessage(res);
     // The world pool has its own read, applied whatever the other one says; a failed one is said where the world shows (the World tab, the filter menu, a toast).
@@ -266,6 +268,8 @@ export function createUseCasesView(options) {
     pool.counts = data.counts ?? { use_cases: 0, personas: 0, dimensions: 0, data_objects: 0 };
     pool.usage = Object.assign(new Map(Object.entries(data.facets?.persona ?? {})), { complete: !(data.facets_truncated ?? []).includes("persona") });
     pool.loaded = true;
+    brokenReferences = (data.warnings ?? []).filter((w) => w.kind === "dangling_reference");
+    reportFiles();
   }
 
   const poolView = () => pool;
@@ -314,19 +318,26 @@ export function createUseCasesView(options) {
     listPanel.update({ filters, sort, total: list.total, counts: list.counts, rows, selectedId: detail?.id ?? null, activeKey: list.activeKey, labels, loading: list.loading, error: list.error ? "Use cases could not be loaded." : "", empty: empty || Boolean(list.error), emptyText });
   }
 
-  /** The invalid-files toast shows when the set of unreadable files changes — not on every list load — and never replaces a write's confirmation. */
   function reportInvalidFiles(data) {
-    const { entries, files: warnings } = splitInvalidWarnings(data.warnings);
+    const { entries, files } = splitInvalidWarnings(data.warnings);
     listEntryWarnings = entries;
     entryTotal = data.invalid_pool_entry_count ?? entries.length;
-    const total = data.invalid_file_count; // case files only; pool entries have invalid_pool_entry_count
+    unreadableFiles = { warnings: files, total: data.invalid_file_count }; // case files only; pool entries have invalid_pool_entry_count
+    reportFiles();
+  }
+
+  /** The invalid-files toast shows when what it reports changes — not on every load — and never replaces a write's confirmation. */
+  function reportFiles() {
+    const warnings = [...unreadableFiles.warnings, ...brokenReferences];
+    const total = unreadableFiles.total === undefined ? undefined : unreadableFiles.total + brokenReferences.length;
     const key = warnings.length ? JSON.stringify([total ?? warnings.length, warnings.map((w) => w.message ?? String(w))]) : "";
     if (key === shownInvalid || key === "") {
       pendingInvalid = null;
       shownInvalid = key === "" ? "" : shownInvalid;
       return;
     }
-    const report = { key, warnings, total };
+    const text = unreadableFiles.warnings.length > 0 ? "Some use case files could not be loaded." : "Some stages or journeys name something that no longer exists.";
+    const report = { key, text, warnings, total };
     if (writeToast && !toast.hidden) {
       pendingInvalid = report; // shown when the confirmation goes away
       return;
@@ -337,7 +348,7 @@ export function createUseCasesView(options) {
   function showInvalid(report) {
     pendingInvalid = null;
     shownInvalid = report.key;
-    showToast("Some use case files could not be loaded.", report.warnings, 0, report.total);
+    showToast(report.text, report.warnings, 0, report.total);
   }
 
   function hideToast() {
@@ -1041,9 +1052,16 @@ export function createUseCasesView(options) {
   }
 
   async function deleteUseCase(id) {
-    const ok = await confirmDialog({ title: "Delete use case", text: `Delete "${detail?.view?.use_case?.title ?? id}"? Its file is removed. This cannot be undone here (the project history keeps it when auto-commit is on).`, confirmLabel: "Delete use case" });
+    const title = detail?.view?.use_case?.title ?? id;
+    const ok = await confirmDialog({ title: "Delete use case", text: `Delete "${title}"? Its file is removed. This cannot be undone here (the project history keeps it when auto-commit is on).`, confirmLabel: "Delete use case" });
     if (!ok) return;
-    const res = await api.deleteUseCase(project, id);
+    let res = await api.deleteUseCase(project, id);
+    // A stage names the case: the same second choice as for a referenced pool entry.
+    if (!res.ok && res.code === "conflict") {
+      const force = await confirmDialog({ title: "Delete use case", text: `${refusalText(res.message, title)} Delete anyway leaves these references broken.`, confirmLabel: "Delete anyway", cancelLabel: "Keep it" });
+      if (!force) return;
+      res = await api.deleteUseCase(project, id, true);
+    }
     if (!res.ok) return showToast(res.message, []);
     reportWrite(res.data, "Use case deleted.");
     detail = null;
@@ -1147,6 +1165,8 @@ export function createUseCasesView(options) {
     list.groupState = new Map();
     shownInvalid = "";
     pendingInvalid = null;
+    unreadableFiles = { warnings: [], total: undefined };
+    brokenReferences = [];
     renderAll();
     await Promise.all([loadPool(), loadList()]);
     renderPools();
@@ -1241,6 +1261,8 @@ export function createUseCasesView(options) {
       syncDrawer();
       shownInvalid = "";
       pendingInvalid = null;
+      unreadableFiles = { warnings: [], total: undefined };
+      brokenReferences = [];
         filters = { ...EMPTY_FILTERS };
       Object.assign(pool, emptyPool());
       poolProblem = "";

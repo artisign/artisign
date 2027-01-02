@@ -1,0 +1,9 @@
+{
+  "notes": "**Two personas hidden.** `column`, `rank` and `index` do not change, so nothing jumps.\n\n- A hidden persona leaves a small dot in the station (`jm-hidden-slot`), so the station keeps its height and says that somebody else passes here.\n- A stage that only hidden personas visit is dimmed and has no marks. It stays focusable.\n- Meetings need both sides visible; joined meetings count only the visible ones.\n- The summary counts what is visible (\"2 of 4 journeys\"). \"Show all 4\" appears as soon as one persona is off.\n- The last visible persona cannot be switched off: its toggle has `aria-disabled` and the title \"At least one persona stays visible\".\n- Alt + click on a toggle shows only this persona. The filter applies to Merged and Split and lives for the session, per project.",
+  "tags": [
+    "chr-1244",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "state"
+}

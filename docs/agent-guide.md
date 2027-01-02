@@ -846,8 +846,9 @@ step_op remove_branch: op branch_id |
 variant state entry. `inputs`/`outputs` need at least one entry; a case's `status` defaults to `draft`.)
 
 A case's optional `frequency` (`daily`, `weekly`, `monthly`, `seasonal`, `once`; absent
-means unknown) says how often it runs; the weighted step cost derived from it is an
-estimate, not a measurement.
+means unknown) says how often it runs. The weighted step cost is user steps times a
+factor per year (`daily` 365, `weekly` 52, `monthly` 12, `seasonal` 4, `once` 1), so its unit
+is user steps per year: an estimate for comparing use cases, not a measurement.
 
 Writing: `set_use_cases` takes `{dimensions?, personas?, entities?,
 relationship_types?, constellations?, data_objects?, use_cases?, stages?, journeys?}`, each a list of entities with an `id` (lowercase kebab-case,
@@ -940,6 +941,24 @@ Narrow with `scope` (`use_case:<id>`, `screen:<name>`, covering its variants,
 most 100; follow `next_cursor`); the summaries come with the first page.
 `include: ["metrics"]` adds step counts per use case and the screen families.
 The modes `context`, `impact` and `validation_plan` are not available yet.
+
+**The loop.** Every `set_use_cases` call that changes the plan returns
+`findings`: what this write `introduced` and `resolved` (at most 10 each, the
+full number as `introduced_count` / `resolved_count`) and how many are `open` in
+the whole project. Fix what you introduced. `mapping.missing_screen` is left out
+there; the same response already warns with `mapping_stale`.
+
+**Accepting a finding.** When a finding is intended, and the user agrees, record
+it instead of bending the plan:
+`set_use_cases {acknowledgements: [{id: "<finding id>", reason: "..."}]}`. The
+reason is required (at most 500 characters); writing the same id again replaces
+it. An `unknown_finding` warning says the id does not occur; without it the
+id may still be unchecked, because accepting a finding never runs the analysis.
+Accepted findings are hidden (`include: ["acknowledged"]` lists them with
+their reason) and are never reported as introduced.
+`stale_acknowledgements` names those whose finding is gone: remove them with
+`delete_entity {kind: "acknowledgement", name: "<finding id>"}`, which also
+takes an acceptance back.
 
 ## Anti-pattern checklist
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { FsStore } from "../store/fs-store.js";
 import type { Store, TokensDocument, FlowRecord, ProjectChangeEvent, ScreenMeta, TagMeta, MockupMeta, DesignSystemMeta, CommitResult, HeadCommitResult } from "../store/index.js";
 import { initProject } from "../init/init-project.js";
-import type { Journey, Stage } from "../usecases/journey-schema.js";
+import type { Acknowledgement, Journey, Stage } from "../usecases/journey-schema.js";
 import type { DataObject, PersonaPool, UseCase, World } from "../usecases/schema.js";
 import { watchAndReindex } from "./live-index.js";
 import type { ProjectIndex } from "./index-builder.js";
@@ -99,6 +99,16 @@ class FakeStore implements Store {
   }
   async writeJourney() {}
   async deleteJourney() {}
+  async readAcknowledgements(): Promise<Acknowledgement[]> {
+    return [];
+  }
+  async readAcknowledgementsLenient() {
+    return { acknowledgements: [], invalid: [] };
+  }
+  async writeAcknowledgements() {}
+  async sourceSignatures(): Promise<Map<string, string>> {
+    return new Map();
+  }
   async listTagMetas(): Promise<string[]> {
     return [];
   }
@@ -156,9 +166,6 @@ class FakeStore implements Store {
   async appendComment() {}
   async readAsset(): Promise<Buffer> {
     throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-  }
-  async sourceSignatures(): Promise<Map<string, string>> {
-    return new Map();
   }
   async readCacheIndex(): Promise<unknown> {
     return this.cache;

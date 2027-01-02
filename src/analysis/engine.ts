@@ -34,7 +34,15 @@ const checks = [
 ];
 /** Every check the engine runs, for validating a `checks` filter. */
 export const CHECK_IDS: readonly string[] = checks.map((check) => check.id);
+const CHECK_LEVELS: ReadonlyMap<string, Level> = new Map(
+  checks.map((check) => [check.id, check.level]),
+);
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];
+
+/** Edges come from flows.json; variants and start screens, which the flow checks need too, from the sidecars (C34.1). */
+function flowsUnread({ invalid }: Snapshot): boolean {
+  return invalid.some((file) => file === "flows.json" || (file.startsWith("screens/") && file.endsWith(".meta.json")));
+}
 
 function skippedLevels({ snapshot, edges }: Model): Skipped[] {
   const skipped: Skipped[] = [];
@@ -43,7 +51,7 @@ function skippedLevels({ snapshot, edges }: Model): Skipped[] {
       { level: "screens", reason: "no_screens" },
       { level: "flows", reason: "no_screens" },
     );
-  } else if (!edges.length) {
+  } else if (!edges.length && !flowsUnread(snapshot)) {
     skipped.push({ level: "flows", reason: "no_flows" });
   }
   if (!snapshot.journeys.length) skipped.push({ level: "journeys", reason: "no_journeys" });
@@ -83,7 +91,10 @@ export function analyzeModel(model: Model): AnalysisResult {
   const not_checkable: NotCheckable[] = [];
   for (const check of checks) {
     if (skipped.some(({ level }) => level === check.level)) continue;
-    if (check.absence && snapshot.invalid.length) {
+    // Without these files a flow check would conclude from data that is merely unread.
+    const needsFlows = check.level === "flows" || check.id === "journey.transition_without_flow";
+    const needsAll = check.absence || (needsFlows && flowsUnread(snapshot));
+    if (needsAll && snapshot.invalid.length) {
       const paths = snapshot.invalid.slice(0, INVALID_PATHS_LIMIT).join(", ");
       not_checkable.push({
         check: check.id,
@@ -117,12 +128,22 @@ export function analyzeModel(model: Model): AnalysisResult {
   };
 }
 
-export function completedChecks({ skipped, not_checkable }: AnalysisResult): Set<string> {
-  const incomplete = new Set(not_checkable.map(({ check }) => check));
-  const levels = new Set(skipped.map(({ level }) => level));
-  return new Set(
-    checks.filter(({ id, level }) => !incomplete.has(id) && !levels.has(level)).map(({ id }) => id),
-  );
+/**
+ * The acknowledged ids whose finding is gone for good: it does not occur, and its check ran on every level and reported
+ * nothing as `not_checkable`. An id of a check that does not exist is always gone (C35). Sorted.
+ */
+export function staleIds(result: AnalysisResult, ids: Iterable<string>): string[] {
+  const current = new Set(result.findings.map((finding) => finding.id));
+  const skipped = new Set(result.skipped.map(({ level }) => level));
+  const unchecked = new Set(result.not_checkable.map(({ check }) => check));
+  return [...ids]
+    .filter((id) => {
+      if (current.has(id)) return false;
+      const check = id.split("|", 1)[0]!;
+      const level = CHECK_LEVELS.get(check);
+      return level === undefined || (!skipped.has(level) && !unchecked.has(check));
+    })
+    .sort(compareText);
 }
 
 export function diffFindings(

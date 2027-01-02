@@ -1,0 +1,9 @@
+{
+  "notes": "**The large case: 20 stages, 6 personas, 9 columns**, at 100 % with the Agent bar folded. Column distance 138 px.\n\n- Two lanes, the lower one with three rows. Crossings between persona lines are allowed and stay square; a line never runs through a station of another persona in the same track.\n- Meetings leave at the bottom of a station and arrive at the top or the left side. Two meetings never share a track; the router takes the next free one, 18 px apart.\n- The persona toggles wrap to a second line when they do not fit, and the map starts lower.\n- Six persona colours are given by the avatars. When two personas have the same avatar colour, the second line gets a 1 px outline in the text colour.",
+  "tags": [
+    "chr-1244",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "state"
+}

@@ -90,7 +90,7 @@ describe(`${CHECK}: required objects`, () => {
     ).toEqual([]);
   });
 
-  it("does not supply a loan to the next visit by updating it", () => {
+  it("does not take an update for the creation, and reports the gap once, where it starts (C38.7)", () => {
     const snapshot = readerJourney(
       [
         { id: "renew", reads: ["loan"], outputs: [{ object: "loan", example: { renewed: true } }] },
@@ -105,17 +105,8 @@ describe(`${CHECK}: required objects`, () => {
     expect(gaps(snapshot)).toEqual([
       {
         check: CHECK,
-        id: "journey.state_missing_on_path|journey:reader/check|data_object:loan",
-        severity: "gap",
-        refs: ["journey:reader/check", "data_object:loan"],
-        related: ["persona:reader", "use_case:review"],
-        message: '"check" needs "data_object:loan", which is not there when coming from "renew"',
-        on_journey: true,
-      },
-      {
-        check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/renew|data_object:loan",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/renew", "data_object:loan"],
         related: ["persona:reader", "use_case:renew"],
         message: '"renew" needs "data_object:loan", which no earlier visit provides',
@@ -219,7 +210,7 @@ describe(`${CHECK}: replaced steps without data`, () => {
       {
         check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/check|data_object:loan",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/check", "data_object:loan"],
         related: ["persona:reader", "use_case:review"],
         message: '"check" needs "data_object:loan", which is not there when coming from "borrow"',
@@ -273,7 +264,7 @@ describe(`${CHECK}: state keys`, () => {
       {
         check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/collect|state:copy.reserved",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/collect", "state:copy.reserved"],
         related: ["persona:reader", "use_case:collect"],
         message:
@@ -291,7 +282,7 @@ describe(`${CHECK}: state keys`, () => {
         { id: "verify", outputs: [{ object: "card", example: { verified: true } }] },
         { id: "borrow", state },
       ],
-      onPath ? undefined : [{ id: "borrow", stage: "borrow", start: "self", end: true }],
+      onPath ? undefined : [{ id: "borrow", stage: "borrow", start: "handoff", end: true }],
       { personas: subjects.map((id) => ({ id })) },
     );
   };
@@ -301,7 +292,7 @@ describe(`${CHECK}: state keys`, () => {
       ["state:clerk.verified", "state:reader.verified"].map((ref) => ({
         check: CHECK,
         id: `${CHECK}|journey:reader/borrow|${ref}`,
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/borrow", ref],
         related: ["persona:reader", "use_case:borrow"],
         message: `"borrow" needs "${ref}", which no earlier visit provides`,
@@ -464,7 +455,7 @@ describe(`${CHECK}: state at the branch point`, () => {
   const missingDeclined = {
     check: CHECK,
     id: "journey.state_missing_on_path|journey:reader/no|state:request.declined",
-    severity: "gap",
+    severity: "hint",
     refs: ["journey:reader/no", "state:request.declined"],
     related: ["persona:reader", "use_case:answer"],
     message: '"no" needs "state:request.declined", which is not there when coming from "ask"',

@@ -138,7 +138,10 @@ export function createJourneyMap({
   let hovered = null;
   let transition = null;
   let pendingSelect;
-  const view = { zoom: 1, x: 0, y: 0, placed: false };
+  /** `top` is the initial position: the map starts below the header card. */
+  const view = { zoom: 1, x: 0, y: 0, top: 0, placed: false };
+  const headerBottom = () => header.offsetTop + header.offsetHeight + 16;
+  const atHome = () => view.placed && view.x === 0 && view.y === view.top;
   /** Where the stations of the drawn view are, by stage id or visit ref. */
   let stations = {};
   let rows = {};
@@ -288,7 +291,7 @@ export function createJourneyMap({
     loadError = null;
     selected = cursor = activePersona = panelKind = hovered = null;
     pendingSelect = undefined;
-    Object.assign(view, { zoom: 1, x: 0, y: 0, placed: false });
+    Object.assign(view, { zoom: 1, x: 0, y: 0, top: 0, placed: false });
     stations = {};
   }
 
@@ -375,8 +378,9 @@ export function createJourneyMap({
     const before = animate && !reducedMotion() ? stations : null;
     if (mode === "merged") drawMerged();
     else drawSplit();
-    if (!view.placed) {
-      view.y = header.offsetTop + header.offsetHeight + 16;
+    // An untouched map stays below the header card, however tall that card is now.
+    if (!view.placed || atHome()) {
+      view.y = view.top = headerBottom();
       view.placed = true;
     }
     applyView();
@@ -1053,6 +1057,13 @@ export function createJourneyMap({
   function drawStrip() {
     const off = offJourneyOf(findings);
     const screens = off.screens.length + off.unused.length;
+    // The severity is the findings' own: the worst of what is counted.
+    const worst = (...checks) => {
+      const found = new Set(
+        findings.filter((f) => !f.acknowledged && checks.includes(f.check)).map((f) => f.severity),
+      );
+      return Object.keys(SEVERITY_ICONS).find((severity) => found.has(severity)) ?? "hint";
+    };
     const count = (name, n, word, severity) =>
       h(
         "span",
@@ -1070,8 +1081,18 @@ export function createJourneyMap({
         off.useCases.length + screens === 0
           ? h("span", { class: "jm-muted" }, "0. Every use case is on a journey")
           : [
-              count("off-use-cases", off.useCases.length, "use case", "gap"),
-              count("off-screens", screens, "screen", "hint"),
+              count(
+                "off-use-cases",
+                off.useCases.length,
+                "use case",
+                worst("journey.off_journey.use_case"),
+              ),
+              count(
+                "off-screens",
+                screens,
+                "screen",
+                worst("journey.off_journey.screen", "screen.unused"),
+              ),
             ],
         h(
           "button",
@@ -1516,7 +1537,7 @@ export function createJourneyMap({
   function fit() {
     finish();
     const all = Object.values(stations);
-    const top = header.offsetTop + header.offsetHeight + 16;
+    const top = headerBottom();
     const width = Math.max(...all.map((s) => s.x)) + STATION_BOX;
     const height = Math.max(...all.map((s) => s.top + s.height)) + 60;
     // The room ends above the strip.
@@ -1529,7 +1550,7 @@ export function createJourneyMap({
         ? Math.min(1, Math.max(MIN_FIT, Math.min(room.width / width, room.height / height)))
         : 1;
     view.x = 0;
-    view.y = top;
+    view.y = view.top = top;
     applyView();
   }
 
@@ -1738,6 +1759,15 @@ export function createJourneyMap({
           : undefined;
     const x = view.x;
     const y = view.y;
+    const top = headerBottom();
+    // From the initial position the new view opens at its initial position too, unless the selection would be out of sight.
+    const seen = (place) =>
+      place.x * view.zoom < viewport.clientWidth - 80 &&
+      top + place.y * view.zoom < viewport.clientHeight - 100;
+    if (atHome() && (!selected || !to[ref] || !viewport.clientWidth || seen(to[ref]))) {
+      view.top = top;
+      return { x, y, toX: 0, toY: top };
+    }
     if (!ref || !to[ref]) return { x, y, toX: x, toY: y };
     // As far as the edges of the new map allow: it neither starts below the header nor ends above the window's end.
     const all = Object.values(to);
@@ -1745,7 +1775,6 @@ export function createJourneyMap({
       x: Math.max(...all.map((p) => p.x)) + STATION_BOX,
       y: Math.max(...all.map((p) => p.y)) + 60,
     };
-    const top = header.offsetTop + header.offsetHeight + 16;
     const within = (value, low, high) => Math.min(high, Math.max(Math.min(low, high), value));
     return {
       x,
@@ -1943,5 +1972,7 @@ export function createJourneyMap({
     /** The tool bar's "Key to the marks". */
     toggleKey,
     finding: (id) => findings.find((f) => f.id === id),
+    /** What the view's tab counts. */
+    count: () => data?.journeys.length ?? null,
   };
 }

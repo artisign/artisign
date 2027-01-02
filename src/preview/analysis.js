@@ -33,6 +33,8 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   let loadedFor = null;
   /** The last answer per part, kept while the project stays. */
   const cache = new Map();
+  /** The answers each view has drawn: a part another view has fetched meanwhile is new to it, even when the daemon says "not modified". */
+  const drawn = new Map();
   let request = 0;
   let slowTimer = null;
 
@@ -106,6 +108,11 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     ...extra,
   });
 
+  function paint(view, extra) {
+    drawn.set(view, partsOf(view).map((part) => cache.get(part)));
+    view.render(state(extra));
+  }
+
   async function refresh() {
     const root = project();
     if (!root) return;
@@ -129,6 +136,9 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       draw();
       view.render(state());
       slowTimer = setTimeout(() => view.render(state({ slow: true })), SLOW_MS);
+    } else if (parts.some((part, i) => drawn.get(view)?.[i] !== cache.get(part))) {
+      draw();
+      paint(view);
     }
     const answers = await Promise.all(parts.map((part) => api.fetchAnalysis(root, part, cache.get(part)?.etag)));
     if (mine !== request || project() !== root) return;
@@ -143,7 +153,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       else if (!res.notModified) cache.set(parts[i], { data: res.data, etag: res.etag });
     });
     draw();
-    view.render(state({ error }));
+    paint(view, { error });
   }
 
   function setView(id, filters) {

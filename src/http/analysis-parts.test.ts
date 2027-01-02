@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Metrics } from "../analysis/index.js";
 import { startDaemon, type DaemonHandle } from "../daemon/start.js";
 import {
@@ -14,6 +14,7 @@ import {
   type ArtisignHomeFixture,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
+import * as version from "../version.js";
 
 // The response shapes of the four parts. ADR-019 §14 and C11 fix their content, not every key name.
 type Labels = { titles: Record<string, string>; groups: Record<string, string> };
@@ -273,13 +274,22 @@ describe("GET /api/analysis parts", () => {
     });
   });
 
-  it.each(PARTS)("tags %s with the revision and answers 304 until a case changes", async (part) => {
+  it.each(PARTS)("tags %s and answers 304 until a case or the version changes (C29.3)", async (part) => {
     await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
-    const { revision } = await read<{ revision: string }>("findings");
     const first = await get(part);
     expect(first.status).toBe(200);
     const tag = first.headers.get("etag")!;
-    expect(tag).toBe(`"${revision}"`);
+    expect(tag).toMatch(/^"[^"]+"$/);
+
+    // Seam: the tag reads `readVersion` per request.
+    const spy = vi.spyOn(version, "readVersion").mockReturnValue("0.0.1");
+    try {
+      const updated = await get(part, { "If-None-Match": tag });
+      expect(updated.status).toBe(200);
+      expect(updated.headers.get("etag")).not.toBe(tag);
+    } finally {
+      spy.mockRestore();
+    }
 
     const dir = join(fx.dir, "usecases", "validations");
     await mkdir(dir, { recursive: true });

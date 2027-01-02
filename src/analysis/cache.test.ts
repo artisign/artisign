@@ -1,4 +1,4 @@
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as parser from "../model/parser.js";
@@ -326,6 +326,103 @@ describe("analyzeStore", () => {
     expect(result.findings).toEqual(before.findings);
     expect(result.not_checkable).toEqual(before.not_checkable);
   });
+
+  /** Whether the next call comes from the cache: no file content is read again. */
+  async function servedFromCache(previous: Loaded): Promise<void> {
+    const reads = (
+      [
+        "readUseCases",
+        "readPersonaPoolLenient",
+        "readWorldLenient",
+        "readDataObjectsLenient",
+        "readScreen",
+        "readScreenMeta",
+        "readFlows",
+        "readTokens",
+        "readComponent",
+      ] as const
+    ).map((method) => vi.spyOn(fx.store, method));
+    expect(await read()).toEqual(previous);
+    for (const spy of reads) {
+      expect(spy).not.toHaveBeenCalled();
+      spy.mockRestore();
+    }
+  }
+
+  it("serves a project without tokens.json from the cache (C37)", async () => {
+    await catalog();
+    await rm(join(fx.dir, "design-system/tokens.json"), { force: true });
+    await servedFromCache(await read());
+  });
+
+  it("caches the new result after tokens.json is deleted (C37)", async () => {
+    await catalog();
+    await fx.store.writeTokens({ color: { ink: "#111111" } });
+    const before = await read();
+    await rm(join(fx.dir, "design-system/tokens.json"));
+    const after = await read();
+    // The token names are gone, so the registry and the revision are others.
+    expect(after.revision).not.toBe(before.revision);
+    await servedFromCache(after);
+  });
+
+  it.each([
+    ["flows.json", "[]"],
+    ["screens/catalog.meta.json", '{"notes":"","tags":[],"flow_role":"start"}'],
+    ["screens/catalog.html", html],
+  ])("follows %s from readable to broken and back (C29)", async (file, good) => {
+    await catalog();
+    const path = join(fx.dir, file);
+    // Deep nesting is what makes the parser fail.
+    const bad = file.endsWith(".html") ? "<div>".repeat(20_000) : "{";
+    const state = async () => {
+      const { unreadable, result } = await analyzeStore(fx.store);
+      return { unreadable, result };
+    };
+    await writeFile(path, bad);
+    const broken = await state();
+    expect(broken.unreadable).toEqual([file]);
+    expect((await state()).unreadable).toEqual([file]);
+    await writeFile(path, good);
+    const repaired = await state();
+    expect(repaired.unreadable).toEqual([]);
+    await writeFile(path, bad);
+    expect(await state()).toEqual(broken);
+  });
+
+  it.each([
+    ["flows.json", "readFlows"],
+    ["screens/catalog.meta.json", "readScreenMeta"],
+  ] as const)("does not remember a read error of %s that goes away (C34)", async (file, read) => {
+    await catalog();
+    await fx.store.writeFlows([]);
+    const failure = Object.assign(new Error("too many open files"), { code: "EMFILE" });
+    vi.spyOn(fx.store, read).mockRejectedValueOnce(failure);
+    expect((await analyzeStore(fx.store)).unreadable).toEqual([file]);
+    // Nothing on disk changes between the two calls.
+    const second = await analyzeStore(fx.store);
+    expect(second.unreadable).toEqual([]);
+    expect(second.result).toEqual(analyzeSnapshot(second.snapshot));
+  });
+
+  it.each([
+    ["flows.json", "readFlows"],
+    ["screens/catalog.meta.json", "readScreenMeta"],
+  ] as const)(
+    "does not parse an unparsable %s again until it changes (C34)",
+    async (file, read) => {
+      await catalog();
+      await fx.store.writeFlows([]);
+      await writeFile(join(fx.dir, file), "{");
+      expect((await analyzeStore(fx.store)).unreadable).toEqual([file]);
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew" }] });
+      const spy = vi.spyOn(fx.store, read);
+      const next = await analyzeStore(fx.store);
+      expect(next.unreadable).toEqual([file]);
+      expect(next.snapshot.useCases.map((c) => c.id)).toContain("renew");
+      expect(spy).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["component", "token"])(
     "reparses only node mappings when adding a %s name",

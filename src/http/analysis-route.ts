@@ -147,11 +147,13 @@ export async function handleAnalysisRoute(
   }
   const analysis = await analyzeReviewed(store, isJourneys || present === findings);
   const { revision, snapshot, etag } = analysis;
-  res.setHeader("etag", etag);
-  if (req.headers["if-none-match"] === etag) {
-    res.writeHead(304);
-    res.end();
-    return;
+  if (etag !== undefined) {
+    res.setHeader("etag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
   }
   // Only the journeys show validation results, so only they read them and report the files that are not loaded.
   const validations = isJourneys ? await store.readAllValidations() : { results: [], invalid: [] };

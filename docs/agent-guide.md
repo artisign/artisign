@@ -1123,7 +1123,7 @@ so repeat a screen call for each of them.
 | Cut list | Where to read on |
 |---|---|
 | `findings` | `analyze {scope: "use_case:<id>"}` or `scope: "screen:<name>"`, paged with `cursor` |
-| `missing_edges` | `analyze {scope: "screen:<name>", checks: ["flow.missing_edge"]}`, paged with `cursor`; the steps of each edge are its `related` |
+| `missing_edges` | `analyze {scope: "screen:<name>", checks: ["flow.missing_edge"]}`, paged with `cursor`; up to 5 of the steps of each edge are in its `related` |
 | `screens` of a case, their `nodes` | `get_use_case {id}`, which includes the screens of branches and variants |
 | `data_objects` of a case | `get_use_case {id}`, only the objects in the data model and without the operations |
 | `use_cases` of a screen or of an entry in `screens`, `shares_screens` | `list_use_cases {screen: "<name>"}`, 50 per page, then `next_cursor` |
@@ -1131,6 +1131,7 @@ so repeat a screen call for each of them.
 | `flows.out` and its triggers | `get_screen {screen, view: "full", fields: ["flows"]}` |
 | `flows.in` | `get_screen {screen, view: "full", fields: ["reached_from"]}` names the screens; their own flows hold the triggers |
 | `variants` | `get_project {view: "tree"}`: follow `variant_of` down from the root screen, variants of variants included |
+| `shares_objects`, the cases behind an operation | `analyze {mode: "impact", rename: {ref: "data_object:<id>", to: "<unused id>"}}`, which changes nothing: `affected.use_cases` lists the cases that use one object, without the operation, in pages with `cursor` |
 
 These have no full list:
 
@@ -1138,9 +1139,6 @@ These have no full list:
   gives the total. No tool call returns the others.
 - `upstream` and `downstream`. `analyze {mode: "impact", proposal: {use_cases:
   [{id: "<id>"}]}}`, which changes nothing, returns up to 20 ids each.
-- `shares_objects` and the cases behind an operation. `analyze {mode: "impact",
-  rename: {ref: "data_object:<id>", to: "<unused id>"}}` lists up to 50 cases
-  that use one object in `affected.use_cases`, without the operation.
 
 These calls use the [reading circles example](./design-workflow-tutorial.md#reading-circles)
 after the acknowledgement. Answers show selected fields.
@@ -1163,6 +1161,12 @@ findings.
 **Impact.** Try a change without writing it. The `affected` lists name
 cases, screens, data objects and journeys. Here, setting a weekly frequency
 for session planning reveals that circle creation has no frequency.
+
+Each `affected` list holds at most 50 entries. A cut list carries its full
+count, and `next_cursor` is there while any of the four lists goes on. Call
+again with the same `proposal` or `rename` and that `cursor`. A page holds
+`affected`, `next_cursor` and `warnings`; findings, upstream and downstream
+are in the first answer. Each page is computed from the current plan.
 
 ```text
 analyze {project: "reading-circles", mode: "impact",

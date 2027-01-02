@@ -22,7 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Coverage** shows which personas and values in your world model the use cases leave out.
 - In **Data objects**, you can see which cases create, read, change or delete each object.
 - **Cost** lets you compare estimated steps per year and see how many steps lead to the first benefit on a journey.
-- **Graph** shows which cases share screens, which supply data to others and where a flow is missing, for one case or for all groups.
+- **Graph** shows which cases share screens, which supply data to others and where a flow is missing. Switch to all groups to see the data and screens that link them.
 - **Use Cases** marks what was checked in the running app in the list and at each step. You can filter by open findings or validation status and read the agent's notes on a failed, blocked or outdated step.
 - **Frequency in Use Cases** lets you say how often people perform a task so you can weigh everyday work against occasional tasks.
 

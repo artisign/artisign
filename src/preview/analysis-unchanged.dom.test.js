@@ -5,13 +5,13 @@ import { numberedIds } from "../tools/test-fixtures.ts";
 import { createAnalysisView } from "./analysis.js";
 import { analysisFromRoute } from "./analysis-route.js";
 import { circles } from "./analysis-map.test-helper.js";
-import { destinations, findingsData, flow, note, project, stage } from "./analysis.test-helper.js";
+import { destinations, findingsData, flow, note, project, resetScrollOnMove, stage } from "./analysis.test-helper.js";
 
 const noCosts = {
   revision: "r1", metrics: { use_cases: [], families: [], journeys: [] }, frequency: {}, limits: { frequent_steps: 5 }, factors: {},
   titles: {}, groups: {}, warnings: [],
 };
-let root, view, findings, parts, onGo, onRoute;
+let root, view, findings, parts, onGo, onRoute, projectName;
 const tab = (id) => root.querySelector(`[data-analysis-view="${id}"]`);
 const row = (ref) => root.querySelector(`[data-row="${ref}"]`);
 const rows = () => [...root.querySelectorAll("[data-finding]")].map((el) => el.dataset.finding);
@@ -64,7 +64,10 @@ beforeEach(async () => {
   const prefs = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
   onGo = vi.fn();
   onRoute = vi.fn();
-  view = createAnalysisView({ rootEl: root, project: () => project, api: { fetchAnalysis }, onGo, onRoute, prefs });
+  projectName = "reading-circles";
+  view = createAnalysisView({
+    rootEl: root, project: () => project, projectName: () => projectName, api: { fetchAnalysis }, onGo, onRoute, prefs,
+  });
   view.setView("findings");
   await view.show();
 });
@@ -295,5 +298,107 @@ it.each(destinations.filter(([, target]) => ["coverage", "objects"].includes(tar
     expect(row(ref)).not.toBeNull();
     expect(document.activeElement.closest("[data-row]")?.dataset.row).toBe(ref);
     expect(Element.prototype.scrollIntoView.mock.contexts.map((el) => el.closest("[data-row]")?.dataset.row)).toContain(ref);
+  },
+);
+
+// What scrolls, as the stylesheets say it.
+const SCROLLERS = ".an-page-scroll, .an-matrix, .an-popover, .an-graph-canvas, .an-graph-lists, .an-checks, .an-column";
+const identity = (el) => [el.tagName, JSON.stringify(el.dataset), el.getAttribute("aria-label"), el.textContent].join("|");
+
+it.each([
+  ["findings", "#/analysis/findings"],
+  ["coverage", "#/analysis/coverage"],
+  ["data objects", "#/analysis/data-objects"],
+  ["cost", "#/analysis/cost"],
+  ["the focus graph", "#/analysis/graph"],
+  ["the graph of all groups", "#/analysis/graph?view=overview"],
+])("keeps every scroll position and the focus on every control of %s across a live update", async (_, hash) => {
+  parts.cost = {
+    ...noCosts,
+    metrics: { ...noCosts.metrics, use_cases: [{ id: "join", user_steps: 1, entry_depth: null, weighted_cost: null }] },
+  };
+  const restore = resetScrollOnMove();
+  try {
+    selectRoute(hash);
+    await view.refresh();
+    const controls = () =>
+      [...root.querySelectorAll("button, input, a[href], select, [tabindex]")].filter(
+        (el) => !el.disabled && !el.closest("[hidden]"),
+      );
+    const named = () => {
+      const seen = new Map();
+      return controls().map((el) => {
+        const key = identity(el);
+        seen.set(key, (seen.get(key) ?? 0) + 1);
+        return [`${key}#${seen.get(key)}`, el];
+      });
+    };
+    const names = named().map(([name]) => name);
+    expect(names.length).toBeGreaterThan(5);
+    const lost = [];
+    let revision = 1;
+    for (const name of names) {
+      const control = new Map(named()).get(name);
+      control.focus();
+      if (document.activeElement !== control) continue;
+      const scrollers = [...root.querySelectorAll(SCROLLERS)];
+      for (const el of scrollers) Object.assign(el, { scrollTop: 30, scrollLeft: 20 });
+      revision += 1;
+      findings = { ...findings, revision: `r${revision}` };
+      for (const part of Object.keys(parts)) parts[part] = { ...parts[part], revision: `r${revision}` };
+      await view.refresh();
+      if (new Map(named()).get(name) !== document.activeElement) lost.push(`focus: ${name}`);
+      const after = [...root.querySelectorAll(SCROLLERS)];
+      const moved = after.filter((el) => el.scrollTop !== 30 || el.scrollLeft !== 20);
+      if (after.length !== scrollers.length || moved.length) {
+        lost.push(`scroll: ${moved.map((el) => el.className).join(", ")} with the focus on ${name}`);
+      }
+    }
+    expect(lost).toEqual([]);
+  } finally {
+    restore();
+  }
+});
+
+it.each(["findings", "coverage", "objects", "cost", "graph"])(
+  "does not rebuild the state without use cases in %s when an agent writes",
+  async (id) => {
+    vi.stubGlobal("navigator", { clipboard: { writeText: vi.fn(async () => {}) } });
+    const state = () => root.querySelector('[data-analysis-empty="no-use-cases"]');
+    libraryCases("r2", false);
+    await view.refresh();
+    await open(id);
+    const block = state();
+    const copy = block.querySelector('[aria-label="Copy the prompt"]');
+    const code = block.querySelector("code");
+    copy.focus();
+    copy.click();
+    await tick();
+    const copied = copy.textContent;
+    expect(copied).not.toBe("content_copy");
+    getSelection().selectAllChildren(code);
+    const prompt = code.textContent;
+
+    libraryCases("r3", false);
+    await view.refresh();
+    expect.soft(state()).toBe(block);
+    expect.soft(document.activeElement).toBe(copy);
+    expect.soft(getSelection().toString()).toBe(prompt);
+    expect.soft(getSelection().anchorNode?.isConnected).toBe(true);
+    expect.soft(copy.isConnected).toBe(true);
+    expect.soft(copy.textContent).toBe(copied);
+
+    // Only a changed project name changes its text, in place.
+    projectName = "lending-circles";
+    libraryCases("r4", false);
+    await view.refresh();
+    expect.soft(state()).toBe(block);
+    expect.soft(document.activeElement).toBe(copy);
+    expect(state().querySelector("code").textContent).toContain("lending-circles");
+    expect(state().querySelector("code").textContent).not.toContain("reading-circles");
+    const writeText = navigator.clipboard.writeText;
+    state().querySelector('[aria-label="Copy the prompt"]').click();
+    await tick();
+    expect(writeText.mock.lastCall[0]).toContain("lending-circles");
   },
 );

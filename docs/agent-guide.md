@@ -960,6 +960,11 @@ nothing. Give exactly one of `proposal` (the input of `set_use_cases`, without
 "screen:<name>", to: "<new bare name>"}`). The answer lists the `affected` use
 cases, screens, data objects and journeys, the findings the change would
 introduce and resolve, and the direct `upstream` and `downstream` use cases.
+Each `affected` list holds at most 50 entries. A cut list carries its full
+count, and `next_cursor` is there while any of the four lists goes on. Call
+again with the same `proposal` or `rename` and that `cursor`. A page holds
+`affected`, `next_cursor` and `warnings`; findings, upstream and downstream
+are in the first answer. Each page is computed from the current plan.
 
 ### Checking a running app (`validation_plan`)
 

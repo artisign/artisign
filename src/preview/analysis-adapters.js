@@ -93,11 +93,13 @@ function adapt({ part, title, create, count = () => null }, { project, projectNa
       }
       // Without a use case there is nothing to say about any of them.
       if (state.findings.skipped?.some((s) => s.reason === "no_use_cases")) {
+        place = null;
+        const shown = host.querySelector('[data-analysis-empty="no-use-cases"]');
+        const block = noUseCases(shown, { projectName: projectName(), project: project(), hasScreens: hasScreens(), onGo });
+        if (block === shown) return;
         view?.destroy();
         view = null;
-        place = null;
-        const empty = noUseCases({ projectName: projectName(), project: project(), hasScreens: hasScreens(), onGo });
-        host.replaceChildren(h("div", { class: "an-page an-page--empty" }, empty));
+        host.replaceChildren(h("div", { class: "an-page an-page--empty" }, block));
         return;
       }
       waiting.remove();

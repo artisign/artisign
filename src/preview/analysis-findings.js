@@ -47,15 +47,22 @@ function emptyBlock(kind, title, text, ...rest) {
 }
 
 /**
- * What every Analysis view shows while the project has no use case.
+ * What every Analysis view shows while the project has no use case. A block that is already shown stays the same node, so the
+ * focus, a selection and "Copied" survive a live update; only a changed prompt is written into it.
+ * @param {Element | null} shown
  * @param {{ projectName: string, project: string | null, hasScreens: boolean, onGo: (target: Record<string, any>) => void }} options
  */
-export function noUseCases({ projectName, project, hasScreens, onGo }) {
+export function noUseCases(shown, { projectName, project, hasScreens, onGo }) {
   const name = projectName || (project ?? "").split("/").filter(Boolean).at(-1) || "this project";
   const prompt = hasScreens ? `Write use cases for the screens in ${name}` : `Write use cases for ${name}`;
+  if (shown) {
+    const code = shown.querySelector("code");
+    if (code.textContent !== prompt) code.textContent = prompt;
+    return shown;
+  }
   const label = h("span", { class: "icon", "aria-hidden": "true" }, "content_copy");
   const code = h("code", null, prompt);
-  const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithFeedback(prompt, label, code) }, label);
+  const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithFeedback(code.textContent, label, code) }, label);
   return emptyBlock(
     "no-use-cases",
     "Nothing to analyse yet",
@@ -456,7 +463,11 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     if (!data) {
       if (error !== null) fill(content, emptyBlock("error", "The analysis could not be loaded", error, h("div", { class: "an-empty-foot" }, retryButton("Try again"))));
       else fill(content, header("", null), slow ? [h("p", { class: "an-loading", role: "status" }, "Analysing the plan"), [1, 2, 3].map(() => h("div", { class: "an-placeholder", "aria-hidden": "true" }))] : null);
-    } else if (noCases) fill(content, noUseCases({ projectName: projectName(), project: project(), hasScreens: hasScreens(), onGo }));
+    } else if (noCases) {
+      const shown = content.querySelector(':scope > [data-analysis-empty="no-use-cases"]');
+      const block = noUseCases(shown, { projectName: projectName(), project: project(), hasScreens: hasScreens(), onGo });
+      if (block !== shown) fill(content, block);
+    }
     else if (clear) fill(content, allClear(data, counts));
     else {
       const found = filterFindings(data, filters);

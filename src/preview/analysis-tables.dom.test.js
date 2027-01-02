@@ -277,12 +277,28 @@ describe("coverage", () => {
     expect(text(cell("dimension:format/audio", groupColumn("Circulation")))).toContain("any");
   });
 
-  it("says Nobody on a gap row and shows the hint of a generated persona", () => {
+  it("says Nobody on a gap row, and without the colour of a gap for a generated persona", () => {
     mount(createCoverageView, data, findings);
     expect(text(row("persona:child"))).toContain("Nobody");
-    expect(text(row("persona:host"))).not.toContain("Nobody");
-    expect(row("persona:host").outerHTML).toMatch(/hint/i);
+    const host = row("persona:host");
+    expect(text(host)).toContain("Nobody");
+    expect(host.classList.contains("is-gap")).toBe(false);
+    expect(host.querySelector('.an-link, [data-focus^="finding|"]')).toBeNull();
+    expect(host.outerHTML).not.toMatch(/hint|an-link--gap/i);
     expect(text(row("persona:reader"))).not.toContain("Nobody");
+    // The generated persona still counts: nobody has a use case for it.
+    expect(text(el)).toContain("2 personas have no use case");
+  });
+
+  it("keeps an open popover from pulling the focus back during an update", () => {
+    const view = mount(createCoverageView, data, findings);
+    action("open-cell", cell("persona:reader", groupColumn("Circulation"))).click();
+    const outside = document.body.appendChild(document.createElement("input"));
+    outside.focus();
+    view.render(structuredClone(data), structuredClone(findings));
+    expect(popover()).not.toBeNull();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
   });
 
   it("leads from a gap to its finding", () => {
@@ -333,7 +349,6 @@ describe("coverage", () => {
       "dimension:membership/child",
       "dimension:size/large",
       "persona:child",
-      "persona:host",
     ]);
     expect($$("[data-section]")).toHaveLength(5);
     action("only-gaps").click();

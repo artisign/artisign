@@ -10,7 +10,7 @@ import { analysisEdge, analysisSnapshot, numberedIds, screenStep } from "../tool
 import { focusGraph, overviewGraph } from "./analysis-graph-data.js";
 import { analysisFromRoute } from "./analysis-route.js";
 import { createAnalysisView } from "./analysis.js";
-import { accepted, findingsData, project } from "./analysis.test-helper.js";
+import { accepted, findingsData, project, resetScrollOnMove } from "./analysis.test-helper.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -809,6 +809,21 @@ describe("graph popovers across a live update", () => {
   );
 
   it.each(anchors)(
+    "keeps $label open without pulling the focus back when it was outside",
+    async ({ setup, show, anchor }) => {
+      data = setup();
+      await show();
+      await click(anchor());
+      const outside = document.body.appendChild(document.createElement("input"));
+      outside.focus();
+      data = { ...data, revision: "r2" };
+      await shell.refresh();
+      expect(popover()).not.toBeNull();
+      expect(document.activeElement).toBe(outside);
+    },
+  );
+
+  it.each(anchors)(
     "closes $label and focuses the graph heading or container when its anchor disappears",
     async ({ setup, show, anchor, ref, moved }) => {
       data = setup();
@@ -1035,5 +1050,52 @@ describe("all groups", () => {
     await overview();
     expect(drawn()).toHaveLength(20);
     expect(text(more("groups"))).toContain("5 more groups");
+  });
+});
+
+describe("long data object names between groups", () => {
+  const long = "Invitation to the yearly meeting of all reading circles";
+
+  it("cuts only the name: the number stands outside it, and title and hidden text hold everything", async () => {
+    data = { ...plan, titles: { ...titles, "data_object:card": long } };
+    await overview();
+    const label = $$('[data-graph-edge][data-kind="provides"]').find((el) => text(el).includes(long));
+    expect(label).toBeDefined();
+    expect(text($(".an-edge-name", label))).toBe(long);
+    expect(labelText(label)).toMatch(new RegExp(`^${long}, \\d+$`));
+    const { from, to } = label.dataset;
+    for (const said of [label.title, spokenText(label)]) {
+      expect(said).toContain(`${from || "No group"} to ${to || "No group"}`);
+      expect(said).toContain(long);
+      expect(said).toMatch(/, \d+$/);
+    }
+  });
+});
+
+describe("the search results across a live update", () => {
+  let restore;
+  beforeEach(() => {
+    restore = resetScrollOnMove();
+  });
+  afterEach(() => restore());
+
+  it.each([
+    ["by keyboard, on a result far down", () => $$("[data-search-result]")[3]],
+    ["by mouse, with the focus in the search field", () => $("[data-graph-search]")],
+  ])("keeps the scroll position of the list %s", async (_, focused) => {
+    await open(borrow);
+    const search = $("[data-graph-search]");
+    search.focus();
+    search.value = "a";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect($$("[data-search-result]").length).toBeGreaterThan(3);
+    focused().focus();
+    const here = focused().dataset.searchResult;
+    $(".an-search-results").scrollTop = 189;
+    data = { ...data, revision: "r2" };
+    await shell.refresh();
+    expect.soft($(".an-search-results").scrollTop).toBe(189);
+    expect(document.activeElement).toBe(focused());
+    expect(focused().dataset.searchResult).toBe(here);
   });
 });

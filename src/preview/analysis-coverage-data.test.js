@@ -163,7 +163,7 @@ describe("coverageTable", () => {
   it.each([
     ["persona:reader", "Sam", null],
     ["persona:child", "Young reader", "gap"],
-    ["persona:host", "Circle host", "hint"],
+    ["persona:host", "Circle host", null],
     ["dimension:membership/adult", "Adult", null],
     ["dimension:membership/child", "Child", "hint"],
     ["dimension:format/audio", "Audiobook", "hint"],
@@ -202,7 +202,7 @@ it("onlyGaps keeps hints and gaps and retains even a fully covered section", () 
   const table = coverageTable(data, findings);
   const filtered = onlyGaps(table);
   expect(filtered.sections.map((s) => [s.key, s.rows.map((r) => r.ref).sort()])).toEqual([
-    ["personas", ["persona:child", "persona:host"]],
+    ["personas", ["persona:child"]],
     ["dimension:format", ["dimension:format/audio"]],
     ["dimension:membership", ["dimension:membership/child"]],
     ["dimension:size", ["dimension:size/large"]],

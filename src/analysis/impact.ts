@@ -1,6 +1,7 @@
 /** What a proposal or a rename touches and breaks (ADR-019 §10, C20). Pure: both snapshots are given, nothing is read. */
 import type { SetUseCasesInput } from "../tools/usecases.js";
 import type { UseCase } from "../usecases/schema.js";
+import { QUIET_CHECKS } from "./constants.js";
 import { analyzeSnapshot, diffFindings } from "./engine.js";
 import { buildModel, dependencyIndex } from "./model.js";
 import { compareText } from "./refs.js";
@@ -128,8 +129,7 @@ export function impactOf(
     }
   }
 
-  // C3: mapping.missing_screen needs screens to be loaded, a write reports mapping_stale instead.
-  const compared = (findings: Finding[]): Finding[] => findings.filter((f) => f.check !== "mapping.missing_screen");
+  const compared = (findings: Finding[]): Finding[] => findings.filter((f) => !QUIET_CHECKS.has(f.check));
   const current = compared(analyzeSnapshot(after).findings);
   const { introduced, resolved } = diffFindings(compared(previous), current);
   const open = (findings: Finding[]): Finding[] => findings.filter((f) => !acknowledged.has(f.id));

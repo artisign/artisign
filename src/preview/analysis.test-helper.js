@@ -138,3 +138,43 @@ export const destinations = [
   ["persona:volunteer", { view: "analysis", section: "coverage", persona: "volunteer" }, stage],
   ["dimension:membership/child", { view: "analysis", section: "coverage", dimension: "membership", value: "child" }, membership],
 ];
+
+/**
+ * jsdom keeps a scroll position while an element is moved or taken out; a browser does not. This makes every DOM
+ * method that moves an element reset the scroll positions inside it first. Returns the undo.
+ */
+export function resetScrollOnMove() {
+  const reset = (nodes) => {
+    for (const node of nodes) {
+      if (!(node instanceof Element) || !node.isConnected) continue;
+      for (const el of [node, ...node.querySelectorAll("*")]) {
+        if (el.scrollTop) el.scrollTop = 0;
+        if (el.scrollLeft) el.scrollLeft = 0;
+      }
+    }
+  };
+  const moved = {
+    appendChild: (self, [node]) => [node],
+    insertBefore: (self, [node]) => [node],
+    removeChild: (self, [node]) => [node],
+    replaceChild: (self, [node, old]) => [node, old],
+    append: (self, nodes) => nodes,
+    prepend: (self, nodes) => nodes,
+    before: (self, nodes) => nodes,
+    after: (self, nodes) => nodes,
+    remove: (self) => [self],
+    replaceWith: (self, nodes) => [self, ...nodes],
+    replaceChildren: (self, nodes) => [...self.children, ...nodes],
+  };
+  const undo = [];
+  for (const [name, nodesOf] of Object.entries(moved)) {
+    const proto = name.endsWith("Child") || name === "insertBefore" ? Node.prototype : Element.prototype;
+    const original = proto[name];
+    proto[name] = function (...args) {
+      reset(nodesOf(this, args));
+      return original.apply(this, args);
+    };
+    undo.push(() => (proto[name] = original));
+  }
+  return () => undo.forEach((restore) => restore());
+}

@@ -96,6 +96,37 @@ describe("analyze in impact mode", () => {
     return page.findings;
   }
 
+  /** A proposal that touches 54 use cases, 53 screens, 52 data objects and 51 journeys. */
+  async function wideProposal() {
+    const cases = numberedIds("read", 54);
+    const screens = numberedIds("room", 53);
+    const objects = numberedIds("book", 52);
+    const readers = numberedIds("reader", 51);
+    for (const screen of screens) await fx.store.writeScreen(screen, '<main id="root"></main>');
+    const proposal = {
+      personas: readers.map(named),
+      data_objects: objects.map(objectWithCode),
+      entities: objects.map((object) => ({ ...named(`first-${object}`), object })),
+      use_cases: cases.map((id, i) => {
+        const book = item(objects[i % objects.length]!);
+        return analysisCase({
+          id,
+          personas: [readers[i % readers.length]!],
+          inputs: [book],
+          outputs: [book],
+          steps: [at(screens[i % screens.length]!)],
+          cross_cutting: i >= readers.length,
+        });
+      }),
+      stages: cases.map((id) => ({ id, title: id, use_case: id })),
+      journeys: readers.map((id, i) => ({
+        id,
+        visits: [{ id: "visit", stage: cases[i], start: "self", end: true }],
+      })),
+    };
+    return { proposal, cases, screens, objects, readers };
+  }
+
   describe("inputs", () => {
     const proposal = { personas: [named("host")] };
     const rename = { ref: "data_object:shelf", to: "bookcase" };
@@ -112,7 +143,6 @@ describe("analyze in impact mode", () => {
       ["scope", "use_case:borrow"],
       ["checks", ["coverage"]],
       ["include", ["metrics"]],
-      ["cursor", "0"],
       ["limit", 1],
     ] as const)("refuses %s even with a valid rename", async (key, value) => {
       await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow" }] });
@@ -278,7 +308,13 @@ describe("analyze in impact mode", () => {
       const proposal = {
         personas: [named("reader")],
         data_objects: [objectWithCode("loan")],
-        use_cases: [analysisCase({ id: "view-session", personas: ["reader"], reads: ["loan"] })],
+        use_cases: [
+          analysisCase({
+            id: "view-session",
+            personas: ["reader"],
+            steps: [analysisStep("look", { data: [{ object: "loan" }] })],
+          }),
+        ],
         stages: [sessionStage],
         journeys: [circleJourney("reader")],
       };
@@ -319,7 +355,8 @@ describe("analyze in impact mode", () => {
             reads: ["hold"],
             creates: ["notice"],
             state: [{ subject: "main-shelf", property: "ready", value: true }],
-            steps: [at("old-screen")],
+            // A step that reads it: an object one case only takes as input is no finding (C38.4).
+            steps: [at("old-screen"), analysisStep("keep", { data: [{ object: "hold" }] })],
           },
         ],
       });
@@ -329,7 +366,7 @@ describe("analyze in impact mode", () => {
             id: "borrow",
             inputs: [item("shelf"), item("loan")],
             state: null,
-            steps: [at("new-screen")],
+            steps: [at("new-screen"), analysisStep("look", { data: [{ object: "loan" }] })],
           },
         ],
       };
@@ -367,8 +404,50 @@ describe("analyze in impact mode", () => {
       expect(impact.warnings).toContainEqual(expect.objectContaining({ kind: "mapping_stale" }));
     });
 
+    it.each(["adds", "takes away"])(
+      "names the same findings as the write when a proposal %s the quiet ones (C3, C38.2)",
+      async (direction) => {
+        await fx.store.writeScreen("desk", '<main id="root"></main>');
+        await writeAnalysisPlan(fx.store, {
+          personas: [{ id: "reader" }],
+          useCases: [{ id: "browse", personas: ["reader"] }],
+        });
+        await setUseCases(fx.store, {
+          stages: [{ id: "choose", title: "Choose a book", use_case: "browse" }],
+          journeys: [
+            { id: "reader", visits: [{ id: "open", stage: "choose", start: "self", end: true }] },
+          ],
+        });
+        // One screen only used off the journey, one that does not exist.
+        const steps = ["desk", "attic"].map((screen) =>
+          analysisStep(`show-${screen}`, { actor: "reader", target: { screen } }),
+        );
+        const edit = analysisCase({ id: "edit", personas: ["reader"], steps });
+        let proposal: SetUseCasesInput = { use_cases: [edit] };
+        if (direction === "takes away") {
+          await setUseCases(fx.store, proposal);
+          proposal = { use_cases: [{ ...edit, steps: [], cross_cutting: true }] };
+        }
+
+        const impact = await run({ proposal });
+        const written = (await setUseCases(fx.store, proposal)).findings as Impact["findings"];
+        const ids = (list: { id: string }[]) => list.map((f) => f.id).sort();
+        expect(ids(impact.findings.introduced)).toEqual(ids(written.introduced));
+        expect([...impact.findings.resolved].sort()).toEqual([...written.resolved].sort());
+        expect(impact.findings.open).toBe(written.open);
+        const changed =
+          direction === "adds" ? ids(written.introduced) : [...written.resolved].sort();
+        expect(changed).toContain("journey.off_journey.use_case|use_case:edit");
+        for (const check of ["journey.off_journey.screen", "mapping.missing_screen"]) {
+          expect(changed.filter((id) => id.startsWith(`${check}|`))).toEqual([]);
+        }
+      },
+    );
+
     it("does not reintroduce a finding when its id survives a severity change", async () => {
-      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew", reads: ["loan"] }] });
+      await writeAnalysisPlan(fx.store, {
+        useCases: [{ id: "renew", steps: [analysisStep("look", { data: [{ object: "loan" }] })] }],
+      });
       const proposal = { use_cases: [analysisCase({ id: "return", reads: ["loan"] })] };
       expect((await run({ proposal })).findings).toEqual({ introduced: [], resolved: [], open: 1 });
     });
@@ -383,7 +462,14 @@ describe("analyze in impact mode", () => {
           ],
         }),
       );
-      const proposal = { use_cases: [analysisCase({ id: "renew", reads: ["loan"] })] };
+      const proposal = {
+        use_cases: [
+          analysisCase({
+            id: "renew",
+            steps: [analysisStep("look", { data: [{ object: "loan" }] })],
+          }),
+        ],
+      };
       expect((await run({ proposal })).findings).toEqual({ introduced: [], resolved: [], open: 0 });
     });
 
@@ -402,7 +488,13 @@ describe("analyze in impact mode", () => {
         journeys: [circleJourney("reader")],
       });
       const proposal = {
-        use_cases: [{ id: "view-session", branches: null, inputs: [item("shelf"), item("loan")] }],
+        use_cases: [
+          {
+            id: "view-session",
+            branches: null,
+            steps: [analysisStep("look", { data: [{ object: "loan" }] })],
+          },
+        ],
         stages: [{ id: "schedule", branch: null }],
         journeys: [{ id: "reader", description: "Reading circle" }],
       };
@@ -733,32 +825,7 @@ describe("analyze in impact mode", () => {
     );
 
     it("caps each affected list independently at fifty and keeps the full singular counts", async () => {
-      const cases = numberedIds("read", 54);
-      const screens = numberedIds("room", 53);
-      const objects = numberedIds("book", 52);
-      const readers = numberedIds("reader", 51);
-      for (const screen of screens) await fx.store.writeScreen(screen, '<main id="root"></main>');
-      const proposal = {
-        personas: readers.map(named),
-        data_objects: objects.map(objectWithCode),
-        entities: objects.map((object) => ({ ...named(`first-${object}`), object })),
-        use_cases: cases.map((id, i) => {
-          const book = item(objects[i % objects.length]!);
-          return analysisCase({
-            id,
-            personas: [readers[i % readers.length]!],
-            inputs: [book],
-            outputs: [book],
-            steps: [at(screens[i % screens.length]!)],
-            cross_cutting: i >= readers.length,
-          });
-        }),
-        stages: cases.map((id) => ({ id, title: id, use_case: id })),
-        journeys: readers.map((id, i) => ({
-          id,
-          visits: [{ id: "visit", stage: cases[i], start: "self", end: true }],
-        })),
-      };
+      const { proposal, cases, screens, objects, readers } = await wideProposal();
       const impact = await run({ proposal });
       for (const [kind, ids] of [
         ["use_case", cases],
@@ -801,6 +868,157 @@ describe("analyze in impact mode", () => {
         journeys: personas.map(circleJourney),
       });
     }
+
+    describe("reading it in full (C46)", () => {
+      const KINDS = ["use_case", "screen", "data_object", "journey"] as const;
+      type Affected = Record<string, unknown>;
+      type Answer = Omit<Impact, "affected"> & { affected: Affected; next_cursor?: string };
+      const list = (answer: Answer, kind: string) => answer.affected[`${kind}s`] as string[];
+      const ask = async (input: Record<string, unknown>) =>
+        (await analyzePlan({ mode: "impact", ...input })) as Answer;
+      const borrowers = numberedIds("borrow", 120);
+      const rename = { ref: "data_object:loan", to: "rental" };
+      const writeLoans = (ids: string[] = borrowers) =>
+        writeAnalysisPlan(fx.store, { useCases: ids.map((id) => ({ id, reads: ["loan"] })) });
+
+      /** The first answer and every page that its `next_cursor` leads to. */
+      async function allPages(input: Record<string, unknown>): Promise<Answer[]> {
+        const answers = [await ask(input)];
+        while (answers.at(-1)!.next_cursor !== undefined && answers.length < 10) {
+          answers.push(await ask({ ...input, cursor: answers.at(-1)!.next_cursor }));
+        }
+        return answers;
+      }
+      /** A page holds nothing that only the first answer has (C46.3). */
+      function expectPage(page: Answer) {
+        expect(page).toHaveProperty("affected");
+        for (const key of Object.keys(page)) {
+          expect([
+            "project",
+            "mode",
+            "affected",
+            "next_cursor",
+            "warnings",
+            "warning_count",
+          ]).toContain(key);
+        }
+      }
+
+      it("lists every use case of a rename, once and in order, over three answers", async () => {
+        await writeLoans();
+        const answers = await unchanged(() => allPages({ rename }));
+        expect(answers.map((a) => a.next_cursor)).toEqual(["50", "100", undefined]);
+        expect(answers.map((a) => list(a, "use_case").length)).toEqual([50, 50, 20]);
+        expect(answers.flatMap((a) => list(a, "use_case"))).toEqual(borrowers);
+        for (const { affected } of answers) expect(affected).toHaveProperty("use_case_count", 120);
+        const [first, ...pages] = answers;
+        for (const key of ["findings", "upstream", "downstream"]) expect(first).toHaveProperty(key);
+        for (const page of pages) expectPage(page);
+
+        // A short list starts at the same offset: it is over, and says how much it holds.
+        const objects = list(first!, "data_object").length;
+        expect(objects).toBeGreaterThan(0);
+        expect(first!.affected).not.toHaveProperty("data_object_count");
+        for (const page of pages) {
+          expect(list(page, "data_object")).toEqual([]);
+          expect(page.affected).toHaveProperty("data_object_count", objects);
+        }
+      });
+
+      it("lists all four of a proposal, each id once, with the full counts", async () => {
+        const { proposal, cases, screens, objects, readers } = await wideProposal();
+        const answers = await unchanged(() => allPages({ proposal }));
+        expect(answers.map((a) => a.next_cursor)).toEqual(["50", undefined]);
+        const expected = { use_case: cases, screen: screens, data_object: objects };
+        for (const [kind, ids] of Object.entries({ ...expected, journey: readers })) {
+          const found = answers.flatMap((a) => list(a, kind));
+          expect([...found].sort(), kind).toEqual([...ids].sort());
+          expect(found.slice(0, 50), kind).toEqual(list(answers[0]!, kind));
+          for (const { affected } of answers) {
+            expect(affected).toHaveProperty(`${kind}_count`, ids.length);
+          }
+        }
+        expectPage(answers[1]!);
+      });
+
+      it.each([
+        ["0", 0],
+        ["7", 7],
+        ["110", 110],
+      ])("starts at offset %s", async (cursor, offset) => {
+        await writeLoans();
+        const page = await ask({ rename, cursor });
+        expectPage(page);
+        expect(list(page, "use_case")).toEqual(borrowers.slice(offset, offset + 50));
+        expect(page.affected).toHaveProperty("use_case_count", 120);
+        expect(page.next_cursor).toBe(offset + 50 < 120 ? String(offset + 50) : undefined);
+      });
+
+      it.each(["120", "5000"])("answers cursor %s with empty lists and counts", async (cursor) => {
+        await writeLoans();
+        const first = await ask({ rename });
+        const page = await unchanged(() => ask({ rename, cursor }));
+        expectPage(page);
+        expect(page).not.toHaveProperty("next_cursor");
+        for (const kind of KINDS) {
+          expect(list(page, kind)).toEqual([]);
+          const total = (first.affected[`${kind}_count`] as number) ?? list(first, kind).length;
+          if (total > 0) expect(page.affected).toHaveProperty(`${kind}_count`, total);
+        }
+      });
+
+      it("repeats the warnings of the first answer on a page", async () => {
+        await writeLoans();
+        await writeInvalidCases(fx.dir, ["renew"]);
+        const first = await ask({ rename });
+        const page = await ask({ rename, cursor: "50" });
+        expect(first.warnings).not.toEqual([]);
+        expect(page.warnings).toEqual(first.warnings);
+      });
+
+      it("answers as before when no list is longer than fifty", async () => {
+        const ids = numberedIds("borrow", 50);
+        await writeLoans(ids);
+        const answer = await ask({ rename });
+        expect(Object.keys(answer).sort()).toEqual([
+          "affected",
+          "downstream",
+          "findings",
+          "upstream",
+          "warnings",
+        ]);
+        expect(Object.keys(answer.affected).sort()).toEqual([
+          "data_objects",
+          "journeys",
+          "screens",
+          "use_cases",
+        ]);
+        expect(list(answer, "use_case")).toEqual(ids);
+      });
+
+      it("needs one more answer for the fifty-first entry", async () => {
+        const ids = numberedIds("borrow", 51);
+        await writeLoans(ids);
+        const answers = await allPages({ rename });
+        expect(answers.map((a) => list(a, "use_case"))).toEqual([ids.slice(0, 50), ids.slice(50)]);
+      });
+
+      it.each(["", "-1", "1.5", "2books", " 3", "+5"])("rejects cursor %j", async (cursor) => {
+        await writeLoans(["borrow"]);
+        await expect(ask({ rename, cursor })).rejects.toMatchObject({
+          code: "validation_failed",
+          message: expect.stringContaining("cursor"),
+        });
+      });
+
+      it("still refuses limit on a page", async () => {
+        await writeLoans(["borrow"]);
+        await expect(ask({ rename, cursor: "0", limit: 10 })).rejects.toMatchObject({
+          code: "validation_failed",
+          message: expect.stringContaining("limit"),
+        });
+      });
+    });
 
     it.each([
       ["view-session", ["organiser", "reader"]],
@@ -914,7 +1132,9 @@ describe("analyze in impact mode", () => {
       { proposal: { use_cases: [analysisCase({ id: "renew", reads: ["loan"] })] } },
       { rename: { ref: "data_object:loan", to: "lending" } },
     ])("answers with a warning when acknowledgements.json is unreadable", async (input) => {
-      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", reads: ["loan"] }] });
+      await writeAnalysisPlan(fx.store, {
+        useCases: [{ id: "borrow", steps: [analysisStep("look", { data: [{ object: "loan" }] })] }],
+      });
       await writeFile(join(fx.dir, "usecases", "acknowledgements.json"), "{");
       const impact = await unchanged(() => run(input));
       expect(impact.findings.open).toBe(1);

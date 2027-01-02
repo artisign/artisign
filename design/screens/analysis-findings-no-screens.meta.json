@@ -1,0 +1,9 @@
+{
+  "notes": "**A level was not checked** (`skipped`). Plan and journeys still run. One line in the header names what is not checked and why:\n\n- `no_screens`: \"Screens and click flows are not checked. This project has no screens yet.\"\n- `no_flows`: \"Click flows are not checked. No screen has a flow yet.\"\n- `no_journeys`: \"Journeys are not checked. There are none yet.\" with a link to the map's empty state.\n- `no_use_cases`: the whole view changes, see `analysis-findings-no-use-cases`.\n\nSeveral reasons are several lines. It is information, not a warning: neutral colour.",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ],
+  "variant_of": "analysis-findings",
+  "variant_kind": "state"
+}

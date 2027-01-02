@@ -1,0 +1,7 @@
+{
+  "notes": "**Life cycle of the data objects.** Data: `part=lifecycle`, findings of the three `lifecycle.*` checks.\n\n- Objects with a finding come first, then by name. The row is amber for a gap and carries the engine's message; the message links to the finding. A hint keeps the normal row and shows `an-severity` `hint` with the message.\n- \"Nobody\" is plain text, no warning: most objects are never deleted and that is fine. Only a finding is a problem.\n- At most 2 use cases per cell, then \"n more\", which opens a popover with all of them.\n- A click on the object's name opens it in Use Cases, Data objects.\n- **Could not be checked:** the `unknown` step refs with the object. An object with such a step gets no finding for it. The section is left out when it is empty.\n- **Only gaps** keeps rows with an open finding.\n\n**Semantics:** native table. **Limits:** virtual above 100 objects; the head row sticks. **Narrow (below 720 px):** `uc-pool-row` `stacked`, each cell with its column name in front.\n\n**Empty:** use cases exist but name no data object: `an-empty` with \"No data objects yet\" and the prompt \"Add data objects to the use cases in reading-circles\".",
+  "tags": [
+    "chr-1223",
+    "analysis"
+  ]
+}

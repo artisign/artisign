@@ -30,6 +30,8 @@ const uncovered = (id: string) => ({
 });
 const reader = persona("reader");
 const accepted = { id: coverageId("reader"), reason: "Uses the printed catalogue" };
+const guestId = coverageId("guest");
+const booksId = "mapping.missing_screen|use_case:browse/select|catalog.books";
 const browse = { id: "browse" };
 const noChanges = { introduced: [], resolved: [], open: 0 };
 
@@ -170,6 +172,33 @@ describe("set_use_cases findings", () => {
     expect(result.findings).toEqual({ introduced: [uncovered("host")], resolved: [], open: 1 });
   });
 
+  it.each([
+    { check: "plan", ids: [guestId], warnings: [{ kind: "unknown_finding" }] },
+    { check: "node", ids: [booksId], warnings: [] },
+    { check: "node and plan", ids: [booksId, guestId], warnings: [{ kind: "unknown_finding" }] },
+  ])(
+    "keeps findings without parsing screens for $check acknowledgements (C31)",
+    async ({ ids, warnings }) => {
+      await fx.store.writeScreen("catalog", '<main id="books"></main>');
+      const select = analysisStep("select", { target: { screen: "catalog", node: "books" } });
+      await writeAnalysisPlan(fx.store, { useCases: [{ ...browse, steps: [select] }] });
+      const parses = vi.spyOn(parser, "parseScreen");
+      const result = await write({
+        personas: [reader],
+        acknowledgements: ids.map((id) => ({
+          id,
+          reason: "The circle uses the printed catalogue",
+        })),
+      });
+      expect(result.findings).toEqual({ introduced: [uncovered("reader")], resolved: [], open: 1 });
+      expect.soft(result.warnings).toMatchObject(warnings);
+      expect.soft(parses).not.toHaveBeenCalled();
+
+      const { analyze } = await import("./analyze.js");
+      expect((await analyze(fx.store, {})).stale_acknowledgements).toEqual([...ids].sort());
+    },
+  );
+
   it("omits the findings key for a write containing only acknowledgements", async () => {
     await writeAnalysisPlan(fx.store, {
       personas: [reader],
@@ -196,6 +225,27 @@ describe("set_use_cases findings", () => {
     });
     const validations = [{ id: "use_case:browse/select", result: "pass" as const, spec: "0123456789ab" }];
     expect(await write({ validations, ...(acknowledgements.length ? { acknowledgements } : {}) })).not.toHaveProperty("findings");
+  });
+
+  it("starts no analysis for validations alone, and one once a case is written too (C27.1)", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [reader],
+      useCases: [{ ...browse, steps: [analysisStep("select")] }],
+    });
+    const validations = [
+      { id: "use_case:browse/select", result: "pass" as const, spec: "0123456789ab" },
+    ];
+    const analysis = vi.spyOn(engine, "analyzeSnapshot");
+
+    expect(await write({ validations })).not.toHaveProperty("findings");
+    expect(analysis).not.toHaveBeenCalled();
+
+    const result = await write({
+      validations,
+      use_cases: [analysisCase({ id: "renew" })],
+    });
+    expect(result).toHaveProperty("findings");
+    expect(analysis).toHaveBeenCalled();
   });
 
   it("persists the write and warns without findings if the engine throws", async () => {

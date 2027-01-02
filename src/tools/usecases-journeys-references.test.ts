@@ -37,6 +37,17 @@ describe("journey references (Journeys 1.0.2)", () => {
   });
   afterEach(() => fx.cleanup());
 
+  it("keeps stage and journey references to an unreadable case on write and read", async () => {
+    await breakFile("cases/view-session.json");
+    const stage = { ...sessionStage, title: "Today's sessions" };
+    await write({ stages: [stage], journeys: [host] });
+    const stored = await list();
+    expect(stored.stages).toEqual([stage]);
+    expect(stored.journeys).toEqual([host]);
+    expect(warnings(stored, "invalid_file")).toMatchObject([{ target: "use_case:view-session" }]);
+    expect(warnings(stored, "dangling_reference")).toEqual([]);
+  });
+
   it("keeps a meeting with an unreadable journey and warns instead of rejecting the write", async () => {
     await write({ journeys: [host] });
     await breakFile("journeys/host.json");
@@ -111,6 +122,14 @@ describe("journey references (Journeys 1.0.2)", () => {
     expect(stored.journeys).toEqual(expect.arrayContaining([reader, guest, librarian]));
   });
 
+  it("reports another unreadable journey when deleting a journey", async () => {
+    await write({ journeys: [reader, host] });
+    await breakFile("journeys/reader.json");
+    const result = await deleteEntity(fx.store, { kind: "journey", name: "host" });
+    expect(warnings(result, "invalid_file")).toMatchObject([{ target: "journey:reader" }]);
+    expect((await list()).journeys).toEqual([]);
+  });
+
   describe("list_use_cases with journeys", () => {
     // Section 5 fixes the field path and the text after it. There is no call index on a stored entry.
     const expectBroken = async (expected: Record<string, string>) => {
@@ -123,6 +142,18 @@ describe("journey references (Journeys 1.0.2)", () => {
         expect(message.slice(-problem.length)).toBe(problem);
       }
     };
+
+    it.each([
+      { path: "stages.json", contents: "{ not JSON", target: "stages" },
+      { path: "personas.json", contents: JSON.stringify({ dimensions: [], personas: [{ id: "host", name: 7 }] }), target: "persona:host" },
+    ])("keeps the journey without a missing reference when $target cannot be read", async ({ path, contents, target }) => {
+      await write({ journeys: [host] });
+      await writeFile(join(fx.dir, "usecases", path), contents);
+      const stored = await list();
+      expect(stored.journeys).toEqual([host]);
+      expect(warnings(stored, "invalid_file")).toMatchObject([{ target }]);
+      expect(warnings(stored, "dangling_reference")).toEqual([]);
+    });
 
     it.each([
       { kind: "persona", name: "reader", problem: 'id: persona "reader" does not exist' },

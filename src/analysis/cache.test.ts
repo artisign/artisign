@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as parser from "../model/parser.js";
 import {
@@ -262,6 +264,23 @@ describe("analyzeStore", () => {
     const parse = vi.spyOn(parser, "parseScreen");
     await fx.store.writeTokens({ color: { ink: "#333333" } });
     expect((await read()).revision).toBe(first.revision);
+    expect(parse).not.toHaveBeenCalled();
+  });
+
+  it("uses the registry key for the same components and no token names when tokens.json is unreadable", async () => {
+    await catalog();
+    await fx.store.writeComponent("card", '<div id="card"></div>');
+    await fx.store.writeTokens({ color: { ink: "#111111" } });
+    await read();
+    const parse = vi.spyOn(parser, "parseScreen");
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { snapshot } = await read();
+    expect(snapshot.screens[0]?.nodes?.has("open")).toBe(true);
+    expect(parse).toHaveBeenCalledTimes(1);
+
+    parse.mockClear();
+    await fx.store.writeTokens({ color: {} });
+    await read();
     expect(parse).not.toHaveBeenCalled();
   });
 

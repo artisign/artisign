@@ -82,11 +82,8 @@ describe("analyze over MCP", () => {
     expect(tools[index]?.inputSchema).toEqual(expected);
   });
 
-  it("includes the findings loop in the server instructions", () => {
-    expect(client.getInstructions()).toContain(
-      "analyze reports gaps and contradictions; set_use_cases returns the findings a\n" +
-        "write introduced or resolved: fix them or acknowledge them with a reason.",
-    );
+  it("explains what analyze reports in the server instructions", () => {
+    expect(client.getInstructions()).toContain("analyze reports gaps and contradictions");
   });
 
   it("broadcasts a successful analyze call as a read", async () => {

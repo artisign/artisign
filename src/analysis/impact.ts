@@ -31,7 +31,8 @@ function given<T extends object>(entry: T, item: Record<string, unknown>): Parti
 function touchedByProposal(before: Snapshot, after: Snapshot, proposal: SetUseCasesInput, touched: Touched): void {
   const { use_cases, data_objects, journeys } = touched;
   const ids = (items: Record<string, unknown>[] | undefined): string[] => (items ?? []).map((item) => item.id as string);
-  for (const id of ids(proposal.use_cases)) use_cases.add(id);
+  const cases = new Set(ids(proposal.use_cases));
+  for (const id of cases) use_cases.add(id);
   for (const id of ids(proposal.data_objects)) data_objects.add(id);
   for (const id of ids(proposal.journeys)) journeys.add(id);
   const stages = new Set(ids(proposal.stages));
@@ -65,9 +66,13 @@ function touchedByProposal(before: Snapshot, after: Snapshot, proposal: SetUseCa
     for (const { visits } of named(proposal.journeys, snapshot.journeys)) {
       for (const meeting of (visits ?? []).flatMap((visit) => visit.meets ?? [])) journeys.add(meeting.journey);
     }
-    // A changed stage changes the journeys that visit it.
+    // A changed stage changes the journeys that visit it, and so does a changed case through a stage that names it (C24).
+    const visited = new Set(stages);
+    for (const { id, use_case } of snapshot.stages) {
+      if (use_case !== undefined && cases.has(use_case)) visited.add(id);
+    }
     for (const journey of snapshot.journeys) {
-      if (journey.visits.some((visit) => stages.has(visit.stage))) journeys.add(journey.id);
+      if (journey.visits.some((visit) => visited.has(visit.stage))) journeys.add(journey.id);
     }
   }
 }

@@ -787,7 +787,7 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
   };
   // A call that only accepts findings changes none, so it returns no `findings`.
   const changesPlan = SET_KEYS.some((key) => key !== "acknowledgements" && input[key]?.length);
-  const review = await startFindings(store);
+  const review = changesPlan ? await startFindings(store) : {};
 
   const files: string[] = [];
   if (dimensions.length > 0 || personas.length > 0) {

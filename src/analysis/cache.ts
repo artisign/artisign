@@ -37,6 +37,13 @@ export async function analyzeStore(store: Store): Promise<Analysis> {
   return current(store, await readSources(store));
 }
 
+/** The complete result for the project as it is now, if one is kept. Reads signatures only, no screen, and computes nothing. */
+export async function cachedAnalysis(store: Store): Promise<Analysis | undefined> {
+  const { revision } = await readSources(store);
+  const cached = entries.get(store);
+  return cached?.complete && cached.analysis.revision === revision ? cached.analysis : undefined;
+}
+
 /** `analyzeStore` plus what is accepted, and an entity tag that changes with findings, acknowledgements and validation results. */
 export async function analyzeReviewed(store: Store): Promise<Analysis & { acknowledgements: Acknowledgements; etag: string }> {
   const sources = await readSources(store);

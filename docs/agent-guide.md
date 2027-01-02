@@ -947,7 +947,9 @@ there; the same response already warns with `mapping_stale`.
 it instead of bending the plan:
 `set_use_cases {acknowledgements: [{id: "<finding id>", reason: "..."}]}`. The
 reason is required (at most 500 characters); writing the same id again replaces
-it. Accepted findings are hidden (`include: ["acknowledged"]` lists them with
+it. An `unknown_finding` warning says the id does not occur; without it the
+id may still be unchecked, because accepting a finding never runs the analysis.
+Accepted findings are hidden (`include: ["acknowledged"]` lists them with
 their reason) and are never reported as introduced.
 `stale_acknowledgements` names those whose finding is gone: remove them with
 `delete_entity {kind: "acknowledgement", name: "<finding id>"}`, which also

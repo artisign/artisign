@@ -1,0 +1,192 @@
+{
+  "id": "founder-fin",
+  "description": "Runs several products on one central Artisign: get a branch, let agents work, check, commit and push.",
+  "visits": [
+    {
+      "id": "clone",
+      "stage": "clone-repository",
+      "start": "self",
+      "next": [
+        {
+          "to": "new-branch",
+          "kind": "alternative",
+          "label": "new work"
+        },
+        {
+          "to": "open-branch",
+          "kind": "alternative",
+          "label": "work exists"
+        }
+      ]
+    },
+    {
+      "id": "browse",
+      "stage": "browse-workspace",
+      "start": "self",
+      "next": [
+        {
+          "to": "find",
+          "kind": "alternative",
+          "label": "knows part of the name"
+        },
+        {
+          "to": "last-changed",
+          "kind": "alternative",
+          "label": "wants the latest"
+        },
+        {
+          "to": "open-branch",
+          "kind": "alternative",
+          "label": "sees the branch"
+        }
+      ]
+    },
+    {
+      "id": "find",
+      "stage": "find-one-of-many-branches",
+      "next": [
+        {
+          "to": "open-branch",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "last-changed",
+      "stage": "open-last-changed-branch",
+      "next": [
+        {
+          "to": "changes",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "new-branch",
+      "stage": "create-branch",
+      "next": [
+        {
+          "to": "open-project",
+          "kind": "alternative",
+          "label": "the branch has a project"
+        },
+        {
+          "to": "new-project",
+          "kind": "alternative",
+          "label": "no project yet"
+        }
+      ]
+    },
+    {
+      "id": "open-branch",
+      "stage": "open-branch",
+      "next": [
+        {
+          "to": "open-project",
+          "kind": "alternative",
+          "label": "the branch has a project"
+        },
+        {
+          "to": "new-project",
+          "kind": "alternative",
+          "label": "no project yet"
+        }
+      ]
+    },
+    {
+      "id": "open-project",
+      "stage": "open-project-in-branch",
+      "next": [
+        {
+          "to": "presence",
+          "kind": "sequence"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "compose",
+          "kind": "request",
+          "label": "design work on the branch"
+        }
+      ]
+    },
+    {
+      "id": "new-project",
+      "stage": "create-project-from-workspace",
+      "next": [
+        {
+          "to": "presence",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "presence",
+      "stage": "see-agent-presence",
+      "next": [
+        {
+          "to": "all-agents",
+          "kind": "alternative",
+          "label": "several places at once"
+        },
+        {
+          "to": "changes",
+          "kind": "alternative",
+          "label": "one branch"
+        }
+      ]
+    },
+    {
+      "id": "all-agents",
+      "stage": "see-all-agents"
+    },
+    {
+      "id": "changes",
+      "stage": "see-branch-changes"
+    },
+    {
+      "id": "files",
+      "stage": "review-branch-changes"
+    },
+    {
+      "id": "commit",
+      "stage": "commit-branch"
+    },
+    {
+      "id": "push",
+      "stage": "push-branch",
+      "end": true,
+      "next": [
+        {
+          "to": "finished",
+          "kind": "wait",
+          "label": "before the merge"
+        }
+      ]
+    },
+    {
+      "id": "finished",
+      "stage": "find-finished-branch",
+      "end": true
+    },
+    {
+      "id": "checkout",
+      "stage": "see-external-repository",
+      "start": "self"
+    },
+    {
+      "id": "checkout-branch",
+      "stage": "create-branch-external-repository"
+    },
+    {
+      "id": "checkout-commit",
+      "stage": "commit-external-repository"
+    },
+    {
+      "id": "checkout-push",
+      "stage": "push-external-repository",
+      "end": true
+    }
+  ]
+}

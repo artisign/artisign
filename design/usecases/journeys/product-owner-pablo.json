@@ -1,0 +1,153 @@
+{
+  "id": "product-owner-pablo",
+  "description": "Owns the spec: builds the world, writes use cases, judges the plan and has the app validated.",
+  "visits": [
+    {
+      "id": "personas",
+      "stage": "define-personas",
+      "start": "self",
+      "next": [
+        {
+          "to": "world",
+          "kind": "alternative",
+          "label": "flows depend on who is related"
+        },
+        {
+          "to": "write",
+          "kind": "alternative",
+          "label": "personas are enough"
+        }
+      ]
+    },
+    {
+      "id": "world",
+      "stage": "build-world"
+    },
+    {
+      "id": "kinds",
+      "stage": "set-persona-kind-and-dimension-scope"
+    },
+    {
+      "id": "constellations",
+      "stage": "generate-constellations"
+    },
+    {
+      "id": "write",
+      "stage": "write-use-case",
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "map",
+          "kind": "request",
+          "label": "map the steps"
+        },
+        {
+          "journey": "use-case-agent-uma",
+          "visit": "check",
+          "kind": "request",
+          "label": "write the next case"
+        }
+      ]
+    },
+    {
+      "id": "trigger",
+      "stage": "write-trigger-and-state"
+    },
+    {
+      "id": "own-world",
+      "stage": "give-variant-own-world"
+    },
+    {
+      "id": "branch",
+      "stage": "add-branch"
+    },
+    {
+      "id": "filter",
+      "stage": "filter-by-constellation"
+    },
+    {
+      "id": "gap-variant",
+      "stage": "add-variant-from-gap"
+    },
+    {
+      "id": "warnings",
+      "stage": "fix-world-warnings",
+      "meets": [
+        {
+          "journey": "use-case-agent-uma",
+          "visit": "analyse",
+          "kind": "request",
+          "label": "find the gaps"
+        }
+      ]
+    },
+    {
+      "id": "analyse",
+      "stage": "analyse-plan-together"
+    },
+    {
+      "id": "acknowledge",
+      "stage": "acknowledge-finding"
+    },
+    {
+      "id": "journeys",
+      "stage": "follow-journeys",
+      "meets": [
+        {
+          "journey": "use-case-agent-uma",
+          "visit": "journeys",
+          "kind": "joint",
+          "label": "walk the journeys"
+        }
+      ]
+    },
+    {
+      "id": "judge",
+      "stage": "judge-plan-in-preview",
+      "next": [
+        {
+          "to": "write",
+          "kind": "loop",
+          "label": "the plan has gaps"
+        },
+        {
+          "to": "specify",
+          "kind": "sequence",
+          "label": "the plan holds"
+        }
+      ]
+    },
+    {
+      "id": "specify",
+      "stage": "specify-feature-with-impact",
+      "meets": [
+        {
+          "journey": "pm-agent-pia",
+          "visit": "specify",
+          "kind": "request",
+          "label": "specify the feature"
+        }
+      ]
+    },
+    {
+      "id": "validate",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "write",
+          "kind": "loop",
+          "label": "the spec is wrong"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "validation-agent-vic",
+          "visit": "validate",
+          "kind": "request",
+          "label": "check the built app"
+        }
+      ]
+    }
+  ]
+}

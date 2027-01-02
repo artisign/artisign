@@ -1,0 +1,20 @@
+{
+  "id": "validation-agent-vic",
+  "description": "Validates the running app against the specs.",
+  "visits": [
+    {
+      "id": "validate",
+      "stage": "validate-running-app",
+      "start": "handoff",
+      "end": true,
+      "meets": [
+        {
+          "journey": "coding-agent-coda",
+          "visit": "failed-step",
+          "kind": "request",
+          "label": "a step fails"
+        }
+      ]
+    }
+  ]
+}

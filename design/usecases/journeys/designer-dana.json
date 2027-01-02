@@ -1,0 +1,164 @@
+{
+  "id": "designer-dana",
+  "description": "Steers the design: asks, watches, compares, comments and approves.",
+  "visits": [
+    {
+      "id": "open",
+      "stage": "open-existing-project",
+      "start": "self",
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "tokens",
+          "kind": "request",
+          "label": "start a new direction"
+        }
+      ]
+    },
+    {
+      "id": "follow",
+      "stage": "follow-agent-live",
+      "next": [
+        {
+          "to": "options",
+          "kind": "alternative",
+          "label": "the interaction is still open"
+        },
+        {
+          "to": "board",
+          "kind": "alternative",
+          "label": "screens are ready to review"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "options",
+          "kind": "request",
+          "label": "show options"
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "stage": "explore-options-as-mockups"
+    },
+    {
+      "id": "comment-variant",
+      "stage": "comment-on-mockup-variant",
+      "next": [
+        {
+          "to": "discuss",
+          "kind": "wait",
+          "label": "Dex revises"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "mockup-comments",
+          "kind": "request",
+          "label": "comments on variants"
+        }
+      ]
+    },
+    {
+      "id": "discuss",
+      "stage": "discuss-mockup-thread",
+      "next": [
+        {
+          "to": "comment-variant",
+          "kind": "loop",
+          "label": "not solved yet"
+        },
+        {
+          "to": "choose",
+          "kind": "sequence",
+          "label": "one option wins"
+        }
+      ]
+    },
+    {
+      "id": "choose",
+      "stage": "promote-chosen-mockup",
+      "next": [
+        {
+          "to": "board",
+          "kind": "wait",
+          "label": "Dex presents the screens"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "promote",
+          "kind": "request",
+          "label": "promote the chosen option"
+        }
+      ]
+    },
+    {
+      "id": "board",
+      "stage": "review-comments-on-board"
+    },
+    {
+      "id": "thread",
+      "stage": "open-thread-from-board"
+    },
+    {
+      "id": "inspect",
+      "stage": "inspect-node",
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "state",
+          "kind": "request",
+          "label": "show the empty state"
+        },
+        {
+          "journey": "design-agent-dex",
+          "visit": "flows",
+          "kind": "request",
+          "label": "this button goes nowhere"
+        },
+        {
+          "journey": "design-agent-dex",
+          "visit": "restyle",
+          "kind": "request",
+          "label": "change the accent colour"
+        }
+      ]
+    },
+    {
+      "id": "comment",
+      "stage": "comment-on-node",
+      "next": [
+        {
+          "to": "compare",
+          "kind": "wait",
+          "label": "Dex fixes and replies"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "address",
+          "kind": "request",
+          "label": "open comments"
+        }
+      ]
+    },
+    {
+      "id": "compare",
+      "stage": "compare-variants",
+      "end": true,
+      "next": [
+        {
+          "to": "board",
+          "kind": "loop",
+          "label": "review the next round"
+        }
+      ]
+    }
+  ]
+}

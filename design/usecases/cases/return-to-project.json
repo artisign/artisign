@@ -6,6 +6,7 @@
     "chr-1514"
   ],
   "status": "ready",
+  "cross_cutting": true,
   "personas": [
     "founder-fin"
   ],

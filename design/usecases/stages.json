@@ -1,0 +1,354 @@
+{
+  "stages": [
+    {
+      "id": "install-artisign",
+      "title": "Install Artisign",
+      "description": "No use case yet: how Artisign gets onto the machine and is started the first time."
+    },
+    {
+      "id": "connect-ai-tools",
+      "title": "Connect AI tools to Artisign",
+      "use_case": "connect-ai-tools"
+    },
+    {
+      "id": "create-project",
+      "title": "Create a new design project",
+      "use_case": "create-project"
+    },
+    {
+      "id": "first-screen-in-empty-project",
+      "title": "Design the first screen of an empty project",
+      "use_case": "first-screen-in-empty-project",
+      "first_value": true
+    },
+    {
+      "id": "update-artisign",
+      "title": "Update Artisign and read what's new",
+      "use_case": "update-artisign"
+    },
+    {
+      "id": "open-existing-project",
+      "title": "Open an existing project",
+      "use_case": "open-existing-project"
+    },
+    {
+      "id": "follow-agent-live",
+      "title": "Follow the agent while it works",
+      "use_case": "follow-agent-live",
+      "first_value": true
+    },
+    {
+      "id": "explore-options-as-mockups",
+      "title": "Explore several options as mockups",
+      "use_case": "explore-options-as-mockups"
+    },
+    {
+      "id": "comment-on-mockup-variant",
+      "title": "Comment on an element of a mockup variant",
+      "use_case": "comment-on-mockup-variant"
+    },
+    {
+      "id": "discuss-mockup-thread",
+      "title": "Read, reply to and resolve a thread on a mockup variant",
+      "use_case": "discuss-mockup-thread"
+    },
+    {
+      "id": "promote-chosen-mockup",
+      "title": "Promote the chosen mockup into a screen",
+      "use_case": "promote-chosen-mockup"
+    },
+    {
+      "id": "review-comments-on-board",
+      "title": "Read comment threads on the Board and answer them in Screens",
+      "use_case": "review-comments-on-board"
+    },
+    {
+      "id": "open-thread-from-board",
+      "title": "Jump from a Board tile to a thread on the canvas",
+      "use_case": "open-thread-from-board"
+    },
+    {
+      "id": "inspect-node",
+      "title": "Inspect an element's tokens and geometry",
+      "use_case": "inspect-node"
+    },
+    {
+      "id": "comment-on-node",
+      "title": "Comment on a node in the preview",
+      "use_case": "comment-on-node"
+    },
+    {
+      "id": "compare-variants",
+      "title": "Compare variants against the main screen",
+      "use_case": "compare-variants"
+    },
+    {
+      "id": "build-design-system",
+      "title": "Build tokens and components before screens",
+      "use_case": "build-design-system"
+    },
+    {
+      "id": "decide-structure-from-graph",
+      "title": "Decide from the graph: reuse or add, where to enter, one use case or two",
+      "use_case": "decide-structure-from-graph"
+    },
+    {
+      "id": "compose-screen-from-refs",
+      "title": "Compose a screen from refs and review it",
+      "use_case": "compose-screen-from-refs"
+    },
+    {
+      "id": "promote-repeated-value",
+      "title": "Promote a repeated value into the system",
+      "use_case": "promote-repeated-value"
+    },
+    {
+      "id": "build-screen-for-its-use-cases",
+      "title": "Build a screen for the use cases it serves",
+      "use_case": "build-screen-for-its-use-cases"
+    },
+    {
+      "id": "map-steps-to-design",
+      "title": "Map use-case steps onto screens and elements",
+      "use_case": "map-steps-to-design"
+    },
+    {
+      "id": "add-state-variant",
+      "title": "Add a state, overlay or step variant of a screen",
+      "use_case": "add-state-variant"
+    },
+    {
+      "id": "wire-flows",
+      "title": "Wire click flows between screens",
+      "use_case": "wire-flows"
+    },
+    {
+      "id": "restyle-via-tokens",
+      "title": "Restyle the whole product through tokens",
+      "use_case": "restyle-via-tokens"
+    },
+    {
+      "id": "agent-answers-mockup-comments",
+      "title": "Agent answers comments on mockup variants",
+      "use_case": "agent-answers-mockup-comments"
+    },
+    {
+      "id": "present-ticket-on-board",
+      "title": "Present a ticket's screens on the Board",
+      "use_case": "present-ticket-on-board"
+    },
+    {
+      "id": "address-comments",
+      "title": "Address open comments and resolve them",
+      "use_case": "address-comments"
+    },
+    {
+      "id": "clone-repository",
+      "title": "Clone a repository by its git URL",
+      "use_case": "clone-repository"
+    },
+    {
+      "id": "browse-workspace",
+      "title": "See all projects in one click",
+      "use_case": "browse-workspace",
+      "first_value": true
+    },
+    {
+      "id": "find-one-of-many-branches",
+      "title": "Find one of many branches",
+      "use_case": "find-one-of-many-branches"
+    },
+    {
+      "id": "open-last-changed-branch",
+      "title": "Open the branch changed last",
+      "use_case": "open-last-changed-branch"
+    },
+    {
+      "id": "create-branch",
+      "title": "Create a branch from a base",
+      "use_case": "create-branch"
+    },
+    {
+      "id": "open-branch",
+      "title": "Open an existing branch",
+      "use_case": "open-branch"
+    },
+    {
+      "id": "open-project-in-branch",
+      "title": "Open or create an Artisign project inside a branch",
+      "use_case": "open-project-in-branch"
+    },
+    {
+      "id": "create-project-from-workspace",
+      "title": "Create a project from the workspace",
+      "use_case": "create-project-from-workspace"
+    },
+    {
+      "id": "see-agent-presence",
+      "title": "See where agents are working",
+      "use_case": "see-agent-presence"
+    },
+    {
+      "id": "see-all-agents",
+      "title": "See all agents in the sidebar and go to where one works",
+      "use_case": "see-all-agents"
+    },
+    {
+      "id": "see-branch-changes",
+      "title": "See which screens a branch changed",
+      "use_case": "see-branch-changes"
+    },
+    {
+      "id": "review-branch-changes",
+      "title": "See a branch's changed files and one file's diff",
+      "use_case": "review-branch-changes"
+    },
+    {
+      "id": "commit-branch",
+      "title": "Commit the changes of a branch",
+      "use_case": "commit-branch"
+    },
+    {
+      "id": "push-branch",
+      "title": "Push a branch to its remote",
+      "use_case": "push-branch"
+    },
+    {
+      "id": "find-finished-branch",
+      "title": "Find a branch again after commit and push",
+      "use_case": "find-finished-branch"
+    },
+    {
+      "id": "see-external-repository",
+      "title": "See a folder's git checkout under Repositories",
+      "use_case": "see-external-repository"
+    },
+    {
+      "id": "create-branch-external-repository",
+      "title": "Create a branch in a checkout outside the workspace",
+      "use_case": "create-branch-external-repository"
+    },
+    {
+      "id": "commit-external-repository",
+      "title": "Commit the changes of a checkout outside the workspace",
+      "use_case": "commit-external-repository"
+    },
+    {
+      "id": "push-external-repository",
+      "title": "Push the branch of a checkout outside the workspace",
+      "use_case": "push-external-repository"
+    },
+    {
+      "id": "define-personas",
+      "title": "Define dimensions and personas",
+      "use_case": "define-personas"
+    },
+    {
+      "id": "build-world",
+      "title": "Build the world: entities, relationship types and a constellation",
+      "use_case": "build-world"
+    },
+    {
+      "id": "set-persona-kind-and-dimension-scope",
+      "title": "Set a persona's kind and a dimension's scope",
+      "use_case": "set-persona-kind-and-dimension-scope"
+    },
+    {
+      "id": "generate-constellations",
+      "title": "Generate constellations and check their coverage",
+      "use_case": "generate-constellations"
+    },
+    {
+      "id": "write-use-case",
+      "title": "Write a use case in the preview",
+      "use_case": "write-use-case"
+    },
+    {
+      "id": "write-trigger-and-state",
+      "title": "Write a structured trigger and a starting state",
+      "use_case": "write-trigger-and-state"
+    },
+    {
+      "id": "give-variant-own-world",
+      "title": "Give a variant its own world",
+      "use_case": "give-variant-own-world"
+    },
+    {
+      "id": "add-branch",
+      "title": "Add a branch with conditions and a rejoin",
+      "use_case": "add-branch"
+    },
+    {
+      "id": "filter-by-constellation",
+      "title": "Filter the use case list by constellation",
+      "use_case": "filter-by-constellation"
+    },
+    {
+      "id": "add-variant-from-gap",
+      "title": "Add a variant for an uncovered persona group",
+      "use_case": "add-variant-from-gap"
+    },
+    {
+      "id": "fix-world-warnings",
+      "title": "Find and fix world warnings",
+      "use_case": "fix-world-warnings"
+    },
+    {
+      "id": "analyse-plan-together",
+      "title": "Analyse the existing plan together and fix its gaps",
+      "use_case": "analyse-plan-together",
+      "first_value": true
+    },
+    {
+      "id": "acknowledge-finding",
+      "title": "Accept a finding as intended",
+      "use_case": "acknowledge-finding"
+    },
+    {
+      "id": "follow-journeys",
+      "title": "Follow the journeys of several personas and find what fits none",
+      "use_case": "follow-journeys"
+    },
+    {
+      "id": "judge-plan-in-preview",
+      "title": "Understand how the plan fits together and decide",
+      "use_case": "judge-plan-in-preview"
+    },
+    {
+      "id": "specify-feature-with-impact",
+      "title": "Specify a new feature with its impact on what exists",
+      "use_case": "specify-feature-with-impact"
+    },
+    {
+      "id": "validate-running-app",
+      "title": "Validate the running app against the specs with agents",
+      "use_case": "validate-running-app"
+    },
+    {
+      "id": "check-use-case-while-writing",
+      "title": "Write a use case and check it until the change is clean",
+      "use_case": "check-use-case-while-writing"
+    },
+    {
+      "id": "coding-agent-reads-screen",
+      "title": "Coding agent reads a screen spec for implementation",
+      "use_case": "coding-agent-reads-screen",
+      "first_value": true
+    },
+    {
+      "id": "coding-agent-reads-use-case",
+      "title": "Coding agent reads a use case with everything attached",
+      "use_case": "coding-agent-reads-use-case"
+    },
+    {
+      "id": "fix-failed-validation",
+      "title": "Fix a step that failed validation",
+      "description": "No use case yet: how a coding agent picks up a failed validation step and fixes the app."
+    },
+    {
+      "id": "write-journeys",
+      "title": "Write the first journeys",
+      "description": "No use case yet: writing the stages and journeys of a plan that has none."
+    }
+  ]
+}

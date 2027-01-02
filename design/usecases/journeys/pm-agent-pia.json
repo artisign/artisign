@@ -1,0 +1,20 @@
+{
+  "id": "pm-agent-pia",
+  "description": "Specifies features on top of the existing plan.",
+  "visits": [
+    {
+      "id": "specify",
+      "stage": "specify-feature-with-impact",
+      "start": "handoff",
+      "end": true,
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "structure",
+          "kind": "request",
+          "label": "design the feature"
+        }
+      ]
+    }
+  ]
+}

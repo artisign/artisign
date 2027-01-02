@@ -45,6 +45,25 @@
   padding-top: var(--space-md);
 }
 
+/* A long title or name shrinks with an ellipsis; the chip's × stays inside the card. */
+.an-filters .uc-filter-chip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.an-filters .uc-filter-chip-main {
+  min-width: 0;
+}
+
+.an-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.an-filters .uc-filter-clear {
+  flex: none;
+}
+
 .an-result {
   display: flex;
   justify-content: space-between;

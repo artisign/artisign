@@ -1,4 +1,5 @@
 import type { Journey, Stage } from "../usecases/journey-schema.js";
+import type { EffectiveBranch, EffectiveStep, EffectiveUseCase } from "../usecases/resolve.js";
 import type { Constellation, DataObject, Dimension, Entity, Persona, UseCase } from "../usecases/schema.js";
 
 export type Severity = "inconsistency" | "gap" | "hint";
@@ -78,15 +79,50 @@ export type AnalysisResult = {
   metrics: Metrics;
 };
 
-/** Placeholder for the derived model passed to Check.run until buildModel is implemented. */
-export type Model = unknown;
+export type CasePath = {
+  branch?: EffectiveBranch;
+  steps: { step: EffectiveStep; operator: boolean; viewer?: string }[];
+};
+
+export type CaseModel = {
+  useCase: EffectiveUseCase;
+  variant?: string;
+  main: CasePath;
+  branches: CasePath[];
+  userSteps: number;
+};
+
+export type Family = { members: ScreenInfo[]; useCases: Set<string> };
+export type Operation = "create" | "read" | "update" | "delete";
+/** Case ids per operation, except unknown which holds step refs. */
+export type CrudRow = Record<Operation | "unknown", Set<string>>;
+export type StateRequirement = {
+  subject: string;
+  property: string;
+  object?: string;
+  caseId: string;
+};
+
+export type Model = {
+  snapshot: Snapshot;
+  cases: CaseModel[];
+  familyOf: Map<string, string>;
+  families: Map<string, Family>;
+  edges: Edge[];
+  crud: Map<string, CrudRow>;
+  requirements: StateRequirement[];
+  producers: Set<string>;
+  journeyCases: Set<string>;
+};
+
+export type CheckResult = {
+  findings: Omit<Finding, "id" | "on_journey">[];
+  not_checkable: NotCheckable[];
+};
 
 export type Check = {
   id: string;
   level: Level;
   absence: boolean;
-  run: (model: Model) => {
-    findings: Omit<Finding, "id" | "on_journey">[];
-    not_checkable: NotCheckable[];
-  };
+  run: (model: Model) => CheckResult;
 };

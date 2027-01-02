@@ -205,6 +205,11 @@ describe(NEVER_CREATED, () => {
         analysisStep("save", { action: "Writes openDays" }),
       ],
       [
+        "a name unlike the id",
+        { id: "slip", name: "Receipt" },
+        analysisStep("save", { action: "Prints the receipt" }),
+      ],
+      [
         "the name",
         { id: "slip", name: "Lending slip" },
         analysisStep("save", { action: "Prints the lending slip" }),
@@ -317,6 +322,13 @@ describe(NEVER_READ, () => {
     const steps = [{ op: "append", step: createStep("make", "audit-note") }];
     const variants = [{ id: "kid", title: "Kid", when: { age: ["child"] }, steps }];
     expect(run([{ id: "a", variants }])).toMatchObject([{ related: ["use_case:a"] }]);
+  });
+
+  it("is not quieted by a field of the object that names itself", () => {
+    const fields = [{ name: "parent", type: "ref", ref: "audit-note" }];
+    expect(run([writer], { dataObjects: [{ id: "audit-note", name: "x", fields }] })).toHaveLength(
+      1,
+    );
   });
 
   it.each(["ref", "list"])("is quiet when a %s field of another object names it", (type) => {

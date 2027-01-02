@@ -101,6 +101,7 @@ function sanitizeScreenMeta(value: unknown): ScreenMeta {
     notes: typeof v.notes === "string" ? v.notes : "",
     tags: Array.isArray(v.tags) ? v.tags.filter((t): t is string => typeof t === "string") : [],
     ...(isVariant ? { variant_of: v.variant_of as string, variant_kind: v.variant_kind as VariantKind } : {}),
+    ...(v.flow_role === "start" || v.flow_role === "terminal" ? { flow_role: v.flow_role } : {}),
   };
 }
 

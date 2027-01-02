@@ -237,6 +237,7 @@ export async function getProject(store: Store, input: GetProjectInput): Promise<
         open_comment_count: openCommentCountByScreen.get(name) ?? 0,
         tags: meta.tags,
         ...variantFields(links.get(name)),
+        ...(meta.flow_role ? { flow_role: meta.flow_role } : {}),
         viewport: describeViewport(doc.nodes[doc.rootNodeId]!, tokens),
       };
     }),
@@ -288,7 +289,7 @@ export type GetScreenInput = {
   fields?: string[];
 };
 
-const SCREEN_ALWAYS = ["screen", "path", "node_count", "ref_count", "flow_count", "open_comment_count", "last_commit", "mtime", "tags", "backdrop"] as const;
+const SCREEN_ALWAYS = ["screen", "path", "node_count", "ref_count", "flow_count", "open_comment_count", "last_commit", "mtime", "tags", "backdrop", "flow_role"] as const;
 // `tag_notes` is its own field, not folded into `notes` — that would break
 // selectFields' one-name-one-key contract (fields:["notes","tag_notes"] would
 // read oddly if "notes" alone silently carried both). Instead the "notes"
@@ -331,6 +332,7 @@ export async function getScreen(store: Store, input: GetScreenInput): Promise<Re
     mtime,
     tags: meta.tags,
     ...(backdrop === undefined ? {} : { backdrop }),
+    ...(meta.flow_role ? { flow_role: meta.flow_role } : {}),
   };
   if (view === "summary") return selectFields(summary, SCREEN_ALWAYS, SCREEN_FIELDS, input.fields);
 

@@ -1,0 +1,389 @@
+{
+  "id": "specify-feature-with-impact",
+  "title": "Specify a new feature with its impact on what exists",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215"
+  ],
+  "status": "ready",
+  "personas": [
+    "pm-agent-pia",
+    "product-owner-pablo"
+  ],
+  "constellations": [
+    "plan-team-large-project"
+  ],
+  "trigger": {
+    "text": "Pablo asks Pia to specify paying with store credit.",
+    "actor": "product-owner-pablo",
+    "via": "chat"
+  },
+  "goal": "The feature is specified on top of the existing plan, and Pablo knew its impact before anything was written.",
+  "outcome": "The new use case is written, the affected ones are adapted, and the findings after the write are the ones the impact report announced.",
+  "inputs": [
+    {
+      "object": "use-case",
+      "source": "usecases/cases/",
+      "example": {
+        "id": "pay-order",
+        "status": "ready"
+      }
+    },
+    {
+      "object": "screen",
+      "source": "screens/",
+      "example": {
+        "screen": "checkout-payment"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "impact-report",
+      "target": "Shown to Pablo",
+      "example": {
+        "affected": {
+          "use_cases": [
+            "pay-order",
+            "return-order"
+          ],
+          "screens": [
+            "checkout-payment"
+          ],
+          "data_objects": [
+            "refund"
+          ],
+          "journeys": [
+            "customer"
+          ]
+        }
+      }
+    },
+    {
+      "object": "use-case",
+      "target": "usecases/cases/",
+      "example": {
+        "id": "pay-with-store-credit",
+        "status": "draft"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "request-feature-context",
+      "actor": "pm-agent-pia",
+      "action": "Asks for the context of pay-order, the use case closest to the feature",
+      "via": "MCP"
+    },
+    {
+      "id": "return-feature-context",
+      "actor": "system",
+      "action": "Returns the related use cases, their screens and data, and what comes before and after them",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        },
+        {
+          "object": "use-case-context",
+          "after": {
+            "use_case": {
+              "id": "pay-order",
+              "status": "ready"
+            },
+            "related": {
+              "shares_objects": [
+                {
+                  "id": "return-order",
+                  "objects": [
+                    "order"
+                  ]
+                }
+              ],
+              "upstream": [
+                {
+                  "id": "fill-cart",
+                  "provides": [
+                    "cart"
+                  ]
+                }
+              ],
+              "downstream": [
+                {
+                  "id": "track-order",
+                  "uses": [
+                    "order"
+                  ]
+                }
+              ]
+            },
+            "screens": [
+              {
+                "screen": "checkout-payment",
+                "family": "checkout-payment",
+                "use_cases": [
+                  "pay-order"
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "draft-change",
+      "actor": "pm-agent-pia",
+      "action": "Drafts the new use case and the changes to existing ones, and asks what they would touch before writing them",
+      "data": [
+        {
+          "object": "use-case-context"
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "report-impact",
+      "actor": "system",
+      "action": "Computes the impact without writing anything: affected use cases, screens, data and journeys, and the findings the change would introduce or resolve",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        },
+        {
+          "object": "journey"
+        },
+        {
+          "object": "impact-report",
+          "after": {
+            "affected": {
+              "use_cases": [
+                "pay-order",
+                "return-order"
+              ],
+              "screens": [
+                "checkout-payment"
+              ],
+              "data_objects": [
+                "refund"
+              ],
+              "journeys": [
+                "customer"
+              ]
+            },
+            "upstream": [
+              "fill-cart"
+            ],
+            "downstream": [
+              "track-order"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "approve-impact",
+      "actor": "product-owner-pablo",
+      "action": "Reads the draft with its impact and approves the scope",
+      "data": [
+        {
+          "object": "impact-report"
+        }
+      ],
+      "via": "chat"
+    },
+    {
+      "id": "write-new-use-case",
+      "actor": "pm-agent-pia",
+      "action": "Writes the new use case",
+      "data": [
+        {
+          "object": "use-case",
+          "after": {
+            "id": "pay-with-store-credit",
+            "status": "draft"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "adapt-affected-use-cases",
+      "actor": "pm-agent-pia",
+      "action": "Adds the payout as store credit to return-order",
+      "data": [
+        {
+          "object": "impact-report"
+        },
+        {
+          "object": "use-case",
+          "before": {
+            "id": "return-order",
+            "branches": []
+          },
+          "after": {
+            "id": "return-order",
+            "branches": [
+              {
+                "id": "wants-store-credit",
+                "from": "pay-refund"
+              }
+            ]
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "compare-with-report",
+      "actor": "system",
+      "action": "Returns the findings the write introduced or resolved, the same ones the impact report announced",
+      "data": [
+        {
+          "object": "finding"
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "feature-exists",
+      "title": "An existing use case already covers the feature",
+      "from": "return-feature-context",
+      "when": [
+        {
+          "subject": "system",
+          "property": "same_goal_use_case_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-existing",
+          "actor": "pm-agent-pia",
+          "action": "Shows Pablo the use case that already covers it and proposes to extend it",
+          "data": [
+            {
+              "object": "use-case"
+            }
+          ],
+          "via": "chat"
+        }
+      ],
+      "outcome": "No second use case is written. Pablo decides whether the existing one needs a change."
+    },
+    {
+      "id": "impact-not-checkable",
+      "title": "Some related use cases name no data",
+      "from": "draft-change",
+      "when": [
+        {
+          "subject": "system",
+          "property": "not_checkable_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "ask-blind-spots",
+          "actor": "pm-agent-pia",
+          "action": "Asks for the findings of cancel-order, because the impact report does not say which checks could not run",
+          "via": "MCP"
+        },
+        {
+          "id": "list-blind-spots",
+          "actor": "system",
+          "action": "Lists the checks that could not run for cancel-order, because one of its steps names no data",
+          "data": [
+            {
+              "object": "not-checkable",
+              "after": {
+                "check": "lifecycle.data_object.never_created",
+                "ref": "use_case:cancel-order/pay-back",
+                "data_needed": "data (before/after) for \"refund\""
+              }
+            }
+          ]
+        },
+        {
+          "id": "name-open-risk",
+          "actor": "pm-agent-pia",
+          "action": "Names cancel-order as an unknown risk in the draft instead of calling it unaffected",
+          "data": [
+            {
+              "object": "not-checkable"
+            }
+          ],
+          "via": "chat"
+        }
+      ],
+      "rejoin": "report-impact"
+    },
+    {
+      "id": "impact-introduces-findings",
+      "title": "The change would introduce findings",
+      "from": "report-impact",
+      "when": [
+        {
+          "subject": "system",
+          "property": "introduced_finding_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "explain-findings",
+          "actor": "pm-agent-pia",
+          "action": "Explains to Pablo that store credit would be spent but never created, and proposes two ways out",
+          "data": [
+            {
+              "object": "impact-report"
+            }
+          ],
+          "via": "chat"
+        },
+        {
+          "id": "choose-way-out",
+          "actor": "product-owner-pablo",
+          "action": "Decides that credit comes from returns only",
+          "via": "chat"
+        },
+        {
+          "id": "recompute-impact",
+          "actor": "system",
+          "action": "Computes the impact of the changed draft, now without an introduced finding",
+          "data": [
+            {
+              "object": "impact-report",
+              "before": {
+                "findings": {
+                  "introduced": [
+                    {
+                      "id": "lifecycle.data_object.never_created|data_object:store-credit"
+                    }
+                  ],
+                  "resolved": []
+                }
+              },
+              "after": {
+                "findings": {
+                  "introduced": [],
+                  "resolved": []
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "rejoin": "approve-impact"
+    }
+  ]
+}

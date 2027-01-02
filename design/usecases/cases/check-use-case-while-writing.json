@@ -1,0 +1,472 @@
+{
+  "id": "check-use-case-while-writing",
+  "title": "Write a use case and check it until the change is clean",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215"
+  ],
+  "status": "ready",
+  "personas": [
+    "use-case-agent-uma"
+  ],
+  "constellations": [
+    "plan-team-large-project"
+  ],
+  "trigger": {
+    "text": "Pablo asks Uma to write the use case for returning an order.",
+    "actor": "product-owner-pablo",
+    "via": "ticket"
+  },
+  "goal": "The new use case fits the existing plan, and Uma's own change leaves no open finding behind.",
+  "outcome": "return-order is ready. Every finding the write introduced is resolved, or is named as an open question for Pablo. Older findings are counted, not touched.",
+  "inputs": [
+    {
+      "object": "use-case",
+      "source": "Existing use cases around orders",
+      "example": {
+        "id": "place-order",
+        "status": "ready"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "use-case",
+      "target": "usecases/cases/",
+      "example": {
+        "id": "return-order",
+        "status": "ready"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "read-existing-plan",
+      "actor": "use-case-agent-uma",
+      "action": "Reads the use cases, personas and data objects around orders and takes their names over instead of inventing new ones",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "persona"
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "write-draft",
+      "actor": "use-case-agent-uma",
+      "action": "Writes return-order as a draft with its steps, branches and data",
+      "data": [
+        {
+          "object": "use-case",
+          "after": {
+            "id": "return-order",
+            "status": "draft",
+            "steps": [
+              {
+                "id": "request-return"
+              },
+              {
+                "id": "send-parcel",
+                "data": [
+                  {
+                    "object": "return-label"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "report-introduced-findings",
+      "actor": "system",
+      "action": "Checks the plan before and after the write and returns the findings the write introduced, and only the number of all open ones",
+      "data": [
+        {
+          "object": "finding",
+          "after": {
+            "id": "lifecycle.data_object.never_created|data_object:return-label",
+            "check": "lifecycle.data_object.never_created",
+            "severity": "hint",
+            "refs": [
+              "data_object:return-label"
+            ],
+            "related": [
+              "use_case:return-order"
+            ],
+            "message": "data object \"return-label\" is read by 1 use case(s) but never created"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fix-finding",
+      "actor": "use-case-agent-uma",
+      "action": "Adds the missing step that creates the return label and writes the use case again",
+      "data": [
+        {
+          "object": "finding"
+        },
+        {
+          "object": "use-case",
+          "before": {
+            "id": "return-order",
+            "steps": [
+              {
+                "id": "request-return"
+              },
+              {
+                "id": "send-parcel",
+                "data": [
+                  {
+                    "object": "return-label"
+                  }
+                ]
+              }
+            ]
+          },
+          "after": {
+            "id": "return-order",
+            "steps": [
+              {
+                "id": "request-return"
+              },
+              {
+                "id": "create-label",
+                "data": [
+                  {
+                    "object": "return-label",
+                    "after": {
+                      "status": "created"
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "send-parcel",
+                "data": [
+                  {
+                    "object": "return-label"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "report-resolved-findings",
+      "actor": "system",
+      "action": "Checks again and returns the finding as resolved: it no longer occurs",
+      "data": [
+        {
+          "object": "finding",
+          "before": {
+            "id": "lifecycle.data_object.never_created|data_object:return-label"
+          }
+        }
+      ]
+    },
+    {
+      "id": "hand-over",
+      "actor": "use-case-agent-uma",
+      "action": "Sets the use case to ready and hands it over with a short note of what is left open",
+      "data": [
+        {
+          "object": "use-case",
+          "before": {
+            "id": "return-order",
+            "status": "draft"
+          },
+          "after": {
+            "id": "return-order",
+            "status": "ready"
+          }
+        }
+      ],
+      "via": "MCP"
+    }
+  ],
+  "branches": [
+    {
+      "id": "write-refused",
+      "title": "The write is not valid",
+      "from": "read-existing-plan",
+      "when": [
+        {
+          "subject": "system",
+          "property": "write_valid",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "refuse-write",
+          "actor": "system",
+          "action": "Refuses the write, names the invalid field and returns no findings, because nothing changed"
+        },
+        {
+          "id": "correct-field",
+          "actor": "use-case-agent-uma",
+          "action": "Corrects the field",
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "write-draft"
+    },
+    {
+      "id": "clean-on-first-run",
+      "title": "The write introduces no finding",
+      "from": "write-draft",
+      "when": [
+        {
+          "subject": "system",
+          "property": "introduced_finding_count",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "not_checkable_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "report-clean-write",
+          "actor": "system",
+          "action": "Returns no introduced finding and the number of open ones in the whole plan",
+          "data": [
+            {
+              "object": "finding"
+            }
+          ]
+        }
+      ],
+      "rejoin": "hand-over"
+    },
+    {
+      "id": "check-not-checkable",
+      "title": "A check lacks the data it needs",
+      "from": "write-draft",
+      "when": [
+        {
+          "subject": "system",
+          "property": "not_checkable_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "ask-own-findings",
+          "actor": "use-case-agent-uma",
+          "action": "Asks for the analysis of return-order, because the write only reports findings and not the checks that could not run",
+          "via": "MCP"
+        },
+        {
+          "id": "report-not-checkable",
+          "actor": "system",
+          "action": "Lists the refund lifecycle as not checkable, not as a gap, and names the step without data",
+          "data": [
+            {
+              "object": "not-checkable",
+              "after": {
+                "check": "lifecycle.data_object.never_created",
+                "ref": "use_case:return-order/pay-refund",
+                "data_needed": "data (before/after) for \"refund\""
+              }
+            }
+          ]
+        },
+        {
+          "id": "add-missing-data",
+          "actor": "use-case-agent-uma",
+          "action": "Adds the data the step creates and writes the use case again",
+          "data": [
+            {
+              "object": "not-checkable"
+            },
+            {
+              "object": "use-case",
+              "before": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "pay-refund"
+                  }
+                ]
+              },
+              "after": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "pay-refund",
+                    "data": [
+                      {
+                        "object": "refund",
+                        "after": {
+                          "status": "paid"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "report-introduced-findings"
+    },
+    {
+      "id": "needs-human-decision",
+      "title": "The finding needs a human decision",
+      "from": "report-introduced-findings",
+      "when": [
+        {
+          "subject": "system",
+          "property": "finding_needs_human_decision",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "ask-human",
+          "actor": "use-case-agent-uma",
+          "action": "Leaves the finding open and asks Pablo in a comment on the use case who creates the label, the shop or the carrier",
+          "data": [
+            {
+              "object": "finding"
+            },
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-61",
+                "node": "use_case:return-order/send-parcel",
+                "body": "Who creates the return label, the shop or the carrier?",
+                "status": "open"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "answer-question",
+          "actor": "product-owner-pablo",
+          "action": "Answers that the shop creates it and resolves the comment",
+          "target": {
+            "screen": "usecases-comments",
+            "node": "popover"
+          },
+          "data": [
+            {
+              "object": "comment",
+              "before": {
+                "id": "c-61",
+                "status": "open"
+              },
+              "after": {
+                "id": "c-61",
+                "status": "resolved"
+              }
+            }
+          ],
+          "note": "A finding that is intended is accepted by the human (acknowledge-finding), never by Uma alone."
+        }
+      ],
+      "rejoin": "fix-finding"
+    },
+    {
+      "id": "fix-introduces-finding",
+      "title": "The fix introduces another finding",
+      "from": "fix-finding",
+      "when": [
+        {
+          "subject": "system",
+          "property": "introduced_finding_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "report-next-finding",
+          "actor": "system",
+          "action": "Returns the new finding: the label brings a tracking number that no use case reads",
+          "data": [
+            {
+              "object": "finding",
+              "after": {
+                "id": "lifecycle.data_object.never_read|data_object:tracking-number",
+                "check": "lifecycle.data_object.never_read",
+                "severity": "gap",
+                "refs": [
+                  "data_object:tracking-number"
+                ],
+                "related": [
+                  "use_case:return-order"
+                ],
+                "message": "data object \"tracking-number\" is created but never read"
+              }
+            }
+          ]
+        },
+        {
+          "id": "fix-next-finding",
+          "actor": "use-case-agent-uma",
+          "action": "Adds the tracking number to the step that sends the parcel and writes again",
+          "data": [
+            {
+              "object": "use-case",
+              "before": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "send-parcel"
+                  }
+                ]
+              },
+              "after": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "send-parcel",
+                    "data": [
+                      {
+                        "object": "tracking-number"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "confirm-next-finding",
+          "actor": "system",
+          "action": "Returns the second finding as resolved too",
+          "data": [
+            {
+              "object": "finding",
+              "before": {
+                "id": "lifecycle.data_object.never_read|data_object:tracking-number"
+              }
+            }
+          ]
+        }
+      ],
+      "rejoin": "report-resolved-findings"
+    }
+  ]
+}

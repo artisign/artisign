@@ -4,7 +4,7 @@
 import { h, icon, fill } from "./usecases-dom.js";
 import { openMenu, closeMenu } from "./usecases-menu.js";
 import { relativeTime } from "./comment-canvas.js";
-import { copyWithLabel } from "./clipboard.js";
+import { copyWithFeedback } from "./clipboard.js";
 import { createRowList } from "./analysis-list.js";
 import { openAcknowledgeDialog, severityTag } from "./analysis-dialog.js";
 import { EMPTY_FILTERS, SEVERITIES, checkEntries, checkLabel, filterFindings, placeTarget, placesOf, sections, summary, titleOf } from "./analysis-findings-data.js";
@@ -384,13 +384,14 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     const name = (project() ?? "").split("/").filter(Boolean).at(-1) ?? "this project";
     const prompt = hasScreens() ? `Write use cases for the screens in ${name}` : `Write use cases for ${name}`;
     const label = h("span", { class: "icon", "aria-hidden": "true" }, "content_copy");
-    const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithLabel(copy, prompt) }, label);
+    const code = h("code", null, prompt);
+    const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithFeedback(prompt, label, code) }, label);
     return emptyBlock(
       "no-use-cases",
       "Nothing to analyse yet",
       "The analysis compares use cases with each other and with your screens: what is missing, what contradicts, what nobody gets to. It needs at least one use case.",
       h("p", null, "Your AI tool can write them. Paste this into it:"),
-      h("div", { class: "an-code" }, h("code", null, prompt), copy),
+      h("div", { class: "an-code" }, code, copy),
       h("div", { class: "an-empty-foot" }, h("span", null, "Or write the first one yourself."), h("button", { type: "button", class: "dialog-btn", onClick: () => onGo({ view: "usecases" }) }, "Open Use Cases")),
     );
   }

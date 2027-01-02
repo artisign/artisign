@@ -260,6 +260,22 @@ export function findingsSection(findings, acknowledge) {
   );
 }
 
+/** The words that stand on the map's ways from this stage, which may be cut or left out there. */
+export function waysSection(ways) {
+  if (!ways.length) return null;
+  return section(
+    "ways",
+    "Ways on from here",
+    h(
+      "ul",
+      { class: "jm-ways" },
+      ways.map(({ name, word, to }) =>
+        h("li", null, h("span", null, word), h("span", { class: "jm-muted" }, `${name}, to ${to}`)),
+      ),
+    ),
+  );
+}
+
 export function agentSection(note, openThread) {
   return section(
     "agent",

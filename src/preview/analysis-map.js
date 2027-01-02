@@ -40,6 +40,8 @@ import {
   pillHeight,
   slotY,
   easeGlide,
+  placeLabels,
+  wordSpots,
   HEAD,
 } from "./analysis-map-draw.js";
 import {
@@ -50,6 +52,7 @@ import {
   connectionsSection,
   findingsSection,
   agentSection,
+  waysSection,
   offJourneyBody,
   VALIDATION_ICONS,
   SEVERITY_ICONS,
@@ -462,6 +465,7 @@ export function createJourneyMap({
     drawPanel();
     fold();
     applyHover();
+    placeWords();
     if (before) glide(before);
   }
 
@@ -709,7 +713,14 @@ export function createJourneyMap({
           ),
         ),
       noUseCaseText &&
-        faded(h("span", { class: "jm-mark is-gap" }, icon("warning"), "No use case")),
+        faded(
+          h(
+            "span",
+            { class: "jm-mark is-gap is-worded", title: "No use case" },
+            icon("warning"),
+            h("span", { class: "jm-mark-text" }, "No use case"),
+          ),
+        ),
     );
   }
 
@@ -977,6 +988,8 @@ export function createJourneyMap({
         labelled = true;
         labels.push({
           ...path.label,
+          key: `${edge.from}>${edge.to}:${edge.kind}`,
+          length: Math.abs(b.x - a.x),
           icon: KIND_ICONS[edge.kind],
           text: words.join(", "),
           from: same[0].from,
@@ -988,6 +1001,8 @@ export function createJourneyMap({
       const word = MEETING_WORDS[link.kind] ?? link.kind;
       labels.push({
         ...path.label,
+        key: `${link.from}>${link.to}:${link.kind}`,
+        length: Math.abs(places[link.to].x - places[link.from].x),
         icon: MEETING_ICONS[link.kind],
         text: link.count > 1 ? `${link.count} ${word.toLowerCase()}s` : (link.label ?? word),
         meeting: true,
@@ -1009,7 +1024,14 @@ export function createJourneyMap({
       const path = edgePath(end(places[t.from], t.persona), end(places[t.to], t.persona), { back });
       edges.push({ from: t.from, to: t.to, kind: t.kind, back, persona: t.persona, d: path.d });
       if (t.label)
-        labels.push({ ...path.label, icon: KIND_ICONS[t.kind], text: t.label, from: t.from });
+        labels.push({
+          ...path.label,
+          key: `${t.from}>${t.to}:${t.kind}`,
+          length: Math.abs(places[t.to].x - places[t.from].x),
+          icon: KIND_ICONS[t.kind],
+          text: t.label,
+          from: t.from,
+        });
     }
     const joined = new Set();
     const meetings = [];
@@ -1028,6 +1050,8 @@ export function createJourneyMap({
       );
       labels.push({
         ...path.label,
+        key: `${link.from}>${link.to}:${link.kind}:${i}`,
+        length: Math.abs(b.x - a.x),
         icon: MEETING_ICONS[link.kind],
         text: link.label ?? MEETING_WORDS[link.kind] ?? link.kind,
         meeting: true,
@@ -1094,7 +1118,7 @@ export function createJourneyMap({
     return faded(path);
   }
 
-  function labelEl({ x, y, icon: name, text, meeting, from }) {
+  function labelEl({ x, y, key, length, icon: name, text, meeting, from }) {
     const visit =
       from &&
       data.findings[from]
@@ -1104,6 +1128,8 @@ export function createJourneyMap({
       visit ? "button" : "span",
       {
         class: meeting ? "jm-label is-meeting" : "jm-label",
+        "data-map-label": "",
+        "data-label-state": "full",
         ...(visit
           ? {
               type: "button",
@@ -1114,12 +1140,53 @@ export function createJourneyMap({
             }
           : {}),
       },
-      name && icon(name),
-      h("span", null, text),
+      icon(name ?? "more_horiz"),
+      h("span", { class: "jm-label-text" }, text),
     );
     node.style.left = `${x}px`;
     node.style.top = `${y}px`;
+    node.title = text; // point 28: the whole word, also where it is cut
+    node.word = { key, meeting, spots: wordSpots({ x, y }, length) };
     return faded(node);
+  }
+
+  /** The size factor the words were last placed for; none while they are not shown. */
+  let placedFor = null;
+
+  /** Puts every word where it covers nothing, by the measured boxes of the words and the stations. */
+  function placeWords() {
+    placedFor = null;
+    if (transition || view.zoom < MIN_FIT) return;
+    placedFor = world.style.getPropertyValue("--jm-k");
+    const nodes = [...labelLayer.children];
+    for (const node of nodes) {
+      node.style.width = "";
+      node.dataset.labelState = "full";
+    }
+    const origin = world.getBoundingClientRect();
+    const obstacles = [];
+    for (const part of stationLayer.querySelectorAll(".jm-stage-title, .jm-marks, .jm-pill")) {
+      const box = part.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      obstacles.push({
+        left: (box.left - origin.left) / view.zoom,
+        top: (box.top - origin.top) / view.zoom,
+        right: (box.right - origin.left) / view.zoom,
+        bottom: (box.bottom - origin.top) / view.zoom,
+      });
+    }
+    const words = nodes.map((node) => ({
+      ...node.word,
+      width: node.offsetWidth,
+      height: node.offsetHeight,
+    }));
+    placeLabels(words, obstacles).forEach(({ x, y, width, state }, i) => {
+      const node = nodes[i];
+      node.dataset.labelState = state;
+      node.style.left = `${x}px`;
+      node.style.top = `${y}px`;
+      if (state === "short") node.style.width = `${width}px`;
+    });
   }
 
   function drawConnectors({ edges, meetings, labels }) {
@@ -1233,6 +1300,21 @@ export function createJourneyMap({
     );
   }
 
+  /** Every word that stands on a way from a visit: where its transitions and meetings lead. */
+  function wordsFrom(ref) {
+    const stageOf = stagesOfVisits(data);
+    const ways = neighbours(data, ref)
+      .next.filter((next) => next.label)
+      .map((next) => ({ to: stageTitle(stageOf[next.visit]), word: next.label }));
+    const meetings = splitMeetings(data)
+      .filter((link) => link.from === ref)
+      .map((link) => ({
+        to: stageTitle(stageOf[link.to]),
+        word: link.label ?? MEETING_WORDS[link.kind] ?? link.kind,
+      }));
+    return [...ways, ...meetings];
+  }
+
   function drawLists() {
     const byId = findingsById();
     fill(
@@ -1248,7 +1330,9 @@ export function createJourneyMap({
               layout: { ...data.layout, stages: { [visit.stage]: { personas: [] } } },
             };
             const name = stageName(alone, visit.stage, named(marks));
-            return h("li", null, findingsFailed ? `${name}, ${FINDINGS_FAILED}` : name);
+            const ways = wordsFrom(visitRef(id, visit.id)).map((w) => `${w.word}: ${w.to}`);
+            const said = [name, findingsFailed && FINDINGS_FAILED, ...ways].filter(Boolean);
+            return h("li", null, said.join(", "));
           }),
         ),
       ),
@@ -1448,6 +1532,18 @@ export function createJourneyMap({
           stage?.use_case
             ? [useCaseSection(titles(), stage.use_case, go), connectionsNode(stage.use_case)]
             : missingUseCase(`Write the use case for the stage ${id} in ${projectName()}`, copy),
+          waysSection(
+            data.journeys.flatMap(({ id: persona, visits }) =>
+              visits
+                .filter((v) => v.stage === id)
+                .flatMap((v) =>
+                  wordsFrom(visitRef(persona, v.id)).map((w) => ({
+                    ...w,
+                    name: personaName(persona),
+                  })),
+                ),
+            ),
+          ),
           found.length > 0 && findingsSection(found, onAcknowledge),
         ],
         [menu, back, onward],
@@ -1642,6 +1738,8 @@ export function createJourneyMap({
     viewport.dataset.panX = String(view.x);
     viewport.dataset.panY = String(view.y);
     viewport.classList.toggle("is-far", view.zoom < MIN_FIT);
+    // Words are placed again when their size changes, not while panning.
+    if (placedFor !== (view.zoom < MIN_FIT ? null : world.style.getPropertyValue("--jm-k"))) placeWords();
     zoomValue.textContent = `${Math.round(view.zoom * 100)}%`;
     placeRowHeads();
   }
@@ -1812,6 +1910,9 @@ export function createJourneyMap({
     ensureVisible(next);
     stationNode(next)?.focus({ preventScroll: true });
   });
+
+  // The icon font changes the widths of the words once it is loaded.
+  void document.fonts?.ready?.then(() => shown && data && placeWords());
 
   if (typeof ResizeObserver === "function")
     new ResizeObserver(() => {

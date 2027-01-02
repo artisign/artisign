@@ -247,6 +247,13 @@
   -webkit-line-clamp: 2;
 }
 
+/* Lines run behind the words of a station. */
+.jm-stage-title,
+.jm-marks {
+  border-radius: var(--radius-item);
+  background: var(--chrome-workspace);
+}
+
 .jm-marks {
   position: absolute;
   top: 34px;
@@ -257,6 +264,31 @@
   height: 18px;
   translate: -50% 0;
   white-space: nowrap;
+}
+
+/* Marks stay inside their column, like the title: only the words of a mark give way. */
+.jm-marks {
+  justify-content: center;
+  max-width: var(--jm-title, 108px);
+  overflow: hidden;
+}
+
+.jm-mark.is-worded {
+  min-width: 0;
+}
+
+.jm-mark.is-worded .icon {
+  flex: none;
+}
+
+.jm-mark-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.jm-mark:not(.is-worded) {
+  flex: none;
 }
 
 .jm-mark {
@@ -368,11 +400,59 @@
   font: inherit;
   font-size: calc(var(--ui-2xs) * var(--jm-k, 1));
   white-space: nowrap;
+  box-sizing: border-box;
   translate: -50% -50%;
 }
 
 button.jm-label {
   cursor: pointer;
+}
+
+/* A word with less room than it needs (point 28): cut, its icon alone, or left out; whole under the pointer or the focus. */
+.jm-label-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.jm-label[data-label-state="short"] .icon {
+  flex: none;
+}
+
+.jm-label[data-label-state="icon"] {
+  justify-content: center;
+  width: 18px;
+  padding-inline: 0;
+  overflow: hidden;
+}
+
+.jm-label[data-label-state="icon"] .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.jm-label[data-label-state="icon"] .jm-label-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.jm-label[data-label-state="hidden"] {
+  display: none;
+}
+
+.jm-label:is(:hover, :focus-visible) {
+  z-index: 3;
+  width: auto !important;
+  padding-inline: var(--space-sm);
+  overflow: visible;
+}
+
+.jm-label:is(:hover, :focus-visible) .jm-label-text {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
 }
 
 .jm-label.is-meeting {
@@ -595,6 +675,10 @@ button.jm-label {
 .jm-panel-foot > .dialog-btn {
   flex: 1;
   min-width: 0;
+  /* A long stage title wraps inside its button. */
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .jm-panel-foot > .dialog-btn:disabled {
@@ -767,4 +851,18 @@ li.jm-finding {
   .jm-zoom {
     left: 50%;
   }
+}
+
+.jm-ways {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jm-ways li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
 }

@@ -182,3 +182,89 @@ export function easeGlide(t) {
   }
   return at(low, 0, 1);
 }
+
+const WORD_GAP = 2;
+const WORD_SHORTEST = 48;
+const WORD_ICON = 18;
+/** Height of one band of the index over the boxes already taken. */
+const BAND = 32;
+
+/**
+ * Where each word of a line or meeting goes, so that it covers nothing: no other word and none of the `obstacles` (the
+ * pills, titles and marks of the stations). Words of transitions go first, then those of meetings, each group by `key`.
+ * @param {{ key: string, width: number, height: number, meeting?: boolean, spots: { x: number, y: number }[] }[]} labels
+ * `width` and `height`: the whole word with its icon; `spots`: centres on the word's own line, best first
+ * @param {{ left: number, top: number, right: number, bottom: number }[]} obstacles
+ * @returns {{ key: string, x: number, y: number, width: number, state: "full" | "short" | "icon" | "hidden" }[]} one per
+ * label, in the order of the input
+ */
+export function placeLabels(labels, obstacles) {
+  const bands = new Map();
+  const take = (box) => {
+    const last = Math.floor((box.bottom + WORD_GAP) / BAND);
+    for (let i = Math.floor((box.top - WORD_GAP) / BAND); i <= last; i++) {
+      if (!bands.has(i)) bands.set(i, []);
+      bands.get(i).push(box);
+    }
+  };
+  obstacles.forEach(take);
+
+  /** The widest box of this height that has room around a spot. */
+  const roomAt = ({ x, y }, height) => {
+    const top = y - height / 2;
+    const bottom = y + height / 2;
+    let room = Infinity;
+    for (let i = Math.floor(top / BAND); i <= Math.floor(bottom / BAND); i++) {
+      for (const box of bands.get(i) ?? []) {
+        if (Math.max(box.top - bottom, top - box.bottom) >= WORD_GAP) continue;
+        room = Math.min(room, 2 * (Math.max(box.left - x, x - box.right) - WORD_GAP));
+        if (room < WORD_ICON) return room;
+      }
+    }
+    return room;
+  };
+
+  const placed = new Map();
+  const order = [...labels].sort(
+    (a, b) => Number(!!a.meeting) - Number(!!b.meeting) || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
+  );
+  for (const label of order) {
+    let widest = -Infinity;
+    let widestSpot;
+    let iconSpot;
+    let choice;
+    for (const spot of label.spots) {
+      const room = roomAt(spot, label.height);
+      if (room >= label.width) {
+        choice = { spot, width: label.width, state: "full" };
+        break;
+      }
+      if (room > widest) [widest, widestSpot] = [room, spot];
+      if (room >= WORD_ICON) iconSpot ??= spot;
+    }
+    if (!choice && widest >= WORD_SHORTEST && label.width > WORD_SHORTEST)
+      choice = { spot: widestSpot, width: widest, state: "short" };
+    if (!choice && iconSpot) choice = { spot: iconSpot, width: WORD_ICON, state: "icon" };
+    choice ??= { spot: label.spots[0], width: 0, state: "hidden" };
+    const { spot, width, state } = choice;
+    placed.set(label, { key: label.key, x: spot.x, y: spot.y, width, state });
+    if (state !== "hidden")
+      take({
+        left: spot.x - width / 2,
+        right: spot.x + width / 2,
+        top: spot.y - label.height / 2,
+        bottom: spot.y + label.height / 2,
+      });
+  }
+  return labels.map((label) => placed.get(label));
+}
+
+const ALONG = [0, -30, 30, -60, 60, -90, 90, -140, 140, -200, 200];
+const ACROSS = [0, -18, 18, -36, 36, -54, 54];
+
+/** The places a word may take: where it is meant to be, then along its line (which runs `length` across), above and below. */
+export function wordSpots({ x, y }, length = 0) {
+  const reach = Math.max(60, length / 2);
+  const along = ALONG.filter((dx) => Math.abs(dx) <= reach);
+  return ACROSS.flatMap((dy) => along.map((dx) => ({ x: x + dx, y: y + dy })));
+}

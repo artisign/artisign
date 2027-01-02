@@ -21,6 +21,14 @@ import type {
   StateRequirement,
 } from "./types.js";
 
+function nonOperatorsOf(snapshot: Snapshot): Set<string> {
+  const nonOperators = new Set([SYSTEM_ACTOR]);
+  for (const persona of snapshot.personas) {
+    if (persona.kind === "agent" || persona.kind === "service") nonOperators.add(persona.id);
+  }
+  return nonOperators;
+}
+
 function caseModel(
   useCase: EffectiveUseCase,
   nonOperators: Set<string>,
@@ -60,6 +68,43 @@ function caseModel(
   };
 }
 
+export function* viewerTransitions(
+  path: CasePath,
+): Generator<{ from: string; to: string; step: string }> {
+  let from: string | undefined;
+  let previousViewer: string | undefined;
+  let tapped = false;
+  for (const { step, viewer, operator } of path.steps) {
+    if (operator && viewer === previousViewer) tapped = true;
+    if (!step.target) continue;
+    const to = step.target.screen;
+    if (from !== undefined && from !== to && viewer === previousViewer && tapped) {
+      yield { from, to, step: step.id };
+    }
+    from = to;
+    previousViewer = viewer;
+    tapped = operator;
+  }
+}
+
+export function viewerScreens(
+  path: CasePath,
+  persona: string,
+): { first: string; last: string } | undefined {
+  const screens = new Map<string, { first: string; last: string }>();
+  for (const { step, viewer } of path.steps) {
+    if (!step.target || viewer === undefined) continue;
+    const { screen } = step.target;
+    const seen = screens.get(viewer);
+    if (seen) seen.last = screen;
+    else screens.set(viewer, { first: screen, last: screen });
+  }
+  const preferred = screens.get(persona);
+  if (preferred) return preferred;
+  const firstOperator = path.steps.find((s) => s.operator)?.step.actor;
+  if (firstOperator !== undefined) return screens.get(firstOperator);
+}
+
 function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "families"> {
   const byName = new Map(screens.map((screen) => [screen.name, screen]));
   const familyOf = new Map<string, string>();
@@ -85,6 +130,53 @@ function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "famili
     families.set(root, family);
   }
   return { familyOf, families };
+}
+
+type FamilyGraph = Map<string, Set<string>>;
+
+export function familyGraph({ edges, familyOf }: Model): FamilyGraph {
+  const graph: FamilyGraph = new Map();
+  for (const edge of edges) {
+    const from = familyOf.get(edge.from_screen);
+    const to = familyOf.get(edge.to_screen);
+    if (from === undefined || to === undefined || from === to) continue;
+    const targets = graph.get(from) ?? new Set<string>();
+    targets.add(to);
+    graph.set(from, targets);
+  }
+  return graph;
+}
+
+export function familyDistances(graph: FamilyGraph, starts: string[]): Map<string, number> {
+  const depths = new Map(starts.map((root) => [root, 0]));
+  // Map iteration visits newly discovered families in insertion order (breadth first).
+  for (const [from, depth] of depths) {
+    for (const to of graph.get(from) ?? []) {
+      if (!depths.has(to)) depths.set(to, depth + 1);
+    }
+  }
+  return depths;
+}
+
+type Entry = { screen: string; depth: number | null };
+
+export function caseEntries(model: Model): Map<CaseModel, Entry> {
+  const starts = model.snapshot.screens
+    .filter((s) => s.flow_role === "start")
+    .map((s) => model.familyOf.get(s.name)!);
+  const depths = familyDistances(familyGraph(model), starts);
+  const nonOperators = nonOperatorsOf(model.snapshot);
+  const entries = new Map<CaseModel, Entry>();
+  for (const item of model.cases) {
+    const entry = item.main.steps.find(
+      ({ step, viewer }) => step.target && viewer !== undefined && !nonOperators.has(viewer),
+    );
+    const screen = entry?.step.target?.screen;
+    if (screen === undefined) continue;
+    const root = model.familyOf.get(screen);
+    if (root !== undefined) entries.set(item, { screen, depth: depths.get(root) ?? null });
+  }
+  return entries;
 }
 
 export function operationOf({
@@ -136,7 +228,7 @@ function indexUnknownSteps(model: Model): void {
   }
 }
 
-function allSteps(useCase: EffectiveUseCase): EffectiveStep[] {
+export function allSteps(useCase: EffectiveUseCase): EffectiveStep[] {
   return [...useCase.steps, ...(useCase.branches ?? []).flatMap((branch) => branch.steps)];
 }
 
@@ -200,10 +292,7 @@ function indexCases(model: Model): void {
 }
 
 export function buildModel(snapshot: Snapshot): Model {
-  const nonOperators = new Set([SYSTEM_ACTOR]);
-  for (const persona of snapshot.personas) {
-    if (persona.kind === "agent" || persona.kind === "service") nonOperators.add(persona.id);
-  }
+  const nonOperators = nonOperatorsOf(snapshot);
   const cases: CaseModel[] = [];
   for (const base of snapshot.useCases) {
     cases.push(caseModel(resolveUseCase(base).use_case, nonOperators));

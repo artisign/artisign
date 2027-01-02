@@ -244,7 +244,10 @@ describe("finding acknowledgements", () => {
     const loan = { id: "lifecycle.data_object.never_created|data_object:loan", reason: "Imported" };
     await writeAnalysisPlan(fx.store, {
       personas: [{ id: "reader" }],
-      useCases: [{ id: "browse", reads: ["loan", "copy"] }],
+      useCases: [
+        { id: "browse", reads: ["loan", "copy"] },
+        { id: "lend", reads: ["loan", "copy"] },
+      ],
     });
     await write([loan, reader]);
     await setUseCases(fx.store, {

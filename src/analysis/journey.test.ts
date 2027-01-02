@@ -50,7 +50,7 @@ describe("off-journey cases and families", () => {
       ["edit", "file"].map((id) => ({
         check: OFF_CASE,
         id: `${OFF_CASE}|use_case:${id}`,
-        severity: "gap",
+        severity: "hint",
         refs: [`use_case:${id}`],
         related: [],
         message: `"${id}" is on no journey and not marked cross-cutting`,

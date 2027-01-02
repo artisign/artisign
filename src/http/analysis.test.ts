@@ -144,6 +144,19 @@ describe("GET /api/analysis", () => {
     expect(body.open_by_use_case).toMatchObject({ borrow: 2, renew: 1 });
   });
 
+  it("still lists a generated persona in part=coverage, which is no finding (C38.3)", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "sample-reader", generated: true }],
+      useCases: [{ id: "browse" }],
+    });
+    expect(findingsOf(await findings(), "coverage.persona")).toEqual([]);
+    const response = await get("?part=coverage");
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      personas: [{ id: "sample-reader", generated: true, use_cases: [] }],
+    });
+  });
+
   it("keeps all findings, related refs and individual not_checkable rows beyond MCP caps", async () => {
     const readers = numberedIds("reader", 105);
     const cases = numberedIds("renew", 12);

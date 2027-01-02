@@ -152,7 +152,7 @@ describe(MISSING, () => {
 
   describe("viewer walk", () => {
     it("joins mapped steps across steps without a target", () => {
-      const steps = [user("a", "catalog"), user("b"), system("c"), user("d", "detail")];
+      const steps = [user("a", "catalog"), system("b"), system("c"), user("d", "detail")];
       expect(run([{ id: "borrow", steps }])).toMatchObject([
         { refs: ["screen:catalog", "screen:detail"], related: ["use_case:borrow/d"] },
       ]);
@@ -190,7 +190,7 @@ describe(MISSING, () => {
     });
 
     it("reports two system steps with a step of their viewer between them", () => {
-      const steps = [system("a", "catalog"), user("b"), system("c", "detail")];
+      const steps = [system("a", "catalog"), user("b", "catalog"), system("c", "detail")];
       expect(pairs([{ id: "borrow", trigger, steps }])).toEqual(["catalog>detail"]);
     });
   });
@@ -200,7 +200,7 @@ describe(MISSING, () => {
       const found = run([
         {
           id: "borrow",
-          steps: [user("a", "catalog"), user("b"), user("c", "done")],
+          steps: [user("a", "catalog"), user("b", "catalog"), user("c", "done")],
           branches: [
             late({ from: "a", rejoin: "c", steps: [user("d", "detail")] }),
             { ...late({ from: "a", rejoin: "c", steps: [user("e", "loans")] }), id: "lost" },

@@ -3,13 +3,24 @@ import {
   analysisStep,
   findingsOf,
   notCheckableOf,
-  readerJourney,
+  readerJourney as anyJourney,
   type CaseSpec,
   type SnapshotSpec,
 } from "../tools/test-fixtures.js";
 import { analyzeSnapshot, type Snapshot } from "./index.js";
 
 const CHECK = "journey.state_missing_on_path";
+// A `handoff` start is checked like any visit; a `self` start is given what it requires (C38.6, less-noise.test.ts).
+const readerJourney = (
+  useCases: CaseSpec[],
+  visits: Parameters<typeof anyJourney>[1] = useCases.map(({ id }, index) => ({
+    id,
+    stage: id,
+    ...(index === 0 ? { start: "handoff" } : {}),
+    ...(index === useCases.length - 1 ? { end: true } : {}),
+  })),
+  extra?: SnapshotSpec,
+) => anyJourney(useCases, visits, extra);
 const gaps = (snapshot: Snapshot) => {
   const result = analyzeSnapshot(snapshot);
   expect(notCheckableOf(result, CHECK)).toEqual([]);
@@ -27,7 +38,7 @@ describe(`${CHECK}: required objects`, () => {
   const missingLoan = {
     check: CHECK,
     id: "journey.state_missing_on_path|journey:reader/borrow|data_object:loan",
-    severity: "gap",
+    severity: "hint",
     refs: ["journey:reader/borrow", "data_object:loan"],
     related: ["persona:reader", "use_case:borrow"],
     message: '"borrow" needs "data_object:loan", which no earlier visit provides',
@@ -60,7 +71,7 @@ describe(`${CHECK}: required objects`, () => {
         { id: "renew", reads: ["loan", "catalog"] },
         { id: "borrow", creates: ["loan"] },
       ],
-      [{ id: "extend", stage: "renew", start: "self", end: true }],
+      [{ id: "extend", stage: "renew", start: "handoff", end: true }],
     );
     expect(gaps(snapshot).map((f) => f.refs)).toEqual([
       ["journey:reader/extend", "data_object:loan"],
@@ -78,9 +89,9 @@ describe(`${CHECK}: required objects`, () => {
     ).toEqual([]);
   });
 
-  it("requires a case input even if a later step creates it", () => {
+  it("does not require a case input that a later step of the same path creates (C38.8)", () => {
     const snapshot = readerJourney([{ id: "borrow", reads: ["loan"], steps: [save] }]);
-    expect(gaps(snapshot)).toEqual([missingLoan]);
+    expect(gaps(snapshot)).toEqual([]);
   });
 
   it("keeps the gap when the unknown step comes after the read", () => {
@@ -133,7 +144,7 @@ describe(`${CHECK}: state keys`, () => {
       {
         check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/collect|state:copy.reserved",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/collect", "state:copy.reserved"],
         related: ["persona:reader", "use_case:collect"],
         message: '"collect" needs "state:copy.reserved", which no earlier visit provides',
@@ -146,7 +157,7 @@ describe(`${CHECK}: state keys`, () => {
     const snapshot = readerJourney(
       [{ id: "collect", variants: [variant] }],
       [
-        { id: "adult", stage: "collect", start: "self" },
+        { id: "adult", stage: "collect", start: "handoff" },
         { id: "child", stage: "collect", variant: "child", end: true },
       ],
       world,
@@ -177,7 +188,7 @@ describe(`${CHECK}: state keys`, () => {
         { id: "collect", state: [reserved, { ...reserved, property: "queued" }] },
       ],
       [
-        { id: "join", stage: "reserve", start: "self", variant: "queue" },
+        { id: "join", stage: "reserve", start: "handoff", variant: "queue" },
         { id: "check", stage: "collect", end: true },
       ],
       world,
@@ -217,13 +228,19 @@ describe(`${CHECK}: state keys`, () => {
   });
 
   it("cannot check a wildcard key with no producer anywhere", () => {
-    const result = analyzeSnapshot(readerJourney([{ id: "collect", state: [onShelf] }]));
+    // A subject that could name a data object; `system` cannot and is not listed (C38.11).
+    const atHall = { subject: "hall", property: "available", value: true };
+    const result = analyzeSnapshot(
+      readerJourney([{ id: "collect", state: [atHall] }], undefined, {
+        entities: [{ id: "hall" }],
+      }),
+    );
     expect(findingsOf(result, CHECK)).toEqual([]);
     expect(notCheckableOf(result, CHECK)).toEqual([
       {
         check: CHECK,
         ref: "journey:reader/collect",
-        data_needed: 'an entity with "object" for "system"',
+        data_needed: 'an entity with "object" for "hall"',
       },
     ]);
   });
@@ -235,7 +252,7 @@ describe(`${CHECK}: state keys`, () => {
         { id: "return", steps: [data("put-back", "copy", { after: { available: true } })] },
       ],
       [
-        { id: "early", stage: "collect", start: "self" },
+        { id: "early", stage: "collect", start: "handoff" },
         { id: "back", stage: "return" },
         { id: "later", stage: "collect", end: true },
       ],
@@ -269,8 +286,8 @@ describe(`${CHECK}: branch stages`, () => {
     const snapshot = readerJourney(
       [borrow],
       [
-        { id: "web", stage: "online", start: "self", end: true },
-        { id: "desk", stage: "desk", start: "self", end: true },
+        { id: "web", stage: "online", start: "handoff", end: true },
+        { id: "desk", stage: "desk", start: "handoff", end: true },
       ],
       world,
     );
@@ -289,7 +306,7 @@ describe(`${CHECK}: branch stages`, () => {
           branches: [{ ...branch, steps: [data("check-ticket", "ticket")] }],
         },
       ],
-      [{ id: "take", stage: "desk", start: "self", end: true }],
+      [{ id: "take", stage: "desk", start: "handoff", end: true }],
       world,
     );
     expect(gaps(snapshot).map((f) => f.refs)).toEqual([
@@ -311,7 +328,7 @@ describe(`${CHECK}: branch stages`, () => {
         },
       ],
       [
-        { id: "reserve", stage: "hold", start: "self" },
+        { id: "reserve", stage: "hold", start: "handoff" },
         { id: "take", stage: path === "main" ? "online" : "desk" },
         { id: "check", stage: "review", end: true },
       ],

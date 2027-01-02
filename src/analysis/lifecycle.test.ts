@@ -256,6 +256,11 @@ describe(NEVER_CREATED, () => {
         analysisStep("save", { action: "Request a loan" }),
       ],
       [
+        "only the last word of the id",
+        { id: "loan-request", name: "x y" },
+        analysisStep("save", { action: "Sends the request" }),
+      ],
+      [
         "a longer word",
         { id: "loan", name: "Loan" },
         analysisStep("save", { action: "Loaned out" }),

@@ -220,3 +220,15 @@ describe("mapping.missing_screen across cases and variants", () => {
     ]);
   });
 });
+
+describe("mapping.missing_screen with a node target", () => {
+  it("names the screen, not the node, when the screen does not exist", () => {
+    const result = analyze({
+      useCases: [{ id: "a", steps: [at("tap", "checkout", "pay")] }],
+      screens: [screen("catalog")],
+    });
+    expect(findingsOf(result, MISSING).map((f) => f.refs)).toEqual([
+      ["use_case:a/tap", "screen:checkout"],
+    ]);
+  });
+});

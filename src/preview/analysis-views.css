@@ -263,6 +263,18 @@ th .an-basis {
   background: var(--chrome-raised);
 }
 
+/* Too narrow for two pinned columns: only the names stay. */
+@container (width < 560px) {
+  .an-page .an-grid.is-wide tbody .an-covered {
+    position: static;
+  }
+
+  /* The head cell stays pinned to the top only. */
+  .an-page .an-grid.is-wide thead .an-covered {
+    right: auto;
+  }
+}
+
 .an-grid.is-wide thead .an-covered {
   z-index: 3;
 }

@@ -80,6 +80,15 @@
       "id": "tokens",
       "actor": "design-agent-dex",
       "action": "Defines tokens and base components first",
+      "data": [
+        {
+          "object": "token",
+          "after": {
+            "path": "color.primary",
+            "value": "#3F6BFF"
+          }
+        }
+      ],
       "via": "MCP"
     },
     {

@@ -2,7 +2,7 @@
 import type { Store } from "../store/index.js";
 import { readVersion } from "../version.js";
 import { analyzeSnapshot } from "./engine.js";
-import { loadSnapshot, readSources, sha256, unreadableFiles, type Sources } from "./load.js";
+import { hasReadError, loadSnapshot, readSources, sha256, unreadableFiles, type Sources } from "./load.js";
 import type { AnalysisResult, Snapshot } from "./types.js";
 
 export type Analysis = { revision: string; snapshot: Snapshot; result: AnalysisResult; unreadable: string[] };
@@ -16,7 +16,7 @@ const running = new WeakMap<Store, { revision: string; analysis: Promise<Analysi
 async function compute(store: Store, sources: Sources): Promise<Analysis> {
   const snapshot = await loadSnapshot(store, sources);
   const analysis = { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot), unreadable: unreadableFiles(snapshot, sources) };
-  entries.set(store, { analysis, complete: true });
+  if (!hasReadError(snapshot)) entries.set(store, { analysis, complete: true });
   return analysis;
 }
 

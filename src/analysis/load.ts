@@ -35,6 +35,8 @@ export type Sources = {
   registry: DesignSystemRegistry;
   registryKey: string;
   invalidTokens: boolean;
+  /** The token file could not be read just now, so the registry is not the one of its content. */
+  unreadTokens: boolean;
   /** Changes whenever a file findings depend on changes. */
   revision: string;
   /** Acknowledgements and validation results: they do not change findings, but what HTTP returns for them. */
@@ -42,6 +44,18 @@ export type Sources = {
 };
 
 const states = new WeakMap<Store, State>();
+const passing = new WeakSet<Snapshot>();
+
+/** Whether reading failed while the snapshot was loaded: nothing derived from it may be kept (C34.2). */
+export function hasReadError(snapshot: Snapshot): boolean {
+  return passing.has(snapshot);
+}
+
+/** An error of the file system, as opposed to content that cannot be parsed: the next read may succeed. */
+function isReadError(err: unknown): boolean {
+  const { code } = err as NodeJS.ErrnoException;
+  return typeof code === "string" && /^E[A-Z]+$/.test(code);
+}
 
 function stateOf(store: Store): State {
   let state = states.get(store);
@@ -65,20 +79,24 @@ export async function readSources(store: Store): Promise<Sources> {
   const state = stateOf(store);
   const [signatures, components] = await Promise.all([store.sourceSignatures(), store.listComponents()]);
   const input = JSON.stringify([signatures.get(TOKENS_FILE) ?? "", components]);
-  if (state.registry?.input !== input) {
+  let registered = state.registry;
+  let unreadTokens = false;
+  if (registered?.input !== input) {
     let value: DesignSystemRegistry;
     let invalidTokens = false;
     try {
       value = await loadRegistry(store, components);
-    } catch {
+    } catch (err) {
+      unreadTokens = isReadError(err);
       // A missing file is a project without tokens; only one that is there is worth a warning (C25.2).
       invalidTokens = signatures.has(TOKENS_FILE);
       value = { componentNames: new Set(components), tokenPaths: new Set(), tokenFlatNames: new Set() };
     }
     const key = sha256(JSON.stringify([[...value.componentNames].sort(), [...value.tokenFlatNames].sort()]));
-    state.registry = { input, value, key, invalidTokens };
+    registered = { input, value, key, invalidTokens };
+    if (!unreadTokens) state.registry = registered;
   }
-  const { value: registry, key: registryKey, invalidTokens } = state.registry;
+  const { value: registry, key: registryKey, invalidTokens } = registered;
   const analysed: string[] = [];
   // Readability changes warnings even when the registry still has no token names.
   if (invalidTokens) analysed.push(TOKENS_FILE);
@@ -93,6 +111,7 @@ export async function readSources(store: Store): Promise<Sources> {
     registry,
     registryKey,
     invalidTokens,
+    unreadTokens,
     revision: sha256([...analysed.sort(), `registry ${registryKey}`].join("\n")),
     reviewHash: sha256(reviews.sort().join("\n")),
   };
@@ -142,8 +161,8 @@ function mappedScreens(useCases: Snapshot["useCases"]): { mapped: Set<string>; b
   return { mapped, byNode };
 }
 
-/** Adds the sidecars and screens it cannot read to `invalid`. */
-async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], invalid: Set<string>): Promise<ScreenInfo[]> {
+/** Adds the sidecars and screens it cannot read to `invalid`, and to `unread` those the next call has to read again. */
+async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], invalid: Set<string>, unread: Set<string>): Promise<ScreenInfo[]> {
   const state = stateOf(store);
   const { signatures, registry, registryKey } = sources;
   const names = [...signatures.keys()]
@@ -167,10 +186,14 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
       cached.meta = undefined;
     } else {
       if (cached.meta?.signature !== metaSignature) {
-        const value = await store.readScreenMeta(name, { strict: true }).catch(() => undefined);
-        cached.meta = { signature: metaSignature, value };
+        try {
+          cached.meta = { signature: metaSignature, value: await store.readScreenMeta(name, { strict: true }) };
+        } catch (err) {
+          if (isReadError(err)) unread.add(`screens/${name}.meta.json`);
+          cached.meta = isReadError(err) ? undefined : { signature: metaSignature };
+        }
       }
-      if (cached.meta.value) metas.set(name, cached.meta.value);
+      if (cached.meta?.value) metas.set(name, cached.meta.value);
       else invalid.add(`screens/${name}.meta.json`);
     }
     if (!mapped.has(name)) return;
@@ -214,18 +237,19 @@ function toEdge({ from, event, to, to_kind }: FlowRecord): Edge {
   };
 }
 
-async function loadEdges(store: Store, signature: string | undefined, invalid: Set<string>): Promise<Edge[]> {
+async function loadEdges(store: Store, signature: string | undefined, invalid: Set<string>, unread: Set<string>): Promise<Edge[]> {
   if (signature === undefined) return [];
   const state = stateOf(store);
   if (state.edges?.signature !== signature) {
-    const value = await store
-      .readFlows()
-      .then((flows) => flows.map(toEdge))
-      .catch(() => undefined);
-    state.edges = { signature, value };
+    try {
+      state.edges = { signature, value: (await store.readFlows()).map(toEdge) };
+    } catch (err) {
+      if (isReadError(err)) unread.add("flows.json");
+      state.edges = isReadError(err) ? undefined : { signature };
+    }
   }
-  if (!state.edges.value) invalid.add("flows.json");
-  return state.edges.value ?? [];
+  if (!state.edges?.value) invalid.add("flows.json");
+  return state.edges?.value ?? [];
 }
 
 /** A pool file there is nothing to salvage from is listed as invalid, like a single bad entry. */
@@ -247,6 +271,7 @@ export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Source
 export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
+  const unread = new Set<string>(current.unreadTokens ? [TOKENS_FILE] : []);
   const [cases, personas, world, objects, stages, journeys, edges] = await Promise.all([
     store.readUseCases(),
     lenient("usecases/personas.json", store.readPersonaPoolLenient(), { pool: { dimensions: [], personas: [] }, invalid: [] }, invalid),
@@ -254,14 +279,14 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     lenient("usecases/data-objects.json", store.readDataObjectsLenient(), { objects: [], invalid: [] }, invalid),
     store.readStagesLenient(),
     store.readJourneys(),
-    loadEdges(store, current.signatures.get("flows.json"), invalid),
+    loadEdges(store, current.signatures.get("flows.json"), invalid, unread),
   ]);
   for (const { id } of cases.invalid) invalid.add(`usecases/cases/${id}.json`);
   for (const { id } of journeys.invalid) invalid.add(`usecases/journeys/${id}.json`);
   for (const { file } of [...personas.invalid, ...world.invalid, ...objects.invalid, ...stages.invalid]) invalid.add(file);
   if (stages.unreadable !== undefined) invalid.add("usecases/stages.json");
-  const screens = await loadScreens(store, current, cases.useCases, invalid);
-  return {
+  const screens = await loadScreens(store, current, cases.useCases, invalid, unread);
+  const snapshot: Snapshot = {
     useCases: cases.useCases,
     dimensions: personas.pool.dimensions,
     personas: personas.pool.personas,
@@ -274,4 +299,6 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     edges,
     invalid: [...invalid].sort(compareText),
   };
+  if (unread.size) passing.add(snapshot);
+  return snapshot;
 }

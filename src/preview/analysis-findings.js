@@ -42,6 +42,30 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const joinNames = (names) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
+function emptyBlock(kind, title, text, ...rest) {
+  return h("section", { class: "an-empty", dataset: { analysisEmpty: kind } }, h("h1", { class: "an-empty-title" }, title), h("p", { class: "an-empty-text" }, text), rest);
+}
+
+/**
+ * What every Analysis view shows while the project has no use case.
+ * @param {{ projectName: string, project: string | null, hasScreens: boolean, onGo: (target: Record<string, any>) => void }} options
+ */
+export function noUseCases({ projectName, project, hasScreens, onGo }) {
+  const name = projectName || (project ?? "").split("/").filter(Boolean).at(-1) || "this project";
+  const prompt = hasScreens ? `Write use cases for the screens in ${name}` : `Write use cases for ${name}`;
+  const label = h("span", { class: "icon", "aria-hidden": "true" }, "content_copy");
+  const code = h("code", null, prompt);
+  const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithFeedback(prompt, label, code) }, label);
+  return emptyBlock(
+    "no-use-cases",
+    "Nothing to analyse yet",
+    "The analysis compares use cases with each other and with your screens: what is missing, what contradicts, what nobody gets to. It needs at least one use case.",
+    h("p", null, "Your AI tool can write them. Paste this into it:"),
+    h("div", { class: "an-code" }, code, copy),
+    h("div", { class: "an-empty-foot" }, h("span", null, "Or write the first one yourself."), h("button", { type: "button", class: "dialog-btn", onClick: () => onGo({ view: "usecases" }) }, "Open Use Cases")),
+  );
+}
+
 /**
  * @param {{ project: () => string | null, api: Record<string, Function>, onGo: Function, canGo: Function, now: () => number, hasScreens: () => boolean, onFilters: (filters: Record<string, any>) => void, refresh: () => Promise<void> }} options
  */
@@ -362,26 +386,6 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     return h("header", { class: "an-header" }, h("h1", { class: "an-title" }, "Findings"), text ? h("p", { class: "an-summary" }, text) : null, data ? [warningLine(data), skippedLines(data), uncheckedBlock(data)] : null);
   }
 
-  function emptyBlock(kind, title, text, ...rest) {
-    return h("section", { class: "an-empty", dataset: { analysisEmpty: kind } }, h("h1", { class: "an-empty-title" }, title), h("p", { class: "an-empty-text" }, text), rest);
-  }
-
-  function noUseCases() {
-    const name = projectName() || (project() ?? "").split("/").filter(Boolean).at(-1) || "this project";
-    const prompt = hasScreens() ? `Write use cases for the screens in ${name}` : `Write use cases for ${name}`;
-    const label = h("span", { class: "icon", "aria-hidden": "true" }, "content_copy");
-    const code = h("code", null, prompt);
-    const copy = h("button", { type: "button", class: "chrome-icon-btn chrome-icon-btn--sm", "aria-label": "Copy the prompt", onClick: () => void copyWithFeedback(prompt, label, code) }, label);
-    return emptyBlock(
-      "no-use-cases",
-      "Nothing to analyse yet",
-      "The analysis compares use cases with each other and with your screens: what is missing, what contradicts, what nobody gets to. It needs at least one use case.",
-      h("p", null, "Your AI tool can write them. Paste this into it:"),
-      h("div", { class: "an-code" }, code, copy),
-      h("div", { class: "an-empty-foot" }, h("span", null, "Or write the first one yourself."), h("button", { type: "button", class: "dialog-btn", onClick: () => onGo({ view: "usecases" }) }, "Open Use Cases")),
-    );
-  }
-
   function allClear(data, counts) {
     const skipped = new Set(data.skipped.map((s) => s.level));
     const ran = Object.keys(LEVEL_NAMES).filter((level) => !skipped.has(level)).map((level) => LEVEL_NAMES[level]);
@@ -452,7 +456,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     if (!data) {
       if (error !== null) fill(content, emptyBlock("error", "The analysis could not be loaded", error, h("div", { class: "an-empty-foot" }, retryButton("Try again"))));
       else fill(content, header("", null), slow ? [h("p", { class: "an-loading", role: "status" }, "Analysing the plan"), [1, 2, 3].map(() => h("div", { class: "an-placeholder", "aria-hidden": "true" }))] : null);
-    } else if (noCases) fill(content, noUseCases());
+    } else if (noCases) fill(content, noUseCases({ projectName: projectName(), project: project(), hasScreens: hasScreens(), onGo }));
     else if (clear) fill(content, allClear(data, counts));
     else {
       const found = filterFindings(data, filters);

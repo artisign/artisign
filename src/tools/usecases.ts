@@ -91,7 +91,9 @@ const DRY_RUN_PERSONA_CAP = 50;
  * (`use_case:x#v1` / `#v2`) and pool entries (`persona:a` / `persona:b`) stay separate, as the preview marks
  * orphaned conditions per variant. The other kinds describe a place and keep one line per target.
  */
-function reportWarnings(warnings: Warning[]): { warnings: Warning[]; warning_count?: number } {
+export type ReportedWarnings = { warnings: Warning[]; warning_count?: number };
+
+function reportWarnings(warnings: Warning[]): ReportedWarnings {
   const seen = new Set<string>();
   const unique = warnings.filter((w) => {
     const key = w.kind.startsWith("unknown_") ? `${w.kind}|${w.message}|${(w.target ?? "").split("/")[0]}` : `${w.kind}|${w.target ?? ""}|${w.message}`;
@@ -539,7 +541,7 @@ async function getUseCaseInner(store: Store, input: GetUseCaseInput): Promise<Re
 // ---------------------------------------------------------------------------
 
 const ENTITY_LIMIT = 5000;
-const SET_KEYS = ["dimensions", "personas", "entities", "relationship_types", "constellations", "data_objects", "use_cases", "stages", "journeys", "acknowledgements", "validations"] as const;
+export const SET_KEYS = ["dimensions", "personas", "entities", "relationship_types", "constellations", "data_objects", "use_cases", "stages", "journeys", "acknowledgements", "validations"] as const;
 
 export type SetUseCasesInput = {
   dimensions?: Record<string, unknown>[];
@@ -700,7 +702,8 @@ function accepted<T>(entries: CallEntry<T>[]): Parsed<T>[] {
   return entries.flatMap(({ id, value, created }) => (id !== undefined && value !== undefined ? [{ id, value, created }] : []));
 }
 
-async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: ToolHandlerContext | undefined): Promise<Record<string, unknown>> {
+/** Everything a set_use_cases call does before its first write: parse, check, and compute the state and warnings after it. */
+async function prepareUseCases(store: Store, input: SetUseCasesInput, ctx?: ToolHandlerContext) {
   for (const key of SET_KEYS) {
     const items = input[key];
     if (items !== undefined && items.length > ENTITY_LIMIT) throw new ToolError("validation_failed", `${key}: at most ${ENTITY_LIMIT} per call, got ${items.length}`);
@@ -783,16 +786,32 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
 
   const stages = accepted(journeyCall?.stages ?? []);
   const journeys = accepted(journeyCall?.journeys ?? []);
+  const values = <V>(entries: { value: V }[]): V[] => entries.map((entry) => entry.value);
+  /** What the call changes in the plan, for the analysis. */
   const changes: SnapshotChanges = {
-    dimensions: dimensions.map((c) => c.value),
-    personas: personas.map((c) => c.value),
-    entities: entities.map((c) => c.value),
-    constellations: constellations.map((c) => c.value),
-    dataObjects: dataObjects.map((c) => c.value),
-    useCases: useCases.map((c) => c.value),
-    stages: stages.map((c) => c.value),
-    journeys: journeys.map((c) => c.value),
+    dimensions: values(dimensions),
+    personas: values(personas),
+    entities: values(entities),
+    constellations: values(constellations),
+    dataObjects: values(dataObjects),
+    useCases: values(useCases),
+    stages: values(stages),
+    journeys: values(journeys),
   };
+  return {
+    dimensions, personas, entities, relationshipTypes, constellations, dataObjects, useCases, stages, journeys,
+    acknowledgements, storedAcknowledgements, validationCall, changes,
+    storedStages: journeyCall?.storedStages ?? [],
+    nextDimensions, nextPersonas, nextWorld, nextObjects, warnings,
+  };
+}
+
+async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: ToolHandlerContext | undefined): Promise<Record<string, unknown>> {
+  const {
+    dimensions, personas, entities, relationshipTypes, constellations, dataObjects, useCases, stages, journeys,
+    acknowledgements, storedAcknowledgements, validationCall, changes,
+    storedStages, nextDimensions, nextPersonas, nextWorld, nextObjects, warnings,
+  } = await prepareUseCases(store, input, ctx);
   // A call that only accepts findings changes none, so it returns no `findings`.
   const changesPlan = SET_KEYS.some((key) => key !== "acknowledgements" && key !== "validations" && input[key]?.length);
   // Accepted findings and validation results change no finding: a call with nothing else needs no analysis (C31).
@@ -818,7 +837,7 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
   }
 
   if (stages.length > 0) {
-    await store.writeStages(upsert(journeyCall!.storedStages, stages));
+    await store.writeStages(upsert(storedStages, stages));
     files.push(STAGES_FILE);
   }
   for (let i = 0; i < journeys.length; i += WRITE_BATCH) {
@@ -1197,6 +1216,21 @@ export const getUseCase = (store: Store, input: GetUseCaseInput): Promise<Record
 export const suggestVariants = (store: Store, input: SuggestVariantsInput): Promise<Record<string, unknown>> => guarded(() => suggestVariantsInner(store, input));
 export const setUseCases = (store: Store, input: SetUseCasesInput, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> =>
   guarded(() => serialized(store, () => setUseCasesInner(store, input, ctx)));
+/**
+ * A set_use_cases call that stops before writing: `use` gets the entries the call would upsert and its warnings, and runs in
+ * the writers' queue, so no write lands between the two.
+ */
+export const previewUseCases = <T>(
+  store: Store,
+  input: SetUseCasesInput,
+  use: (changes: SnapshotChanges, warnings: ReportedWarnings) => Promise<T>,
+): Promise<T> =>
+  guarded(() =>
+    serialized(store, async () => {
+      const { changes, warnings } = await prepareUseCases(store, input);
+      return use(changes, reportWarnings(warnings));
+    }),
+  );
 export const generatePersonas = (store: Store, input: GeneratePersonasInput, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> =>
   guarded(() => serialized(store, () => generatePersonasInner(store, input, ctx)));
 export const deleteUseCaseEntity = (store: Store, kind: UseCaseEntityKind, name: string, force: boolean, ctx?: ToolHandlerContext): Promise<Record<string, unknown>> =>

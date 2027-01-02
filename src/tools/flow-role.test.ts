@@ -104,6 +104,25 @@ describe("screen flow_role (ADR-019 §7, C5)", () => {
     await expectRejected({ target: { kind: "tag", tag: "books" }, notes: "Library books" }, null);
   });
 
+  describe("reading flow_role", () => {
+    beforeEach(async () => {
+      await fx.store.writeScreen("library", html);
+      await fx.store.writeScreenMeta("catalog", { ...meta, flow_role: "start" });
+    });
+
+    it.each([{}, { fields: ["flow_role"] }])("get_screen with %j includes flow_role only when stored", async (options) => {
+      expect(await getScreen(fx.store, { screen: "catalog", ...options })).toHaveProperty("flow_role", "start");
+      expect(await getScreen(fx.store, { screen: "library", ...options })).not.toHaveProperty("flow_role");
+    });
+
+    it.each(["tree", "full"] as const)("get_project (%s) includes flow_role only on marked screens", async (view) => {
+      const project = await getProject(fx.store, { view });
+      const screens = project.screens as Record<string, unknown>[];
+      expect(screens.find((s) => s.screen === "catalog")).toHaveProperty("flow_role", "start");
+      expect(screens.find((s) => s.screen === "library")).not.toHaveProperty("flow_role");
+    });
+  });
+
   it("reads a screen even when its sidecar contains an invalid role", async () => {
     await writeFile(sidecar("catalog"), JSON.stringify({ ...meta, flow_role: "middle" }));
     const screen = await getScreen(fx.store, { screen: "catalog", view: "full" });

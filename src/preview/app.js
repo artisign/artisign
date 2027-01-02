@@ -2340,6 +2340,7 @@ function reconnectSse(project) {
       if (isReconnect) resyncCurrentProject();
     },
     onDisconnect: () => renderConnectionStatus(false),
+    onResume: handleLifecycleEvent, // released meanwhile: projects may have been opened or closed
   });
 }
 

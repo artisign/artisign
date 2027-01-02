@@ -1,17 +1,19 @@
+import { caseEntries } from "./model.js";
 import { compareText } from "./refs.js";
 import type { Metrics, Model } from "./types.js";
 
 export function metrics(model: Model): Metrics {
-  // Entry depth and journey metrics are pending, weighted cost follows in CHR-1222.
+  const entries = caseEntries(model);
   const use_cases: Metrics["use_cases"] = [];
-  for (const { useCase, variant, userSteps, main, branches } of model.cases) {
+  for (const item of model.cases) {
+    const { useCase, variant, userSteps, main, branches } = item;
     if (variant !== undefined) continue;
     use_cases.push({
       id: useCase.id,
       user_steps: userSteps,
       steps: main.steps.length,
       branches: branches.length,
-      entry_depth: null,
+      entry_depth: entries.get(item)?.depth ?? null,
       basis: "proxy",
     });
   }

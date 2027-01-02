@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Features
 
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
+- **Journeys:** agents can describe the order in which each persona passes the use cases, with stages, visits, transitions and meeting points, through `set_use_cases`; `list_use_cases` and `get_use_case` return them.
+
+### Changes
+
+- `delete_entity` refuses to delete a use case that a journey stage names, unless `force: true`.
+
+### Bugfixes
+
+- Screens, components and deletes written in parallel no longer lose each other's flow edges.
 
 ## [2.5.0] - 2026-12-30
 

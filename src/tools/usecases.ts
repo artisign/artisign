@@ -62,6 +62,7 @@ import { itemsRemovedWarnings } from "../usecases/items-removed.js";
 import { mappingRemovedWarnings } from "../usecases/mapping-removed.js";
 import { isGeneratedId } from "../model/node-id.js";
 import type { CommitResult } from "../store/index.js";
+import { createSerializer } from "./serialize.js";
 import { ToolError, commitFields, type ToolHandlerContext, type Warning } from "./types.js";
 
 const WARNING_CAP = 50;
@@ -127,16 +128,9 @@ export function poolEntryWarnings(issues: PoolEntryIssue[]): Warning[] {
 /**
  * One write at a time per store: set_use_cases, generate_personas and the
  * use-case delete kinds all read, change and rewrite the same pool files, so
- * two parallel calls would lose one of the updates. A plain promise chain per
- * store object, in-process only (the daemon holds one store per project).
+ * two parallel calls would lose one of the updates (see `createSerializer`).
  */
-const writeChains = new WeakMap<Store, Promise<unknown>>();
-
-function serialized<T>(store: Store, run: () => Promise<T>): Promise<T> {
-  const next = (writeChains.get(store) ?? Promise.resolve()).then(run, run);
-  writeChains.set(store, next.catch(() => undefined));
-  return next;
-}
+const serialized = createSerializer();
 
 /** A use-case file that no longer validates is a state problem, not an I/O failure — and the one case where usecases/ may be repaired by hand. */
 function invalidFileAsToolError(err: unknown): never {

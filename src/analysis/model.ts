@@ -8,7 +8,7 @@ import {
 import { SYSTEM_ACTOR, type UseCaseStep } from "../usecases/schema.js";
 import { useCaseRef } from "./refs.js";
 import { stateObjects } from "./snapshot.js";
-import { propertyKey, tokens } from "./tokens.js";
+import { singular, singularCandidates, tokens } from "./tokens.js";
 import type {
   CaseModel,
   CasePath,
@@ -20,6 +20,25 @@ import type {
   Snapshot,
   StateRequirement,
 } from "./types.js";
+
+function nonOperatorsOf(snapshot: Snapshot): Set<string> {
+  const nonOperators = new Set([SYSTEM_ACTOR]);
+  for (const persona of snapshot.personas) {
+    if (persona.kind === "agent" || persona.kind === "service") nonOperators.add(persona.id);
+  }
+  return nonOperators;
+}
+
+export function groupBy<T>(items: Iterable<T>, keyOf: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}
 
 function caseModel(
   useCase: EffectiveUseCase,
@@ -60,6 +79,43 @@ function caseModel(
   };
 }
 
+export function* viewerTransitions(
+  path: CasePath,
+): Generator<{ from: string; to: string; step: string }> {
+  let from: string | undefined;
+  let previousViewer: string | undefined;
+  let tapped = false;
+  for (const { step, viewer, operator } of path.steps) {
+    if (operator && viewer === previousViewer) tapped = true;
+    if (!step.target) continue;
+    const to = step.target.screen;
+    if (from !== undefined && from !== to && viewer === previousViewer && tapped) {
+      yield { from, to, step: step.id };
+    }
+    from = to;
+    previousViewer = viewer;
+    tapped = operator;
+  }
+}
+
+export function viewerScreens(
+  path: CasePath,
+  persona: string,
+): { first: string; last: string } | undefined {
+  const screens = new Map<string, { first: string; last: string }>();
+  for (const { step, viewer } of path.steps) {
+    if (!step.target || viewer === undefined) continue;
+    const { screen } = step.target;
+    const seen = screens.get(viewer);
+    if (seen) seen.last = screen;
+    else screens.set(viewer, { first: screen, last: screen });
+  }
+  const preferred = screens.get(persona);
+  if (preferred) return preferred;
+  const firstOperator = path.steps.find((s) => s.operator)?.step.actor;
+  if (firstOperator !== undefined) return screens.get(firstOperator);
+}
+
 function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "families"> {
   const byName = new Map(screens.map((screen) => [screen.name, screen]));
   const familyOf = new Map<string, string>();
@@ -87,6 +143,53 @@ function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "famili
   return { familyOf, families };
 }
 
+type FamilyGraph = Map<string, Set<string>>;
+
+export function familyGraph({ edges, familyOf }: Model): FamilyGraph {
+  const graph: FamilyGraph = new Map();
+  for (const edge of edges) {
+    const from = familyOf.get(edge.from_screen);
+    const to = familyOf.get(edge.to_screen);
+    if (from === undefined || to === undefined || from === to) continue;
+    const targets = graph.get(from) ?? new Set<string>();
+    targets.add(to);
+    graph.set(from, targets);
+  }
+  return graph;
+}
+
+export function familyDistances(graph: FamilyGraph, starts: string[]): Map<string, number> {
+  const depths = new Map(starts.map((root) => [root, 0]));
+  // Map iteration visits newly discovered families in insertion order (breadth first).
+  for (const [from, depth] of depths) {
+    for (const to of graph.get(from) ?? []) {
+      if (!depths.has(to)) depths.set(to, depth + 1);
+    }
+  }
+  return depths;
+}
+
+type Entry = { screen: string; depth: number | null };
+
+export function caseEntries(model: Model): Map<CaseModel, Entry> {
+  const starts = model.snapshot.screens
+    .filter((s) => s.flow_role === "start")
+    .map((s) => model.familyOf.get(s.name)!);
+  const depths = familyDistances(familyGraph(model), starts);
+  const nonOperators = nonOperatorsOf(model.snapshot);
+  const entries = new Map<CaseModel, Entry>();
+  for (const item of model.cases) {
+    const entry = item.main.steps.find(
+      ({ step, viewer }) => step.target && viewer !== undefined && !nonOperators.has(viewer),
+    );
+    const screen = entry?.step.target?.screen;
+    if (screen === undefined) continue;
+    const root = model.familyOf.get(screen);
+    if (root !== undefined) entries.set(item, { screen, depth: depths.get(root) ?? null });
+  }
+  return entries;
+}
+
 export function operationOf({
   before,
   after,
@@ -99,29 +202,34 @@ export function operationOf({
 }
 
 function indexUnknownSteps(model: Model): void {
-  const names = new Map<string, Set<string>>();
-  const lengths = new Set<number>();
+  const vocabulary = new Set<string>();
+  const byLastWord = new Map<string, { id: string; words: string[] }[]>();
   function add(id: string, name: string): void {
     const words = tokens(name);
     if (!words.length) return;
-    lengths.add(words.length);
-    const key = words.join(" ");
-    const ids = names.get(key) ?? new Set<string>();
-    ids.add(id);
-    names.set(key, ids);
+    for (const word of words) vocabulary.add(word);
+    // A step can supply a singular absent from the names. Verify the whole run with its vocabulary.
+    const last = words.at(-1)!;
+    for (const key of [last, ...singularCandidates(last)]) {
+      const entries = byLastWord.get(key) ?? [];
+      entries.push({ id, words });
+      byLastWord.set(key, entries);
+    }
   }
   for (const id of model.crud.keys()) add(id, id);
   for (const object of model.snapshot.dataObjects) add(object.id, object.name);
 
   function match(text: string, ref: string, baseRef: string): void {
-    const words = tokens(text);
-    for (const length of lengths) {
-      for (let i = 0; i + length <= words.length; i++) {
-        const ids = names.get(words.slice(i, i + length).join(" "));
-        for (const id of ids ?? []) {
-          const { unknown } = model.crud.get(id)!;
-          if (!unknown.has(baseRef)) unknown.add(ref);
-        }
+    const parts = tokens(text);
+    const textWords = new Set(parts);
+    const normalize = (word: string): string => singular(word, vocabulary, textWords);
+    const run = parts.map(normalize);
+    for (const [end, word] of run.entries()) {
+      for (const { id, words } of byLastWord.get(word) ?? []) {
+        const start = end + 1 - words.length;
+        if (start < 0 || !words.every((part, i) => normalize(part) === run[start + i])) continue;
+        const { unknown } = model.crud.get(id)!;
+        if (!unknown.has(baseRef)) unknown.add(ref);
       }
     }
   }
@@ -136,7 +244,7 @@ function indexUnknownSteps(model: Model): void {
   }
 }
 
-function allSteps(useCase: EffectiveUseCase): EffectiveStep[] {
+export function allSteps(useCase: EffectiveUseCase): EffectiveStep[] {
   return [...useCase.steps, ...(useCase.branches ?? []).flatMap((branch) => branch.steps)];
 }
 
@@ -158,10 +266,11 @@ function indexCases(model: Model): void {
     return entry;
   }
   function produce(object: string, example: Record<string, unknown>): void {
-    for (const property of Object.keys(example)) {
-      const key = propertyKey(property);
-      producers.add(`${object}.${key}`);
-      producers.add(`*.${key}`);
+    const properties = Object.keys(example);
+    for (const prefix of [object, "*"]) {
+      const names = producers.get(prefix) ?? new Set<string>();
+      for (const property of properties) names.add(property);
+      producers.set(prefix, names);
     }
   }
   for (const object of snapshot.dataObjects) {
@@ -200,10 +309,7 @@ function indexCases(model: Model): void {
 }
 
 export function buildModel(snapshot: Snapshot): Model {
-  const nonOperators = new Set([SYSTEM_ACTOR]);
-  for (const persona of snapshot.personas) {
-    if (persona.kind === "agent" || persona.kind === "service") nonOperators.add(persona.id);
-  }
+  const nonOperators = nonOperatorsOf(snapshot);
   const cases: CaseModel[] = [];
   for (const base of snapshot.useCases) {
     cases.push(caseModel(resolveUseCase(base).use_case, nonOperators));
@@ -227,7 +333,7 @@ export function buildModel(snapshot: Snapshot): Model {
     edges: snapshot.edges.filter((edge) => edge.from_screen !== edge.to_screen),
     crud: new Map(),
     requirements: [],
-    producers: new Set(),
+    producers: new Map(),
   };
   indexCases(model);
   return model;

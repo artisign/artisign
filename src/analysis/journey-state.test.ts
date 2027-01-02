@@ -106,6 +106,66 @@ describe(`${CHECK}: required objects`, () => {
   });
 });
 
+describe(`${CHECK}: replaced steps without data`, () => {
+  const run = (action: string, object: string, variant?: string) => {
+    const step = analysisStep("confirm", { action });
+    const snapshot = readerJourney(
+      [
+        {
+          id: "borrow",
+          steps: [analysisStep("confirm", { action: "Save loan" })],
+          variants: [
+            {
+              id: "quick",
+              title: "Quick checkout",
+              when: { mode: ["quick"] },
+              steps: [{ op: "replace", step_id: "confirm", step }],
+            },
+          ],
+        },
+        { id: "review", reads: [object] },
+        { id: "issue", creates: ["loan", "receipt"] },
+      ],
+      [
+        { id: "borrow", stage: "borrow", start: "self", variant },
+        { id: "check", stage: "review", end: true },
+      ],
+    );
+    return analyzeSnapshot(snapshot);
+  };
+
+  it.each([
+    ["Save loan and receipt", "loan", "quick", "use_case:borrow#quick/confirm"],
+    ["Save loan and receipt", "receipt", "quick", "use_case:borrow#quick/confirm"],
+    ["Greet reader", "loan", "base", "use_case:borrow/confirm"],
+  ] as const)(
+    "with replacement '%s', needs data for %s on the %s path",
+    (action, object, variant, ref) => {
+      const result = run(action, object, variant === "base" ? undefined : variant);
+      expect(findingsOf(result, CHECK)).toEqual([]);
+      expect(notCheckableOf(result, CHECK)).toEqual([
+        { check: CHECK, ref, data_needed: `data (before/after) for "${object}"` },
+      ]);
+    },
+  );
+
+  it("keeps the loan gap when the replacement only greets the reader", () => {
+    const result = run("Greet reader", "loan", "quick");
+    expect(notCheckableOf(result, CHECK)).toEqual([]);
+    expect(findingsOf(result, CHECK)).toEqual([
+      {
+        check: CHECK,
+        id: "journey.state_missing_on_path|journey:reader/check|data_object:loan",
+        severity: "gap",
+        refs: ["journey:reader/check", "data_object:loan"],
+        related: ["persona:reader", "use_case:review"],
+        message: '"check" needs "data_object:loan", which is not there when coming from "borrow"',
+        on_journey: true,
+      },
+    ]);
+  });
+});
+
 describe(`${CHECK}: state keys`, () => {
   const world = {
     entities: [
@@ -116,6 +176,80 @@ describe(`${CHECK}: state keys`, () => {
   const reserved = { subject: "copy-emma", property: "reserved", value: true };
   const onShelf = { subject: "system", property: "available", value: true };
   const variant = { id: "child", title: "Child", when: { age: ["child"] }, state: [reserved] };
+
+  const collectAfter = (action: string) =>
+    readerJourney(
+      [
+        { id: "prepare", steps: [analysisStep("check", { action })] },
+        { id: "collect", state: [reserved] },
+      ],
+      undefined,
+      {
+        ...world,
+        dataObjects: [
+          { id: "copy", name: "Copy" },
+          { id: "loan", name: "Loan" },
+        ],
+      },
+    );
+
+  it("needs the earlier copy step's data to check the reservation of copy-emma", () => {
+    const result = analyzeSnapshot(collectAfter("Check the copy"));
+    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(notCheckableOf(result, CHECK)).toEqual([
+      {
+        check: CHECK,
+        ref: "use_case:prepare/check",
+        data_needed: 'data (before/after) for "copy"',
+      },
+    ]);
+  });
+
+  it("keeps the reservation gap when the earlier step only names a loan", () => {
+    expect(gaps(collectAfter("Check the loan"))).toEqual([
+      {
+        check: CHECK,
+        id: "journey.state_missing_on_path|journey:reader/collect|state:copy.reserved",
+        severity: "gap",
+        refs: ["journey:reader/collect", "state:copy.reserved"],
+        related: ["persona:reader", "use_case:collect"],
+        message:
+          '"collect" needs "state:copy.reserved", which is not there when coming from "prepare"',
+        on_journey: true,
+      },
+    ]);
+  });
+
+  const verification = (onPath: boolean) => {
+    const subjects = ["clerk", "reader"];
+    const state = subjects.map((subject) => ({ subject, property: "verified", value: true }));
+    return readerJourney(
+      [
+        { id: "verify", outputs: [{ object: "card", example: { verified: true } }] },
+        { id: "borrow", state },
+      ],
+      onPath ? undefined : [{ id: "borrow", stage: "borrow", start: "self", end: true }],
+      { personas: subjects.map((id) => ({ id })) },
+    );
+  };
+
+  it("keeps separate persona keys when only an off-path case produces verified", () => {
+    expect(gaps(verification(false))).toEqual(
+      ["state:clerk.verified", "state:reader.verified"].map((ref) => ({
+        check: CHECK,
+        id: `${CHECK}|journey:reader/borrow|${ref}`,
+        severity: "gap",
+        refs: ["journey:reader/borrow", ref],
+        related: ["persona:reader", "use_case:borrow"],
+        message: `"borrow" needs "${ref}", which no earlier visit provides`,
+        on_journey: true,
+      })),
+    );
+  });
+
+  it("matches both personas to one earlier producer of verified", () => {
+    expect(gaps(verification(true))).toEqual([]);
+  });
 
   it.each([
     ["case state", { state: [reserved] }],

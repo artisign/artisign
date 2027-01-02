@@ -631,3 +631,79 @@ describe("C38.11: no advice nobody can follow", () => {
     },
   );
 });
+
+describe("C43: the same values on both sides are a read", () => {
+  const same = (value: Record<string, unknown>) =>
+    dataStep("check", "loan", { before: value, after: { ...value } });
+  const renew = { id: "renew", steps: [dataStep("look", "loan")] };
+  const first = dataStep("set", "loan", { before: { status: null }, after: { status: "open" } });
+
+  it.each([[{ exists: false }], [{ status: null }]])(
+    "neither creates the object nor stops a first value from creating it, with %j",
+    (value) => {
+      const alone = analyze([{ id: "borrow", steps: [same(value)] }, renew]);
+      expect(findingsOf(alone, NEVER_CREATED, "data_object:loan")).toHaveLength(1);
+      const beside = analyze([
+        { id: "borrow", steps: [same(value)] },
+        { id: "lend", steps: [first] },
+        renew,
+      ]);
+      expect(findingsOf(beside, NEVER_CREATED)).toEqual([]);
+    },
+  );
+
+  it("creates when the two sides differ", () => {
+    const made = dataStep("make", "loan", {
+      before: { exists: false },
+      after: { exists: true },
+    });
+    const result = analyze([{ id: "borrow", steps: [made] }, renew]);
+    expect(findingsOf(result, NEVER_CREATED)).toEqual([]);
+  });
+});
+
+describe("C43: an object that a world entity names is clearly created", () => {
+  const useCases = [
+    { id: "collect", steps: [dataStep("look", "copy")] },
+    {
+      id: "borrow",
+      steps: [dataStep("set", "copy", { before: { holder: null }, after: { holder: "sam" } })],
+    },
+  ];
+  const run = (extra: SnapshotSpec) =>
+    pathRefs(onPath(useCases, visits("handoff", "collect", "borrow"), extra));
+
+  it("takes the first value as an update, so the earlier visit misses nothing", () => {
+    expect(run(copy)).toEqual([]);
+  });
+
+  it("creates with the first value when the entity names another object", () => {
+    expect(run({ entities: [{ id: "desk-one", object: "desk" }] })).toEqual([
+      ["journey:reader/collect-0", "data_object:copy"],
+    ]);
+  });
+});
+
+describe("C43: an assumed state belongs to its subject", () => {
+  const online = (id: string, subject: string): CaseSpec => ({
+    id,
+    state: [{ subject, property: "online", value: true }],
+  });
+  const producer = { id: "open", outputs: [{ object: "desk", example: { online: true } }] };
+  const run = (first: string) =>
+    pathRefs(
+      onPath(
+        [online("enter", first), online("collect", "hall"), producer],
+        visits("self", "enter", "collect"),
+        { entities: [{ id: "hall" }] },
+      ),
+    );
+
+  it("does not let the state of one subject cover that of another", () => {
+    expect(run("reader")).toEqual([["journey:reader/collect-1", "state:hall.online"]]);
+  });
+
+  it("does not ask the same subject again", () => {
+    expect(run("hall")).toEqual([]);
+  });
+});

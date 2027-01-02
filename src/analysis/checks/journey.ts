@@ -46,7 +46,8 @@ function checkOffScreens(model: Model): CheckResult {
 
 /** What is wrong with the use case a visited stage names, as the end of the finding's message. */
 function stageProblem(model: Model, { stage }: VisitNode): string | undefined {
-  if (stage?.use_case === undefined) return "has no use case";
+  if (!stage) return "does not exist";
+  if (stage.use_case === undefined) return "has no use case";
   const { use_case: id, branch } = stage;
   const cases = model.cases.filter(({ useCase }) => useCase.id === id);
   if (!cases.length) return `names "${id}", which does not exist`;

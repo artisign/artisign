@@ -2,12 +2,19 @@ import { operationOf } from "../model.js";
 import { stateRef, useCaseRef } from "../refs.js";
 import { stateObjects } from "../snapshot.js";
 import { normalizedNames } from "../tokens.js";
-import type { Check, CheckResult, Model, VisitNode } from "../types.js";
+import type { CasePath, Check, CheckResult, Model, VisitNode } from "../types.js";
 
 const check = "journey.state_missing_on_path";
 
 /** Something a visit needs: `fact` is how produced things are matched against it. */
-type Item = { fact: string; ref: string; object?: string; subject?: string };
+type Item = {
+  fact: string;
+  ref: string;
+  object?: string;
+  subject?: string;
+  /** Steps of the visit's own case before the one that needs the item: `[object, step ref]`. */
+  earlier?: [string, string][];
+};
 
 const objectFact = (object: string): string => `object:${object}`;
 const stateFact = (object: string, property: string): string => `state:${object}.${property}`;
@@ -25,6 +32,7 @@ function required(
   node: VisitNode,
   objects: Map<string, string>,
   key: (property: string) => string,
+  unknownAt: UnknownAt,
 ): Item[] {
   const { useCase } = node.case!;
   const path = node.path!;
@@ -46,10 +54,13 @@ function required(
   }
 
   const created = new Set<string>();
+  const earlier: [string, string][] = [];
   function need(object: string): void {
     if (created.has(object) || !model.crud.get(object)?.create.size) return;
     const fact = objectFact(object);
-    items.set(fact, { fact, ref: `data_object:${object}`, object });
+    // The first need counts: an input is needed before any step runs.
+    if (items.has(fact)) return;
+    items.set(fact, { fact, ref: `data_object:${object}`, object, earlier: [...earlier] });
   }
   for (const { object } of useCase.inputs) need(object);
   for (const { step } of path.steps) {
@@ -57,6 +68,7 @@ function required(
       if (operationOf(data) === "create") created.add(data.object);
       else need(data.object);
     }
+    earlier.push(...unknownAt(node, step));
   }
   return [...items.values()];
 }
@@ -77,8 +89,9 @@ function produced(node: VisitNode, key: (property: string) => string): string[] 
       if (data.after) states(data.object, data.after);
     }
   }
-  // A branch that does not rejoin the main flow never gets to the outputs.
-  if (!branch || useCase.steps.some((step) => step.id === branch.rejoin)) {
+  // Outputs exist once the path has passed the last main step.
+  const last = useCase.steps.at(-1);
+  if (!branch || !last || steps.some(({ step }) => step === last)) {
     const inputs = new Set(useCase.inputs.map(({ object }) => object));
     for (const { object, example } of useCase.outputs) {
       if (!inputs.has(object)) facts.push(objectFact(object));
@@ -88,8 +101,10 @@ function produced(node: VisitNode, key: (property: string) => string): string[] 
   return facts;
 }
 
-/** Steps on the visit's path that name the object but carry no data, by object. */
-function unknownSteps(model: Model): (node: VisitNode) => [string, string][] {
+type UnknownAt = (node: VisitNode, step: CasePath["steps"][number]["step"]) => [string, string][];
+
+/** The objects a step of the visit's path names without carrying data: `[object, step ref]`. */
+function unknownSteps(model: Model): UnknownAt {
   const byStep = new Map<string, string[]>();
   for (const [object, { unknown }] of model.crud) {
     for (const ref of unknown) {
@@ -98,17 +113,12 @@ function unknownSteps(model: Model): (node: VisitNode) => [string, string][] {
       else byStep.set(ref, [object]);
     }
   }
-  return (node) => {
-    if (!node.case) return [];
-    const { useCase, variant } = node.case;
-    const found: [string, string][] = [];
-    for (const { step } of node.path!.steps) {
-      if (step.data !== undefined) continue;
-      const own = `${useCaseRef(useCase.id, variant)}/${step.id}`;
-      const ref = byStep.has(own) ? own : `${useCaseRef(useCase.id)}/${step.id}`;
-      for (const object of byStep.get(ref) ?? []) found.push([object, ref]);
-    }
-    return found;
+  return (node, step) => {
+    if (step.data !== undefined) return [];
+    const { useCase, variant } = node.case!;
+    const own = `${useCaseRef(useCase.id, variant)}/${step.id}`;
+    const ref = byStep.has(own) ? own : `${useCaseRef(useCase.id)}/${step.id}`;
+    return (byStep.get(ref) ?? []).map((object) => [object, ref]);
   };
 }
 
@@ -160,7 +170,7 @@ function run(model: Model): CheckResult {
   const key = propertyKeys(model);
   const objects = stateObjects(model.snapshot);
   const anyProducer = new Set([...(model.producers.get("*") ?? [])].map(key));
-  const unknownOf = unknownSteps(model);
+  const unknownAt = unknownSteps(model);
   const reported = new Set<string>();
   function notCheckable(ref: string, data_needed: string): void {
     const id = JSON.stringify([ref, data_needed]);
@@ -172,13 +182,15 @@ function run(model: Model): CheckResult {
   const out = new Map<VisitNode, Reached>();
   for (const node of model.journeys.order) {
     const reached = incoming(node, out);
-    for (const item of node.case ? required(model, node, objects, key) : []) {
+    for (const item of node.case ? required(model, node, objects, key, unknownAt) : []) {
       if (reached.available.has(item.fact)) continue;
       if (item.subject !== undefined && !anyProducer.has(item.fact.slice("state:*.".length))) {
         notCheckable(node.ref, `an entity with "object" for "${item.subject}"`);
         continue;
       }
-      const unknown = [...reached.unknown.values()].filter(([object]) => object === item.object);
+      const unknown = [...reached.unknown.values(), ...(item.earlier ?? [])].filter(
+        ([object]) => object === item.object,
+      );
       if (unknown.length) {
         for (const [object, step] of unknown) {
           notCheckable(step, `data (before/after) for "${object}"`);
@@ -201,7 +213,9 @@ function run(model: Model): CheckResult {
     const available = new Set(reached.available);
     for (const fact of produced(node, key)) available.add(fact);
     const unknown = new Map(reached.unknown);
-    for (const entry of unknownOf(node)) unknown.set(JSON.stringify(entry), entry);
+    for (const { step } of node.path?.steps ?? []) {
+      for (const entry of unknownAt(node, step)) unknown.set(JSON.stringify(entry), entry);
+    }
     out.set(node, { available, unknown });
   }
   return result;

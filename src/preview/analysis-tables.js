@@ -7,7 +7,7 @@ import { coverageTable, nobodyNamed, onlyGaps } from "./analysis-coverage-data.j
 import { objectRows, uncheckedSteps } from "./analysis-objects-data.js";
 import {
   basis, caseTarget, createPopover, focusByKey, keepFocus, onlyGapsButton, openFinding, pageHeader, placeChip, plural,
-  rowWindow, severityIcon, severityTag, spacerRow,
+  rowWindow, severityIcon, severityTag, spacerRow, warningLine,
 } from "./analysis-view-parts.js";
 
 /** @typedef {{ el: HTMLElement, onGo: (target: Record<string, any>) => void, onFilter: (filters: Record<string, any>) => void, labels?: { project?: string } }} ViewOptions */
@@ -327,6 +327,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
         }),
         basis("Computed"),
       ),
+      warningLine(findings),
     );
     drawTable();
   }
@@ -479,6 +480,7 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
         }),
         basis("Computed"),
       ),
+      warningLine(findings),
       h(
         "section",
         { class: "an-section" },
@@ -516,7 +518,7 @@ const FIRST_ROWS = 6;
 const SORT_NAMES = { user_steps: "user steps", entry_depth: "screens away", frequency: "how often", weighted_cost: "user steps per year" };
 
 /** @param {ViewOptions} options */
-export function createCostView({ el, onGo, onFilter }) {
+export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
   const page = createPage(el, "cost");
   const scroller = h("div", { class: "an-page-scroll", dataset: { scroll: "" } });
   page.root.append(scroller);
@@ -658,6 +660,13 @@ export function createCostView({ el, onGo, onFilter }) {
     );
   }
 
+  /** The journey's place on the map; while there is no map, only its name. */
+  function journeyName(row) {
+    const target = { view: "analysis", section: "journey", journey: row.id };
+    if (!canGo(target)) return row.title;
+    return h("button", { type: "button", class: "an-name", dataset: { focus: `journey|${row.id}` }, onClick: () => onGo(target) }, row.title);
+  }
+
   function journeysSection() {
     const rows = journeyRows(data);
     if (!rows.length) return null;
@@ -689,11 +698,7 @@ export function createCostView({ el, onGo, onFilter }) {
               h(
                 "tr",
                 { class: "an-matrix-row", dataset: { row: `journey:${row.id}` } },
-                h(
-                  "th",
-                  { scope: "row" },
-                  h("button", { type: "button", class: "an-name", dataset: { focus: `journey|${row.id}` }, onClick: () => onGo({ view: "analysis", section: "journey", journey: row.id }) }, row.title),
-                ),
+                h("th", { scope: "row" }, journeyName(row)),
                 h("td", { dataset: { label: "Stages" } }, String(row.stages.length)),
                 h("td", { dataset: { label: "Steps to first value" } }, row.steps_to_first_value === null ? "No first value marked" : String(row.steps_to_first_value)),
                 h(
@@ -715,6 +720,7 @@ export function createCostView({ el, onGo, onFilter }) {
     fill(
       scroller,
       pageHeader("Cost", "How much work the plan asks of people. Steps are counted in the plan, not measured in the app."),
+      warningLine(findings),
       casesSection(),
       journeysSection(),
       factors && h("p", { class: "an-footnote" }, `Per year: ${factors}. Good for comparing use cases, not for planning time.`),

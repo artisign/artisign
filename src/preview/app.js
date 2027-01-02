@@ -858,11 +858,15 @@ const analysis = createAnalysisView({
 /** One click from a finding to its place. It is a step of its own in the history, so Back returns to the filtered findings. */
 async function openAnalysisTarget(target) {
   pauseFollow();
-  // Coverage and data objects views are not built yet: their places open in the Use Cases pools.
-  const section = target.view === "usecases" ? "cases" : target.section === "objects" ? "objects" : "personas";
-  const toUseCases = target.view !== "screens";
-  history.pushState(null, "", location.pathname + location.search + (toUseCases ? routeFor(section) : ""));
-  if (!toUseCases) return openScreenPlace(target.screen, target.node);
+  if (target.view === "analysis") {
+    if (target.section !== "coverage" && target.section !== "objects") return; // the journey map is not built yet (CHR-1246)
+    analysis.setView(target.section);
+    history.pushState(null, "", location.pathname + location.search + analysisRouteFor(target.section));
+    return analysis.refresh();
+  }
+  const section = target.object ? "objects" : "cases";
+  history.pushState(null, "", location.pathname + location.search + (target.view === "screens" ? "" : routeFor(section)));
+  if (target.view === "screens") return openScreenPlace(target.screen, target.node);
   useCases.setSection(section, { focus: false });
   setView("usecases");
   if (target.useCase) await useCases.showStep(target.useCase, target.variant, target.step);

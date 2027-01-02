@@ -19,6 +19,12 @@ export function severityTag(severity, text = SEVERITY[severity].label) {
 
 export const basis = (kind) => h("span", { class: "an-basis", dataset: { basis: kind.toLowerCase() } }, kind);
 
+/** The files the analysis had to leave out, as the line under a header. */
+export function warningLine(findings) {
+  const files = (findings.warnings ?? []).filter((w) => w.kind === "invalid_file").map((w) => w.target);
+  return files.length === 0 ? null : h("p", { class: "an-line is-warning" }, severityIcon("gap"), `${plural(files.length, "file")} not loaded: ${files.join(", ")}`);
+}
+
 /** The header card of a view: title, one sentence, and what stands on the right. */
 export function pageHeader(title, sentence, ...tools) {
   return h(

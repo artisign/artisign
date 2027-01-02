@@ -15,6 +15,11 @@
   pointer-events: auto;
 }
 
+/* These views have no card beside them: the tool bar stands at the window's edge, as the designs show it. */
+#app[data-shell-view="analysis"]:has(.an-page) #tool-bar {
+  left: var(--space-xl);
+}
+
 .an-page-scroll {
   display: flex;
   flex: 1;
@@ -111,6 +116,22 @@ th .an-basis {
   border-radius: var(--radius-card);
   background: var(--chrome-raised);
   box-shadow: var(--chrome-shadow-card);
+}
+
+.an-page-notice {
+  position: absolute;
+  z-index: 20;
+  bottom: var(--space-md);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 60%;
+  margin: 0;
+  padding: var(--space-sm) var(--space-lg);
+  border-radius: var(--radius-menu);
+  background: var(--chrome-warning-subtle);
+  color: var(--chrome-text);
+  font-size: var(--ui-sm);
+  pointer-events: auto;
 }
 
 /* ---- Tables ---- */
@@ -278,6 +299,12 @@ th .an-basis {
   border: 1px dashed var(--chrome-border-strong);
   font-size: var(--ui-xs);
   color: var(--chrome-text-secondary);
+}
+
+.an-cell--none {
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .an-cell--none::after {
@@ -692,6 +719,10 @@ th .an-basis {
   font: inherit;
   font-size: var(--ui-2xs);
   white-space: nowrap;
+}
+
+.an-link-label[hidden] {
+  display: none;
 }
 
 .an-link-label:not(:empty) {

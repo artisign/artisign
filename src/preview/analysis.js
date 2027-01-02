@@ -4,9 +4,12 @@
 import { h, icon } from "./usecases-dom.js";
 import { ANALYSIS_VIEWS, analysisRouteFor } from "./analysis-route.js";
 import { createFindingsView } from "./analysis-findings.js";
+import { TABLE_VIEW_FACTORIES } from "./analysis-adapters.js";
 
-const VIEW_FACTORIES = { findings: createFindingsView };
-const VIEW_ICONS = { findings: "checklist" };
+const VIEW_FACTORIES = { findings: createFindingsView, ...TABLE_VIEW_FACTORIES };
+const VIEW_ICONS = { findings: "checklist", coverage: "grid_on", objects: "database", cost: "timer", graph: "hub" };
+/** A view shows its own part, and all but Findings the findings beside it. */
+const partsOf = (view) => (view.part === "findings" ? ["findings"] : [view.part, "findings"]);
 /** The body stays empty this long before it says that it is working. */
 const SLOW_MS = 300;
 
@@ -42,6 +45,8 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
         now,
         hasScreens,
         onFilters: (filters) => onRoute(analysisRouteFor(v.id, filters), { replace: true }),
+        onFilter: (filters) => showFindings(filters),
+        onRoute,
         refresh: () => refresh(),
       }),
     ]),
@@ -71,6 +76,13 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     if (shown) void refresh();
   }
 
+  /** From another view to a finding: Findings with these filters only, as a history entry of its own. */
+  function showFindings(filters) {
+    setView("findings", filters);
+    onRoute(analysisRouteFor("findings", views.findings.filters()), { replace: false });
+    if (shown) void refresh();
+  }
+
   function draw() {
     const view = views[current];
     if (view.el.parentNode !== body) body.replaceChildren(view.el);
@@ -83,7 +95,13 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     }
   }
 
-  const state = (extra = {}) => ({ data: cache.get(views[current].part)?.data ?? null, error: null, slow: false, ...extra });
+  const state = (extra = {}) => ({
+    data: cache.get(views[current].part)?.data ?? null,
+    findings: cache.get("findings")?.data ?? null,
+    error: null,
+    slow: false,
+    ...extra,
+  });
 
   async function refresh() {
     const root = project();
@@ -93,24 +111,29 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       loadedFor = root;
     }
     const view = views[current];
-    const cached = cache.get(view.part);
+    const parts = partsOf(view);
+    const complete = parts.every((part) => cache.has(part));
     const mine = ++request;
     clearTimeout(slowTimer);
-    if (!cached) {
+    if (!complete) {
       draw();
       view.render(state());
       slowTimer = setTimeout(() => view.render(state({ slow: true })), SLOW_MS);
     }
-    const res = await api.fetchAnalysis(root, view.part, cached?.etag);
+    const answers = await Promise.all(parts.map((part) => api.fetchAnalysis(root, part, cache.get(part)?.etag)));
     if (mine !== request || project() !== root) return;
     clearTimeout(slowTimer);
-    if (res.ok && res.notModified) {
+    if (answers.every((res) => res.ok && res.notModified)) {
       if (view.failed()) view.render(state()); // the daemon answers again: only the notice goes
       return;
     }
-    if (res.ok) cache.set(view.part, { data: res.data, etag: res.etag });
+    let error = null;
+    answers.forEach((res, i) => {
+      if (!res.ok) error ??= res.message;
+      else if (!res.notModified) cache.set(parts[i], { data: res.data, etag: res.etag });
+    });
     draw();
-    view.render(state({ error: res.ok ? null : res.message }));
+    view.render(state({ error }));
   }
 
   function setView(id, filters) {
@@ -122,7 +145,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   return {
     async show() {
       shown = true;
-      if (loadedFor !== project()) views[current].render({ data: null, error: null, slow: false });
+      if (loadedFor !== project()) views[current].render({ data: null, findings: null, error: null, slow: false });
       draw();
       await refresh();
     },

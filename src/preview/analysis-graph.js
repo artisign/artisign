@@ -4,7 +4,7 @@
 
 import { h, icon, fill } from "./usecases-dom.js";
 import { focusGraph, overviewGraph, searchNodes, startFocus } from "./analysis-graph-data.js";
-import { basis, caseTarget, createPopover, keepFocus, openFinding, pageHeader, placeChip, plural, severityIcon } from "./analysis-view-parts.js";
+import { basis, caseTarget, createPopover, keepFocus, openFinding, pageHeader, placeChip, plural, severityIcon, warningLine } from "./analysis-view-parts.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const NARROW = 900;
@@ -38,15 +38,18 @@ const port = (box, side) =>
   })[side];
 
 /** A curve between two boxes and its middle, horizontal when they stand beside each other. */
-function curve(a, b) {
+function curve(a, b, { upright = false, t = 0.5 } = {}) {
   const beside = a.x + a.w <= b.x || b.x + b.w <= a.x;
   const stacked = a.y + a.h <= b.y || b.y + b.h <= a.y;
-  const vertical = stacked && (!beside || Math.abs(a.y - b.y) > 100);
+  const vertical = stacked && (upright || !beside);
   const [from, to] = vertical ? (a.y < b.y ? ["bottom", "top"] : ["top", "bottom"]) : a.x < b.x ? ["right", "left"] : ["left", "right"];
   const [x1, y1] = port(a, from);
   const [x2, y2] = port(b, to);
   const mid = vertical ? [x1, (y1 + y2) / 2, x2, (y1 + y2) / 2] : [(x1 + x2) / 2, y1, (x1 + x2) / 2, y2];
-  return { d: `M ${x1} ${y1} C ${mid[0]} ${mid[1]}, ${mid[2]} ${mid[3]}, ${x2} ${y2}`, at: [(x1 + x2) / 2, (y1 + y2) / 2] };
+  const points = [[x1, y1], [mid[0], mid[1]], [mid[2], mid[3]], [x2, y2]];
+  const weights = [(1 - t) ** 3, 3 * t * (1 - t) ** 2, 3 * t ** 2 * (1 - t), t ** 3];
+  const at = [0, 1].map((axis) => points.reduce((sum, point, i) => sum + point[axis] * weights[i], 0));
+  return { d: `M ${x1} ${y1} C ${mid[0]} ${mid[1]}, ${mid[2]} ${mid[3]}, ${x2} ${y2}`, at };
 }
 
 /** A line under both boxes, for what cannot run straight: a loop back, or a link that skips a column. */
@@ -72,6 +75,7 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
   let lastFocus = null;
   let roving = null;
   let zoom = 1;
+  let centred = null; // the focus the canvas was last scrolled to
   let narrow = false;
   let data = null;
   let findings = null;
@@ -161,6 +165,8 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     if (next === mode) return;
     popover.close(false);
     mode = next;
+    centred = null;
+    canvas.scrollLeft = 0;
     if (next === "overview") onNavigate({ view: "overview" });
     else {
       wanted = lastFocus;
@@ -197,7 +203,7 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     const header = pageHeader("Graph", sentence, h("div", { class: "an-segmented", role: "group", "aria-label": "Graph of" }, modeButton("focus", "One use case"), modeButton("overview", "All groups")), basis("Computed"));
     const tools = h("div", { class: "an-graph-tools" }, searchBox, Object.keys(KIND_LABELS).map(kindToggle));
     header.append(tools);
-    fill(head, header);
+    fill(head, header, warningLine(findings));
   }
 
   /* ---- The stage ---- */
@@ -315,6 +321,14 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     return best;
   }
 
+  stage.addEventListener("focusin", (event) => {
+    const key = event.target.dataset?.graphNode;
+    if (key === undefined) return;
+    for (const other of stage.querySelectorAll('[data-graph-node][tabindex="0"]')) other.tabIndex = -1;
+    event.target.tabIndex = 0;
+    roving = key;
+  });
+
   stage.addEventListener("keydown", (event) => {
     const key = event.target.dataset?.graphNode;
     if (key === undefined) return;
@@ -327,9 +341,6 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
     event.preventDefault();
     const next = nearest(key, event.key);
     if (!next) return;
-    event.target.tabIndex = -1;
-    next.tabIndex = 0;
-    roving = next.dataset.graphNode;
     next.focus();
     next.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   });
@@ -461,9 +472,15 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
       const from = boxes.get(edge.from);
       const to = boxes.get(edge.to);
       if (!from || !to) continue;
-      const path = curve(from, to);
-      lines.push({ d: path.d, kind: edge.kind, arrow: edge.kind === "uses" ? null : edge.kind });
-      labels.push(label(edge, path.at, edge.kind === "provides" ? [icon("database"), h("span", null, objectsLabel(edge))] : []));
+      // The drawing shows what runs to and from the focus, its screens and who shares them. What else runs between two
+      // neighbours is not drawn: it would cross the whole picture.
+      const drawnEdge = edge.from === focusRef || edge.to === focusRef || edge.kind !== "provides";
+      // A data label stands near the neighbour, so several of them do not pile up at the focus.
+      const path = curve(from, to, { upright: edge.kind === "uses", t: edge.kind !== "provides" ? 0.5 : edge.to === focusRef ? 0.3 : 0.7 });
+      if (drawnEdge) lines.push({ d: path.d, kind: edge.kind, arrow: edge.kind === "uses" ? null : edge.kind });
+      const element = label(edge, path.at, edge.kind === "provides" ? [icon("database"), h("span", null, objectsLabel(edge))] : []);
+      element.hidden = !drawnEdge;
+      labels.push(element);
     }
     const shownRefs = new Set(boxes.keys());
     if (kinds.focus.has("flow")) {
@@ -476,6 +493,13 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
       }
     }
     finishStage(elements, lines, labels);
+    // A wide row of screens or cases below must not push the focus out of sight: a new focus is scrolled to the middle.
+    if (centred !== focusRef && canvas.clientWidth) {
+      centred = focusRef;
+      const box = boxes.get(focusRef);
+      canvas.scrollLeft = (box.x + box.w / 2) * zoom - canvas.clientWidth / 2;
+      canvas.scrollTop = 0;
+    }
     const alone = !SIDES.some(([side]) => view[side].length);
     note.hidden = !alone;
     note.textContent = alone ? (screenFocus ? "Nothing is next to this screen." : "No other use case shares data or a screen with this one.") : "";
@@ -635,6 +659,7 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
       if (next === mode && (ref === null || ref === wanted)) return;
       mode = next;
       wanted = ref;
+      centred = null;
       popover.close(false);
       if (data) keepFocus(root, draw);
     },

@@ -1,4 +1,4 @@
-import { operationOf } from "../model.js";
+import { actorIds, operationOf } from "../model.js";
 import { stateRef, useCaseRef } from "../refs.js";
 import { stateObjects } from "../snapshot.js";
 import { normalizedNames } from "../tokens.js";
@@ -171,6 +171,7 @@ function run(model: Model): CheckResult {
   const objects = stateObjects(model.snapshot);
   const anyProducer = new Set([...(model.producers.get("*") ?? [])].map(key));
   const unknownAt = unknownSteps(model);
+  const actors = actorIds(model.snapshot);
   const reported = new Set<string>();
   function notCheckable(ref: string, data_needed: string): void {
     const id = JSON.stringify([ref, data_needed]);
@@ -185,7 +186,8 @@ function run(model: Model): CheckResult {
     for (const item of node.case ? required(model, node, objects, key, unknownAt) : []) {
       if (reached.available.has(item.fact)) continue;
       if (item.subject !== undefined && !anyProducer.has(item.fact.slice("state:*.".length))) {
-        notCheckable(node.ref, `an entity with "object" for "${item.subject}"`);
+        // Neither a persona nor the system can name a data object, so there is nothing to advise.
+        if (!actors.has(item.subject)) notCheckable(node.ref, `an entity with "object" for "${item.subject}"`);
         continue;
       }
       const unknown = [...reached.unknown.values(), ...(item.earlier ?? [])].filter(
@@ -200,7 +202,7 @@ function run(model: Model): CheckResult {
       const predecessor = lacking(node, out, item.fact);
       result.findings.push({
         check,
-        severity: "gap",
+        severity: "hint",
         refs: [node.ref, item.ref],
         related: [useCaseRef(node.case!.useCase.id), `persona:${node.persona}`],
         message: `"${node.visit.id}" needs "${item.ref}", ${

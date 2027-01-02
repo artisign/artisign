@@ -32,6 +32,11 @@ function nonOperatorsOf(snapshot: Snapshot): Set<string> {
   return nonOperators;
 }
 
+/** The subjects that are somebody rather than something: every persona and `system`. */
+export function actorIds({ personas }: Snapshot): Set<string> {
+  return new Set([SYSTEM_ACTOR, ...personas.map(({ id }) => id)]);
+}
+
 export function groupBy<T>(items: Iterable<T>, keyOf: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
   for (const item of items) {

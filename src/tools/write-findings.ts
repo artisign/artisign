@@ -14,6 +14,8 @@ import type { Store } from "../store/index.js";
 
 /** Not part of the findings on write: the same response already carries `mapping_stale` (C3). */
 const LEFT_OUT_CHECK = "mapping.missing_screen";
+/** Neither are screens only used off any journey: the finding of the use case above them says the same. */
+const QUIET_CHECKS: ReadonlySet<string> = new Set([LEFT_OUT_CHECK, "journey.off_journey.screen"]);
 
 export type WriteReview = { before?: Baseline; failure?: string };
 
@@ -64,7 +66,7 @@ export async function finishFindings(
     if (!changesPlan) return { unknown };
 
     const accepted = new Set((await store.readAcknowledgementsLenient()).acknowledgements.map((entry) => entry.id));
-    const counted = (finding: Finding): boolean => finding.check !== LEFT_OUT_CHECK;
+    const counted = (finding: Finding): boolean => !QUIET_CHECKS.has(finding.check);
     const diff = diffFindings(before.analysis.result.findings, after.findings);
     const introduced = diff.introduced.filter((finding) => counted(finding) && !accepted.has(finding.id));
     const resolved = diff.resolved.filter(counted).map((finding) => finding.id).sort(compareText);

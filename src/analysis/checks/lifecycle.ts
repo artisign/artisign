@@ -55,7 +55,7 @@ function checkRead({ snapshot, crud }: Model): CheckResult {
     if (row.read.size || row.update.size || row.delete.size) continue;
     report(result, object, row, {
       check: neverRead,
-      severity: "gap",
+      severity: "hint",
       related: [...row.create].map((id) => useCaseRef(id)),
       message: `data object "${object}" is created but never read`,
     });

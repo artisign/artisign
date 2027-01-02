@@ -15,10 +15,7 @@ function checkEdges(model: Model): CheckResult {
     states.has(s.name) ? s.variant_of : undefined,
   );
   const pair = (from: string, to: string): string => JSON.stringify([from, to]);
-  const edgePair = (from: string, to: string): string =>
-    model.familyOf.get(from) === model.familyOf.get(to)
-      ? pair(from, to)
-      : pair(roots.get(from) ?? from, roots.get(to) ?? to);
+  const edgePair = (from: string, to: string): string => pair(roots.get(from) ?? from, roots.get(to) ?? to);
   const direct = new Set(model.edges.map((e) => edgePair(e.from_screen, e.to_screen)));
   const missing = new Map<
     string,

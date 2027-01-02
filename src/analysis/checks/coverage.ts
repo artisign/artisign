@@ -14,10 +14,11 @@ function checkPersonas({ snapshot }: Model): CheckResult {
   }
   const findings: CheckResult["findings"] = [];
   for (const { id, generated } of snapshot.personas) {
-    if (used.has(id)) continue;
+    // A generated persona is a suggestion; `part=coverage` still lists it.
+    if (used.has(id) || generated) continue;
     findings.push({
       check: personaCheck,
-      severity: generated ? "hint" : "gap",
+      severity: "gap",
       refs: [`persona:${id}`],
       related: [],
       message: `persona "${id}" appears in no use case`,

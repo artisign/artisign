@@ -8,6 +8,7 @@ import {
   numberedIds,
   setupProject,
   writeAnalysisPlan,
+  writeInvalidCases,
   type ProjectFixture,
 } from "./test-fixtures.js";
 
@@ -106,6 +107,56 @@ describe("analyze in context mode", () => {
       message: expect.stringContaining(key),
     });
     await expect(call).rejects.toThrow("context");
+  });
+
+  describe.each(["use_case:browse", "screen:catalog"])("warnings for %s (C36.1)", (scope) => {
+    beforeEach(async () => {
+      await fx.store.writeScreen("catalog", '<main id="books"></main>');
+      await writeAnalysisPlan(fx.store, {
+        useCases: [
+          { id: "browse", steps: [analysisStep("open", { target: { screen: "catalog" } })] },
+        ],
+      });
+    });
+
+    it("omits both warning keys when all files are readable", async () => {
+      const page = await run({ scope });
+      expect(page).not.toHaveProperty("warnings");
+      expect(page).not.toHaveProperty("warning_count");
+    });
+
+    const attribution = { by: "human", at: "2027-01-01T00:00:00Z" };
+    const partlyInvalid = JSON.stringify({
+      acknowledgements: [
+        { id: "coverage.persona|persona:guest", reason: "Visitors welcome", ...attribution },
+        { id: "screen.unused|screen:desk", reason: " ", ...attribution },
+      ],
+    });
+    it.each([
+      ["unreadable", "flows.json", "{"],
+      ["unreadable", "usecases/cases/return.json", "{"],
+      ["unreadable", "usecases/acknowledgements.json", "{"],
+      ["partly invalid", "usecases/acknowledgements.json", partlyInvalid],
+      ["unreadable", "design-system/tokens.json", "{"],
+    ] as const)("matches the findings warning for %s %s", async (_issue, file, contents) => {
+      await writeFile(join(fx.dir, file), contents);
+      const page = await run({ scope });
+      const { warnings } = await run({ mode: "findings" });
+      expect(warnings).toMatchObject([
+        { kind: "invalid_file", target: expect.any(String), message: expect.any(String) },
+      ]);
+      expect(page.warnings).toEqual(warnings);
+      expect(page).not.toHaveProperty("warning_count");
+    });
+
+    it.each([10, 11])("shares the findings cap across %i broken files", async (count) => {
+      await writeInvalidCases(fx.dir, numberedIds("return", count - 1));
+      await writeFile(join(fx.dir, "usecases/acknowledgements.json"), "{");
+      const page = await run({ scope });
+      const { warnings } = await run({ mode: "findings" });
+      checkCap(page, "warnings", "warning_count", count, 10);
+      expect(page.warnings).toEqual(warnings);
+    });
   });
 
   it("returns only open findings and omits the count when exactly five remain", async () => {

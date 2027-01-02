@@ -160,6 +160,24 @@ describe("analyze in impact mode", () => {
       await expect(run({ rename: { ref, to } })).rejects.toMatchObject({ code: "not_found" });
     });
 
+    it.each(["reading room", "Bücher"])("accepts the new screen name %s (C36.5)", async (to) => {
+      await fx.store.writeScreen("catalog", '<main id="books"></main>');
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse", steps: [at("catalog")] }] });
+      const { affected } = await run({ rename: { ref: "screen:catalog", to } });
+      expect(affected.screens).toEqual(["catalog"]);
+      expect(affected.use_cases).toEqual(["browse"]);
+    });
+
+    it.each(["", "books:new", "books#new", "books.new"])(
+      "refuses the new screen name %j (C36.5)",
+      async (to) => {
+        await fx.store.writeScreen("catalog", '<main id="books"></main>');
+        await expect(run({ rename: { ref: "screen:catalog", to } })).rejects.toMatchObject({
+          code: "validation_failed",
+        });
+      },
+    );
+
     it("looks up the state by object, so the authored entity is not a second key", async () => {
       await writeAnalysisPlan(fx.store, {
         useCases: [
@@ -448,6 +466,18 @@ describe("analyze in impact mode", () => {
       expect(findings).toEqual({ introduced: [], resolved: [], open: 0 });
     });
 
+    it.each([
+      { ref: "state:loan.ready", to: "available" },
+      { ref: "data_object:loan", to: "lending" },
+    ])("recognises $ref used only in an output without a declaration (C36.3)", async (rename) => {
+      await fx.store.writeUseCase(
+        analysisCase({ id: "borrow", outputs: [{ object: "loan", example: { ready: true } }] }),
+      );
+      const { affected } = await run({ rename });
+      expect(affected.data_objects).toEqual(["loan"]);
+      expect(affected.use_cases).toEqual(["borrow"]);
+    });
+
     it("resolves the old lifecycle id and introduces the new one", async () => {
       await writeAnalysisPlan(fx.store, {
         useCases: [
@@ -602,6 +632,29 @@ describe("analyze in impact mode", () => {
   });
 
   describe("dependencies and caps", () => {
+    const collect = analysisCase({
+      id: "collect",
+      inputs: [item("card")],
+      outputs: [item("loan")],
+      state: [{ subject: "system", property: "ready", value: true }],
+    });
+    const prepare = analysisCase({
+      id: "prepare",
+      outputs: [{ object: "copy", example: { ready: true } }],
+    });
+    it.each([
+      { direction: "upstream", existing: prepare, proposed: collect },
+      { direction: "downstream", existing: collect, proposed: prepare },
+    ] as const)(
+      "omits $direction links through system state (C36.4)",
+      async ({ direction, existing, proposed }) => {
+        await writeAnalysisPlan(fx.store, { useCases: [existing] });
+        const impact = await run({ proposal: { use_cases: [proposed] } });
+        expect(impact.affected.use_cases).toEqual([proposed.id]);
+        expect(impact[direction]).toEqual([]);
+      },
+    );
+
     it.each([1, 20, 21])("finds direct suppliers and consumers (%i of each)", async (count) => {
       const suppliers = numberedIds("invite", count);
       const consumers = numberedIds("confirm", count);

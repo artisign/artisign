@@ -27,6 +27,29 @@ function parseScope(scope: string | undefined): PlanScope {
   );
 }
 
+/** The warning for each unreadable plan file, the same in every answer that has one. */
+export function invalidFileWarnings(files: string[]): Warning[] {
+  return files.map((file) => ({
+    kind: "invalid_file",
+    target: file,
+    message: `${file} is not loaded`,
+  }));
+}
+
+/** The error text when the file of a use case or journey is there but cannot be read (ADR-019 C32). */
+export async function unreadableOwnFile(
+  store: Store,
+  unreadable: string[],
+  kind: "cases" | "journeys",
+  id: string,
+): Promise<string | undefined> {
+  const file = `usecases/${kind}/${id}.json`;
+  if (!unreadable.includes(file)) return undefined;
+  const { invalid } = await (kind === "cases" ? store.readUseCases() : store.readJourneys());
+  const reason = invalid.find((issue) => issue.id === id)?.error;
+  return reason === undefined ? `${file} is not loaded` : `${file} is not loaded: ${reason}`;
+}
+
 async function presentStep(
   step: PlanStep,
   result: ValidationResult | undefined,
@@ -59,12 +82,19 @@ export async function validationPlan(
   limit: number | undefined,
 ): Promise<Record<string, unknown>> {
   const parsed = parseScope(scope);
-  const [{ snapshot }, { results, invalid }] = await Promise.all([
+  const [{ snapshot, unreadable }, { results, invalid }] = await Promise.all([
     analyzeStore(store),
     store.readAllValidations(),
   ]);
   const plan = planOf(snapshot, parsed);
-  if (!plan) throw new ToolError("not_found", `scope "${scope}" was not found`);
+  if (!plan) {
+    const broken =
+      "journey" in parsed
+        ? await unreadableOwnFile(store, unreadable, "journeys", parsed.journey)
+        : await unreadableOwnFile(store, unreadable, "cases", parsed.useCase);
+    if (broken) throw new ToolError("invalid_state", broken);
+    throw new ToolError("not_found", `scope "${scope}" was not found`);
+  }
 
   const recorded = new Map(results.map((result) => [result.id, result]));
   const lookup = new ScreenLookup(store);
@@ -87,14 +117,20 @@ export async function validationPlan(
       ...(from === 0 ? { expect } : {}),
     });
   }
-  const warnings = invalid.slice(0, INVALID_FILE_WARNINGS_LIMIT).map(({ id, error }): Warning => {
-    return { kind: "invalid_file", target: `use_case:${id}`, message: error };
-  });
+  const warnings: Warning[] = [
+    ...invalidFileWarnings(unreadable),
+    ...invalid.map(({ id, error }): Warning => ({
+      kind: "invalid_file",
+      target: `use_case:${id}`,
+      message: error,
+    })),
+  ];
   return {
     total_steps: start,
     segments,
     gaps: plan.gaps,
     ...(end < start ? { next_cursor: String(end) } : {}),
-    ...(warnings.length ? { warnings } : {}),
+    ...(warnings.length ? { warnings: warnings.slice(0, INVALID_FILE_WARNINGS_LIMIT) } : {}),
+    ...(warnings.length > INVALID_FILE_WARNINGS_LIMIT ? { warning_count: warnings.length } : {}),
   };
 }

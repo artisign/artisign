@@ -736,33 +736,43 @@ describe("analyze in impact mode", () => {
     }
 
     async function writeVisitedCase(): Promise<void> {
+      const personas = ["reader", "organiser"];
       await setUseCases(fx.store, {
-        personas: [named("reader")],
+        personas: personas.map(named),
         use_cases: [
-          analysisCase({
-            id: "view-session",
-            personas: ["reader"],
-            reads: ["loan"],
-            steps: [at("catalog")],
-          }),
-          analysisCase({ id: "renew", personas: ["reader"] }),
+          analysisCase({ id: "view-session", personas, reads: ["loan"], steps: [at("catalog")] }),
+          // No stage names this one.
+          analysisCase({ id: "renew", personas }),
         ],
         stages: [sessionStage],
-        journeys: [circleJourney("reader")],
+        journeys: personas.map(circleJourney),
       });
     }
 
-    it("names only the use case when the proposal changes its title alone", async () => {
+    it.each([
+      ["view-session", ["organiser", "reader"]],
+      ["renew", []],
+    ])(
+      "names %s and its journeys, nothing else, when its title changes (C24)",
+      async (id, journeys) => {
+        await writeVisitedCase();
+        const proposal = { use_cases: [{ id, title: "See the session" }] };
+        const impact = await unchanged(() => run({ proposal }));
+        expect(impact.affected).toEqual({
+          use_cases: [id],
+          screens: [],
+          data_objects: [],
+          journeys,
+        });
+        expect(impact.findings).toMatchObject({ introduced: [], resolved: [] });
+      },
+    );
+
+    it("names the journeys of a changed case beyond its title (C24)", async () => {
       await writeVisitedCase();
-      const proposal = { use_cases: [{ id: "view-session", title: "See the session" }] };
+      const proposal = { use_cases: [{ id: "view-session", inputs: [item("shelf")] }] };
       const impact = await unchanged(() => run({ proposal }));
-      expect(impact.affected).toEqual({
-        use_cases: ["view-session"],
-        screens: [],
-        data_objects: [],
-        journeys: [],
-      });
-      expect(impact.findings).toMatchObject({ introduced: [], resolved: [] });
+      expect(impact.affected.journeys).toEqual(["organiser", "reader"]);
     });
 
     it.each([
@@ -778,10 +788,37 @@ describe("analyze in impact mode", () => {
           use_cases: useCases,
           screens: [],
           data_objects: [],
-          journeys: ["reader"],
+          journeys: ["organiser", "reader"],
         });
       },
     );
+
+    it.each([
+      ["only after", "renew"],
+      ["only before", "view-session"],
+    ])(
+      "names the journeys of a case whose stage points to it %s the proposal (C24)",
+      async (_when, id) => {
+        await writeVisitedCase();
+        const proposal = {
+          use_cases: [{ id, title: "See the session" }],
+          stages: [{ id: "schedule", use_case: "renew" }],
+        };
+        const impact = await unchanged(() => run({ proposal }));
+        expect(impact.affected.journeys).toEqual(["organiser", "reader"]);
+      },
+    );
+
+    it.each([
+      { ref: "data_object:loan", to: "lending" },
+      { ref: "screen:catalog", to: "books" },
+    ])("names no journeys for the rename of $ref (C24)", async (rename) => {
+      await fx.store.writeScreen("catalog", '<main id="root"></main>');
+      await writeVisitedCase();
+      const impact = await unchanged(() => run({ rename }));
+      expect(impact.affected.use_cases).toEqual(["view-session"]);
+      expect(impact.affected.journeys).toEqual([]);
+    });
 
     it("names the screens with a flow into a renamed screen", async () => {
       for (const name of ["catalog", "home", "desk", "help"]) {

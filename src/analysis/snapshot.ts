@@ -1,7 +1,6 @@
 import { stepsOfOp } from "../usecases/query.js";
 import type { UseCase, UseCaseStep } from "../usecases/schema.js";
-import { compareText } from "./refs.js";
-import { propertyKey } from "./tokens.js";
+import { compareText, stateRef } from "./refs.js";
 import type { Snapshot, SnapshotChanges } from "./types.js";
 
 function upsert<T extends { id: string }>(entries: T[], changes?: T[]): T[] {
@@ -78,22 +77,33 @@ export function stateObjects({ entities, personas }: Snapshot): Map<string, stri
   return objects;
 }
 
-function renameState(snapshot: Snapshot, from: string, to: string): void {
+function renameState(snapshot: Snapshot, ref: string, to: string): void {
   const objects = stateObjects(snapshot);
-  const subject = from.slice(0, from.indexOf("."));
-  const property = propertyKey(from.slice(subject.length + 1));
   const rename = (entry: { subject: string; property: string }): void => {
-    if (
-      (objects.get(entry.subject) ?? entry.subject) === subject &&
-      propertyKey(entry.property) === property
-    ) {
-      entry.property = to;
-    }
+    const prefix = objects.get(entry.subject) ?? entry.subject;
+    if (stateRef(prefix, entry.property) === ref) entry.property = to;
   };
+  function renameKeys(object: string, example: Record<string, unknown>): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(example).map(([key, value]) => [
+        stateRef(object, key) === ref ? to : key,
+        value,
+      ]),
+    );
+  }
   for (const base of snapshot.useCases) {
     for (const item of [base, ...(base.variants ?? [])]) {
       item.state?.forEach(rename);
       if (typeof item.trigger === "object") item.trigger.state?.forEach(rename);
+      for (const entry of [...(item.inputs ?? []), ...(item.outputs ?? [])]) {
+        entry.example = renameKeys(entry.object, entry.example);
+      }
+    }
+    for (const step of writtenSteps(base)) {
+      for (const data of step.data ?? []) {
+        if (data.before) data.before = renameKeys(data.object, data.before);
+        if (data.after) data.after = renameKeys(data.object, data.after);
+      }
     }
     for (const branch of base.branches ?? []) branch.when.forEach(rename);
     for (const variant of base.variants ?? []) {
@@ -112,6 +122,6 @@ export function applyRename(
   const from = ref.slice(ref.indexOf(":") + 1);
   if (ref.startsWith("screen:")) renameScreen(next, from, to);
   else if (ref.startsWith("data_object:")) renameObject(next, from, to);
-  else if (ref.startsWith("state:")) renameState(next, from, to);
+  else if (ref.startsWith("state:")) renameState(next, ref, to);
   return next;
 }

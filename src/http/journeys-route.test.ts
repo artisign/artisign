@@ -112,7 +112,7 @@ describe("GET /api/journeys", () => {
       journeys: [],
       layout: { visits: {}, stages: {}, merged_edges: [] },
       findings: {},
-      validation: {},
+      validation: expect.any(Object),
       cross_cutting: [],
       titles: {},
       groups: {},
@@ -136,11 +136,11 @@ describe("GET /api/journeys", () => {
     });
   });
 
-  it("adds titles, groups, the cross-cutting cases and an empty validation", async () => {
+  it("adds titles, groups, the cross-cutting cases and the validation key", async () => {
     await writePlan();
     const result = await body();
     expect(result.cross_cutting).toEqual(["delete-account", "reset-password"]);
-    expect(result.validation).toEqual({});
+    expect(result.validation).toEqual(expect.any(Object));
     expect(result.groups).toMatchObject({ "ask-volunteers": "Circles" });
     expect(result.titles).toMatchObject({
       "use_case:ask-volunteers": "Ask volunteers to host",

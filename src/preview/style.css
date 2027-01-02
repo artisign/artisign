@@ -28,6 +28,7 @@
   --chrome-error-subtle: #fbeaea;
   --chrome-warning: #d97706;
   --chrome-warning-subtle: #fdf1e0;
+  --chrome-warning-text: #92520a;
   --chrome-info: #2a3edb;
   --chrome-info-subtle: #dfe4ff;
   --chrome-error: #b91c1c;
@@ -182,6 +183,7 @@
   --chrome-error-subtle: #3b1d1d;
   --chrome-warning: #f59e0b;
   --chrome-warning-subtle: #3a2a12;
+  --chrome-warning-text: #fbbf24;
   --chrome-info: #a8b8ff;
   --chrome-info-subtle: #22305a;
   --chrome-error: #f87171;
@@ -13760,10 +13762,5 @@ dialog.uc-float-dialog[data-dialog="object"] {
 /* CHR-1621: `an-severity` outside the Analysis tab, which defines this colour for itself only (analysis.css). */
 .uc-list-meta,
 .sb-findings {
-  --an-warning-text: #92520a;
-}
-
-:root[data-theme="dark"] .uc-list-meta,
-:root[data-theme="dark"] .sb-findings {
-  --an-warning-text: #fbbf24;
+  --an-warning-text: var(--chrome-warning-text);
 }

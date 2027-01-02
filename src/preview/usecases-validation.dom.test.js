@@ -198,6 +198,8 @@ function stubDaemon() {
     }
     if (path === "/api/analysis")
       return json({
+        revision: "r1",
+        warnings: [],
         findings,
         titles: {},
         groups: {},

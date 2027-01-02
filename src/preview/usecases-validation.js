@@ -3,7 +3,7 @@
 // appear when they are there, and a failed read only leaves its own marks out.
 
 import { h, icon } from "./usecases-dom.js";
-import { VALIDATION_LABELS, SEVERITY_ORDER, severityText, findingsByUseCase, projectValidates } from "./usecases-validation-data.js";
+import { VALIDATION_LABELS, SEVERITY_ORDER, severityText, findingsByUseCase } from "./usecases-validation-data.js";
 
 const VALIDATION_ICONS = { pass: "check_circle", partial: "clock_loader_40", fail: "cancel", blocked: "front_hand", stale: "history", open: "radio_button_unchecked" };
 const SEVERITY_ICONS = { inconsistency: "error", gap: "warning", hint: "lightbulb" };
@@ -59,13 +59,10 @@ export function createMarks({ getProject, onChange }) {
   function resource(fetch, read) {
     let held = null; // { key, etag, value }
     let request = 0;
-    let answered = false;
     return {
-      answered: () => answered,
       get: (key) => (held?.key === key ? held.value : null),
       reset() {
         held = null;
-        answered = false;
         request++;
       },
       async load(key) {
@@ -73,12 +70,10 @@ export function createMarks({ getProject, onChange }) {
         const at = ++request;
         const res = await fetch(project, key, held?.key === key ? held.etag : undefined);
         if (at !== request || project !== getProject() || res.notModified) return;
-        const first = !answered;
-        answered = true;
         const next = res.ok ? { key, etag: res.etag, value: read(res.data) } : null;
         const same = JSON.stringify(plain(next?.value)) === JSON.stringify(plain(held?.key === key ? held.value : null));
         held = next;
-        if (!same || first) onChange();
+        if (!same) onChange();
       },
     };
   }
@@ -98,10 +93,8 @@ export function createMarks({ getProject, onChange }) {
     get validation() {
       return summaries.get("");
     },
-    /** A project without any validation result shows none of the marks, its findings included; so they wait for that answer. */
     get findings() {
-      const validation = summaries.get("");
-      return summaries.answered() && (validation === null || projectValidates(validation)) ? findings.get("") : null;
+      return findings.get("");
     },
     caseData: (id) => cases.get(id),
     /** The case on screen changed: read its results (a case read before is asked again with its tag). */

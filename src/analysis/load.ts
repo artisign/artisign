@@ -5,8 +5,9 @@
 import { createHash } from "node:crypto";
 import { collectFills, loadRegistry, type DesignSystemRegistry } from "../model/index.js";
 import { parseScreen } from "../model/parser.js";
-import type { FlowRecord, ScreenMeta, Store } from "../store/index.js";
+import type { FlowRecord, PoolEntryIssue, ScreenMeta, Store } from "../store/index.js";
 import { variantFields, variantLinks } from "../tools/variants.js";
+import type { Acknowledgement } from "../usecases/journey-schema.js";
 import { InvalidFileError } from "../usecases/schema.js";
 import { SCREEN_READ_CONCURRENCY } from "./constants.js";
 import { compareText } from "./refs.js";
@@ -25,10 +26,14 @@ type State = {
   screens: Map<string, CachedScreen>;
   /** No `value`: flows.json cannot be read. */
   edges?: { signature: string; value?: Edge[] };
+  acknowledgements?: { signature: string; value: Acknowledgements };
   registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
 };
+
+/** What `usecases/acknowledgements.json` holds, and what of it could not be read. */
+export type Acknowledgements = { entries: Map<string, Acknowledgement>; invalid: PoolEntryIssue[]; unreadable?: string };
 
 export type Sources = {
   signatures: Map<string, string>;
@@ -162,7 +167,7 @@ function mappedScreens(useCases: Snapshot["useCases"]): { mapped: Set<string>; b
 }
 
 /** Adds the sidecars and screens it cannot read to `invalid`, and to `unread` those the next call has to read again. */
-async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], invalid: Set<string>, unread: Set<string>): Promise<ScreenInfo[]> {
+async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], parseNodes: boolean, invalid: Set<string>, unread: Set<string>): Promise<ScreenInfo[]> {
   const state = stateOf(store);
   const { signatures, registry, registryKey } = sources;
   const names = [...signatures.keys()]
@@ -198,7 +203,8 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
     }
     if (!mapped.has(name)) return;
     const signature = signatures.get(`screens/${name}.html`)!;
-    const needsNodes = byNode.has(name) && (cached.nodes?.signature !== signature || cached.nodes.registryKey !== registryKey);
+    const hasNodes = (): boolean => cached.nodes?.signature === signature && cached.nodes.registryKey === registryKey;
+    const needsNodes = parseNodes && byNode.has(name) && !hasNodes();
     if (needsNodes || cached.hash?.signature !== signature) {
       const html = await ignoreMissing(store.readScreen(name));
       if (html === undefined) return;
@@ -213,8 +219,8 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
         cached.nodes = { signature, registryKey, value: await parsed };
       }
     }
-    const nodes = byNode.has(name) ? cached.nodes!.value : undefined;
-    if (byNode.has(name) && !nodes) invalid.add(`screens/${name}.html`);
+    const nodes = byNode.has(name) && hasNodes() ? cached.nodes!.value : undefined;
+    if (byNode.has(name) && hasNodes() && !nodes) invalid.add(`screens/${name}.html`);
     infos.set(name, { html_hash: cached.hash.value, ...(nodes ? { nodes } : {}) });
   });
 
@@ -263,12 +269,30 @@ async function lenient<T>(file: string, read: Promise<T>, empty: T, invalid: Set
   }
 }
 
+/** Whether the snapshot has everything a read needs about the screens steps map; without it a result is partial (C4). */
+export function isComplete({ screens, useCases, invalid }: Snapshot): boolean {
+  const { mapped, byNode } = mappedScreens(useCases);
+  return screens.every(({ name, html_hash, nodes }) => (!mapped.has(name) || html_hash !== undefined) && (!byNode.has(name) || nodes !== undefined || invalid.includes(`screens/${name}.html`)));
+}
+
+export async function loadAcknowledgements(store: Store, sources: Sources): Promise<Acknowledgements> {
+  const state = stateOf(store);
+  const signature = sources.signatures.get("usecases/acknowledgements.json") ?? "";
+  if (state.acknowledgements?.signature !== signature) {
+    const { acknowledgements, invalid, unreadable } = await store.readAcknowledgementsLenient();
+    const value = { entries: new Map(acknowledgements.map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
+    state.acknowledgements = { signature, value };
+  }
+  return state.acknowledgements.value;
+}
+
 /** Every file to warn about. `snapshot.invalid` holds only plan files, which stop the absence checks; the token file is not one (C25.1). */
 export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Sources): string[] {
   return invalidTokens ? [TOKENS_FILE, ...invalid].sort(compareText) : invalid;
 }
 
-export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {
+/** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
+export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
   const unread = new Set<string>(current.unreadTokens ? [TOKENS_FILE] : []);
@@ -285,7 +309,7 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
   for (const { id } of journeys.invalid) invalid.add(`usecases/journeys/${id}.json`);
   for (const { file } of [...personas.invalid, ...world.invalid, ...objects.invalid, ...stages.invalid]) invalid.add(file);
   if (stages.unreadable !== undefined) invalid.add("usecases/stages.json");
-  const screens = await loadScreens(store, current, cases.useCases, invalid, unread);
+  const screens = await loadScreens(store, current, cases.useCases, parseNodes, invalid, unread);
   const snapshot: Snapshot = {
     useCases: cases.useCases,
     dimensions: personas.pool.dimensions,

@@ -5,6 +5,9 @@
 
 import type { ZodError } from "zod";
 import type { PoolEntryIssue, Store, UseCaseFileIssue } from "../store/index.js";
+import { compareText, type SnapshotChanges } from "../analysis/index.js";
+import { acknowledgementSchema, type Acknowledgement } from "../usecases/journey-schema.js";
+import { finishFindings, startFindings } from "./write-findings.js";
 import {
   ScreenLookup,
   SORT_KEYS,
@@ -120,7 +123,7 @@ async function loadPools(store: Store, validating: boolean): Promise<{ pools: Va
   };
 }
 
-const POOL_ENTRY_KINDS: Record<PoolEntryIssue["list"], string> = { dimensions: "dimension", personas: "persona", entities: "entity", relationship_types: "relationship_type", constellations: "constellation", objects: "data_object", stages: "stage" };
+const POOL_ENTRY_KINDS: Record<PoolEntryIssue["list"], string> = { acknowledgements: "acknowledgement", dimensions: "dimension", personas: "persona", entities: "entity", relationship_types: "relationship_type", constellations: "constellation", objects: "data_object", stages: "stage" };
 
 /** One `invalid_file` warning per skipped pool entry: `target` is `<kind>:<id>` (`<kind>:#<index>` for an entry without an id), the message names the file and where the entry sits. */
 export function poolEntryWarnings(issues: PoolEntryIssue[]): Warning[] {
@@ -191,6 +194,7 @@ const POOL_FILE = "usecases/personas.json";
 const WORLD_FILE = "usecases/world.json";
 const OBJECTS_FILE = "usecases/data-objects.json";
 const STAGES_FILE = "usecases/stages.json";
+const ACKNOWLEDGEMENTS_FILE = "usecases/acknowledgements.json";
 const caseFile = (id: string): string => `usecases/cases/${id}.json`;
 const journeyFile = (id: string): string => `usecases/journeys/${id}.json`;
 
@@ -533,7 +537,7 @@ async function getUseCaseInner(store: Store, input: GetUseCaseInput): Promise<Re
 // ---------------------------------------------------------------------------
 
 const ENTITY_LIMIT = 5000;
-const SET_KEYS = ["dimensions", "personas", "entities", "relationship_types", "constellations", "data_objects", "use_cases", "stages", "journeys"] as const;
+const SET_KEYS = ["dimensions", "personas", "entities", "relationship_types", "constellations", "data_objects", "use_cases", "stages", "journeys", "acknowledgements"] as const;
 
 export type SetUseCasesInput = {
   dimensions?: Record<string, unknown>[];
@@ -545,6 +549,7 @@ export type SetUseCasesInput = {
   constellations?: Record<string, unknown>[];
   stages?: Record<string, unknown>[];
   journeys?: Record<string, unknown>[];
+  acknowledgements?: Record<string, unknown>[];
 };
 
 type Parsed<T> = { id: string; value: T; created: boolean };
@@ -599,7 +604,11 @@ const KIND_LABELS = {
   use_cases: ["use case", "use cases"],
   stages: ["stage", "stages"],
   journeys: ["journey", "journeys"],
+  acknowledgements: ["acknowledgement", "acknowledgements"],
 } as const;
+
+/** What a caller gives; `by` and `at` are artisign's, so given they are a shape error. */
+const acknowledgementInputSchema = acknowledgementSchema.omit({ by: true, at: true });
 
 /**
  * The stored versions of the cases a call names, read in batches like the writes. A missing case is a create.
@@ -715,6 +724,13 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
       }
     }
   }
+  // Read strictly, and only when the call accepts findings: an invalid file is never overwritten.
+  const storedAcknowledgements = input.acknowledgements?.length ? await store.readAcknowledgements() : [];
+  const acknowledged = new Set(storedAcknowledgements.map((a) => a.id));
+  const attribution = { by: ctx?.source === "human" ? "human" : (ctx?.clientName ?? "agent"), at: new Date().toISOString() };
+  const acknowledgements: Parsed<Acknowledgement>[] = parseEntities("acknowledgements", input.acknowledgements, new Map(), acknowledgementInputSchema, errors).map(
+    ({ id, value }) => ({ id, value: { ...value, ...attribution }, created: !acknowledged.has(id) }),
+  );
   const personaIds = new Set([...pool.personas.map((p) => p.id), ...personas.map((p) => p.id)]);
   const journeyCall = await prepareJourneys(store, input, personaIds, useCases);
   errors.push(...(journeyCall?.problems ?? []));
@@ -758,6 +774,22 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     warnings.push(...mappingRemovedWarnings(stored, useCase.value), ...itemsRemovedWarnings(stored, useCase.value));
   }
 
+  const stages = accepted(journeyCall?.stages ?? []);
+  const journeys = accepted(journeyCall?.journeys ?? []);
+  const changes: SnapshotChanges = {
+    dimensions: dimensions.map((c) => c.value),
+    personas: personas.map((c) => c.value),
+    entities: entities.map((c) => c.value),
+    constellations: constellations.map((c) => c.value),
+    dataObjects: dataObjects.map((c) => c.value),
+    useCases: useCases.map((c) => c.value),
+    stages: stages.map((c) => c.value),
+    journeys: journeys.map((c) => c.value),
+  };
+  // A call that only accepts findings changes none, so it returns no `findings`.
+  const changesPlan = SET_KEYS.some((key) => key !== "acknowledgements" && input[key]?.length);
+  const review = changesPlan ? await startFindings(store) : {};
+
   const files: string[] = [];
   if (dimensions.length > 0 || personas.length > 0) {
     await store.writePersonaPool({ dimensions: nextDimensions, personas: nextPersonas });
@@ -777,21 +809,32 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     files.push(...batch.map((useCase) => caseFile(useCase.id)));
   }
 
-  const stages = accepted(journeyCall?.stages ?? []);
   if (stages.length > 0) {
     await store.writeStages(upsert(journeyCall!.storedStages, stages));
     files.push(STAGES_FILE);
   }
-  const journeys = accepted(journeyCall?.journeys ?? []);
   for (let i = 0; i < journeys.length; i += WRITE_BATCH) {
     const batch = journeys.slice(i, i + WRITE_BATCH);
     await Promise.all(batch.map((journey) => store.writeJourney(journey.value)));
     files.push(...batch.map((journey) => journeyFile(journey.id)));
   }
 
+  if (acknowledgements.length > 0) {
+    const byId = new Map(storedAcknowledgements.map((a) => [a.id, a]));
+    for (const { id, value } of acknowledgements) byId.set(id, value);
+    await store.writeAcknowledgements([...byId.values()].sort((a, b) => compareText(a.id, b.id)));
+    files.push(ACKNOWLEDGEMENTS_FILE);
+  }
+
+  const { findings, unknown, failure } = await finishFindings(store, review, changes, files, changesPlan, acknowledgements.map((a) => a.id));
+  warnings.push(
+    ...unknown.map((id): Warning => ({ kind: "unknown_finding", target: id, message: `"${id}" does not occur at the moment; the acknowledgement is stored` })),
+  );
+  if (failure !== undefined) warnings.push({ kind: "analysis_failed", message: `the write succeeded, but its findings could not be computed: ${failure}` });
+
   const counts: Record<string, unknown> = {};
   const summary: string[] = [];
-  for (const [kind, changes] of [["dimensions", dimensions], ["personas", personas], ["entities", entities], ["relationship_types", relationshipTypes], ["constellations", constellations], ["data_objects", dataObjects], ["use_cases", useCases], ["stages", stages], ["journeys", journeys]] as const) {
+  for (const [kind, changes] of [["dimensions", dimensions], ["personas", personas], ["entities", entities], ["relationship_types", relationshipTypes], ["constellations", constellations], ["data_objects", dataObjects], ["use_cases", useCases], ["stages", stages], ["journeys", journeys], ["acknowledgements", acknowledgements]] as const) {
     if (changes.length === 0) continue;
     const created = changes.filter((c) => c.created).map((c) => c.id);
     const updated = changes.filter((c) => !c.created).map((c) => c.id);
@@ -802,7 +845,7 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     summary.push(`${changes.length} ${changes.length === 1 ? KIND_LABELS[kind][0] : KIND_LABELS[kind][1]}`);
   }
   const commitResult = await commitUseCaseWrite(store, ctx, "set_use_cases", summary.join(", "), files);
-  return { ...counts, ...commitFields(commitResult), ...reportWarnings(warnings) };
+  return { ...counts, ...commitFields(commitResult), ...(findings ? { findings } : {}), ...reportWarnings(warnings) };
 }
 
 // ---------------------------------------------------------------------------
@@ -914,7 +957,7 @@ async function suggestVariantsInner(store: Store, input: SuggestVariantsInput): 
 // delete_entity — use-case kinds
 // ---------------------------------------------------------------------------
 
-export const USE_CASE_ENTITY_KINDS = ["persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type", "stage", "journey"] as const;
+export const USE_CASE_ENTITY_KINDS = ["persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type", "stage", "journey", "acknowledgement"] as const;
 export type UseCaseEntityKind = (typeof USE_CASE_ENTITY_KINDS)[number];
 
 export function isUseCaseEntityKind(kind: string): kind is UseCaseEntityKind {
@@ -1010,6 +1053,11 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
     unreadable = journeyFileWarnings(invalid);
     gate(false, warnings);
     await store.writeStages(stages.filter((s) => s.id !== name));
+  } else if (kind === "acknowledgement") {
+    path = ACKNOWLEDGEMENTS_FILE;
+    const acknowledgements = await store.readAcknowledgements();
+    if (!acknowledgements.some((a) => a.id === name)) throw notFound();
+    await store.writeAcknowledgements(acknowledgements.filter((a) => a.id !== name));
   } else if (kind === "journey") {
     path = journeyFile(name);
     const { journeys, invalid } = await store.readJourneys();

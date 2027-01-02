@@ -11,18 +11,22 @@ import {
   numberedIds,
   setupArtisignHome,
   setupProject,
+  staleAcknowledgementPlans,
   writeAnalysisPlan,
   writeInvalidCases,
+  writeStaleAcknowledgementPlan,
   type ArtisignHomeFixture,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
 import { FsStore } from "../store/fs-store.js";
 import * as version from "../version.js";
 import type { Warning } from "../tools/types.js";
+import type { Acknowledgement } from "../usecases/journey-schema.js";
 
 type Findings = {
   revision: string;
-  findings: Finding[];
+  findings: (Finding & { acknowledged?: Omit<Acknowledgement, "id"> })[];
+  stale_acknowledgements: Acknowledgement[];
   not_checkable: NotCheckable[];
   skipped: Skipped[];
   warnings: Warning[];
@@ -145,6 +149,67 @@ describe("GET /api/analysis", () => {
     expect(body.groups).toEqual({ borrow: "Lending" });
     expect(body.open_by_use_case).toMatchObject({ borrow: 2, renew: 1 });
   });
+
+  it("marks the accepted finding, counts only the other one for both cases and returns stale entries", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "reader" }],
+      useCases: ["borrow", "renew"].map((id) => ({
+        id,
+        personas: ["reader"],
+        reads: ["loan", "reservation"],
+      })),
+    });
+    const check = "lifecycle.data_object.never_created";
+    const mark = {
+      reason: "Loans are imported",
+      by: "Library planner",
+      at: "2027-01-02T10:00:00Z",
+    };
+    const stale = {
+      id: "coverage.persona|persona:reader",
+      reason: "Reads at home",
+      by: "human",
+      at: "2027-01-01T09:00:00Z",
+    };
+    await fx.store.writeAcknowledgements([stale, { id: `${check}|data_object:loan`, ...mark }]);
+
+    const body = await findings();
+    expect(body.findings).toEqual(
+      ["loan", "reservation"].map((object) => ({
+        id: `${check}|data_object:${object}`,
+        check,
+        severity: "gap",
+        refs: [`data_object:${object}`],
+        related: ["use_case:borrow", "use_case:renew"],
+        message: expect.stringContaining(object),
+        ...(object === "loan" ? { acknowledged: mark } : {}),
+      })),
+    );
+    expect(body.open_by_use_case).toEqual({ borrow: 1, renew: 1 });
+    expect(body.stale_acknowledgements).toEqual([stale]);
+  });
+
+  it.each(staleAcknowledgementPlans)(
+    "returns full stale entries for ids without a check with $name (C35)",
+    async ({ name, skipped }) => {
+      const { stale, withheld } = await writeStaleAcknowledgementPlan(fx.store, name);
+      const attribution = { by: "human", at: "2027-01-02T10:00:00Z" };
+      const entries = stale.map((entry) => ({ ...entry, ...attribution }));
+      await fx.store.writeAcknowledgements(
+        [...entries, { ...withheld, ...attribution }].sort((a, b) => (a.id < b.id ? -1 : 1)),
+      );
+      const body = await findings("");
+      expect(body.skipped).toEqual(skipped);
+      if (name === "all levels active" || name === "no journeys") {
+        expect(body.not_checkable).toContainEqual({
+          check: "flow.unreachable",
+          ref: "project",
+          data_needed: 'flow_role "start" on at least one screen',
+        });
+      }
+      expect(body.stale_acknowledgements).toEqual(entries);
+    },
+  );
 
   it("keeps all findings, related refs and individual not_checkable rows beyond MCP caps", async () => {
     const readers = numberedIds("reader", 105);
@@ -330,6 +395,40 @@ describe("GET /api/analysis", () => {
     const after = (await changed.json()) as Findings;
     expect(after.revision).not.toBe(before.revision);
     expect(findingsOf(after, "coverage.persona")).toEqual([]);
+  });
+
+  it("changes the ETag but keeps the revision when accepting and reopening a finding", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "reader" }],
+      useCases: [{ id: "browse" }],
+    });
+    const id = "coverage.persona|persona:reader";
+    const mark = { reason: "Reads at home", by: "human", at: "2027-01-02T10:00:00Z" };
+    const first = await get();
+    expect(first.status).toBe(200);
+    const before = (await first.json()) as Findings;
+    expect(before.findings).toMatchObject([{ id }]);
+    expect(before.revision).toEqual(expect.any(String));
+    let tag = first.headers.get("etag");
+    expect(tag).toMatch(/^"[^"]+"$/);
+
+    for (const entries of [[{ id, ...mark }], []]) {
+      await fx.store.writeAcknowledgements(entries);
+      const changed = await get(undefined, { "If-None-Match": tag! });
+      expect(changed.status).toBe(200);
+      const next = changed.headers.get("etag");
+      expect(next).toMatch(/^"[^"]+"$/);
+      expect(next).not.toBe(tag);
+      const body = (await changed.json()) as Findings;
+      expect(body.revision).toBe(before.revision);
+      expect(body.findings).toEqual(
+        entries.length ? [{ ...before.findings[0], acknowledged: mark }] : before.findings,
+      );
+      tag = next;
+      const unchanged = await get(undefined, { "If-None-Match": tag! });
+      expect(unchanged.status).toBe(304);
+      expect(await unchanged.text()).toBe("");
+    }
   });
 
   it("includes validation files in the findings ETag but excludes them from the analysis revision", async () => {

@@ -34,6 +34,7 @@ const checks = [
 ];
 /** Every check the engine runs, for validating a `checks` filter. */
 export const CHECK_IDS: readonly string[] = checks.map((check) => check.id);
+const CHECK_LEVELS: ReadonlyMap<string, Level> = new Map(checks.map((check) => [check.id, check.level]));
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];
 
 /** Edges come from flows.json; variants and start screens, which the flow checks need too, from the sidecars (C34.1). */
@@ -119,6 +120,24 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
     skipped,
     metrics: metrics(model),
   };
+}
+
+/**
+ * The acknowledged ids whose finding is gone for good: it does not occur, and its check ran on every level and reported
+ * nothing as `not_checkable`. An id of a check that does not exist is always gone (C35). Sorted.
+ */
+export function staleIds(result: AnalysisResult, ids: Iterable<string>): string[] {
+  const current = new Set(result.findings.map((finding) => finding.id));
+  const skipped = new Set(result.skipped.map(({ level }) => level));
+  const unchecked = new Set(result.not_checkable.map(({ check }) => check));
+  return [...ids]
+    .filter((id) => {
+      if (current.has(id)) return false;
+      const check = id.split("|", 1)[0]!;
+      const level = CHECK_LEVELS.get(check);
+      return level === undefined || (!skipped.has(level) && !unchecked.has(check));
+    })
+    .sort(compareText);
 }
 
 export function diffFindings(

@@ -2,8 +2,9 @@
 import type { Store } from "../store/index.js";
 import { readVersion } from "../version.js";
 import { analyzeSnapshot } from "./engine.js";
-import { hasReadError, loadSnapshot, readSources, sha256, unreadableFiles, type Sources } from "./load.js";
-import type { AnalysisResult, Snapshot } from "./types.js";
+import { hasReadError, isComplete, loadAcknowledgements, loadSnapshot, readSources, sha256, unreadableFiles, type Acknowledgements, type Sources } from "./load.js";
+import { applyChanges } from "./snapshot.js";
+import type { AnalysisResult, Snapshot, SnapshotChanges } from "./types.js";
 
 export type Analysis = { revision: string; snapshot: Snapshot; result: AnalysisResult; unreadable: string[] };
 
@@ -37,13 +38,55 @@ export async function analyzeStore(store: Store): Promise<Analysis> {
   return current(store, await readSources(store));
 }
 
+/** The complete result for the project as it is now, if one is kept. Reads signatures only, no screen, and computes nothing. */
+export async function cachedAnalysis(store: Store): Promise<Analysis | undefined> {
+  const { revision } = await readSources(store);
+  const cached = entries.get(store);
+  return cached?.complete && cached.analysis.revision === revision ? cached.analysis : undefined;
+}
+
 /**
- * `analyzeStore` plus an entity tag that also changes with acknowledgements, validation results and the artisign version.
- * No tag for a result that rests on a read error: nobody may keep it (C37).
+ * `analyzeStore` plus what is accepted, and an entity tag that changes with findings, acknowledgements, validation results and
+ * the artisign version. No tag for a result that rests on a read error: nobody may keep it (C37).
  */
-export async function analyzeStoreTagged(store: Store): Promise<Analysis & { etag?: string }> {
+export async function analyzeReviewed(store: Store): Promise<Analysis & { acknowledgements: Acknowledgements; etag?: string }> {
   const sources = await readSources(store);
-  const analysis = await current(store, sources);
-  if (hasReadError(analysis.snapshot)) return analysis;
-  return { ...analysis, etag: `"${sha256(`${sources.revision} ${sources.reviewHash} ${readVersion()}`)}"` };
+  const [analysis, acknowledgements] = await Promise.all([current(store, sources), loadAcknowledgements(store, sources)]);
+  if (hasReadError(analysis.snapshot)) return { ...analysis, acknowledgements };
+  return { ...analysis, acknowledgements, etag: `"${sha256(`${sources.revision} ${sources.reviewHash} ${readVersion()}`)}"` };
+}
+
+/** The project as it is before a write. */
+export type Baseline = { sources: Sources; analysis: Analysis };
+
+/** The last result, or one computed without parsing screens: the cold start never happens inside a write. */
+export async function analyzeBeforeWrite(store: Store): Promise<Baseline> {
+  const sources = await readSources(store);
+  const cached = entries.get(store);
+  if (cached?.analysis.revision === sources.revision) return { sources, analysis: cached.analysis };
+  const snapshot = await loadSnapshot(store, sources, { parseNodes: false });
+  return { sources, analysis: { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot), unreadable: unreadableFiles(snapshot, sources) } };
+}
+
+/** Whether nothing but `written` differs, so the snapshot with the changes applied is the project as it is now. */
+function onlyWritten(before: Sources, after: Sources, written: ReadonlySet<string>): boolean {
+  if (before.registryKey !== after.registryKey) return false;
+  const paths = new Set([...before.signatures.keys(), ...after.signatures.keys()]);
+  return [...paths].every((path) => written.has(path) || path === "design-system/tokens.json" || before.signatures.get(path) === after.signatures.get(path));
+}
+
+/**
+ * The result after a write, from the changes applied to the baseline, never a second read (ADR-019 §12). It is kept for
+ * the next call, unless something else changed the project meanwhile.
+ */
+export async function analyzeAfterWrite(store: Store, before: Baseline, changes: SnapshotChanges, written: string[]): Promise<AnalysisResult> {
+  const snapshot = applyChanges(before.analysis.snapshot, changes);
+  const result = analyzeSnapshot(snapshot);
+  const sources = await readSources(store);
+  // A baseline with a read error is not the project, so nothing derived from it is kept (C34.2).
+  if (!hasReadError(before.analysis.snapshot) && onlyWritten(before.sources, sources, new Set(written))) {
+    const analysis = { revision: sources.revision, snapshot, result, unreadable: unreadableFiles(snapshot, sources) };
+    entries.set(store, { analysis, complete: isComplete(snapshot) });
+  }
+  return result;
 }

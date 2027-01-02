@@ -140,6 +140,17 @@ function produced(model: Model, node: VisitNode, key: (property: string) => stri
   return facts;
 }
 
+/** The data objects of the entities in each constellation, by constellation id: they exist where a case starts in it (C45.1). */
+function constellationObjects({ entities, constellations }: Model["snapshot"]): Map<string, string[]> {
+  const objects = new Map(entities.flatMap(({ id, object }) => (object === undefined ? [] : [[id, object]])));
+  return new Map(
+    constellations.map(({ id, relationships }) => [
+      id,
+      relationships.flatMap(({ from, to }) => [from, to].flatMap((end) => objects.get(end) ?? [])),
+    ]),
+  );
+}
+
 type UnknownAt = (node: VisitNode, step: CasePath["steps"][number]["step"]) => [string, string][];
 
 /** The objects a step of the visit's path names without carrying data: `[object, step ref]`. */
@@ -238,6 +249,7 @@ function run(model: Model): CheckResult {
   const anyProducer = new Set([...(model.producers.get("*") ?? [])].map(key));
   const unknownAt = unknownSteps(model);
   const actors = actorIds(model.snapshot);
+  const held = constellationObjects(model.snapshot);
   const reported = new Set<string>();
   function notCheckable(ref: string, data_needed: string): void {
     const id = JSON.stringify([ref, data_needed]);
@@ -249,6 +261,10 @@ function run(model: Model): CheckResult {
   const out = new Map<VisitNode, Reached>();
   for (const node of model.journeys.order) {
     const reached = incoming(node, out);
+    // The case's constellations are those of its variant.
+    for (const id of node.case?.useCase.constellations ?? []) {
+      for (const object of held.get(id) ?? []) reached.available.add(objectFact(object));
+    }
     const needed = node.case ? required(model, node, objects, key, unknownAt) : [];
     for (const item of needed) {
       if (reached.available.has(item.fact) || reached.assumed.has(item.held)) continue;

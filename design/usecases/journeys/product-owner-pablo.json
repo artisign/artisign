@@ -36,12 +36,6 @@
       "stage": "write-use-case",
       "meets": [
         {
-          "journey": "design-agent-dex",
-          "visit": "map",
-          "kind": "request",
-          "label": "map the steps"
-        },
-        {
           "journey": "use-case-agent-uma",
           "visit": "check",
           "kind": "request",
@@ -51,7 +45,11 @@
     },
     {
       "id": "trigger",
-      "stage": "write-trigger-and-state",
+      "stage": "write-trigger-and-state"
+    },
+    {
+      "id": "branch",
+      "stage": "add-branch",
       "next": [
         {
           "to": "own-world",
@@ -59,19 +57,28 @@
           "label": "a variant plays in another world"
         },
         {
-          "to": "branch",
+          "to": "filter",
+          "kind": "alternative",
+          "label": "a constellation changed"
+        },
+        {
+          "to": "gap-variant",
           "kind": "alternative",
           "label": "one world"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "map",
+          "kind": "request",
+          "label": "map the steps"
         }
       ]
     },
     {
       "id": "own-world",
-      "stage": "give-variant-own-world"
-    },
-    {
-      "id": "branch",
-      "stage": "add-branch",
+      "stage": "give-variant-own-world",
       "next": [
         {
           "to": "filter",
@@ -81,7 +88,7 @@
         {
           "to": "gap-variant",
           "kind": "alternative",
-          "label": "no constellations"
+          "label": "no constellation changed"
         }
       ]
     },
@@ -119,7 +126,19 @@
     },
     {
       "id": "analyse",
-      "stage": "analyse-plan-together"
+      "stage": "analyse-plan-together",
+      "next": [
+        {
+          "to": "acknowledge",
+          "kind": "alternative",
+          "label": "a finding is intended"
+        },
+        {
+          "to": "journeys",
+          "kind": "alternative",
+          "label": "nothing to accept"
+        }
+      ]
     },
     {
       "id": "acknowledge",
@@ -148,8 +167,13 @@
         },
         {
           "to": "specify",
-          "kind": "sequence",
-          "label": "the plan holds"
+          "kind": "alternative",
+          "label": "a feature is missing"
+        },
+        {
+          "to": "validate",
+          "kind": "alternative",
+          "label": "the app is built"
         }
       ],
       "meets": [
@@ -164,6 +188,13 @@
     {
       "id": "specify",
       "stage": "specify-feature-with-impact",
+      "next": [
+        {
+          "to": "validate",
+          "kind": "wait",
+          "label": "designed and built"
+        }
+      ],
       "meets": [
         {
           "journey": "pm-agent-pia",
@@ -220,12 +251,11 @@
     {
       "id": "revalidate",
       "stage": "validate-running-app",
-      "end": true,
       "next": [
         {
-          "to": "revalidate",
-          "kind": "loop",
-          "label": "a step still fails"
+          "to": "review-fix",
+          "kind": "wait",
+          "label": "Vic reports again"
         }
       ],
       "meets": [
@@ -234,6 +264,18 @@
           "visit": "revalidate",
           "kind": "request",
           "label": "check the fix"
+        }
+      ]
+    },
+    {
+      "id": "review-fix",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "revalidate",
+          "kind": "loop",
+          "label": "a step still fails"
         }
       ]
     }

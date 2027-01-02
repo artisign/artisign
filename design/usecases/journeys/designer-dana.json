@@ -117,7 +117,12 @@
         {
           "to": "thread",
           "kind": "alternative",
-          "label": "something to change"
+          "label": "answer an open thread"
+        },
+        {
+          "to": "inspect",
+          "kind": "alternative",
+          "label": "a first comment"
         }
       ],
       "meets": [
@@ -126,6 +131,12 @@
           "visit": "screen",
           "kind": "request",
           "label": "approved, implement it"
+        },
+        {
+          "journey": "coding-agent-coda",
+          "visit": "use-case",
+          "kind": "request",
+          "label": "reviewed, implement the use case"
         }
       ]
     },
@@ -136,6 +147,19 @@
     {
       "id": "inspect",
       "stage": "inspect-node",
+      "end": true,
+      "next": [
+        {
+          "to": "comment",
+          "kind": "alternative",
+          "label": "something to change"
+        },
+        {
+          "to": "compare",
+          "kind": "alternative",
+          "label": "the requested change is ready"
+        }
+      ],
       "meets": [
         {
           "journey": "design-agent-dex",

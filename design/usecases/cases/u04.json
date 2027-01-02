@@ -1,0 +1,32 @@
+{
+  "id": "u04",
+  "title": "u04",
+  "status": "draft",
+  "personas": [
+    "p"
+  ],
+  "constellations": [],
+  "inputs": [
+    {
+      "object": "ghost",
+      "example": {
+        "t": 1
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "loan",
+      "example": {
+        "t": 1
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "a",
+      "actor": "p",
+      "action": "a"
+    }
+  ]
+}

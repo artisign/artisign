@@ -56,14 +56,6 @@
           "to": "present",
           "kind": "sequence"
         }
-      ],
-      "meets": [
-        {
-          "journey": "coding-agent-coda",
-          "visit": "use-case",
-          "kind": "request",
-          "label": "mapped, implement the use case"
-        }
       ]
     },
     {

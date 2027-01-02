@@ -343,12 +343,14 @@
     {
       "id": "fix-failed-validation",
       "title": "Fix a step that failed validation",
-      "description": "No use case yet: how a coding agent picks up a failed validation step and fixes the app."
+      "use_case": "validate-running-app",
+      "branch": "app-is-wrong"
     },
     {
       "id": "write-journeys",
       "title": "Write the first journeys",
-      "description": "No use case yet: writing the stages and journeys of a plan that has none."
+      "use_case": "follow-journeys",
+      "branch": "no-journeys-yet"
     }
   ]
 }

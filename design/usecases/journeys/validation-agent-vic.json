@@ -33,6 +33,14 @@
           "kind": "loop",
           "label": "another fix"
         }
+      ],
+      "meets": [
+        {
+          "journey": "product-owner-pablo",
+          "visit": "review-fix",
+          "kind": "answer",
+          "label": "results of the second run"
+        }
       ]
     }
   ]

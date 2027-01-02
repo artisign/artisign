@@ -38,6 +38,16 @@
           "to": "open-branch",
           "kind": "alternative",
           "label": "sees the branch"
+        },
+        {
+          "to": "new-branch",
+          "kind": "alternative",
+          "label": "new work"
+        },
+        {
+          "to": "new-project",
+          "kind": "alternative",
+          "label": "a design that does not exist yet"
         }
       ]
     },

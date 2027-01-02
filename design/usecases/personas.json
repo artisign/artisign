@@ -314,6 +314,11 @@
         "Record what was seen, not what was expected",
         "Tell a failed step from a step that could not be reached"
       ]
+    },
+    {
+      "id": "p",
+      "name": "P",
+      "traits": {}
     }
   ]
 }

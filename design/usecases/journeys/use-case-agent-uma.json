@@ -10,8 +10,13 @@
       "next": [
         {
           "to": "write-journeys",
-          "kind": "wait",
-          "label": "Pablo agrees on the findings"
+          "kind": "alternative",
+          "label": "the project has no journeys"
+        },
+        {
+          "to": "journeys",
+          "kind": "alternative",
+          "label": "journeys exist"
         }
       ],
       "meets": [

@@ -3,20 +3,20 @@
     {
       "id": "coverage.persona|persona:git-remote",
       "reason": "The Git remote is an external service that repository use cases talk to; it never drives a use case of its own.",
-      "by": "human",
-      "at": "2027-01-02T04:28:56.634Z"
+      "by": "claude-code",
+      "at": "2027-01-02T04:47:35.452Z"
     },
     {
       "id": "coverage.persona|persona:unnamed-agent",
       "reason": "Fallback identity for MCP callers without a name; such a caller follows the use cases of the named agents.",
-      "by": "human",
-      "at": "2027-01-02T04:28:56.634Z"
+      "by": "claude-code",
+      "at": "2027-01-02T04:47:35.452Z"
     },
     {
       "id": "journey.state_missing_on_path|journey:design-agent-dex/present|data_object:board-state",
       "reason": "The shared board state always exists; no journey has to create it before a ticket is presented.",
-      "by": "human",
-      "at": "2027-01-02T04:28:56.634Z"
+      "by": "claude-code",
+      "at": "2027-01-02T04:47:35.452Z"
     }
   ]
 }

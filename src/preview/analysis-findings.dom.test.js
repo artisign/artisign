@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAnalysisView } from "./analysis.js";
-import { installDialogStubs, pressEscape } from "./dialog-stub.test-helper.js";
+import { clickScrim, installDialogStubs, pressEscape } from "./dialog-stub.test-helper.js";
 import {
   accepted, destinations, empty, findingsData, flow, mapping, needed, nodeMapping, note,
   offCase, offScreen, open, openByUseCase, personaGap, project, readers, stage, stale, unused,
@@ -28,6 +28,11 @@ function input(el, value) {
   el.value = value;
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
+
+const pick = (name, value) => () => {
+  filter(name).click();
+  $(`.chrome-menu [data-value="${value}"]`).click();
+};
 
 function key(el, key, modifiers = {}) {
   el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...modifiers }));
@@ -194,6 +199,35 @@ describe("filters and routes", () => {
     expect(rows()).toEqual(open.map((f) => f.id));
     expect(onRoute).toHaveBeenLastCalledWith("#/analysis/findings", { replace: true });
     expect(api.fetchAnalysis).toHaveBeenCalledTimes(requests);
+  });
+
+  it.each([
+    ["severity", pick("severity", "gap"), { severity: ["gap"] }, [flow]],
+    ["group", pick("group", "Lending"), { group: "Lending" }, [flow]],
+    ["persona", pick("persona", "volunteer"), { persona: "volunteer" }, []],
+    ["journey", () => filter("onJourney").click(), { onJourney: true }, [flow]],
+    ["check", () => $(`[title="${stage.check}"]`).click(), { check: [stage.check] }, []],
+    ["acknowledged", () => filter("acknowledged").click(), { acknowledged: true }, [flow]],
+  ])("applies a pending search with the %s filter but discards it on Clear filters", async (_, change, selection, matches) => {
+    const findings = [mapping, flow, stage];
+    await show(findingsData([...findings, accepted]), { q: "shelf" });
+    input(filter("q"), "catalog");
+    action("clear-filters").click();
+    await tick(150);
+    expect(filter("q").value).toBe("");
+    expect(view.filters()).toEqual(empty);
+    expect(rows()).toEqual(findings.map((f) => f.id));
+
+    input(filter("q"), "catalog");
+    change();
+    await tick();
+    expect(view.filters()).toEqual({ ...empty, ...selection, q: "catalog" });
+    expect(rows()).toEqual(matches.map((f) => f.id));
+    const [hash, options] = onRoute.mock.lastCall;
+    expect(options).toEqual({ replace: true });
+    expect(new URLSearchParams(hash.split("?")[1]).get("q")).toBe("catalog");
+    await tick(150);
+    expect(view.filters()).toEqual({ ...empty, ...selection, q: "catalog" });
   });
 
   it("combines the journey toggle with the other filters and writes them to the URL", async () => {
@@ -551,6 +585,46 @@ describe("acknowledging one finding", () => {
     expect(api.acknowledgeFinding).toHaveBeenCalledTimes(2);
   });
 
+  const cancel = () => $$("button", dialog()).find((button) => text(button) === "Cancel");
+  const close = () => $('button[aria-label="Close"]', dialog());
+
+  it.each([
+    ["Cancel", () => cancel().click(), cancel],
+    ["Close", () => close().click(), close],
+    ["Escape", () => pressEscape(dialog())],
+    ["a click outside", () => clickScrim(dialog())],
+  ])("blocks %s only while the acknowledgement is saving", async (_, dismiss, button) => {
+    await show();
+    await start();
+    dismiss();
+    expect(dialog()).toBeNull();
+    expect(api.acknowledgeFinding).not.toHaveBeenCalled();
+
+    api.acknowledgeFinding.mockResolvedValueOnce(failure);
+    await start();
+    input(field(), "Handled by the librarian");
+    confirm().click();
+    await tick();
+    expect(text(dialog())).toContain(failure.message);
+    if (button) expect(button().disabled).toBe(false);
+    dismiss();
+    expect(dialog()).toBeNull();
+
+    const pending = Promise.withResolvers();
+    api.acknowledgeFinding.mockReturnValueOnce(pending.promise);
+    await start();
+    const opened = dialog();
+    input(field(), "Collected at the desk");
+    confirm().click();
+    await tick();
+    expect(api.acknowledgeFinding).toHaveBeenLastCalledWith(project, flow.id, "Collected at the desk");
+    if (button) expect.soft(button().disabled).toBe(true);
+    dismiss();
+    expect.soft(opened.open).toBe(true);
+    pending.resolve(failure);
+    await tick();
+  });
+
   it("keeps an unsaved draft only for that finding when closed", async () => {
     await show();
     await start();
@@ -732,11 +806,6 @@ describe("the use case and finding filters", () => {
     expect(options).toEqual({ replace: true });
     expect(Object.fromEntries(new URLSearchParams(hash.split("?")[1]))).toEqual({ use_case: "borrow", severity: "gap" });
   });
-
-  const pick = (name, value) => () => {
-    filter(name).click();
-    $(`.chrome-menu [data-value="${value}"]`).click();
-  };
 
   it.each([
     ["search", async () => { input(filter("q"), "note"); await tick(150); }, { q: "note" }, [note]],

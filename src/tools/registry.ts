@@ -275,7 +275,7 @@ export const TOOLS: ToolDefinition[] = [
       include: z.array(z.enum(["acknowledged", "metrics"])).describe("findings").optional(),
       proposal: z.record(z.string(), z.unknown()).describe("impact: same shape as set_use_cases, without acknowledgements and validations").optional(),
       rename: z.object({ ref: z.string().describe("data_object:<id>, state:<object>.<property> or screen:<name>"), to: z.string().describe("new id, property or screen name") }).describe("impact: instead of proposal").optional(),
-      cursor: z.string().describe("findings, validation_plan, impact (affected): next_cursor").optional(),
+      cursor: z.string().describe("impact too").optional(),
       limit: z.number().int().positive().max(100).describe("findings default 25; validation_plan counts steps, default 30").optional(),
     },
     (store, input) => analyze(store, input as never),

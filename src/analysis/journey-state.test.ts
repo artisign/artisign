@@ -24,6 +24,15 @@ describe(`${CHECK}: required objects`, () => {
   const after = { status: "returned" };
   const read = data("look", "loan");
   const save = create("loan");
+  const missingLoan = {
+    check: CHECK,
+    id: "journey.state_missing_on_path|journey:reader/borrow|data_object:loan",
+    severity: "gap",
+    refs: ["journey:reader/borrow", "data_object:loan"],
+    related: ["persona:reader", "use_case:borrow"],
+    message: '"borrow" needs "data_object:loan", which no earlier visit provides',
+    on_journey: true,
+  };
 
   it.each([
     ["read", {}],
@@ -36,19 +45,7 @@ describe(`${CHECK}: required objects`, () => {
     const snapshot = readerJourney([
       { id: "borrow", steps: [data("check", "loan", change), save] },
     ]);
-    expect(gaps(snapshot)).toEqual([
-      {
-        check: CHECK,
-        id: "journey.state_missing_on_path|journey:reader/borrow|data_object:loan",
-        severity: "gap",
-        refs: ["journey:reader/borrow", "data_object:loan"],
-        related: ["persona:reader", "use_case:borrow"],
-        message: expect.stringMatching(
-          /^"borrow" needs "[^"]*loan", which no earlier visit provides$/,
-        ),
-        on_journey: true,
-      },
-    ]);
+    expect(gaps(snapshot)).toEqual([missingLoan]);
   });
 
   it.each([{ after }, { before: {}, after }])("allows creation before a read with %j", (change) => {
@@ -83,9 +80,29 @@ describe(`${CHECK}: required objects`, () => {
 
   it("requires a case input even if a later step creates it", () => {
     const snapshot = readerJourney([{ id: "borrow", reads: ["loan"], steps: [save] }]);
-    expect(gaps(snapshot).map((f) => f.refs)).toEqual([
-      ["journey:reader/borrow", "data_object:loan"],
+    expect(gaps(snapshot)).toEqual([missingLoan]);
+  });
+
+  it("keeps the gap when the unknown step comes after the read", () => {
+    const snapshot = readerJourney([
+      { id: "borrow", steps: [read, analysisStep("prepare-loan"), save] },
     ]);
+    expect(gaps(snapshot)).toEqual([missingLoan]);
+  });
+
+  it("needs data for an unknown step before a read in the same visit", () => {
+    const snapshot = readerJourney([
+      { id: "borrow", steps: [analysisStep("prepare-loan"), read, save] },
+    ]);
+    const result = analyzeSnapshot(snapshot);
+    expect(notCheckableOf(result, CHECK)).toEqual([
+      {
+        check: CHECK,
+        ref: "use_case:borrow/prepare-loan",
+        data_needed: 'data (before/after) for "loan"',
+      },
+    ]);
+    expect(findingsOf(result, CHECK)).toEqual([]);
   });
 });
 
@@ -119,9 +136,7 @@ describe(`${CHECK}: state keys`, () => {
         severity: "gap",
         refs: ["journey:reader/collect", "state:copy.reserved"],
         related: ["persona:reader", "use_case:collect"],
-        message: expect.stringMatching(
-          /^"collect" needs "[^"]*copy\.reserved", which no earlier visit provides$/,
-        ),
+        message: '"collect" needs "state:copy.reserved", which no earlier visit provides',
         on_journey: true,
       },
     ]);
@@ -204,8 +219,12 @@ describe(`${CHECK}: state keys`, () => {
   it("cannot check a wildcard key with no producer anywhere", () => {
     const result = analyzeSnapshot(readerJourney([{ id: "collect", state: [onShelf] }]));
     expect(findingsOf(result, CHECK)).toEqual([]);
-    expect(notCheckableOf(result, CHECK)).toMatchObject([
-      { check: CHECK, ref: "state:system.available" },
+    expect(notCheckableOf(result, CHECK)).toEqual([
+      {
+        check: CHECK,
+        ref: "journey:reader/collect",
+        data_needed: 'an entity with "object" for "system"',
+      },
     ]);
   });
 
@@ -279,12 +298,12 @@ describe(`${CHECK}: branch stages`, () => {
     ]);
   });
 
-  const run = (path: "main" | "exit" | "rejoin") => {
+  const run = (path: "main" | "exit" | "rejoin", from = "save-card") => {
     const rejoin = path === "rejoin" ? { rejoin: "save-stamp" } : {};
     const snapshot = readerJourney(
       [
         { id: "hold", steps: [data("hold", "copy", { after: { reserved: false } })] },
-        { ...borrow, branches: [{ ...branch, from: "save-card", ...rejoin }] },
+        { ...borrow, branches: [{ ...branch, from, ...rejoin }] },
         {
           id: "review",
           reads: ["card", "receipt", "stamp", "slip", "loan"],
@@ -317,6 +336,16 @@ describe(`${CHECK}: branch stages`, () => {
       ["journey:reader/check", "state:loan.active"],
     ]);
   });
+
+  it.each([
+    ["save-receipt", ["data_object:loan", "data_object:stamp", "state:loan.active"]],
+    ["save-stamp", []],
+  ] as const)(
+    "counts outputs only if the exit at %s includes the last main step",
+    (from, missing) => {
+      expect(run("exit", from)).toEqual(missing.map((item) => ["journey:reader/check", item]));
+    },
+  );
 
   it("counts the suffix and both output object and output state after rejoining", () => {
     expect(run("rejoin")).toEqual([["journey:reader/check", "data_object:receipt"]]);

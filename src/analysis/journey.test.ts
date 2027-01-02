@@ -277,7 +277,18 @@ describe(STAGE, () => {
 
   it("reports a deleted branch even when its case still exists", () => {
     const stages = [{ id: "extend", use_case: "renew", branch: "by-phone" }];
-    expect(findingsOf(analyze({ ...shared, stages }), STAGE)).toMatchObject([expected]);
+    expect(findingsOf(analyze({ ...shared, stages }), STAGE)).toEqual([
+      {
+        ...expected,
+        message: 'stage "extend" names branch "by-phone" of "renew", which does not exist',
+      },
+    ]);
+  });
+
+  it("reports a deleted stage once with all visits and personas", () => {
+    expect(findingsOf(analyze({ ...shared, stages: [] }), STAGE)).toEqual([
+      { ...expected, message: 'stage "extend" does not exist' },
+    ]);
   });
 
   it("ignores an unvisited gap and accepts a visited stage naming a case", () => {
@@ -287,6 +298,20 @@ describe(STAGE, () => {
 });
 
 describe("visit reachability", () => {
+  it("can reach an earlier visit and an end through a loop alone", () => {
+    const result = analyzeSnapshot(
+      readerJourney(
+        [{ id: "browse" }],
+        [
+          { id: "close", stage: "browse", end: true },
+          { id: "open", stage: "browse", start: "self", next: [{ to: "close", kind: "loop" }] },
+        ],
+      ),
+    );
+    expect(findingsOf(result, UNREACHABLE)).toEqual([]);
+    expect(findingsOf(result, NO_END)).toEqual([]);
+  });
+
   const disconnected = () =>
     analyzeSnapshot(
       readerJourney(

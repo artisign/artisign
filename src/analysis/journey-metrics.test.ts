@@ -165,6 +165,35 @@ describe("journey metrics", () => {
     expect(metrics(snapshot)).toMatchObject([{ steps_to_first_value: 0 }]);
   });
 
+  it("omits a loop when its target has no path back to its source", () => {
+    const snapshot = readerJourney(
+      [browse, borrow],
+      [
+        { id: "look", stage: "browse", start: "self", end: true },
+        {
+          id: "take",
+          stage: "borrow",
+          start: "self",
+          end: true,
+          next: [{ to: "look", kind: "loop" }],
+        },
+      ],
+    );
+    expect(metrics(snapshot)).toMatchObject([{ loops: [] }]);
+  });
+
+  it("lists repeated stages once in order of first visit", () => {
+    const snapshot = readerJourney(
+      [browse, borrow],
+      [
+        { id: "look", stage: "browse", start: "self" },
+        { id: "take", stage: "borrow" },
+        { id: "again", stage: "browse", end: true },
+      ],
+    );
+    expect(metrics(snapshot)).toMatchObject([{ stages: ["browse", "borrow"] }]);
+  });
+
   it("counts each loop independently even when no stage is marked as first value", () => {
     const snapshot = readerJourney(
       [{ ...browse, id: "book-list" }, borrow, { id: "return", steps: [action("drop")] }],

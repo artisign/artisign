@@ -99,6 +99,35 @@ describe(CHECK, () => {
     expect(notCheckableOf(result, CHECK)).toEqual([]);
   });
 
+  it.each([
+    ["wait", []],
+    [
+      "sequence",
+      [
+        {
+          check: CHECK,
+          ref: "journey:reader/select",
+          data_needed: 'target on the steps of "browse"',
+        },
+        {
+          check: CHECK,
+          ref: "journey:reader/take",
+          data_needed: 'target on the steps of "borrow"',
+        },
+      ],
+    ],
+  ] as const)("checks both unmapped visits only when needed for a %s", (kind, expected) => {
+    const result = run(
+      [{ ...start, next: [{ to: "take", kind }] }, end],
+      [
+        { id: "browse", steps: [analysisStep("choose")] },
+        { id: "borrow", steps: [analysisStep("take")] },
+      ],
+    );
+    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(notCheckableOf(result, CHECK)).toEqual(expected);
+  });
+
   it("does not infer a broken transition without edges", () => {
     expect(findingsOf(run(undefined, undefined, { edges: [] }), CHECK)).toEqual([]);
   });
@@ -170,6 +199,12 @@ describe(CHECK, () => {
     expect(findingsOf(result, CHECK)).toEqual([gap]);
   });
 
+  it("uses the base case's screen when the visit's variant was deleted", () => {
+    const result = run([start, { ...end, variant: "counter" }]);
+    expect(findingsOf(result, CHECK)).toEqual([gap]);
+    expect(notCheckableOf(result, CHECK)).toEqual([]);
+  });
+
   it("walks the chosen branch and the visit's variant", () => {
     const branch = {
       id: "short",
@@ -201,6 +236,25 @@ describe(CHECK, () => {
 });
 
 describe("on_journey across checks", () => {
+  it("marks a variant used only off the journey when the journey touches its root", () => {
+    const result = run(undefined, [
+      browse,
+      borrow,
+      { id: "edit", steps: [screenStep("catalog-empty"), screenStep("hall")] },
+    ]);
+    expect(findingsOf(result, "flow.missing_edge")).toEqual([
+      {
+        check: "flow.missing_edge",
+        id: "flow.missing_edge|screen:catalog-empty|screen:hall",
+        severity: "gap",
+        refs: ["screen:catalog-empty", "screen:hall"],
+        related: ["use_case:edit/open-hall"],
+        message: 'no flow from "catalog-empty" to "hall", needed by 1 use case(s)',
+        on_journey: true,
+      },
+    ]);
+  });
+
   it("sorts a related case's object gap before off-journey gaps, even across checks", () => {
     const result = run(undefined, [
       { ...browse, creates: ["visitor-pass"] },

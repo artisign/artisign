@@ -28,9 +28,13 @@ const gaps = (snapshot: Snapshot) => {
 };
 
 describe(`${CHECK}: paths within a journey`, () => {
-  const onboarding = (kind: "sequence" | "alternative" | "wait", later: CaseSpec) =>
+  const onboarding = (
+    kind: "sequence" | "alternative" | "wait",
+    later: CaseSpec,
+    now: CaseSpec = add,
+  ) =>
     readerJourney(
-      [{ id: "welcome" }, add, later, plan],
+      [{ id: "welcome" }, now, later, plan],
       [
         {
           id: "choose",
@@ -41,26 +45,29 @@ describe(`${CHECK}: paths within a journey`, () => {
             { to: "later", kind: "alternative", label: "Later" },
           ],
         },
-        { id: "now", stage: "add", next: [{ to: "next", kind: "sequence" }] },
+        { id: "now", stage: now.id, next: [{ to: "next", kind: "sequence" }] },
         { id: "later", stage: later.id, next: [{ to: "next", kind }] },
         { id: "next", stage: "plan", end: true },
       ],
     );
+
+  const missingDay = {
+    check: CHECK,
+    id: "journey.state_missing_on_path|journey:reader/next|data_object:opening-day",
+    severity: "gap",
+    refs: ["journey:reader/next", "data_object:opening-day"],
+    related: ["persona:reader", "use_case:plan"],
+    on_journey: true,
+  };
 
   it.each(["sequence", "alternative", "wait"] as const)(
     "reports the missing opening day when Later leads to the next visit by %s",
     (kind) => {
       expect(gaps(onboarding(kind, { id: "skip" }))).toEqual([
         {
-          check: CHECK,
-          id: "journey.state_missing_on_path|journey:reader/next|data_object:opening-day",
-          severity: "gap",
-          refs: ["journey:reader/next", "data_object:opening-day"],
-          related: ["persona:reader", "use_case:plan"],
-          message: expect.stringMatching(
-            /^"next" needs "[^"]*opening-day", which is not there when coming from "later"$/,
-          ),
-          on_journey: true,
+          ...missingDay,
+          message:
+            '"next" needs "data_object:opening-day", which is not there when coming from "later"',
         },
       ]);
     },
@@ -70,20 +77,52 @@ describe(`${CHECK}: paths within a journey`, () => {
     expect(gaps(onboarding("sequence", { id: "defaults", creates: ["opening-day"] }))).toEqual([]);
   });
 
-  it("names the first lacking predecessor in visit order, skipping a provider", () => {
+  it("starts empty even when an incoming sequence provides the required object", () => {
     const snapshot = readerJourney(
-      [add, plan, { id: "skip" }],
+      [add, plan],
       [
-        { id: "now", stage: "add", start: "self", next: [{ to: "next", kind: "sequence" }] },
-        { id: "postpone", stage: "skip", start: "self", next: [{ to: "next", kind: "sequence" }] },
-        { id: "defer", stage: "skip", start: "self" },
-        { id: "next", stage: "plan", end: true },
+        { id: "now", stage: "add", start: "self" },
+        { id: "next", stage: "plan", start: "self", end: true },
       ],
     );
-    expect(gaps(snapshot).map((f) => f.message)).toEqual([
-      expect.stringContaining('which is not there when coming from "postpone"'),
+    expect(gaps(snapshot)).toEqual([
+      {
+        ...missingDay,
+        message: '"next" needs "data_object:opening-day", which no earlier visit provides',
+      },
     ]);
   });
+
+  it.each([
+    ["skip", "add", "add", "now"],
+    ["add", "skip", "add", "postpone"],
+    ["add", "add", "skip", "defer"],
+    ["add", "skip", "skip", "postpone"],
+  ])(
+    "intersects %s, %s and %s and names the first predecessor lacking the day (%s)",
+    (now, postpone, defer, first) => {
+      const snapshot = readerJourney(
+        [add, plan, { id: "skip" }],
+        [
+          { id: "now", stage: now, start: "self", next: [{ to: "next", kind: "sequence" }] },
+          {
+            id: "postpone",
+            stage: postpone,
+            start: "self",
+            next: [{ to: "next", kind: "alternative" }],
+          },
+          { id: "defer", stage: defer, start: "self", next: [{ to: "next", kind: "wait" }] },
+          { id: "next", stage: "plan", end: true },
+        ],
+      );
+      expect(gaps(snapshot)).toEqual([
+        {
+          ...missingDay,
+          message: `"next" needs "data_object:opening-day", which is not there when coming from "${first}"`,
+        },
+      ]);
+    },
+  );
 
   it("unions each merge with the ordinary incoming path and passes everything on", () => {
     const snapshot = readerJourney(
@@ -134,14 +173,16 @@ describe(`${CHECK}: paths within a journey`, () => {
   });
 
   it.each([
-    ["on one alternative", () => onboarding("alternative", unknown)],
+    ["on the first alternative", () => onboarding("alternative", add, unknown)],
+    ["on the second alternative", () => onboarding("alternative", unknown)],
     ["before an intermediate visit", () => readerJourney([unknown, { id: "pause" }, plan, add])],
   ] as const)("needs data for an unknown step %s", (_where, build) => {
     const result = analyzeSnapshot(build());
     expect(findingsOf(result, CHECK)).toEqual([]);
-    expect(notCheckableOf(result, CHECK)).toMatchObject([
+    expect(notCheckableOf(result, CHECK)).toEqual([
       {
         check: CHECK,
+        ref: "use_case:save/save-opening-days",
         data_needed: 'data (before/after) for "opening-day"',
       },
     ]);
@@ -248,11 +289,11 @@ describe(`${CHECK}: meetings`, () => {
     ]);
   });
 
-  it("reports contradictory meetings and excludes their contributions to state", () => {
+  it("rejects the later meeting by journey id and excludes its contribution to state", () => {
     const meeting = "journey.unmatched_meeting_point";
     const pairs = [
-      { from: "host", to: "reader", item: "invite" },
-      { from: "reader", to: "host", item: "reply" },
+      { from: "host", to: "reader" },
+      { from: "reader", to: "host" },
     ];
     const spec: SnapshotSpec = {
       personas: pairs.map(({ from }) => ({ id: from })),
@@ -277,32 +318,29 @@ describe(`${CHECK}: meetings`, () => {
       })),
     };
     const result = analyze(spec);
-    const conflicts = findingsOf(result, meeting);
-    expect(conflicts.length).toBeGreaterThan(0);
+    expect(findingsOf(result, meeting)).toEqual([
+      {
+        check: meeting,
+        id: "journey.unmatched_meeting_point|journey:reader/send|journey:host/receive",
+        severity: "inconsistency",
+        refs: ["journey:reader/send", "journey:host/receive"],
+        related: [],
+        on_journey: true,
+        message: '"send" meets "host/receive", which comes earlier',
+      },
+    ]);
     expect(notCheckableOf(result, CHECK)).toEqual([]);
-    expect(findingsOf(result, CHECK)).toHaveLength(conflicts.length);
-    // The spec does not give either persona priority when breaking a cycle.
-    for (const { from, to, item } of pairs) {
-      const source = `journey:${from}/send`;
-      const target = `journey:${to}/receive`;
-      const rejected = findingsOf(result, meeting, source);
-      if (rejected.length) {
-        expect(rejected).toEqual([
-          {
-            check: meeting,
-            id: `${meeting}|${source}|${target}`,
-            severity: "inconsistency",
-            refs: [source, target],
-            related: [],
-            on_journey: true,
-            message: `"send" meets "${to}/receive", which comes earlier`,
-          },
-        ]);
-      }
-      expect(findingsOf(result, CHECK, target).map((f) => f.refs)).toEqual(
-        rejected.length ? [[target, `data_object:${item}`]] : [],
-      );
-    }
+    expect(findingsOf(result, CHECK)).toEqual([
+      {
+        check: CHECK,
+        id: "journey.state_missing_on_path|journey:host/receive|data_object:reply",
+        severity: "gap",
+        refs: ["journey:host/receive", "data_object:reply"],
+        related: ["persona:host", "use_case:host"],
+        on_journey: true,
+        message: '"receive" needs "data_object:reply", which is not there when coming from "begin"',
+      },
+    ]);
     expect(analyze({ ...spec, journeys: [...spec.journeys!].reverse() })).toEqual(result);
   });
 });

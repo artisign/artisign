@@ -70,7 +70,7 @@ export async function handlePreviewRoutes(req: IncomingMessage, res: ServerRespo
     const names = await store.listScreens();
     const metas = await Promise.all(names.map((name) => store.readScreenMeta(name)));
     const links = variantLinks(names, metas);
-    const screens = names.map((name, i) => ({ name, tags: metas[i]!.tags, notes: metas[i]!.notes, ...variantFields(links.get(name)) }));
+    const screens = names.map((name, i) => ({ name, tags: metas[i]!.tags, notes: metas[i]!.notes, ...variantFields(links.get(name)), ...(metas[i]!.flow_role ? { flow_role: metas[i]!.flow_role } : {}) }));
     sendJson(res, 200, { screens });
     return true;
   }

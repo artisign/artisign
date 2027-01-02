@@ -321,9 +321,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1536 (ADR-018): list_repos says "known" project instead of "recent": 47,467 to 47,466 (-1 char).
   // CHR-1538 (ADR-018): open_branch describes external repositories: 47,466 to 47,586 (+120 chars, ~+30 tokens).
   // CHR-1216 (ADR-019): frequency and cross_cutting on a use case: 47,586 to 47,761 (+175 chars, ~+44 tokens).
+  // CHR-1219 (ADR-019): flow_role on set_meta and in the get_screen fields: 47,761 to 47,829 (+68 chars, ~+17 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (47,761 chars, ~11,940 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(47_761);
+  it("pins the measured tools/list size as information, not a limit (47,829 chars, ~11,957 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(47_829);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own

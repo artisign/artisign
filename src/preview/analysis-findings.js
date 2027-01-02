@@ -7,7 +7,7 @@ import { relativeTime } from "./comment-canvas.js";
 import { copyWithFeedback } from "./clipboard.js";
 import { createRowList } from "./analysis-list.js";
 import { openAcknowledgeDialog, severityTag } from "./analysis-dialog.js";
-import { EMPTY_FILTERS, SEVERITIES, checkEntries, checkLabel, filterFindings, placeTarget, placesOf, sections, summary, titleOf } from "./analysis-findings-data.js";
+import { EMPTY_FILTERS, SEVERITIES, checkEntries, checkLabel, filterFindings, placeLabel, placeTarget, placesOf, sections, summary } from "./analysis-findings-data.js";
 
 const SEARCH_MS = 150;
 const UNDO_MS = 8000;
@@ -41,23 +41,6 @@ const LEVEL_NAMES = { plan: "use cases", journeys: "journeys", screens: "screens
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const joinNames = (names) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
-
-/** What a place is called on its chip. */
-function placeLabel(titles, ref) {
-  const colon = ref.indexOf(":");
-  if (colon === -1) return ref;
-  const kind = ref.slice(0, colon);
-  const rest = ref.slice(colon + 1);
-  const [head, tail] = rest.split("/");
-  if (kind === "use_case") {
-    const variant = head.split("#")[1];
-    const name = titleOf(titles, ref) ?? head.split("#")[0];
-    return [variant ? `${name} (${variant})` : name, tail].filter(Boolean).join(", ");
-  }
-  if (kind === "journey") return [titles?.[`persona:${head}`] ?? head, tail].filter(Boolean).join(", ");
-  if (kind === "dimension") return [head, titles?.[ref] ?? tail].filter(Boolean).join(", ");
-  return titles?.[ref] ?? rest;
-}
 
 /**
  * @param {{ project: () => string | null, api: Record<string, Function>, onGo: Function, canGo: Function, now: () => number, hasScreens: () => boolean, onFilters: (filters: Record<string, any>) => void, refresh: () => Promise<void> }} options

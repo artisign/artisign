@@ -101,6 +101,8 @@
 /* ---- The column ---- */
 
 .an-column {
+  /* The list draws its rows again while it scrolls; the browser's scroll anchoring would pull it back each time. */
+  overflow-anchor: none;
   position: absolute;
   top: 106px;
   /* The padding below brings the content back to the design's edge, with room left for the card shadows. */

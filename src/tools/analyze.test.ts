@@ -154,18 +154,6 @@ describe("analyze", () => {
       });
     });
 
-    // C16.10: remove each row when its mode ships.
-    it.each([
-      { mode: "context", scope },
-      { mode: "impact", proposal },
-    ])("reports that $mode is not available yet", async (input) => {
-      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow" }] });
-      await expect(run(input)).rejects.toMatchObject({
-        code: "validation_failed",
-        message: `mode "${input.mode}" is not available yet`,
-      });
-    });
-
     it.each([
       "use_case:borrow",
       "screen:catalog",

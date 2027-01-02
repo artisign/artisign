@@ -77,6 +77,7 @@ async function context(snapshot: Snapshot, scope: string) {
     revision: "fixture",
     snapshot,
     result,
+    unreadable: [],
   });
   const { analyze } = await import("../tools/analyze.js");
   return analyze(fx.store, { mode: "context", scope });

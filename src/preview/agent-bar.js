@@ -133,6 +133,7 @@ export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, o
   const FOLD_KEY = "artisign.agent-bar.collapsed";
   let userFolded = readBoolPref(storage, FOLD_KEY, false);
   let autoFolded = false; // CHR-1311: a wide panel (Coverage) takes the column: the bar is its head alone, without touching the stored choice
+  const foldOwners = new Set();
 
   makeCardDraggable({ cardEl: barEl, gripEl: $("agent-bar-grip"), storage, key: "artisign.agent-bar.position", label: "Agent bar", liveEl });
 
@@ -272,10 +273,12 @@ export function createAgentBar({ barEl, topbarEl, storage, onFollow, onResume, o
   if (typeof ResizeObserver !== "undefined") new ResizeObserver(syncFade).observe(feedEl); // the card's height changes with the window and the fold
 
   return {
-    /** Folds the bar to its head while a panel needs the column; the user's own fold choice is kept and comes back. @param {boolean} on */
-    setAutoFolded(on) {
-      if (autoFolded === on) return;
-      autoFolded = on;
+    /** Folds the bar to its head while a panel needs the column; the user's own fold choice is kept and comes back. It stays folded while any `owner` asks for it. @param {boolean} on @param {string} [owner] */
+    setAutoFolded(on, owner = "panel") {
+      if (on) foldOwners.add(owner);
+      else foldOwners.delete(owner);
+      if (autoFolded === foldOwners.size > 0) return;
+      autoFolded = foldOwners.size > 0;
       applyFold();
     },
     /**

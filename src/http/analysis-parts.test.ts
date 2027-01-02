@@ -7,6 +7,7 @@ import {
   analysisCase,
   analysisStep,
   numberedIds,
+  screenStep,
   setupArtisignHome,
   setupProject,
   writeAnalysisPlan,
@@ -39,6 +40,7 @@ type Cost = Labels & {
 type Graph = Labels & {
   nodes: { ref: string; title: string }[];
   edges: { from: string; to: string; kind: string; count?: number; objects?: string[] }[];
+  families: Record<string, string>;
 };
 const PARTS = ["coverage", "lifecycle", "cost", "graph"] as const;
 
@@ -262,6 +264,33 @@ describe("GET /api/analysis parts", () => {
       { ref: "use_case:request-loan", title: "Request a loan" },
     ]);
     expect(body.groups).toEqual({ "request-loan": "Lending" });
+  });
+
+  it("maps every variant ref straight to its family, including unused screens", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "reader" }],
+      useCases: [{ id: "browse", steps: [screenStep("filters-empty")] }],
+    });
+    for (const name of ["catalog", "filters", "filters-empty", "desk", "receipt"]) {
+      await fx.store.writeScreen(name, `<div>${name}</div>`);
+    }
+    for (const [name, variant_of, variant_kind] of [
+      ["filters", "catalog", "overlay"],
+      ["filters-empty", "filters", "state"],
+      ["receipt", "desk", "step"],
+    ] as const) {
+      await fx.store.writeScreenMeta(name, { notes: "", tags: [], variant_of, variant_kind });
+    }
+    expect((await read<Graph>("graph")).families).toEqual({
+      "screen:filters": "screen:catalog",
+      "screen:filters-empty": "screen:catalog",
+      "screen:receipt": "screen:desk",
+    });
+  });
+
+  it("sends an empty family map when every screen is its own root", async () => {
+    await fx.store.writeScreen("desk", "<div>Desk</div>");
+    expect((await read<Graph>("graph")).families).toEqual({});
   });
 
   it("provides also from a case that only changes an object, and counts an inherited step once (C22.3)", async () => {

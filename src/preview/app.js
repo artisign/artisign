@@ -99,6 +99,7 @@ import { createBoardComments } from "./board-comments.js";
 import { createUseCaseComments, itemOf } from "./usecases-comments.js";
 import { createUseCasesView } from "./usecases.js";
 import { createAnalysisView } from "./analysis.js";
+import { createAnalysisKey } from "./analysis-key.js";
 import { analysisFromRoute, analysisRouteFor } from "./analysis-route.js";
 import * as analysisApi from "./analysis-api.js";
 import { routeFor, sectionFromRoute } from "./usecases-view-switch.js";
@@ -841,6 +842,9 @@ async function openScreenPlace(screen, node) {
   if (node) handleInspectSelect(node, node); // an element-mapped frame opens the screen with that element selected (canvas outline)
 }
 
+// CHR-1246 — the key to the marks of all Analysis views.
+const analysisKey = createAnalysisKey({ popoverEl: document.getElementById("analysis-key"), barEl: document.getElementById("tool-bar") });
+
 // Analysis tab (CHR-1226): nothing is fetched until the tab is shown.
 const analysis = createAnalysisView({
   rootEl: analysisViewEl,
@@ -851,19 +855,34 @@ const analysis = createAnalysisView({
     if (currentView !== "analysis" || location.hash === hash) return;
     history[replace ? "replaceState" : "pushState"](null, "", location.pathname + location.search + hash);
   },
-  canGo: (target) => target.section !== "journey", // the journey map is not built yet (CHR-1246): its places are named, not linked
+  onView: (id) => analysisKey.setView(id),
+  onFold: (fold) => agentBar.setAutoFolded(fold, "journey-map"), // CHR-1246: beside the journey map's panel and split view
+  prefs: prefsStorage,
   hasScreens: () => screens.length > 0,
   projectName: () => projectButtonName.textContent ?? "",
 });
 
+/** What a place inside Analysis opens its view with: its route's filters, or for Coverage and Data objects the place itself. */
+function analysisFiltersFor(target) {
+  const { section, stage, journey, visit, focus } = target;
+  if (section === "journey") return stage ? { stage } : journey ? { visit: visit ? `${journey}/${visit}` : journey } : {};
+  if (section === "graph") return { focus };
+  if (section === "findings") return {};
+  return target;
+}
+
 /** One click from a finding to its place. It is a step of its own in the history, so Back returns to the filtered findings. */
 async function openAnalysisTarget(target) {
   pauseFollow();
-  // Coverage and data objects views are not built yet: their places open in the Use Cases pools.
-  const section = target.view === "usecases" ? "cases" : target.section === "objects" ? "objects" : "personas";
-  const toUseCases = target.view !== "screens";
-  history.pushState(null, "", location.pathname + location.search + (toUseCases ? routeFor(section) : ""));
-  if (!toUseCases) return openScreenPlace(target.screen, target.node);
+  if (target.view === "analysis") {
+    const filters = analysisFiltersFor(target);
+    history.pushState(null, "", location.pathname + location.search + analysisRouteFor(target.section, filters));
+    analysis.setView(target.section, filters);
+    return void analysis.refresh();
+  }
+  const section = target.object ? "objects" : "cases";
+  history.pushState(null, "", location.pathname + location.search + (target.view === "screens" ? "" : routeFor(section)));
+  if (target.view === "screens") return openScreenPlace(target.screen, target.node);
   useCases.setSection(section, { focus: false });
   setView("usecases");
   if (target.useCase) await useCases.showStep(target.useCase, target.variant, target.step);
@@ -3287,6 +3306,7 @@ function syncToolStates() {
     toolBar.setState(boardClustersToggleBtn, { ...states.clusters, pressed: boardClustersOn });
     toolBar.setState(boardCollapseAllBtn, { ...states.collapseAll });
   }
+  analysisKey.setOpenTab(currentView === "analysis", toolBar);
   toolBar.syncRoving();
   for (const id of ["notes", "comments", "coverage"]) if (states[id].disabled && toolPanels.isOpen(id)) toolPanels.closeOne(id, false);
   renderAgentBar();
@@ -3636,7 +3656,7 @@ setupCardFold(sidebarScreensEl, sidebarScreensCollapseBtn, "artisign.sidebar-scr
 // The grip moves the card; where it was left is remembered per viewer.
 makeCardDraggable({ cardEl: sidebarScreensEl, gripEl: sidebarScreensGripEl, storage: prefsStorage, key: "artisign.sidebar-screens.position", label: "Screens card", liveEl: document.getElementById("sidebar-screens-live") });
 // CHR-1305: the Use Cases tab's list card moves and resizes like it (its own remembered place, the one shared width).
-makeCardDraggable({ ...analysis.card(), storage: prefsStorage, key: "artisign.analysis-card.position", label: "Findings card" });
+for (const card of analysis.cards()) makeCardDraggable({ ...card, storage: prefsStorage, key: "artisign.analysis-card.position" });
 makeCardDraggable({ cardEl: useCases.listCard.cardEl, gripEl: useCases.listCard.gripEl, storage: prefsStorage, key: "artisign.uc-list-card.position", label: "Use cases card", liveEl: useCases.listCard.liveEl });
 
 // CHR-1281 — the panels' widths. The width is a CSS variable on #app; only the cards and the tool bar beside the left card follow it. The Screens, Mockups and Board canvases keep their constant pad (style.css `--canvas-pad-left`), so a resize never moves them or the breadcrumb: a wider panel simply floats over more of the canvas until the next Fit, which measures the cards as they are.
@@ -4160,6 +4180,7 @@ window.addEventListener("popstate", () => {
     if (currentView !== "analysis") pauseFollow();
     analysis.setView(analysisRoute.view, analysisRoute.filters);
     if (currentView !== "analysis") setView("analysis");
+    else void analysis.refresh(); // a view that loads or is drawn on refresh() only would otherwise stay as it was left
     return;
   }
   const section = sectionFromRoute(location.hash);

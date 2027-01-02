@@ -42,13 +42,55 @@ function createPage(el, name) {
     observer = new ResizeObserver(() => later(draw));
     observer.observe(root);
   };
+  /**
+   * A row reached by keyboard stands whole below the pinned head and beside the pinned columns. Only for focus that a key
+   * moved: a redraw that gives the focus back must not pull the table away from where it was scrolled to.
+   */
+  function reveals(scroller) {
+    const reveal = (target) => {
+      const row = target.closest("tbody > tr");
+      const head = row.closest("table").querySelector("thead th");
+      const pinned = getComputedStyle(head).position === "sticky" ? head.offsetHeight : 0;
+      const name = row.querySelector(":scope > th");
+      const covered = row.querySelector(":scope > .an-covered");
+      const beside = (cell) => (cell && getComputedStyle(cell).position === "sticky" ? cell.offsetWidth : 0);
+      scroller.style.scrollPaddingTop = `${pinned}px`;
+      scroller.style.scrollPaddingLeft = `${beside(name)}px`;
+      scroller.style.scrollPaddingRight = `${beside(covered)}px`;
+      if (row.offsetHeight <= scroller.clientHeight - pinned) row.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      // A pinned column is in view wherever the table stands.
+      if (!covered?.contains(target) || !beside(covered)) target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+    };
+    const focused = () => {
+      const active = root.ownerDocument.activeElement;
+      return scroller.contains(active) && active.closest("tbody > tr") ? active : null;
+    };
+    root.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab" && !ARROWS[event.key]) return;
+      const before = root.ownerDocument.activeElement;
+      requestAnimationFrame(() => {
+        const target = focused();
+        if (!target || target === before) return;
+        reveal(target);
+        // A long table draws itself again after that scroll, and rows of other heights move the focused one.
+        const key = target.dataset.focus;
+        const settle = (frames) =>
+          requestAnimationFrame(() => {
+            if (frames > 1) return settle(frames - 1);
+            const now = focused();
+            if (now && now.dataset.focus === key) reveal(now);
+          });
+        settle(3);
+      });
+    }, true); // before a view's own arrow handling moves the focus
+  }
   function destroy() {
     observer?.disconnect();
     cancelAnimationFrame(frame);
     popover.close(false);
     root.remove();
   }
-  return { root, popover, onScroll, later, destroy };
+  return { root, popover, onScroll, later, reveals, destroy };
 }
 
 /* ---- Coverage ---------------------------------------------------------------------------------------------------------- */
@@ -74,6 +116,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
   let drawn = { start: 0, end: 0 };
   let total = 0;
   const rowWindow = createRowWindow(scroller, COVERAGE_ROW);
+  page.reveals(scroller);
 
   page.onScroll(scroller, () => {
     if (data && total > VIRTUAL_ABOVE) keepFocus(page.root, drawTable);
@@ -421,6 +464,7 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
   let findings = null;
 
   const rowWindow = createRowWindow(scroller, OBJECT_ROW);
+  page.reveals(scroller);
 
   page.onScroll(scroller, () => {
     if (data && data.data_objects.length > VIRTUAL_ABOVE) keepFocus(page.root, draw);
@@ -608,6 +652,7 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
   let findings = null;
 
   const rowWindow = createRowWindow(scroller, COST_ROW);
+  page.reveals(scroller);
 
   page.onScroll(scroller, () => {
     if (data && all && data.metrics.use_cases.length > VIRTUAL_ABOVE) keepFocus(page.root, draw);

@@ -87,7 +87,7 @@ export function coverageTable(data, findings, { open = [] } = {}) {
   }));
   const dimensions = data.dimensions.map(({ id, scope, values }) =>
     section(
-      { key: `dimension:${id}`, label: dimensionLabel(id), scope },
+      { key: `dimension:${id}`, label: data.titles[`dimension:${id}`] ?? dimensionLabel(id), scope },
       values.map((value) => {
         const ref = `dimension:${id}/${value.id}`;
         return row(ref, data.titles[ref] ?? value.id, value.use_cases, value.any);

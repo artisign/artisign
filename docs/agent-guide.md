@@ -942,7 +942,8 @@ most 100; follow `next_cursor`); the summaries come with the first page.
 
 `mode: "context"` answers what surrounds one thing, before you change it. With
 `scope: "use_case:<id>"`: the cases that share screens or data objects, the ones
-upstream (they provide what it needs) and downstream (they use what it writes),
+upstream (they provide what it needs) and downstream (they use what it writes;
+a state links two cases only when its subject is an entity with an `object`),
 its screens and nodes, who creates, reads, updates and deletes its data objects,
 and its open findings. With `scope: "screen:<name>"`, answered for the screen
 and its variants: the cases and steps on it, incoming and outgoing flows with

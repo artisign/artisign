@@ -19,7 +19,7 @@ function offJourneyCases({ snapshot, journeyCases }: Model): string[] {
 function checkOffCases(model: Model): CheckResult {
   const findings: CheckResult["findings"] = offJourneyCases(model).map((id) => ({
     check: offCase,
-    severity: "gap",
+    severity: "hint",
     refs: [useCaseRef(id)],
     related: [],
     message: `"${id}" is on no journey and not marked cross-cutting`,

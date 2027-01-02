@@ -1,17 +1,19 @@
-import { groupBy } from "../model.js";
+import { actorIds, groupBy } from "../model.js";
 import { stateRef, useCaseRef } from "../refs.js";
 import { normalizedNames } from "../tokens.js";
 import type { Check, CheckResult, Model } from "../types.js";
 
 const check = "state.producer";
 
-function run({ requirements, producers }: Model): CheckResult {
+function run({ snapshot, requirements, producers }: Model): CheckResult {
+  const actors = actorIds(snapshot);
   const result: CheckResult = { findings: [], not_checkable: [] };
   const missing = new Map<
     string,
     { subject: string; property: string; resolved: boolean; cases: Set<string> }
   >();
-  for (const [prefix, needs] of groupBy(requirements, (r) => r.object ?? "*")) {
+  const present = requirements.filter((r) => !r.absent);
+  for (const [prefix, needs] of groupBy(present, (r) => r.object ?? "*")) {
     const produced = [...(producers.get(prefix) ?? [])];
     const names = normalizedNames([...produced, ...needs.map((r) => r.property)]);
     const key = (property: string): string => names.get(property)!.join(" ");
@@ -42,7 +44,8 @@ function run({ requirements, producers }: Model): CheckResult {
         related: [...cases],
         message: `state "${subject}.${property}" is required but no step or output produces it`,
       });
-    } else {
+    } else if (!actors.has(subject)) {
+      // Neither a persona nor the system can name a data object, so there is nothing to advise.
       result.not_checkable.push({
         check,
         ref,

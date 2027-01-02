@@ -10,6 +10,18 @@ import {
 import { analyzeSnapshot, type Snapshot } from "./index.js";
 
 const CHECK = "journey.state_missing_on_path";
+// A `self` start is given the state it requires (C39.3), so the rows on state hand the first visit over.
+const handedOver = (useCases: CaseSpec[], extra?: SnapshotSpec) =>
+  readerJourney(
+    useCases,
+    useCases.map(({ id }, index) => ({
+      id,
+      stage: id,
+      ...(index === 0 ? { start: "handoff" } : {}),
+      ...(index === useCases.length - 1 ? { end: true } : {}),
+    })),
+    extra,
+  );
 const gaps = (snapshot: Snapshot) => {
   const result = analyzeSnapshot(snapshot);
   expect(notCheckableOf(result, CHECK)).toEqual([]);
@@ -27,7 +39,7 @@ describe(`${CHECK}: required objects`, () => {
   const missingLoan = {
     check: CHECK,
     id: "journey.state_missing_on_path|journey:reader/borrow|data_object:loan",
-    severity: "gap",
+    severity: "hint",
     refs: ["journey:reader/borrow", "data_object:loan"],
     related: ["persona:reader", "use_case:borrow"],
     message: '"borrow" needs "data_object:loan", which no earlier visit provides',
@@ -78,7 +90,7 @@ describe(`${CHECK}: required objects`, () => {
     ).toEqual([]);
   });
 
-  it("does not supply a loan to the next visit by updating it", () => {
+  it("does not take an update for the creation, and reports the gap once, where it starts (C38.7)", () => {
     const snapshot = readerJourney(
       [
         { id: "renew", reads: ["loan"], outputs: [{ object: "loan", example: { renewed: true } }] },
@@ -93,17 +105,8 @@ describe(`${CHECK}: required objects`, () => {
     expect(gaps(snapshot)).toEqual([
       {
         check: CHECK,
-        id: "journey.state_missing_on_path|journey:reader/check|data_object:loan",
-        severity: "gap",
-        refs: ["journey:reader/check", "data_object:loan"],
-        related: ["persona:reader", "use_case:review"],
-        message: '"check" needs "data_object:loan", which is not there when coming from "renew"',
-        on_journey: true,
-      },
-      {
-        check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/renew|data_object:loan",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/renew", "data_object:loan"],
         related: ["persona:reader", "use_case:renew"],
         message: '"renew" needs "data_object:loan", which no earlier visit provides',
@@ -112,9 +115,9 @@ describe(`${CHECK}: required objects`, () => {
     ]);
   });
 
-  it("requires a case input even if a later step creates it", () => {
+  it("does not require a case input that a step of the same path creates (C39.5)", () => {
     const snapshot = readerJourney([{ id: "borrow", reads: ["loan"], steps: [save] }]);
-    expect(gaps(snapshot)).toEqual([missingLoan]);
+    expect(gaps(snapshot)).toEqual([]);
   });
 
   it("keeps the gap when the unknown step comes after the read", () => {
@@ -207,7 +210,7 @@ describe(`${CHECK}: replaced steps without data`, () => {
       {
         check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/check|data_object:loan",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/check", "data_object:loan"],
         related: ["persona:reader", "use_case:review"],
         message: '"check" needs "data_object:loan", which is not there when coming from "borrow"',
@@ -261,7 +264,7 @@ describe(`${CHECK}: state keys`, () => {
       {
         check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/collect|state:copy.reserved",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/collect", "state:copy.reserved"],
         related: ["persona:reader", "use_case:collect"],
         message:
@@ -279,7 +282,7 @@ describe(`${CHECK}: state keys`, () => {
         { id: "verify", outputs: [{ object: "card", example: { verified: true } }] },
         { id: "borrow", state },
       ],
-      onPath ? undefined : [{ id: "borrow", stage: "borrow", start: "self", end: true }],
+      onPath ? undefined : [{ id: "borrow", stage: "borrow", start: "handoff", end: true }],
       { personas: subjects.map((id) => ({ id })) },
     );
   };
@@ -289,7 +292,7 @@ describe(`${CHECK}: state keys`, () => {
       ["state:clerk.verified", "state:reader.verified"].map((ref) => ({
         check: CHECK,
         id: `${CHECK}|journey:reader/borrow|${ref}`,
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/borrow", ref],
         related: ["persona:reader", "use_case:borrow"],
         message: `"borrow" needs "${ref}", which no earlier visit provides`,
@@ -313,12 +316,12 @@ describe(`${CHECK}: state keys`, () => {
       },
     ],
   ])("uses the object in the ref once for %s", (_where, extra) => {
-    const snapshot = readerJourney([{ id: "collect", ...extra }], undefined, world);
+    const snapshot = handedOver([{ id: "collect", ...extra }], world);
     expect(gaps(snapshot)).toEqual([
       {
         check: CHECK,
         id: "journey.state_missing_on_path|journey:reader/collect|state:copy.reserved",
-        severity: "gap",
+        severity: "hint",
         refs: ["journey:reader/collect", "state:copy.reserved"],
         related: ["persona:reader", "use_case:collect"],
         message: '"collect" needs "state:copy.reserved", which no earlier visit provides',
@@ -402,13 +405,17 @@ describe(`${CHECK}: state keys`, () => {
   });
 
   it("cannot check a wildcard key with no producer anywhere", () => {
-    const result = analyzeSnapshot(readerJourney([{ id: "collect", state: [onShelf] }]));
+    // A subject that could name a data object; `system` cannot and is not listed (C39.7).
+    const atHall = { subject: "hall", property: "available", value: true };
+    const result = analyzeSnapshot(
+      handedOver([{ id: "collect", state: [atHall] }], { entities: [{ id: "hall" }] }),
+    );
     expect(findingsOf(result, CHECK)).toEqual([]);
     expect(notCheckableOf(result, CHECK)).toEqual([
       {
         check: CHECK,
         ref: "journey:reader/collect",
-        data_needed: 'an entity with "object" for "system"',
+        data_needed: 'an entity with "object" for "hall"',
       },
     ]);
   });
@@ -420,7 +427,7 @@ describe(`${CHECK}: state keys`, () => {
         { id: "return", steps: [data("put-back", "copy", { after: { available: true } })] },
       ],
       [
-        { id: "early", stage: "collect", start: "self" },
+        { id: "early", stage: "collect", start: "handoff" },
         { id: "back", stage: "return" },
         { id: "later", stage: "collect", end: true },
       ],
@@ -448,7 +455,7 @@ describe(`${CHECK}: state at the branch point`, () => {
   const missingDeclined = {
     check: CHECK,
     id: "journey.state_missing_on_path|journey:reader/no|state:request.declined",
-    severity: "gap",
+    severity: "hint",
     refs: ["journey:reader/no", "state:request.declined"],
     related: ["persona:reader", "use_case:answer"],
     message: '"no" needs "state:request.declined", which is not there when coming from "ask"',
@@ -558,7 +565,7 @@ describe(`${CHECK}: branch stages`, () => {
       [borrow],
       [
         { id: "web", stage: "online", start: "self", end: true },
-        { id: "desk", stage: "desk", start: "self", end: true },
+        { id: "desk", stage: "desk", start: "handoff", end: true },
       ],
       world,
     );
@@ -577,7 +584,7 @@ describe(`${CHECK}: branch stages`, () => {
           branches: [{ ...branch, steps: [data("check-ticket", "ticket")] }],
         },
       ],
-      [{ id: "take", stage: "desk", start: "self", end: true }],
+      [{ id: "take", stage: "desk", start: "handoff", end: true }],
       world,
     );
     expect(gaps(snapshot).map((f) => f.refs)).toEqual([

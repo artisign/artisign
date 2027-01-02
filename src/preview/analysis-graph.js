@@ -474,7 +474,8 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
       if (!from || !to) continue;
       // The drawing shows what runs to and from the focus, its screens and who shares them. What else runs between two
       // neighbours is not drawn: it would cross the whole picture.
-      const drawnEdge = edge.from === focusRef || edge.to === focusRef || edge.kind !== "provides";
+      const atFocus = edge.from === focusRef || edge.to === focusRef;
+      const drawnEdge = atFocus || edge.kind === "flow" || (edge.kind === "uses" && view.sharing.some((n) => n.ref === edge.from));
       // A data label stands near the neighbour, so several of them do not pile up at the focus.
       const path = curve(from, to, { upright: edge.kind === "uses", t: edge.kind !== "provides" ? 0.5 : edge.to === focusRef ? 0.3 : 0.7 });
       if (drawnEdge) lines.push({ d: path.d, kind: edge.kind, arrow: edge.kind === "uses" ? null : edge.kind });

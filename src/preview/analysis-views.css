@@ -357,6 +357,7 @@ th .an-basis {
 
 .an-objects th[scope="row"] .an-link {
   display: flex;
+  align-items: flex-start;
   margin-top: var(--space-xs);
   font-size: var(--ui-xs);
   font-weight: 400;
@@ -367,7 +368,7 @@ th .an-basis {
 }
 
 .an-objects th[scope="row"] {
-  width: 22%;
+  width: 26%;
 }
 
 .an-nobody {

@@ -124,7 +124,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
     const count = row.coveredBy > 0 ? String(row.coveredBy) : any > 0 ? `${any} any` : "Nobody";
     if (row.state !== "hint" || !finding) return count;
     // A generated persona without a case is a hint, not a gap: no "Nobody" beside it.
-    return count === "Nobody" ? toFinding(severityTag("hint")) : [toFinding(severityTag("hint")), " ", count];
+    return count === "Nobody" && row.generated ? toFinding(severityTag("hint")) : [toFinding(severityTag("hint")), " ", count];
   }
 
   function rowEl(row, columns) {

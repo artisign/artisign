@@ -34,7 +34,7 @@ import {
   relationshipTypeSchema,
   useCaseSchema,
 } from "../usecases/schema.js";
-import { journeySchema, stageSchema } from "../usecases/journey-schema.js";
+import { journeySchema, stageSchema, validationResultSchema } from "../usecases/journey-schema.js";
 import { ACKNOWLEDGEMENT_REASON_MAX } from "../analysis/constants.js";
 
 // Repeated on every node-ref input; INSTRUCTIONS (NODE REFS) has the full rule, but some clients drop instructions.
@@ -85,6 +85,18 @@ const predicateSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("has_flow") }),
 ]);
 
+/** Removes the id rules (`maxLength`, `pattern`) from the named fields at any depth: advertised once on the entry's own id, the handler checks them all. */
+function dropIdConstraints(schema: unknown, fields: readonly string[]): void {
+  if (fields.length === 0 || typeof schema !== "object" || schema === null) return;
+  for (const [key, value] of Object.entries(schema)) {
+    if (fields.includes(key)) {
+      delete (value as Record<string, unknown>).maxLength;
+      delete (value as Record<string, unknown>).pattern;
+    }
+    dropIdConstraints(value, fields);
+  }
+}
+
 /**
  * One pool of `set_use_cases`: the *advertised* item schema is derived from the strict entity schema (one source), while the
  * *runtime* parse stays the permissive list of open records. The handler's own validation therefore remains the only
@@ -96,9 +108,10 @@ const predicateSchema = z.discriminatedUnion("kind", [
  * from the create schema). `null` on a key the create schema requires would remove it and fail validation, so those keys
  * are not advertised as nullable. Nested shapes keep their full required keys (arrays are replaced whole).
  */
-function advertisedPool(kind: string, entity: z.ZodType) {
+function advertisedPool(kind: string, entity: z.ZodType, references: readonly string[] = []) {
   const items: Record<string, unknown> = z.toJSONSchema(entity, { io: "input", unrepresentable: "any", target: "draft-7" });
   delete items.$schema;
+  dropIdConstraints(items, references);
   const properties = items.properties as Record<string, Record<string, unknown>>;
   const createRequired = (items.required as string[] | undefined) ?? [];
   for (const [key, schema] of Object.entries(properties)) {
@@ -346,7 +359,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "set_use_cases",
-    "Bulk upsert by id of dimensions, personas, entities, relationship_types, constellations, data_objects, use_cases, stages, journeys and acknowledgements (accept a finding); shapes: get_guide. Entries merge at top level (given keys replace, arrays whole; null removes a key); acknowledgements replace. Validated before writing; unknown references warn, but block in stages and journeys. Returns introduced/resolved findings.",
+    "Bulk upsert by id of dimensions, personas, entities, relationship_types, constellations, data_objects, use_cases, stages, journeys, acknowledgements (accept a finding) and validations (a validation_plan step result); shapes: get_guide. Entries merge at top level (given keys replace, arrays whole; null removes a key); acknowledgements and validations replace. Validated before writing; unknown references warn, but block in stages, journeys and validations. Returns introduced/resolved findings.",
     {
       dimensions: advertisedPool("dimension", dimensionSchema),
       personas: advertisedPool("persona", personaSchema),
@@ -355,9 +368,10 @@ export const TOOLS: ToolDefinition[] = [
       constellations: advertisedPool("constellation", constellationSchema),
       data_objects: advertisedPool("data object", dataObjectSchema),
       use_cases: advertisedPool("use case", useCaseSchema),
-      stages: advertisedPool("stage", stageSchema),
-      journeys: advertisedPool("journey (id = persona id)", journeySchema),
+      stages: advertisedPool("stage", stageSchema, ["use_case", "branch"]),
+      journeys: advertisedPool("journey (id = persona id)", journeySchema, ["stage", "variant", "to", "journey", "visit"]),
       acknowledgements: advertisedReplace("id: the finding id; replaces the entry", z.strictObject({ id: z.string(), reason: z.string().max(ACKNOWLEDGEMENT_REASON_MAX) })),
+      validations: advertisedReplace("id: the step ref; spec: as given by validation_plan; replaces the entry", validationResultSchema.omit({ by: true, at: true }).extend({ spec: z.string() })),
     },
     (store, input, ctx) => setUseCases(store, input as never, ctx),
   ),
@@ -473,8 +487,8 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "delete_entity",
-    "Delete a screen, component, pattern, mockup (variant: one mockup variant only) or use-case entry by id (acknowledgement: finding id). Screens take flow edges and meta along; comments stay. Refused while referenced: components, pool entries, stages, use cases on a stage; force: true overrides, not for components. Screens with variant screens need cascade: true. Screens warn mapping_stale for use-case steps.",
-    { kind: z.enum(["screen", "component", "pattern", "mockup", "persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type", "stage", "journey", "acknowledgement"]), name: z.string(), variant: z.string().optional(), cascade: z.boolean().optional(), force: z.boolean().optional() },
+    "Delete a screen, component, pattern, mockup (variant: one mockup variant only) or use-case entry by id (acknowledgement: finding id; validation: use-case id, clears results). Screens take flow edges and meta along; comments stay. Refused while referenced: components, pool entries, stages, use cases on a stage; force: true overrides, not for components. Screens with variant screens need cascade: true. Screens warn mapping_stale for use-case steps.",
+    { kind: z.enum(["screen", "component", "pattern", "mockup", "persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type", "stage", "journey", "acknowledgement", "validation"]), name: z.string(), variant: z.string().optional(), cascade: z.boolean().optional(), force: z.boolean().optional() },
     // ctx threaded through the way init_project's is — deleteEntity uses
     // ctx.viewState.pruneScreen(name) to drop a deleted screen from the
     // Board's pinned set (CHR-624), a no-op when ctx/viewState is absent.

@@ -94,6 +94,17 @@ describe("filterFindings", () => {
     expect(filterFindings(data, filters({ q }))).toEqual([finding]);
   });
 
+  it.each([
+    ["persona of a visit", "olive", "journey:volunteer/late-yes"],
+    ["whole label of a visit", "Olive, late-yes", "journey:volunteer/late-yes"],
+    ["whole label of a variant's step", "Enter a reading circle (guest), select", "use_case:join#guest/select"],
+    ["whole label of a dimension value", "membership, child", "dimension:membership/child"],
+  ])("finds the %s as the chip shows it", (_, q, ref) => {
+    const shown = { ...note, refs: [ref], related: [], message: "see the place" };
+    const other = { ...note, id: "other", refs: ["data_object:loan"], related: [], message: "see the place" };
+    expect(filterFindings(findingsData([other, shown]), filters({ q }))).toEqual([shown]);
+  });
+
   it("finds screen names in both refs and related, leaving an unrelated search empty", () => {
     const catalog = { ...unused("catalog"), related: ["screen:catalog", "screen:catalog-empty"] };
     const shelf = unused("shelf-empty");

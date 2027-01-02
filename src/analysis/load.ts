@@ -292,9 +292,9 @@ export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Source
   return invalidTokens ? [TOKENS_FILE, ...invalid].sort(compareText) : invalid;
 }
 
-/** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
 const byId = <T extends { id: string }>(entries: T[]): T[] => [...entries].sort((a, b) => compareText(a.id, b.id));
 
+/** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
 export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();

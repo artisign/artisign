@@ -598,7 +598,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   return {
     part: "findings",
     el,
-    card: { cardEl: card, gripEl: grip, liveEl: live },
+    card: { cardEl: card, gripEl: grip, liveEl: live, label: "Findings card" },
     count: (data) => (!data || data.skipped.some((s) => s.reason === "no_use_cases") ? null : data.findings.filter((f) => !f.acknowledged).length),
     failed: () => state.error !== null,
     filters: copyFilters,

@@ -1472,10 +1472,16 @@ export function createJourneyMap({
     finish();
     if (ref === null) return closePanel({ focus: false });
     const id = ref.startsWith("stage:") ? ref.slice("stage:".length) : ref;
-    const selection = selectionOf(id);
+    const selection = selectionOf(wholeJourneyStart(id));
     if (!selection) return;
     apply(selection);
     ensureVisible(cursor);
+  }
+
+  /** A journey as a whole is opened at its first visit. */
+  function wholeJourneyStart(id) {
+    const journey = data.journeys.find((j) => id === `journey:${j.id}`);
+    return journey?.visits.length ? visitRef(journey.id, journey.visits[0].id) : id;
   }
 
   /** Keeps a selection that the data or the filter no longer has from staying. */

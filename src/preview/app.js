@@ -856,20 +856,26 @@ const analysis = createAnalysisView({
   hasScreens: () => screens.length > 0,
 });
 
+/** The filters a place inside Analysis opens its view with; `undefined` keeps the view's own. */
+function analysisFiltersFor({ section, stage, journey, visit, focus }) {
+  if (section === "journey") return stage ? { stage } : journey ? { visit: visit ? `${journey}/${visit}` : journey } : {};
+  if (section === "graph") return { focus };
+  if (section === "findings") return {};
+  return undefined;
+}
+
 /** One click from a finding to its place. It is a step of its own in the history, so Back returns to the filtered findings. */
 async function openAnalysisTarget(target) {
   pauseFollow();
-  if (target.section === "journey") {
-    const filters = target.stage ? { stage: target.stage } : target.visit ? { visit: `${target.journey}/${target.visit}` } : {};
-    history.pushState(null, "", location.pathname + location.search + analysisRouteFor("journey", filters));
-    analysis.setView("journey", filters);
+  if (target.view === "analysis") {
+    const filters = analysisFiltersFor(target);
+    history.pushState(null, "", location.pathname + location.search + analysisRouteFor(target.section, filters));
+    analysis.setView(target.section, filters);
     return void analysis.refresh();
   }
-  // Coverage and data objects views are not built yet: their places open in the Use Cases pools.
-  const section = target.view === "usecases" ? "cases" : target.section === "objects" ? "objects" : "personas";
-  const toUseCases = target.view !== "screens";
-  history.pushState(null, "", location.pathname + location.search + (toUseCases ? routeFor(section) : ""));
-  if (!toUseCases) return openScreenPlace(target.screen, target.node);
+  const section = target.object ? "objects" : "cases";
+  history.pushState(null, "", location.pathname + location.search + (target.view === "screens" ? "" : routeFor(section)));
+  if (target.view === "screens") return openScreenPlace(target.screen, target.node);
   useCases.setSection(section, { focus: false });
   setView("usecases");
   if (target.useCase) await useCases.showStep(target.useCase, target.variant, target.step);
@@ -3642,7 +3648,7 @@ setupCardFold(sidebarScreensEl, sidebarScreensCollapseBtn, "artisign.sidebar-scr
 // The grip moves the card; where it was left is remembered per viewer.
 makeCardDraggable({ cardEl: sidebarScreensEl, gripEl: sidebarScreensGripEl, storage: prefsStorage, key: "artisign.sidebar-screens.position", label: "Screens card", liveEl: document.getElementById("sidebar-screens-live") });
 // CHR-1305: the Use Cases tab's list card moves and resizes like it (its own remembered place, the one shared width).
-makeCardDraggable({ ...analysis.card(), storage: prefsStorage, key: "artisign.analysis-card.position", label: "Findings card" });
+for (const card of analysis.cards()) makeCardDraggable({ ...card, storage: prefsStorage, key: "artisign.analysis-card.position" });
 makeCardDraggable({ cardEl: useCases.listCard.cardEl, gripEl: useCases.listCard.gripEl, storage: prefsStorage, key: "artisign.uc-list-card.position", label: "Use cases card", liveEl: useCases.listCard.liveEl });
 
 // CHR-1281 — the panels' widths. The width is a CSS variable on #app; only the cards and the tool bar beside the left card follow it. The Screens, Mockups and Board canvases keep their constant pad (style.css `--canvas-pad-left`), so a resize never moves them or the breadcrumb: a wider panel simply floats over more of the canvas until the next Fit, which measures the cards as they are.

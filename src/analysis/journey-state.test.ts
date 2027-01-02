@@ -78,6 +78,40 @@ describe(`${CHECK}: required objects`, () => {
     ).toEqual([]);
   });
 
+  it("does not supply a loan to the next visit by updating it", () => {
+    const snapshot = readerJourney(
+      [
+        { id: "renew", reads: ["loan"], outputs: [{ object: "loan", example: { renewed: true } }] },
+        { id: "review", reads: ["loan"] },
+        { id: "borrow", creates: ["loan"] },
+      ],
+      [
+        { id: "renew", stage: "renew", start: "self" },
+        { id: "check", stage: "review", end: true },
+      ],
+    );
+    expect(gaps(snapshot)).toEqual([
+      {
+        check: CHECK,
+        id: "journey.state_missing_on_path|journey:reader/check|data_object:loan",
+        severity: "gap",
+        refs: ["journey:reader/check", "data_object:loan"],
+        related: ["persona:reader", "use_case:review"],
+        message: '"check" needs "data_object:loan", which is not there when coming from "renew"',
+        on_journey: true,
+      },
+      {
+        check: CHECK,
+        id: "journey.state_missing_on_path|journey:reader/renew|data_object:loan",
+        severity: "gap",
+        refs: ["journey:reader/renew", "data_object:loan"],
+        related: ["persona:reader", "use_case:renew"],
+        message: '"renew" needs "data_object:loan", which no earlier visit provides',
+        on_journey: true,
+      },
+    ]);
+  });
+
   it("requires a case input even if a later step creates it", () => {
     const snapshot = readerJourney([{ id: "borrow", reads: ["loan"], steps: [save] }]);
     expect(gaps(snapshot)).toEqual([missingLoan]);
@@ -90,20 +124,37 @@ describe(`${CHECK}: required objects`, () => {
     expect(gaps(snapshot)).toEqual([missingLoan]);
   });
 
-  it("needs data for an unknown step before a read in the same visit", () => {
+  it("keeps the input gap when an unknown step precedes a later read", () => {
     const snapshot = readerJourney([
-      { id: "borrow", steps: [analysisStep("prepare-loan"), read, save] },
+      { id: "borrow", reads: ["loan"], steps: [analysisStep("prepare-loan"), read, save] },
     ]);
-    const result = analyzeSnapshot(snapshot);
-    expect(notCheckableOf(result, CHECK)).toEqual([
-      {
-        check: CHECK,
-        ref: "use_case:borrow/prepare-loan",
-        data_needed: 'data (before/after) for "loan"',
-      },
-    ]);
-    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(gaps(snapshot)).toEqual([missingLoan]);
   });
+
+  it.each([undefined, "quick"])(
+    "needs data at the base step before a read (variant %s)",
+    (variant) => {
+      const snapshot = readerJourney(
+        [
+          {
+            id: "borrow",
+            steps: [analysisStep("prepare-loan"), read, save],
+            variants: [{ id: "quick", title: "Quick checkout", when: { mode: ["quick"] } }],
+          },
+        ],
+        [{ id: "borrow", stage: "borrow", start: "self", end: true, variant }],
+      );
+      const result = analyzeSnapshot(snapshot);
+      expect(notCheckableOf(result, CHECK)).toEqual([
+        {
+          check: CHECK,
+          ref: "use_case:borrow/prepare-loan",
+          data_needed: 'data (before/after) for "loan"',
+        },
+      ]);
+      expect(findingsOf(result, CHECK)).toEqual([]);
+    },
+  );
 });
 
 describe(`${CHECK}: replaced steps without data`, () => {
@@ -377,6 +428,95 @@ describe(`${CHECK}: state keys`, () => {
     expect(gaps(snapshot).map((f) => f.refs)).toEqual([
       ["journey:reader/early", "state:system.available"],
     ]);
+  });
+});
+
+describe(`${CHECK}: state at the branch point`, () => {
+  const declined = { subject: "session-request", property: "declined", value: true };
+  const noTime = {
+    id: "no-time",
+    title: "No time",
+    from: "choose-answer",
+    when: [declined],
+    steps: [analysisStep("suggest-another-day")],
+  };
+  const choose = data("choose-answer", "request", {
+    before: { declined: false },
+    after: { declined: true },
+  });
+  const unknown = analysisStep("choose-answer", { action: "Answer the request" });
+  const missingDeclined = {
+    check: CHECK,
+    id: "journey.state_missing_on_path|journey:reader/no|state:request.declined",
+    severity: "gap",
+    refs: ["journey:reader/no", "state:request.declined"],
+    related: ["persona:reader", "use_case:answer"],
+    message: '"no" needs "state:request.declined", which is not there when coming from "ask"',
+    on_journey: true,
+  };
+
+  const reply = (steps: ReturnType<typeof analysisStep>[], extra: Record<string, unknown> = {}) =>
+    readerJourney(
+      [
+        { id: "ask", outputs: [{ object: "request", example: { open: true } }] },
+        { id: "answer", steps, branches: [noTime], ...extra },
+      ],
+      [
+        { id: "ask", stage: "ask", start: "self" },
+        { id: "no", stage: "decline", end: true },
+      ],
+      {
+        entities: [{ id: "session-request", object: "request" }],
+        stages: [
+          { id: "ask", use_case: "ask" },
+          { id: "decline", use_case: "answer", branch: "no-time" },
+        ],
+      },
+    );
+
+  it.each([
+    ["before", "confirm"],
+    ["at", "choose-answer"],
+  ])("meets the entity's branch condition with a change %s the from step", (_when, from) => {
+    const snapshot = reply([choose, analysisStep("confirm")], {
+      branches: [{ ...noTime, from }],
+    });
+    expect(gaps(snapshot)).toEqual([]);
+  });
+
+  it("keeps the gap when the main step produces the state only after rejoining", () => {
+    const snapshot = reply([analysisStep("review"), choose], {
+      branches: [{ ...noTime, from: "review", rejoin: "choose-answer" }],
+    });
+    expect(gaps(snapshot)).toEqual([missingDeclined]);
+  });
+
+  it.each([
+    ["another property", "request", { accepted: true }],
+    ["another object", "invitation", { declined: true }],
+  ] as const)("keeps the gap when the from step writes %s", (_what, object, after) => {
+    expect(gaps(reply([data("choose-answer", object, { after })]))).toEqual([missingDeclined]);
+  });
+
+  it("needs the unknown main step's data to check the branch condition", () => {
+    const result = analyzeSnapshot(reply([unknown]));
+    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(notCheckableOf(result, CHECK)).toEqual([
+      {
+        check: CHECK,
+        ref: "use_case:answer/choose-answer",
+        data_needed: 'data (before/after) for "request"',
+      },
+    ]);
+  });
+
+  it("keeps the case state gap because the unknown main step runs after entry", () => {
+    const open = { ...declined, property: "open" };
+    const snapshot = reply([unknown], {
+      state: [declined],
+      branches: [{ ...noTime, when: [open] }],
+    });
+    expect(gaps(snapshot)).toEqual([missingDeclined]);
   });
 });
 

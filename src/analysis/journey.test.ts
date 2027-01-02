@@ -289,6 +289,10 @@ describe(STAGE, () => {
     ]);
   });
 
+  const quickReply = {
+    id: "reader",
+    visits: [{ id: "reply", stage: "decline", start: "self", variant: "quick", end: true }],
+  };
   const replies: SnapshotSpec = {
     personas: [{ id: "reader" }, { id: "host" }],
     useCases: [
@@ -315,10 +319,7 @@ describe(STAGE, () => {
     ],
     journeys: [
       { id: "host", visits: [{ id: "reply", stage: "decline", start: "self", end: true }] },
-      {
-        id: "reader",
-        visits: [{ id: "reply", stage: "decline", start: "self", variant: "quick", end: true }],
-      },
+      quickReply,
     ],
   };
 
@@ -346,24 +347,39 @@ describe(STAGE, () => {
     ]);
   });
 
-  it("keeps the deleted-branch message when neither the base nor quick has the branch", () => {
-    const result = analyze({
-      ...replies,
-      stages: [{ id: "decline", use_case: "respond", branch: "away" }],
-    });
-    expect(notCheckableOf(result, STAGE)).toEqual([]);
-    expect(findingsOf(result, STAGE)).toEqual([
-      {
-        check: STAGE,
-        id: "journey.stage_without_use_case|stage:decline",
-        severity: "gap",
-        refs: ["stage:decline"],
-        related: ["journey:host/reply", "journey:reader/reply", "persona:host", "persona:reader"],
-        message: 'stage "decline" names branch "away" of "respond", which does not exist',
-        on_journey: true,
-      },
-    ]);
-  });
+  it.each([
+    {
+      visits: "base and quick",
+      journeys: replies.journeys,
+      related: ["journey:host/reply", "journey:reader/reply", "persona:host", "persona:reader"],
+    },
+    {
+      visits: "quick only",
+      journeys: [quickReply],
+      related: ["journey:reader/reply", "persona:reader"],
+    },
+  ])(
+    "keeps the deleted-branch message when the base lacks the branch ($visits)",
+    ({ journeys, related }) => {
+      const result = analyze({
+        ...replies,
+        journeys,
+        stages: [{ id: "decline", use_case: "respond", branch: "away" }],
+      });
+      expect(notCheckableOf(result, STAGE)).toEqual([]);
+      expect(findingsOf(result, STAGE)).toEqual([
+        {
+          check: STAGE,
+          id: "journey.stage_without_use_case|stage:decline",
+          severity: "gap",
+          refs: ["stage:decline"],
+          related,
+          message: 'stage "decline" names branch "away" of "respond", which does not exist',
+          on_journey: true,
+        },
+      ]);
+    },
+  );
 
   it.each([
     ["usecases/stages.json", []],

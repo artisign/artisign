@@ -81,6 +81,11 @@ export function toolStates(where) {
 }
 
 function viewToolStates({ view, showMockup, comparing, hasScreen, board }) {
+  if (view === "analysis") {
+    // CHR-1226: none of the canvas or panel tools has a counterpart in the Analysis views.
+    const off = (tool) => no(`${tool}, not available on Analysis`, `${tool}, not available on Analysis`);
+    return { comment: off("Comment"), inspect: off("Inspect"), notes: off("Notes"), comments: off("Comments"), flow: off("Flow arrows") };
+  }
   if (view === "usecases") {
     // CHR-1328: the cards of the four Use Cases views take comments; the other tools have no counterpart there.
     const reason = "Not available in this view";

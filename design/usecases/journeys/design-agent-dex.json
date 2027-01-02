@@ -1,0 +1,231 @@
+{
+  "id": "design-agent-dex",
+  "description": "Designs what others ask for, from tokens to mapped and presented screens.",
+  "visits": [
+    {
+      "id": "first-screen",
+      "stage": "first-screen-in-empty-project",
+      "start": "handoff",
+      "end": true,
+      "next": [
+        {
+          "to": "compose",
+          "kind": "wait",
+          "label": "the next ticket"
+        }
+      ]
+    },
+    {
+      "id": "tokens",
+      "stage": "build-design-system",
+      "start": "handoff",
+      "next": [
+        {
+          "to": "compose",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "structure",
+      "stage": "decide-structure-from-graph",
+      "start": "handoff",
+      "next": [
+        {
+          "to": "for-use-cases",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "for-use-cases",
+      "stage": "build-screen-for-its-use-cases",
+      "next": [
+        {
+          "to": "map",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "map",
+      "stage": "map-steps-to-design",
+      "start": "handoff",
+      "next": [
+        {
+          "to": "present",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "compose",
+      "stage": "compose-screen-from-refs",
+      "start": "handoff",
+      "next": [
+        {
+          "to": "promote-value",
+          "kind": "alternative",
+          "label": "a value repeats"
+        },
+        {
+          "to": "present",
+          "kind": "alternative",
+          "label": "ready to review"
+        }
+      ]
+    },
+    {
+      "id": "promote-value",
+      "stage": "promote-repeated-value",
+      "next": [
+        {
+          "to": "present",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "options",
+      "stage": "explore-options-as-mockups",
+      "start": "handoff",
+      "next": [
+        {
+          "to": "mockup-comments",
+          "kind": "alternative",
+          "label": "Dana comments"
+        },
+        {
+          "to": "promote",
+          "kind": "alternative",
+          "label": "approved as shown"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "options",
+          "kind": "answer",
+          "label": "two to four options"
+        }
+      ]
+    },
+    {
+      "id": "mockup-comments",
+      "stage": "agent-answers-mockup-comments",
+      "next": [
+        {
+          "to": "mockup-comments",
+          "kind": "loop",
+          "label": "another round"
+        },
+        {
+          "to": "promote",
+          "kind": "wait",
+          "label": "Dana chooses"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "discuss",
+          "kind": "answer",
+          "label": "revised variants"
+        }
+      ]
+    },
+    {
+      "id": "promote",
+      "stage": "promote-chosen-mockup",
+      "next": [
+        {
+          "to": "present",
+          "kind": "sequence"
+        }
+      ]
+    },
+    {
+      "id": "present",
+      "stage": "present-ticket-on-board",
+      "end": true,
+      "next": [
+        {
+          "to": "address",
+          "kind": "wait",
+          "label": "Dana comments"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "board",
+          "kind": "answer",
+          "label": "screens to review"
+        }
+      ]
+    },
+    {
+      "id": "address",
+      "stage": "address-comments",
+      "start": "handoff",
+      "end": true,
+      "next": [
+        {
+          "to": "present",
+          "kind": "loop",
+          "label": "present the fixes"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "compare",
+          "kind": "answer",
+          "label": "fixed and replied"
+        }
+      ]
+    },
+    {
+      "id": "restyle",
+      "stage": "restyle-via-tokens",
+      "start": "handoff",
+      "end": true,
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "compare",
+          "kind": "answer",
+          "label": "new accent colour"
+        }
+      ]
+    },
+    {
+      "id": "state",
+      "stage": "add-state-variant",
+      "start": "handoff",
+      "end": true,
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "compare",
+          "kind": "answer",
+          "label": "state added"
+        }
+      ]
+    },
+    {
+      "id": "flows",
+      "stage": "wire-flows",
+      "start": "handoff",
+      "end": true,
+      "meets": [
+        {
+          "journey": "designer-dana",
+          "visit": "compare",
+          "kind": "answer",
+          "label": "flow wired"
+        }
+      ]
+    }
+  ]
+}

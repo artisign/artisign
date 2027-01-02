@@ -1,0 +1,44 @@
+{
+  "id": "solo-founder-sol",
+  "description": "From install to a first screen, then keeping Artisign up to date.",
+  "visits": [
+    {
+      "id": "install",
+      "stage": "install-artisign",
+      "start": "self"
+    },
+    {
+      "id": "connect",
+      "stage": "connect-ai-tools"
+    },
+    {
+      "id": "create",
+      "stage": "create-project",
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "first-screen",
+          "kind": "request",
+          "label": "draft the first screen"
+        }
+      ]
+    },
+    {
+      "id": "first-screen",
+      "stage": "first-screen-in-empty-project",
+      "end": true,
+      "next": [
+        {
+          "to": "update",
+          "kind": "wait",
+          "label": "a new version is published"
+        }
+      ]
+    },
+    {
+      "id": "update",
+      "stage": "update-artisign",
+      "end": true
+    }
+  ]
+}

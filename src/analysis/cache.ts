@@ -1,10 +1,10 @@
 /** The last analysis per store, in memory and rebuildable from the project files (ADR-019 §12). */
 import type { Store } from "../store/index.js";
 import { analyzeSnapshot } from "./engine.js";
-import { loadSnapshot, readSources, sha256, type Sources } from "./load.js";
+import { loadSnapshot, readSources, sha256, unreadableFiles, type Sources } from "./load.js";
 import type { AnalysisResult, Snapshot } from "./types.js";
 
-export type Analysis = { revision: string; snapshot: Snapshot; result: AnalysisResult };
+export type Analysis = { revision: string; snapshot: Snapshot; result: AnalysisResult; unreadable: string[] };
 
 /** `complete: false` marks a result computed without all screen data (C4): a write may compare against it, a read may not return it. */
 type Entry = { analysis: Analysis; complete: boolean };
@@ -14,7 +14,7 @@ const running = new WeakMap<Store, { revision: string; analysis: Promise<Analysi
 
 async function compute(store: Store, sources: Sources): Promise<Analysis> {
   const snapshot = await loadSnapshot(store, sources);
-  const analysis = { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot) };
+  const analysis = { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot), unreadable: unreadableFiles(snapshot, sources) };
   entries.set(store, { analysis, complete: true });
   return analysis;
 }

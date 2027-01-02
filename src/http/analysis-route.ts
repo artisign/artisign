@@ -36,7 +36,7 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
     sendJson(res, 400, { code: "validation_failed", message });
     return;
   }
-  const { revision, snapshot, result, etag } = await analyzeStoreTagged(store);
+  const { revision, snapshot, result, unreadable, etag } = await analyzeStoreTagged(store);
   res.setHeader("etag", etag);
   if (req.headers["if-none-match"] === etag) {
     res.writeHead(304);
@@ -50,7 +50,7 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
     skipped: result.skipped,
     // Nothing can be acknowledged yet (CHR-1218).
     stale_acknowledgements: [],
-    warnings: snapshot.invalid.map((file) => ({ kind: "invalid_file", target: file, message: `${file} is not loaded` })),
+    warnings: unreadable.map((file) => ({ kind: "invalid_file", target: file, message: `${file} is not loaded` })),
     titles: titles(snapshot),
     groups: Object.fromEntries(snapshot.useCases.flatMap((c) => (c.group === undefined ? [] : [[c.id, c.group]]))),
     open_by_use_case: openByUseCase(result.findings),

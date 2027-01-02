@@ -133,7 +133,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const offset = offsetOf(input.cursor);
   const limit = Math.min(input.limit ?? FINDINGS_DEFAULT_LIMIT, ANALYZE_MAX_LIMIT);
   const wanted = checkFilter(input.checks);
-  const { snapshot, result } = await analyzeStore(store);
+  const { snapshot, result, unreadable } = await analyzeStore(store);
   const inScope = scopeFilter(input.scope, snapshot);
   const selected = result.findings.filter(({ check, refs, related }) => wanted(check) && (refs.some(inScope) || related.some(inScope)));
   const end = offset + limit;
@@ -148,7 +148,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const counts: Record<string, number> = {};
   for (const { check } of selected) counts[check] = (counts[check] ?? 0) + 1;
   const groups = groupNotCheckable(result.not_checkable.filter(({ check, ref }) => ref === "project" || (wanted(check) && inScope(ref))));
-  const warnings = invalidFileWarnings(snapshot.invalid);
+  const warnings = invalidFileWarnings(unreadable);
   return {
     ...page,
     counts,

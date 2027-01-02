@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { numberedIds } from "../tools/test-fixtures.ts";
 import { createAnalysisView } from "./analysis.js";
 import { analysisFromRoute } from "./analysis-route.js";
+import { circles } from "./analysis-map.test-helper.js";
 import { destinations, findingsData, flow, note, project, stage } from "./analysis.test-helper.js";
 
 const noCosts = {
@@ -25,6 +26,7 @@ beforeEach(async () => {
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("CSS", { escape: (s) => s });
   Element.prototype.scrollIntoView = vi.fn();
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
   root = document.createElement("div");
   document.body.replaceChildren(root);
   findings = findingsData([flow, stage], { revision: "r1" });
@@ -51,9 +53,19 @@ beforeEach(async () => {
     const etag = `"${data.revision}"`;
     return tag === etag ? { ok: true, notModified: true } : { ok: true, data: structuredClone(data), etag };
   });
+  // The journey map, the first tab, loads its own data from the daemon and keeps its mode in the prefs.
+  vi.stubGlobal("fetch", async (input) => {
+    const { pathname, searchParams } = new URL(input, location.href);
+    if (pathname === "/api/journeys") return Response.json(circles());
+    if (pathname === "/api/comments") return Response.json({ comments: [] });
+    return Response.json(searchParams.get("part") === "graph" ? parts.graph : findings);
+  });
+  const stored = new Map();
+  const prefs = { getItem: (key) => stored.get(key) ?? null, setItem: (key, value) => stored.set(key, value) };
   onGo = vi.fn();
   onRoute = vi.fn();
-  view = createAnalysisView({ rootEl: root, project: () => project, api: { fetchAnalysis }, onGo, onRoute });
+  view = createAnalysisView({ rootEl: root, project: () => project, api: { fetchAnalysis }, onGo, onRoute, prefs });
+  view.setView("findings");
   await view.show();
 });
 
@@ -140,10 +152,11 @@ it("finishes a late table refresh safely when the restored view already has find
 it.each([
   ["findings", "ArrowRight", "coverage", '[data-row="persona:reader"]'],
   ["objects", "ArrowLeft", "coverage", '[data-row="persona:reader"]'],
-  ["coverage", "Home", "findings", "[data-finding]"],
+  ["coverage", "Home", "journey", "[data-map-stage]"],
   ["coverage", "End", "graph", "[data-graph-search]"],
-  ["graph", "ArrowRight", "findings", "[data-finding]"],
-  ["findings", "ArrowLeft", "graph", "[data-graph-search]"],
+  ["graph", "ArrowRight", "journey", "[data-map-stage]"],
+  ["findings", "ArrowLeft", "journey", "[data-map-stage]"],
+  ["journey", "ArrowLeft", "graph", "[data-graph-search]"],
 ])("from %s, %s focuses and opens %s as the only tab stop", async (from, key, to, content) => {
   await open(from);
   onRoute.mockClear();
@@ -154,9 +167,11 @@ it.each([
   expect(document.activeElement).toBe(tab(to));
   expect(tab(to).getAttribute("aria-selected")).toBe("true");
   expect([...root.querySelectorAll("[data-analysis-view]")].filter((el) => el.tabIndex === 0)).toEqual([tab(to)]);
-  expect(root.querySelector(content)).not.toBeNull();
+  // The journey map reads its answers over several turns.
+  await vi.waitFor(() => expect(root.querySelector(content)).not.toBeNull());
   const pushes = onRoute.mock.calls.filter(([, options]) => !options.replace);
-  expect(pushes.map(([hash]) => hash.split("?")[0])).toEqual([`#/analysis/${to}`]);
+  // The first tab has the route of Analysis itself.
+  expect(pushes.map(([hash]) => hash.split("?")[0])).toEqual([to === "journey" ? "#/analysis" : `#/analysis/${to}`]);
 });
 
 it("restores the scroll position and visible rows of a long Coverage grid after a tab switch", async () => {

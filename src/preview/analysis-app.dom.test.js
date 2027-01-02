@@ -288,9 +288,12 @@ describe("the / shortcut", () => {
 
   it("leaves focus and the folded Screens card alone when Analysis has no search", async () => {
     changes = findingsData([]);
-    await boot();
+    // Findings, not the journey map the tab opens with: it is the view without a search field here.
+    await boot(route);
+    await select("screens");
     $("#sidebar-screens-collapse").click();
     await select("analysis");
+    expect($('[data-analysis-view="findings"]').getAttribute("aria-selected")).toBe("true");
     expect($('[data-filter="q"]')).toBeNull();
     expect($("#sidebar-screens").dataset.collapsed).toBe("true");
     pressSlash("analysis");

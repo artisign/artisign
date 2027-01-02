@@ -7,7 +7,7 @@ import { cost, coverage, graph, lifecycle } from "../http/analysis-parts.ts";
 import { analysisSnapshot, screenStep } from "../tools/test-fixtures.ts";
 import html from "./index.html?raw";
 import { placeTarget } from "./analysis-findings-data.js";
-import { circles, journeysResponse } from "./analysis-map.test-helper.js";
+import { circles, journeysResponse, line } from "./analysis-map.test-helper.js";
 import { findingsData, flow, mapping, note, project, stage } from "./analysis.test-helper.js";
 import { installDialogStubs, makeNativePopover } from "./dialog-stub.test-helper.js";
 import { baseBundle } from "./usecases.test-helper.js";
@@ -396,6 +396,123 @@ describe("journey map navigation in Analysis", () => {
     expect($("#analysis-map-panel:not([hidden])")?.dataset.stage).toBe(id);
     expect($("#analysis-map-panel [data-panel-heading]").textContent).toBe(titles[`stage:${id}`]);
   }
+
+  it("keeps the switch's split mode in the URL when following a finding without a mode", async () => {
+    await boot("#/analysis");
+    await click('[data-map-mode="split"]');
+    expect(location.hash).toBe("#/analysis?view=split");
+    await click('[data-analysis-view="findings"]');
+    await click('[data-place="stage:answer-late"]');
+    expectPanel("answer-late");
+    expect.soft($('[data-map-mode="split"]').getAttribute("aria-pressed")).toBe("true");
+    expect(new URLSearchParams(location.hash.split("?")[1]).get("view")).toBe("split");
+  });
+
+  it("leaves the map and its open panel untouched on a live update answered with 304", async () => {
+    const daemon = fetch;
+    const revalidated = [];
+    vi.stubGlobal("fetch", async (input, init) => {
+      const { pathname, searchParams } = new URL(input, location.href);
+      if (!["/api/journeys", "/api/analysis"].includes(pathname)) return daemon(input, init);
+      const part = searchParams.get("part") ?? "journeys";
+      const tag = `"${part}-1"`;
+      if (new Headers(init?.headers).get("If-None-Match") === tag) {
+        revalidated.push(part);
+        return new Response(null, { status: 304 });
+      }
+      const response = await daemon(input, init);
+      response.headers.set("etag", tag);
+      return response;
+    });
+    await boot("#/analysis?stage=pickup");
+    expectPanel("pickup");
+    const next = $('#analysis-map-panel [data-action="next"]');
+    next.focus();
+    expect(document.activeElement).toBe(next);
+    let mutations = 0;
+    const observer = new MutationObserver((records) => { mutations += records.length; });
+    for (const selector of ["[data-map-viewport]", "[data-map-strip]", "#analysis-map-panel", "[data-map-summary]"]) {
+      observer.observe($(selector), { childList: true, subtree: true, characterData: true });
+    }
+    emit("usecases");
+    await tick(300);
+    observer.disconnect();
+    expect(revalidated).toEqual(expect.arrayContaining(["journeys", "findings"]));
+    expect.soft(document.activeElement === next).toBe(true);
+    expect(mutations).toBe(0);
+  });
+
+  it.each([
+    ["coverage", "#coverage-tool-toggle"],
+    ["drawer", '#usecases-view [data-step="pick"]'],
+  ])("releases the map's fold but preserves the Use Cases %s fold when hiding Analysis again", async (owner, selector) => {
+    cases = [{ id: "borrow", title: "Take a book home", status: "draft", steps: 3 }];
+    const folded = () => $("#agent-bar").dataset.collapsed;
+    await boot("#/analysis?stage=pickup");
+    expect(folded()).toBe("true");
+    await select("usecases");
+    expect(folded()).toBe("false");
+    await click(selector);
+    expect($("#tool-panel").dataset.panel).toBe(owner);
+    expect(folded()).toBe("true");
+    // Reselecting the current tab hides Analysis again while the wide panel is still open.
+    await select("usecases");
+    expect($("#tool-panel").dataset.panel).toBe(owner);
+    expect(folded()).toBe("true");
+  });
+
+  it.each(["a finding", "Back", "Forward"])("pans a previously loaded map beside the panel on following %s", async (source) => {
+    // The last stage sits inside the viewport but behind the panel at the original pan.
+    const ids = ["register", "create-circle", "plan-sessions", "ask-volunteers", "pickup"];
+    const host = line("host", [...ids, "answer-late"]);
+    host.visits.at(-1).id = "reply";
+    parts.journeys = journeysResponse({
+      stages: [...ids.map((id) => ({ id, use_case: id })), { id: "answer-late", title: titles["stage:answer-late"] }],
+      journeys: [host],
+      findings: { "stage:answer-late": [stage.id], "journey:host/reply": [stage.id] },
+    });
+    await boot("#/analysis");
+    const viewport = $("[data-map-viewport]");
+    const panel = $("#analysis-map-panel");
+    // As in the browser, detached views have no dimensions.
+    Object.defineProperties(viewport, {
+      clientWidth: { get: () => viewport.isConnected ? 1000 : 0 },
+      clientHeight: { get: () => viewport.isConnected ? 700 : 0 },
+    });
+    Object.defineProperty(panel, "offsetWidth", { get: () => panel.isConnected && !panel.hidden ? 452 : 0 });
+    const centre = () => Number(viewport.dataset.panX) +
+      Number($('[data-map-stage="answer-late"]').dataset.x) * Number(viewport.dataset.zoom);
+    const target = "#/analysis?stage=answer-late";
+    expect(centre()).toBeGreaterThan(1000 - 452);
+    expect(centre()).toBeLessThan(1000);
+    if (source === "Back") history.replaceState(null, "", target);
+    await click('[data-analysis-view="findings"]');
+    if (source === "a finding") await click('[data-place="stage:answer-late"]');
+    else if (source === "Back") await traverse("back");
+    else {
+      history.pushState(null, "", target);
+      await traverse("back");
+      await traverse("forward");
+    }
+    expectPanel("answer-late");
+    expect(centre()).toBeGreaterThan(0);
+    expect(centre()).toBeLessThan(viewport.clientWidth - panel.offsetWidth);
+  });
+
+  it("counts journeys on the tab after first load and each live update without leaving the map", async () => {
+    const count = () => $('[data-analysis-view="journey"] .uc-view-tab-count').textContent;
+    await boot("#/analysis");
+    expectView("journey");
+    expect.soft(count()).toBe("2");
+    for (const data of [circles({ revision: "r2" }), { ...journeys, revision: "r3" }]) {
+      parts.journeys = data;
+      emit("usecases");
+      await tick(300);
+      expectView("journey");
+      expect($("[data-map-summary]").textContent).toContain(`${data.journeys.length} journeys`);
+      expect.soft(count()).toBe(String(data.journeys.length));
+    }
+  });
 
   describe("Key to the marks", () => {
     const tool = () => $("#tool-bar-tools button.tool-btn#analysis-key-toggle:not([hidden])");

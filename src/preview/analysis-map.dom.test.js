@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { makeNativePopover } from "./dialog-stub.test-helper.js";
 import { createJourneyMap } from "./analysis-map.js";
 import { circles, journeysResponse, large, line } from "./analysis-map.test-helper.js";
+import { accepted } from "./analysis.test-helper.js";
 import { fadeAt, mergedPositions, splitPositions } from "./analysis-map-layout.js";
 import { offJourneyOf, stageMarks, stageName, visitMarks } from "./analysis-map-data.js";
 
@@ -1390,5 +1391,304 @@ describe("mode and route", () => {
     await openStage("register");
     action("close-panel", panel()).click();
     expect(calls.onRoute.mock.calls.at(-1)[0]).toBe("#/analysis");
+  });
+});
+
+// CHR-1246 — live changes while the map is in use.
+describe("an open stage during a live update", () => {
+  const body = () => $(".jm-panel-body", panel());
+  const ask = "ask-volunteers";
+  const unchanged = { ok: true, notModified: true };
+
+  async function selectFork() {
+    const map = prepare({ data: circles(), found: [] });
+    await map.show();
+    stage(ask).click();
+    await vi.advanceTimersByTimeAsync(0);
+    api.fetchAnalysis.mockResolvedValue(unchanged);
+    return map;
+  }
+
+  function rename(id, title) {
+    const updated = circles({ revision: "r2" });
+    updated.stages.find((s) => s.id === id).title = title;
+    updated.titles[`stage:${id}`] = title;
+    api.fetchJourneys.mockImplementationOnce(ok(updated, "j2"));
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps the Next stages menu, its focused choice and scroll when another stage changes", async () => {
+    const map = await selectFork();
+    action("next", panel()).click();
+    const choice = '[data-map-next="journey:organiser/late-answer"]';
+    $(choice, panel()).focus();
+    body().scrollTop = 73;
+    rename("register", "Join the library");
+    await map.refresh();
+    expect(text(stage("register"))).toContain("Join the library");
+    expect.soft(body().scrollTop).toBe(73);
+    expect.soft(shown('#analysis-map-panel [role="menu"]')).toHaveLength(1);
+    expect(document.activeElement.matches(choice)).toBe(true);
+  });
+
+  it("updates the selected stage's heading and restores the same control and scroll", async () => {
+    const map = await selectFork();
+    action("previous", panel()).focus();
+    body().scrollTop = 61;
+    rename(ask, "Find a host");
+    await map.refresh();
+    expect(text($("[data-panel-heading]", panel()))).toBe("Find a host");
+    expect.soft(body().scrollTop).toBe(61);
+    expect(document.activeElement === action("previous", panel())).toBe(true);
+  });
+
+  it("keeps the agent section visible while a new answer is pending", async () => {
+    const note = { text: "Two hosts are available.", by: "Library", at: "2027-01-01T10:00:00Z" };
+    calls.agentNote.mockResolvedValue(note);
+    const map = await selectFork();
+    expect(text(section("agent", panel()))).toContain(note.text);
+    const pending = Promise.withResolvers();
+    calls.agentNote.mockReturnValue(pending.promise);
+    rename("register", "Join the library");
+    await map.refresh();
+    expect.soft(text(section("agent", panel()))).toContain(note.text);
+    pending.resolve(note);
+    await vi.advanceTimersByTimeAsync(0);
+    expect($$('[data-section="agent"]', panel())).toHaveLength(1);
+  });
+});
+
+describe("updates during a mode change", () => {
+  const path = (ids) =>
+    journeysResponse({
+      stages: ids.map((id) => ({ id, use_case: id })),
+      journeys: [line("reader", ids)],
+    });
+
+  it.each(["split", "merged"])(
+    "waits for the last frame before drawing a new visit and edge in %s",
+    async (to) => {
+      const map = prepare({ data: path(["join", "read"]), found: [] });
+      await map.show();
+      if (to === "merged") toSplit();
+      modeButton(to).click();
+      frame(100);
+      const updated = path(["join", "read", "return-book"]);
+      api.fetchJourneys.mockImplementationOnce(ok(updated, "j2"));
+      await map.refresh();
+      // Cross the midpoint, where the labels and lines change to the destination view.
+      expect(() => frame(100)).not.toThrow();
+      frame(199);
+      expect(visit("journey:reader/return-book")).toBeNull();
+      expect(stage("return-book")).toBeNull();
+      expect($('[data-map-edge][data-to$="return-book"]')).toBeNull();
+      frame(1);
+      const target = to === "merged" ? "return-book" : "journey:reader/return-book";
+      expect(to === "merged" ? stage(target) : visit(target)).not.toBeNull();
+      expect($(`[data-map-edge][data-to="${target}"]`)).not.toBeNull();
+    },
+  );
+
+  it("keeps updated titles out of the fading-in stations until the final frame", async () => {
+    const map = prepare({ data: circles(), found: [] });
+    await map.show();
+    modeButton("split").click();
+    frame(100);
+    const updated = circles();
+    updated.stages.find((s) => s.id === "register").title = "Join the library";
+    updated.titles["stage:register"] = "Join the library";
+    api.fetchJourneys.mockImplementationOnce(ok(updated, "j2"));
+    await map.refresh();
+    frame(250);
+    const label = () => text(visit("journey:organiser/register"));
+    expect.soft(label()).toContain("Register");
+    frame(50);
+    expect(label()).toContain("Join the library");
+  });
+
+  it("returns from hiding mid-change with the same pan as a completed switch", async () => {
+    async function start() {
+      const map = prepare({ data: circles(), found: [] });
+      Object.defineProperties(viewport(), {
+        clientWidth: { value: 800 },
+        clientHeight: { value: 500 },
+      });
+      await map.show();
+      stage("session-covered").click();
+      drag(-600, -80);
+      modeButton("split").click();
+      return map;
+    }
+
+    const reference = await start();
+    frame(100);
+    const partial = view();
+    frame(300);
+    const final = view();
+    expect(partial).not.toEqual(final);
+    reference.hide();
+
+    prefs = storage();
+    const map = await start();
+    frame(100);
+    map.hide();
+    settle();
+    await map.show();
+    expect(visit("journey:organiser/covered")).not.toBeNull();
+    expect(view()).toEqual(final);
+  });
+});
+
+describe("current connections on opening a stage", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it.each(["ask-volunteers", "register"])(
+    "revalidates the graph with its tag on opening %s",
+    async (id) => {
+      const map = prepare({ data: circles(), found: [] });
+      await map.show();
+      stage("ask-volunteers").click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(text(section("connections", panel()))).toContain("Host list");
+      action("close-panel", panel()).click();
+      api.fetchAnalysis.mockClear();
+      const current = {
+        nodes: [
+          { ref: `use_case:${id}`, title: journeys.titles[`use_case:${id}`] },
+          { ref: "screen:calendar", title: "Circle calendar" },
+        ],
+        edges: [{ from: `use_case:${id}`, to: "screen:calendar", kind: "uses", count: 1 }],
+      };
+      api.fetchAnalysis.mockImplementation((_project, part) =>
+        part === "graph" ? ok(current, "graph-2")() : ok(findings, "findings-1")(),
+      );
+      stage(id).click();
+      await vi.advanceTimersByTimeAsync(0);
+      expect.soft(api.fetchAnalysis).toHaveBeenCalledWith(PROJECT, "graph", "graph-1");
+      expect(text(section("connections", panel()))).toContain("Circle calendar");
+      expect(text(section("connections", panel()))).not.toContain("Host list");
+    },
+  );
+});
+
+describe("findings unavailable on the journey map", () => {
+  const error = "Findings could not be loaded";
+  const zero = "Every use case is on a journey";
+  const strip = () => $("[data-map-strip]");
+
+  const failure = { ok: false, status: 503, message: "Unavailable" };
+  const prepareMap = () =>
+    prepare({
+      data: circles({ cross_cutting: ["sign-in"], titles: { "use_case:sign-in": "Sign in" } }),
+      found: [accepted],
+    });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function unavailable() {
+    const map = prepareMap();
+    api.fetchAnalysis.mockResolvedValueOnce(failure);
+    await map.show();
+    expect(stage("register")).not.toBeNull();
+  }
+
+  it("withdraws a previously correct zero when findings fail on refresh", async () => {
+    const map = prepareMap();
+    await map.show();
+    expect(text($('[data-map-count="off-journey"]'))).toContain("0");
+    expect(text(strip())).toContain(zero);
+    api.fetchJourneys.mockResolvedValueOnce({ ok: true, notModified: true });
+    api.fetchAnalysis.mockResolvedValueOnce(failure);
+    await map.refresh();
+    expect(stage("register")).not.toBeNull();
+    expect.soft(text(strip())).toContain(error);
+    expect(text(strip())).not.toContain(zero);
+  });
+
+  it("warns in the strip without reporting zero, then shows zero after Try again succeeds", async () => {
+    await unavailable();
+    expect.soft(text(strip())).toContain(error);
+    expect.soft(text(strip())).not.toContain(zero);
+    expect.soft(text($('[data-map-count="off-journey"]'))).not.toContain("0");
+    const retry = action("retry-findings");
+    expect(retry).not.toBeNull();
+    expect(controlText(retry)).toBe("Try again");
+    api.fetchAnalysis.mockClear();
+    retry.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.fetchAnalysis.mock.calls.some(([, part]) => part === "findings")).toBe(true);
+    expect(text(strip())).not.toContain(error);
+    expect(action("retry-findings")).toBeNull();
+    expect(text($('[data-map-count="off-journey"]'))).toContain("0");
+    expect(text(strip())).toContain(zero);
+  });
+
+  it.each(["merged", "split"])("also reports the error in the %s station marks", async (mode) => {
+    await unavailable();
+    if (mode === "split") toSplit();
+    const station = mode === "merged" ? stage("register") : visit("journey:organiser/register");
+    // The contract specifies the words, leaving the error mark's markup open.
+    const words = [
+      text(station),
+      ...[station, ...$$("*", station)].flatMap((el) => [
+        el.getAttribute("aria-label"),
+        el.getAttribute("aria-description"),
+        el.getAttribute("title"),
+        ...(el.getAttribute("aria-describedby") ?? "").split(/\s+/).map((id) => text(document.getElementById(id))),
+      ]),
+    ];
+    expect(words.join(" ")).toContain(error);
+  });
+});
+
+describe("arrow keys between the strands of a single persona", () => {
+  it.each([
+    ["ArrowDown", "browse", "reserve"],
+    ["ArrowUp", "reserve", "browse"],
+  ])("%s reaches the other visit at the same rank", async (arrow, from, to) => {
+    const data = journeysResponse({
+      stages: ["join", "browse", "reserve"].map((id) => ({ id, use_case: id })),
+      journeys: [
+        {
+          id: "reader",
+          visits: [
+            {
+              id: "join",
+              stage: "join",
+              start: "self",
+              next: [
+                { to: "browse", kind: "alternative" },
+                { to: "reserve", kind: "alternative" },
+              ],
+            },
+            { id: "browse", stage: "browse", end: true },
+            { id: "reserve", stage: "reserve", end: true },
+          ],
+        },
+      ],
+    });
+    const map = prepare({ data, found: [] });
+    await map.show();
+    toSplit();
+    visit(`journey:reader/${from}`).focus();
+    key(document.activeElement, arrow);
+    expect(document.activeElement.dataset.mapVisit).toBe(`journey:reader/${to}`);
+    expect($$('[data-map-visit][tabindex="0"]')).toEqual([document.activeElement]);
   });
 });

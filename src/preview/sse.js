@@ -4,6 +4,12 @@
 // `data:` field. Also carries project lifecycle events — daemon-wide,
 // broadcast to every connected client regardless of which project (or none)
 // it resolved to.
+//
+// CHR-1623: the browser allows six connections per host, and each tab holds one here. So a tab that
+// is hidden gives its connection back and takes a new one on return (which resyncs like after a drop).
+
+/** How long a tab has to be hidden before its connection is released. */
+const RELEASE_AFTER_HIDDEN_MS = 5000;
 
 /**
  * @param {{
@@ -33,20 +39,16 @@
  *     replays messages sent after it re-opens, never the gap)
  *   onDisconnect?: () => void,
  * }} options
- * @returns {EventSource}
+ *   A release on purpose (hidden tab, page left) never calls `onDisconnect`.
+ * @returns {{ close: () => void }} `close()` ends the connection, its timer and its page listeners
  */
 export function connectEvents({ project, onChange, onLifecycle, onBoardState, onActivity, onAgents, onOpen, onDisconnect }) {
   const url = project ? `/events?project=${encodeURIComponent(project)}` : "/events";
-  const source = new EventSource(url);
-  let hasOpenedBefore = false;
+  let source = null; // null while released
+  let releaseTimer = null;
+  let hasOpenedBefore = false; // across releases: the first open after one resyncs, as after a drop
 
-  source.onopen = () => {
-    onOpen?.(hasOpenedBefore);
-    hasOpenedBefore = true;
-  };
-  source.onerror = () => onDisconnect?.();
-
-  source.onmessage = (evt) => {
+  const dispatch = (evt) => {
     try {
       const parsed = JSON.parse(evt.data);
       if (parsed.type === "change") onChange(parsed);
@@ -65,5 +67,55 @@ export function connectEvents({ project, onChange, onLifecycle, onBoardState, on
     }
   };
 
-  return source;
+  const connect = () => {
+    if (source) return;
+    source = new EventSource(url);
+    source.onopen = () => {
+      onOpen?.(hasOpenedBefore);
+      hasOpenedBefore = true;
+    };
+    source.onerror = () => onDisconnect?.();
+    source.onmessage = dispatch;
+  };
+
+  const keep = () => {
+    clearTimeout(releaseTimer);
+    releaseTimer = null;
+  };
+  const release = () => {
+    keep();
+    source?.close();
+    source = null;
+  };
+  const releaseWhileHidden = () => {
+    if (document.visibilityState === "hidden")
+      releaseTimer ??= setTimeout(release, RELEASE_AFTER_HIDDEN_MS);
+  };
+
+  const onVisibilityChange = () => {
+    if (document.visibilityState === "hidden") return releaseWhileHidden();
+    keep();
+    connect();
+  };
+  // Leaving the page: a page kept in the back/forward cache must not hold a connection.
+  const onPageShow = (evt) => {
+    if (!evt.persisted) return;
+    connect();
+    releaseWhileHidden();
+  };
+
+  document.addEventListener("visibilitychange", onVisibilityChange);
+  window.addEventListener("pagehide", release);
+  window.addEventListener("pageshow", onPageShow);
+  connect();
+  releaseWhileHidden();
+
+  return {
+    close() {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("pagehide", release);
+      window.removeEventListener("pageshow", onPageShow);
+      release();
+    },
+  };
 }

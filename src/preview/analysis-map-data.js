@@ -17,7 +17,7 @@ const STATUS_LABELS = {
   partial: "Partly passed",
   fail: "Failed",
   blocked: "Blocked",
-  stale: "Stale",
+  stale: "Outdated",
   open: "Not validated",
 };
 const SEVERITY_LABELS = {

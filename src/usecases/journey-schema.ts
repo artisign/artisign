@@ -85,6 +85,9 @@ export const validationResultSchema = z.strictObject({
   ...attribution,
 });
 
+/** `usecases/validations/<use-case-id>.json`: the last result per step of one case. */
+export const validationsDocSchema = z.strictObject({ results: z.array(validationResultSchema) });
+
 export type Stage = z.infer<typeof stageSchema>;
 export type Transition = z.infer<typeof transitionSchema>;
 export type Meeting = z.infer<typeof meetingSchema>;

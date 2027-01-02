@@ -24,6 +24,7 @@ import type { Store } from "../store/index.js";
 import { ToolError, type Warning } from "./types.js";
 import { poolEntryWarnings } from "./usecases.js";
 import type { Acknowledgements } from "../analysis/load.js";
+import { invalidFileWarnings, validationPlan } from "./validation-plan.js";
 
 type Mode = "findings" | "context" | "impact" | "validation_plan";
 type Field = "scope" | "checks" | "include" | "proposal" | "rename" | "cursor" | "limit";
@@ -138,10 +139,6 @@ function presentMetrics({ use_cases, families, journeys }: Metrics): Record<stri
   return { ...capped("use_cases", "use_case", cases, METRICS_LIMIT), ...cut, ...capped("journeys", "journey", journeys, METRICS_LIMIT) };
 }
 
-function invalidFileWarnings(files: string[]): Warning[] {
-  return files.map((file) => ({ kind: "invalid_file", target: file, message: `${file} is not loaded` }));
-}
-
 async function findings(store: Store, input: AnalyzeInput): Promise<Record<string, unknown>> {
   const offset = offsetOf(input.cursor);
   const limit = Math.min(input.limit ?? FINDINGS_DEFAULT_LIMIT, ANALYZE_MAX_LIMIT);
@@ -181,6 +178,7 @@ export async function analyze(store: Store, input: AnalyzeInput): Promise<Record
   const mode = input.mode ?? "findings";
   const unfit = FIELDS.find((field) => input[field] !== undefined && !MODE_FIELDS[mode].includes(field));
   if (unfit) throw invalid(`${unfit} does not apply to mode "${mode}"`);
+  if (mode === "validation_plan") return validationPlan(store, input.scope, offsetOf(input.cursor), input.limit);
   if (mode !== "findings") throw invalid(`mode "${mode}" is not available yet`);
   return findings(store, input);
 }

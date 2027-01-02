@@ -860,7 +860,7 @@ call is validated before anything is written; unknown personas, data objects,
 dimensions, example fields or screens only come back as warnings. The
 response gives `created` and `updated` counts per kind, not the ids. Delete with
 `delete_entity` kinds `persona`, `dimension`, `data_object`, `use_case`,
-`entity`, `constellation`, `relationship_type`, `stage`, `journey` (always the whole entity; `variant` is rejected for them, it only
+`entity`, `constellation`, `relationship_type`, `stage`, `journey`, `validation` (name = use-case id: clears its results; always the whole entity; `variant` is rejected for them, it only
 applies to `mockup`).
 
 A referenced pool entry is refused. For `persona`, `dimension`, `data_object`, `entity`,
@@ -940,7 +940,25 @@ Narrow with `scope` (`use_case:<id>`, `screen:<name>`, covering its variants,
 `checks` (id prefixes such as `lifecycle`). Pages hold 25 findings (`limit`, at
 most 100; follow `next_cursor`); the summaries come with the first page.
 `include: ["metrics"]` adds step counts per use case and the screen families.
-The modes `context`, `impact` and `validation_plan` are not available yet.
+The modes `context` and `impact` are not available yet.
+
+### Checking a running app (`validation_plan`)
+
+To validate a built app against the plan, call
+`analyze {mode: "validation_plan", scope}` with `use_case:<id>[#<variant>]` (the
+main path), `use_case:<id>[#<variant>]/branch:<branch-id>` or
+`journey:<persona-id>` (all visits in order; `gaps` names stages without a use
+case). It lists per step actor, action, screen, node, data and `spec`, plus the
+preconditions and expected outputs; conditions are listed, not evaluated, so you
+set the app up. Pages hold 30 steps (`limit`, at most 100; follow
+`next_cursor`). artisign runs no app: drive and look at it with your own tools.
+
+Record each step with
+`set_use_cases {validations: [{id, result, spec, note?, capture?, app_version?}]}`:
+`id` and `spec` as the plan gave them, `result` `pass`, `fail` or `blocked`. An
+entry replaces the stored one; artisign sets who and when. A result turns
+`stale` when the step or its screen file changes afterwards (`last.stale` says
+which); check it again.
 
 **The loop.** Every `set_use_cases` call that changes the plan returns
 `findings`: what this write `introduced` and `resolved` (at most 10 each, the

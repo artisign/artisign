@@ -45,6 +45,25 @@
   padding-top: var(--space-md);
 }
 
+/* A long title or name shrinks with an ellipsis; the chip's × stays inside the card. */
+.an-filters .uc-filter-chip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.an-filters .uc-filter-chip-main {
+  min-width: 0;
+}
+
+.an-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.an-filters .uc-filter-clear {
+  flex: none;
+}
+
 .an-result {
   display: flex;
   justify-content: space-between;
@@ -84,7 +103,8 @@
 .an-column {
   position: absolute;
   top: 106px;
-  right: calc(var(--reserve-right) + var(--panel-right-extra, 0px));
+  /* The padding below brings the content back to the design's edge, with room left for the card shadows. */
+  right: calc(var(--reserve-right) + var(--panel-right-extra, 0px) - var(--space-xl));
   bottom: 0;
   left: 336px;
   overflow-y: auto;
@@ -106,6 +126,15 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-xl);
+}
+
+/* Design: the actions of a row and "Show all" read as actions, not as disabled text. */
+.an-content .dialog-btn--ghost {
+  color: var(--chrome-text);
+}
+
+.an-card .uc-search-input {
+  font-size: var(--ui-sm);
 }
 
 .an-header {
@@ -395,17 +424,23 @@ button.an-ref {
 .an-empty {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2xl);
+  gap: var(--space-xl);
   width: min(608px, 100%);
-  margin: 12vh auto 0;
+  margin: 0 auto;
   padding: var(--space-3xl);
   border-radius: var(--radius-card);
   background: var(--chrome-workspace);
 }
 
+/* The empty states stand in the middle of the column. */
+.an-content:has(> .an-empty) {
+  justify-content: center;
+  min-height: 100%;
+}
+
 .an-empty-title {
   margin: 0;
-  font-size: var(--ui-title);
+  font-size: 19px;
   font-weight: 600;
 }
 
@@ -494,6 +529,13 @@ button.an-ref {
   width: min(560px, calc(100vw - 32px));
 }
 
+/* Design: this short dialog sits in the middle, not at the shared dialogs' top edge. */
+dialog.float-dialog.an-dialog {
+  top: 50%;
+  max-height: calc(100vh - 2 * var(--space-2xl));
+  transform: translate(-50%, -50%);
+}
+
 .an-ack-finding {
   display: flex;
   flex-direction: column;
@@ -530,6 +572,7 @@ button.an-ref {
 }
 
 .an-reason[aria-invalid="true"] {
+  background: color-mix(in srgb, var(--chrome-error) 9%, transparent);
   box-shadow: 0 0 0 2px var(--chrome-error);
 }
 

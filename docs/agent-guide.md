@@ -832,7 +832,9 @@ A use case's id is its file name. Entries merge by id at the top level.
 Given keys replace the old values, arrays replace whole arrays and `null`
 removes a key. For example, `{id: "plan-session", status: "ready"}` changes
 only the status. The tool validates the whole call before writing and returns
-`created` and `updated` counts per kind. The separate `acknowledgements` and
+`created` and `updated` counts per kind. Unknown personas, data objects,
+dimensions, example fields and screens only come back as warnings and the
+write happens. Missing references block in stages, journeys and validations. The separate `acknowledgements` and
 `validations` lists replace entries by id.
 
 Use `delete_entity` to delete a whole entry. Only mockups accept `variant`.
@@ -980,7 +982,7 @@ then by check and id. Filter with `scope` (`use_case:<id>`, `screen:<name>`,
 `persona:<id>`, `data_object:<id>`, `journey:<persona-id>` or `stage:<id>`).
 The scope matches owners in either list, including a case's steps and a
 screen's family. Use `checks: ["lifecycle"]` for a whole group or give exact
-check ids. Omit `checks` to see all checks. An empty list selects none.
+check ids. Omit `checks`, or send an empty list, to see all checks.
 
 Pass `next_cursor` back as `cursor` for the next page. The default `limit`
 is 25 findings, at most 100. `total` counts all selected findings. The
@@ -1064,7 +1066,7 @@ journey persona's mappings if available, then the first operator's.
 |---|---|---|---|
 | `journey.off_journey.use_case` | `hint` | No visited stage names the case and it lacks `cross_cutting: true`. | Nobody visits the case for cancelling a session. |
 | `journey.off_journey.screen` | `hint` | Only cases flagged by the preceding check target the family. | Only cancellation opens the refund screen. |
-| `journey.stage_without_use_case` | `gap` | A visit names a missing stage, a stage with no valid `use_case` or a `branch` absent from every version of that case. | A late reply has a stage but no case. |
+| `journey.stage_without_use_case` | `gap` | A visit names a missing stage, a stage with no valid `use_case` or a `branch` that the case does not have in the variant of that visit. | A late reply has a stage but no case. |
 | `journey.transition_without_flow` | `gap` | Needs edges and two visits with cases linked by a transition other than `wait`. Missing step `target` mappings for the viewer make it `not_checkable`. No path connects the last mapped family to the next visit's first. | No route leads from a circle to its calendar. |
 | `journey.state_missing_on_path` | `hint` | A visit needs `state`, `trigger.state`, branch `when` or an object it uses before creating it. Only objects created somewhere count. A missing object with unknown earlier step `data` is `not_checkable`. So is a property with no producer anywhere and no entity `object`, unless the subject is a persona or `system`: that is silent. | One route skips creating the circle before scheduling. |
 | `journey.no_path_to_end` | `gap` | A visit's transitions reach no `end: true` visit. | Retry loops forever. |
@@ -1074,7 +1076,8 @@ journey persona's mappings if available, then the first operator's.
 At a join, ordinary routes supply only what all of them provide. A `merge`
 or directed meeting adds what its source provides. Starts ignore ordinary
 incoming data. Loops and joint meetings supply nothing. The path check
-looks for state at visit entry, even for a branch condition. An output
+looks for state at visit entry. A branch's `when` can also be met by the main
+steps of the same case up to and including the step named in `from`. An output
 counts when the path reaches the last main step.
 
 `journey.state_missing_on_path` reports a gap once:
@@ -1118,13 +1121,11 @@ for each of them.
 | `screens` and `data_objects` of a case, their `nodes` | `get_use_case {id}` |
 | `use_cases` of a screen or of an entry in `screens`, `shares_screens` | `list_use_cases {screen: "<name>"}` |
 | `steps` of a use case on a screen | `get_use_case {id}` |
-| `flows.out` and its triggers | `get_screen {screen, fields: ["flows"]}` |
+| `flows.out` and its triggers | `get_screen {screen, view: "full", fields: ["flows"]}` |
 | `flows.in` | `get_screen {screen, view: "full", fields: ["reached_from"]}` |
 | `variants` | `get_screen {screen, view: "full", fields: ["variants"]}` on the root screen |
-
-No tool call returns the full `shares_objects`, `upstream`, `downstream` or
-the cases behind each operation on a data object. Narrow the question: ask for
-the context of a case named in the answer.
+| `upstream`, `downstream` | `analyze {mode: "impact", proposal: {use_cases: [{id: "<id>"}]}}`, which changes nothing; up to 20 each |
+| `shares_objects`, the cases behind an operation | `analyze {mode: "impact", rename: {ref: "data_object:<id>", to: "<unused id>"}}`: `affected.use_cases` lists the cases that use the object, up to 50, without the operation |
 
 These calls use the [reading circles example](./design-workflow-tutorial.md#reading-circles)
 after the acknowledgement. Answers show selected fields.
@@ -1203,8 +1204,10 @@ for typos even though the entry was saved. A missing warning does not prove the 
 in findings mode to see accepted findings with `acknowledged` metadata
 (`reason`, `by`, `at`). They stay out of open counts and introductions.
 
-`stale_acknowledgements` lists ids that no longer occur when the check
-still exists, its level ran and it reported no `not_checkable` entries.
+`stale_acknowledgements` lists ids that no longer occur when the level of
+their check ran and the check reported no `not_checkable` entries. An id whose
+check does not exist, for example one that a later version removed, is always
+listed.
 Use `delete_entity` with `kind: "acknowledgement"` and the finding id as
 `name` to remove a stale decision or reopen a current finding.
 

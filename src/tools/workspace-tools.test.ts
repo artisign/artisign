@@ -27,7 +27,8 @@ describe("workspace tools in the palette (ADR-015 §12)", () => {
       expect(Object.keys(tool!.inputShape)).not.toContain("project");
       expect(tool!.description.length).toBeGreaterThan(20);
     }
-    expect(TOOLS).toHaveLength(37);
+    // CHR-1216 (ADR-019): analyze joins the palette: 37 to 38 tools.
+    expect(TOOLS).toHaveLength(38);
   });
 
   it("validates inputs: clone_repo needs a url, push_branch takes exactly repo and branch (no force flag)", () => {

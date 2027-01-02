@@ -59,8 +59,8 @@ function checkFilter(prefixes: string[] | undefined): (check: string) => boolean
   return (check) => prefixes.some((prefix) => matches(check, prefix));
 }
 
-/** Whether a finding belongs to `scope`: the owner of any of its refs or related refs is the scope; screens compare by family (C11). */
-function scopeFilter(scope: string | undefined, snapshot: Snapshot): (finding: Finding) => boolean {
+/** Match refs by owner, comparing screens by family (C11, C19). */
+function scopeFilter(scope: string | undefined, snapshot: Snapshot): (ref: string) => boolean {
   if (scope === undefined) return () => true;
   const match = /^(use_case|screen|persona|data_object|journey|stage):([^#/]+)$/.exec(scope);
   if (!match) throw invalid(`scope "${scope}" does not fit mode "findings": use use_case:, screen:, persona:, data_object:, journey: or stage:`);
@@ -78,14 +78,13 @@ function scopeFilter(scope: string | undefined, snapshot: Snapshot): (finding: F
             ? has(snapshot.dataObjects) || buildModel(snapshot).crud.has(id)
             : has(kind === "journey" ? snapshot.journeys : snapshot.stages);
   if (!exists) throw new ToolError("not_found", `scope "${scope}" was not found`);
-  if (kind !== "screen") return ({ refs, related }) => [...refs, ...related].some((ref) => ownerOf(ref) === scope);
+  if (kind !== "screen") return (ref) => ownerOf(ref) === scope;
   const model = buildModel(snapshot);
   const family = model.familyOf.get(id);
-  const inFamily = (ref: string): boolean => {
+  return (ref) => {
     const owner = ownerOf(ref);
     return owner.startsWith("screen:") && model.familyOf.get(owner.slice("screen:".length)) === family;
   };
-  return ({ refs, related }) => refs.some(inFamily) || related.some(inFamily);
 }
 
 /** `value` under `name`, cut to `limit`; a cut list carries its full length as `<singular>_count`. */
@@ -136,7 +135,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const wanted = checkFilter(input.checks);
   const { snapshot, result } = await analyzeStore(store);
   const inScope = scopeFilter(input.scope, snapshot);
-  const selected = result.findings.filter((finding) => wanted(finding.check) && inScope(finding));
+  const selected = result.findings.filter(({ check, refs, related }) => wanted(check) && (refs.some(inScope) || related.some(inScope)));
   const end = offset + limit;
   const page = {
     total: selected.length,
@@ -148,7 +147,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
 
   const counts: Record<string, number> = {};
   for (const { check } of selected) counts[check] = (counts[check] ?? 0) + 1;
-  const groups = groupNotCheckable(result.not_checkable.filter(({ check }) => wanted(check)));
+  const groups = groupNotCheckable(result.not_checkable.filter(({ check, ref }) => ref === "project" || (wanted(check) && inScope(ref))));
   const warnings = invalidFileWarnings(snapshot.invalid);
   return {
     ...page,

@@ -22,7 +22,7 @@ type CachedScreen = {
 type State = {
   screens: Map<string, CachedScreen>;
   edges?: { signature: string; value: Edge[] };
-  registry?: { input: string; value: DesignSystemRegistry; key: string };
+  registry?: { input: string; value: DesignSystemRegistry; key: string; invalidTokens: boolean };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
 };
@@ -31,6 +31,7 @@ export type Sources = {
   signatures: Map<string, string>;
   registry: DesignSystemRegistry;
   registryKey: string;
+  invalidTokens: boolean;
   /** Changes whenever a file findings depend on changes. */
   revision: string;
   /** Acknowledgements and validation results: they do not change findings, but what HTTP returns for them. */
@@ -62,12 +63,21 @@ export async function readSources(store: Store): Promise<Sources> {
   const [signatures, components] = await Promise.all([store.sourceSignatures(), store.listComponents()]);
   const input = JSON.stringify([signatures.get(TOKENS_FILE) ?? "", components]);
   if (state.registry?.input !== input) {
-    const value = await loadRegistry(store);
+    let value: DesignSystemRegistry;
+    let invalidTokens = false;
+    try {
+      value = await loadRegistry(store, components);
+    } catch {
+      invalidTokens = true;
+      value = { componentNames: new Set(components), tokenPaths: new Set(), tokenFlatNames: new Set() };
+    }
     const key = sha256(JSON.stringify([[...value.componentNames].sort(), [...value.tokenFlatNames].sort()]));
-    state.registry = { input, value, key };
+    state.registry = { input, value, key, invalidTokens };
   }
-  const { value: registry, key: registryKey } = state.registry;
+  const { value: registry, key: registryKey, invalidTokens } = state.registry;
   const analysed: string[] = [];
+  // Readability changes warnings even when the registry still has no token names.
+  if (invalidTokens) analysed.push(TOKENS_FILE);
   const reviews: string[] = [];
   for (const [path, signature] of signatures) {
     // The registry key stands for the token file: a changed token value changes no finding.
@@ -78,6 +88,7 @@ export async function readSources(store: Store): Promise<Sources> {
     signatures,
     registry,
     registryKey,
+    invalidTokens,
     revision: sha256([...analysed.sort(), `registry ${registryKey}`].join("\n")),
     reviewHash: sha256(reviews.sort().join("\n")),
   };
@@ -213,6 +224,7 @@ async function lenient<T>(file: string, read: Promise<T>, empty: T, invalid: Set
 export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
+  if (current.invalidTokens) invalid.add(TOKENS_FILE);
   const [cases, personas, world, objects, stages, journeys, edges] = await Promise.all([
     store.readUseCases(),
     lenient("usecases/personas.json", store.readPersonaPoolLenient(), { pool: { dimensions: [], personas: [] }, invalid: [] }, invalid),

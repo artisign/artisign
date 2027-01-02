@@ -16,7 +16,7 @@ export type DesignSystemRegistry = {
  * enum — this keeps the parser agnostic to how many/which buckets a project
  * defines.
  */
-export async function loadRegistry(store: Store): Promise<DesignSystemRegistry> {
+export async function loadRegistry(store: Store, components?: string[]): Promise<DesignSystemRegistry> {
   const tokens = await store.readTokens();
   const tokenPaths = new Set<string>();
   const tokenFlatNames = new Set<string>();
@@ -28,7 +28,7 @@ export async function loadRegistry(store: Store): Promise<DesignSystemRegistry> 
     }
   }
 
-  const componentNames = new Set(await store.listComponents());
+  const componentNames = new Set(components ?? (await store.listComponents()));
 
   return { componentNames, tokenPaths, tokenFlatNames };
 }

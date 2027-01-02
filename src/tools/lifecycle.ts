@@ -688,6 +688,8 @@ async function deleteScreenEntity(store: Store, name: string, cascade: boolean, 
   // One queued section for files and flows.json: a parallel write of one of
   // these screens syncs afterwards and sees what is on disk then.
   await withFlowsLock(store, async () => {
+    // Read before deleting: an unreadable flows.json must fail the call while the screens still exist.
+    const allFlows = await store.readFlows();
     // Screens first, flows.json last: if a delete fails midway, flows.json
     // still lists the flows of the screens that survived, and what was
     // actually deleted is still pruned and committed before the error goes on.
@@ -701,7 +703,6 @@ async function deleteScreenEntity(store: Store, name: string, cascade: boolean, 
     }
     if (deleted.length === 0) return;
     try {
-      const allFlows = await store.readFlows();
       outgoing = allFlows.filter(inSubtree);
       incoming = allFlows.filter((r) => !inSubtree(r) && targetsSubtree(r));
       await store.writeFlows(allFlows.filter((r) => !deleted.some((s) => belongsToScreen(r, s))));

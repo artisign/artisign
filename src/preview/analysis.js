@@ -1,5 +1,6 @@
 // CHR-1226 — the Analysis tab's shell: the view switch, loading, errors and refresh. Each view (findings first, CHR-1226) is a module that
 // names the part of /api/analysis it shows and renders it; a later view adds one entry to VIEW_FACTORIES and to ANALYSIS_VIEWS.
+// A view that loads its own data has `load()` instead: the shell calls it on show and on every change, and `hide()` once another view is on.
 
 import { h, icon } from "./usecases-dom.js";
 import { ANALYSIS_VIEWS, analysisRouteFor } from "./analysis-route.js";
@@ -20,9 +21,10 @@ const SLOW_MS = 300;
  *   now?: () => number,
  *   canGo?: (target: Record<string, any>) => boolean,
  *   hasScreens?: () => boolean,
- * }} options `canGo`: a place that cannot be opened yet is named, not linked
+ *   [extra: string]: any,
+ * }} options `canGo`: a place that cannot be opened yet is named, not linked. Further options reach every view's factory as they are.
  */
-export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = Date.now, canGo = () => true, hasScreens = () => true }) {
+export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = Date.now, canGo = () => true, hasScreens = () => true, ...extra }) {
   let current = ANALYSIS_VIEWS[0].id;
   let shown = false;
   let loadedFor = null;
@@ -35,6 +37,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     ANALYSIS_VIEWS.map((v) => [
       v.id,
       VIEW_FACTORIES[v.id]({
+        ...extra,
         project,
         api,
         onGo,
@@ -93,6 +96,13 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       loadedFor = root;
     }
     const view = views[current];
+    for (const other of Object.values(views)) if (other !== view && other.load) other.hide();
+    if (view.load) {
+      request++; // a part still on its way belongs to the view that was left
+      clearTimeout(slowTimer);
+      draw();
+      return view.load();
+    }
     const cached = cache.get(view.part);
     const mine = ++request;
     clearTimeout(slowTimer);
@@ -122,7 +132,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   return {
     async show() {
       shown = true;
-      if (loadedFor !== project()) views[current].render({ data: null, error: null, slow: false });
+      if (!views[current].load && loadedFor !== project()) views[current].render({ data: null, error: null, slow: false });
       draw();
       await refresh();
     },

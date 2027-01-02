@@ -237,6 +237,28 @@ describe("use case context", () => {
     expect(page.related.upstream.map((row) => row.id)).toEqual(["reserve"]);
   });
 
+  it("names shared state as state:<object>.<property> on both sides (C22.8)", async () => {
+    const spec: SnapshotSpec = {
+      entities: [{ id: "west-copy", object: "copy" }],
+      useCases: [
+        {
+          ...exchange("collect", ["card"], ["loan"]),
+          state: [{ subject: "west-copy", property: "reserved", value: true }],
+        },
+        {
+          id: "reserve",
+          steps: [analysisStep("hold", { data: [{ object: "copy", after: { reserved: true } }] })],
+        },
+      ],
+    };
+    expect((await forCase(spec, "collect")).related.upstream).toEqual([
+      { id: "reserve", provides: ["state:copy.reserved"] },
+    ]);
+    expect((await forCase(spec, "reserve")).related.downstream).toEqual([
+      { id: "collect", uses: ["state:copy.reserved"] },
+    ]);
+  });
+
   it("includes the inputs and outputs of variants and step data from branches", async () => {
     const page = await forCase(
       {
@@ -381,6 +403,11 @@ describe("screen family context", () => {
     },
   );
 
+  it("inherits the flow role from another member of the family", async () => {
+    const page = await forScreen(family, "sort");
+    expect(page.screen).toEqual({ name: "sort", family: "catalog", flow_role: "start" });
+  });
+
   it("attributes each variant to its users and includes unused family members", async () => {
     const page = await forScreen(family, "filter");
     expect(page.variants).toHaveLength(4);
@@ -419,6 +446,25 @@ describe("screen family context", () => {
     expect(new Set(page.flows.in[0]!.triggers).size).toBe(2);
     expect(page.flows.out).toMatchObject([{ screen: "desk" }]);
     expect(page.flows.out[0]!.triggers).toHaveLength(1);
+  });
+
+  it("names the triggers as <screen>.<node> (C22.8)", async () => {
+    const page = await forScreen(
+      {
+        ...family,
+        screens: [...family.screens!, { name: "home" }],
+        edges: [
+          edge("home", "recent", "filter"),
+          edge("home", "books", "catalog"),
+          edge("sort", "back", "desk"),
+        ],
+      },
+      "catalog",
+    );
+    expect(page.flows).toEqual({
+      in: [{ screen: "home", triggers: ["home.books", "home.recent"] }],
+      out: [{ screen: "desk", triggers: ["sort.back"] }],
+    });
   });
 
   it("includes incoming missing edges but excludes a connected pair and a handoff", async () => {

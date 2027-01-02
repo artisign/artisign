@@ -226,12 +226,27 @@ describe("the fifth page (L2)", () => {
     expect(holding()).toBe("0011111");
   });
 
-  it("releases one page after the other until 4 are left", async () => {
+  it("releases a page at once when it becomes hidden while more than 4 hold a connection (6 visible)", async () => {
+    const six = await openPages(6);
+    await six[2].hide();
+    expect(holding()).toBe("110111");
+  });
+
+  it("releases the next one that becomes hidden too, and with 4 left the third keeps its connection", async () => {
     const six = await openPages(6);
     await six[2].hide();
     await six[4].hide();
-    await openPage();
-    expect(holding()).toBe("1101011");
+    expect(holding()).toBe("110101");
+    await six[0].hide();
+    await vi.advanceTimersByTimeAsync(3_600_000);
+    expect(holding()).toBe("110101");
+  });
+
+  it("releases the longest hidden one, not the page that just became hidden", async () => {
+    const four = await openPages(4);
+    await openPage({ state: "hidden" });
+    await four[1].hide();
+    expect(holding()).toBe("11110");
   });
 
   it.each([

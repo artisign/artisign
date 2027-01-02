@@ -24,8 +24,6 @@
   --chrome-tooltip: #1d1c1a;
   --chrome-tooltip-text: #ffffff;
   --chrome-ok: #16a34a;
-  --chrome-ok-subtle: #e4f4e9;
-  --chrome-error-subtle: #fbeaea;
   --chrome-warning: #d97706;
   --chrome-warning-subtle: #fdf1e0;
   --chrome-warning-text: #92520a;
@@ -179,8 +177,6 @@
   --chrome-tooltip: #f1f0ee;
   --chrome-tooltip-text: #1d1c1a;
   --chrome-ok: #34d399;
-  --chrome-ok-subtle: #14301f;
-  --chrome-error-subtle: #3b1d1d;
   --chrome-warning: #f59e0b;
   --chrome-warning-subtle: #3a2a12;
   --chrome-warning-text: #fbbf24;

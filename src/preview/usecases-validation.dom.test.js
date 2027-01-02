@@ -27,12 +27,15 @@ const flush = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
 };
 
-const steps = (id) => [
+/** One prefix for every case gives two cases the same step ids, as real plans have. */
+let stepPrefix;
+let caseExtra = {};
+const steps = (caseId, id = stepPrefix ?? caseId) => [
   { id: `${id}-a`, actor: "dana", action: "Takes a book", target: { screen: "editor" } },
   { id: `${id}-b`, actor: "system", action: "Notes the loan", target: { screen: "picker" } },
   { id: `${id}-c`, actor: "dana", action: "Brings it back" },
 ];
-const branches = (id) => [
+const branches = (caseId, id = stepPrefix ?? caseId) => [
   {
     id: "late",
     title: "The book is late",
@@ -52,6 +55,7 @@ const bundleFor = (id) => ({
     group: undefined,
     steps: steps(id),
     branches: branches(id),
+    ...caseExtra,
   },
   screens: [
     { screen: "editor", exists: true, mappings: [] },
@@ -102,6 +106,7 @@ let calls;
 let sources;
 let failing;
 let hold;
+let gates;
 
 function reset() {
   summaries = [
@@ -181,14 +186,15 @@ function stubDaemon() {
     const path = url.pathname;
     const body = init?.body ? JSON.parse(init.body) : null;
     calls.push({ path, body, query: url.searchParams, headers: new Headers(init?.headers) });
-    const json = (value, status = 200) => ({
+    const json = (value, status = 200, sent = JSON.stringify(value)) => ({
       ok: status === 200,
       status,
       statusText: "",
       headers: new Headers({ etag: '"v1"' }),
-      json: async () => value,
+      json: async () => JSON.parse(sent),
       text: async () => "",
     });
+    for (const held of gates) if (held.when(path, url, body)) await held.promise;
     if (failing.has(path)) return json({ code: "internal", message: "boom" }, 500);
     if (path === "/api/validation") {
       const id = url.searchParams.get("use_case");
@@ -208,6 +214,8 @@ function stubDaemon() {
         stale_acknowledgements: [],
         open_by_use_case: {},
       });
+    if (path === "/api/journeys")
+      return json({ revision: "r1", journeys: [], stages: [], personas: [], warnings: [] });
     if (path === "/api/projects")
       return json({ active: "/p", open: [{ root: "/p", name: "demo" }], recent: [] });
     if (path === "/api/screens")
@@ -267,6 +275,9 @@ beforeEach(() => {
   sources = [];
   failing = new Set();
   hold = undefined;
+  gates = [];
+  stepPrefix = undefined;
+  caseExtra = {};
   reset();
   stubPopovers();
   stubDaemon();
@@ -305,6 +316,30 @@ const emit = async (kind, name) => {
   await flush();
 };
 const requests = (path) => calls.filter((c) => c.path === path);
+/** Keeps matching requests unanswered until the returned function is called. */
+function gate(when) {
+  let release;
+  gates.push({ when, promise: new Promise((resolve) => (release = resolve)) });
+  return async () => {
+    release();
+    await flush();
+  };
+}
+const openCaseOne = async () => {
+  await open();
+  row("Take a book home").click();
+  await flush();
+};
+/** What an agent records while someone reads the case: step b now passes. */
+function passStepB() {
+  const data = oneValidation();
+  data.status = "partial";
+  data.counts = { passed: 2, total: 4 };
+  data.steps["use_case:one/one-b"] = { status: "pass", last: record("pass") };
+  caseValidation.one = data;
+  summaryValidation.one = { status: "partial", counts: { passed: 2, total: 4 } };
+  findings = findings.filter((f) => f.id !== "f4");
+}
 const card = (id) => $(`[data-step="${id}"]`);
 const section = () => $('#step-drawer [data-section="validation"]');
 const drawer = async (id) => {
@@ -615,16 +650,323 @@ describe("drawer section Checked in the app", () => {
   });
 
   it("says what changed after an outdated check and gives the old result in words", async () => {
+    caseValidation.one.steps["use_case:one/one-b"] = {
+      status: "stale",
+      stale: ["step", "screen"],
+      last: record("pass", { note: "Looked fine." }),
+    };
     await openOne();
-    const box = await drawer("one-c");
+    const box = await drawer("one-b");
     expect(states(box)).toEqual(["stale"]);
-    expect(text(box)).toContain("The step and the screen");
-    expect(text(box)).toContain("were changed after this check.");
+    expect(text(box)).toContain("The step and the screen picker were changed after this check.");
     expect(text(box)).toContain("It had passed.");
     expect(text(box)).toContain("Looked fine.");
     expect(text(box)).toContain("library-agent");
     expect(text(box)).not.toContain("Passed");
   });
+});
+
+describe.each([[["step", "screen"]], [["screen"]]])(
+  "a step that lost its target, outdated by %j (R3)",
+  (stale) => {
+    it("says that the step was changed, never a screen called undefined", async () => {
+      caseValidation.one.steps["use_case:one/one-c"] = {
+        status: "stale",
+        stale,
+        last: record("pass"),
+      };
+      await openCaseOne();
+      const box = await drawer("one-c");
+      expect(text(box)).toContain("The step was changed after this check.");
+      expect(text(box)).not.toContain("undefined");
+    });
+  },
+);
+
+describe("marks that arrive while the tab is hidden (R1)", () => {
+  it.each(["screens", "analysis", "design-system"])(
+    "are on the open case after coming back from %s",
+    async (away) => {
+      await openCaseOne();
+      $(`[data-view="${away}"]`).click();
+      await flush();
+      passStepB();
+      await emit("flows", "editor");
+      $('[data-view="usecases"]').click();
+      await flush();
+      expect(states(row("Take a book home"))).toEqual(["partial"]);
+      expect(states($("#sb-head"))).toEqual(["partial"]);
+      expect(severities($("#sb-head"))).toEqual(["gap", "hint"]);
+      expect(states(card("one-b"))).toEqual(["pass"]);
+      expect(text($("[data-validation-summary]"))).toBe(
+        "In the app: 2 passed, 1 outdated, 1 not validated",
+      );
+      expect(states(await drawer("one-b"))).toEqual(["pass"]);
+    },
+  );
+});
+
+describe("a jump from Analysis that answers late (R2)", () => {
+  const caseTwo = () => ({
+    status: "partial",
+    counts: { passed: 1, total: 4 },
+    steps: {
+      ...emptyCase("two").steps,
+      "use_case:two/s-a": { status: "pass", last: record("pass") },
+    },
+    warnings: [],
+  });
+  const caseReads = () =>
+    requests("/api/validation")
+      .map((c) => c.query.get("use_case"))
+      .filter(Boolean);
+
+  async function jumpToOne() {
+    stepPrefix = "s";
+    caseValidation = { one: emptyCase("one"), two: caseTwo() };
+    findings = [finding("f", "gap", ["use_case:one/s-b"])];
+    history.replaceState(null, "", "#/analysis/findings");
+    await import("./app.js");
+    await flush();
+    $('[data-place="use_case:one/s-b"]').click();
+    await flush();
+  }
+
+  it.each([
+    ["the case", (path, url, body) => path === "/api/tools/get_use_case" && body.id === "one"],
+    [
+      "its results",
+      (path, url) => path === "/api/validation" && url.searchParams.get("use_case") === "one",
+    ],
+  ])("leaves the case opened since alone when %s arrives", async (_what, when) => {
+    const release = gate(when);
+    await jumpToOne();
+    $("#uc-list-button")?.click();
+    await flush();
+    row("Hold a copy").click();
+    await flush();
+    expect($("[data-case]").dataset.case).toBe("two");
+    await release();
+    expect($("[data-case]").dataset.case).toBe("two");
+    expect($('[data-step][aria-current="step"]')).toBeNull();
+    expect($("#step-drawer")?.open ?? false).toBe(false);
+    expect(states($("#sb-head"))).toEqual(["partial"]);
+    expect(states(card("s-a"))).toEqual(["pass"]);
+    calls.length = 0;
+    await emit("flows", "editor");
+    expect(caseReads()).toEqual(["two"]);
+    expect(states($("#sb-head"))).toEqual(["partial"]);
+  });
+});
+
+describe("the validation menu by keyboard (R4)", () => {
+  it.each([
+    ["ArrowDown", "partial"],
+    ["ArrowUp", "blocked"],
+  ])("goes on with %s from the item it toggled", async (key, next) => {
+    await open();
+    filterControl("validation").click();
+    await flush();
+    const press = async (name) => {
+      document.activeElement.dispatchEvent(
+        new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+      );
+      await flush();
+    };
+    await press("ArrowDown");
+    await press("ArrowDown");
+    expect(document.activeElement.dataset.value).toBe("stale");
+    // Enter and Space on a button arrive as a click.
+    document.activeElement.click();
+    await flush();
+    expect(document.activeElement.dataset.value).toBe("stale");
+    await press(key);
+    expect(document.activeElement.dataset.value).toBe(next);
+  });
+});
+
+describe("a refresh that fails (R5)", () => {
+  it.each(["/api/validation", "/api/analysis"])(
+    "keeps what is shown when %s fails",
+    async (path) => {
+      await openCaseOne();
+      const shown = () => ({
+        row: [states(row("Take a book home")), severities(row("Take a book home"))],
+        head: [states($("#sb-head")), severities($("#sb-head"))],
+        card: states(card("one-b")),
+        sentence: text($("[data-validation-summary]")),
+      });
+      const before = shown();
+      failing.add(path);
+      await emit("flows", "editor");
+      expect(requests(path).length).toBeGreaterThan(1);
+      expect(shown()).toEqual(before);
+      expect(document.body.textContent).not.toContain("boom");
+    },
+  );
+});
+
+describe("marks that arrive during a list run (R6)", () => {
+  /** 230 cases, three pages; c7 is no draft, so only a run without the status filter holds it. */
+  function cases() {
+    summaries = Array.from({ length: 230 }, (_, i) => ({
+      id: `c${i}`,
+      title: `Case number ${String(i).padStart(3, "0")}.`,
+      status: i === 7 || i === 8 ? "ready" : "draft",
+    }));
+    summaryValidation = Object.fromEntries(
+      summaries.map((c) => [c.id, { status: "pass", counts: { passed: 1, total: 1 } }]),
+    );
+    for (const id of ["c8", "c150"])
+      summaryValidation[id] = { status: "fail", counts: { passed: 0, total: 1 } };
+    findings = [];
+    caseValidation = {};
+  }
+  const failCase = (id) =>
+    (summaryValidation[id] = { status: "fail", counts: { passed: 0, total: 1 } });
+  const shown = () =>
+    rows()
+      .map((r) => text(r).match(/Case number (\d+)\./)?.[1])
+      .filter(Boolean);
+  const onlyDrafts = async () => {
+    $$(".uc-filter-chip-main")
+      .find((el) => text(el).includes("Status"))
+      .click();
+    await flush();
+    $('[role="menu"] [data-value="draft"]').click();
+    await flush();
+  };
+  const secondPage = (path, url, body) =>
+    path === "/api/tools/list_use_cases" && body.cursor === "100";
+
+  it("does not call a run that is still reading its pages empty", async () => {
+    cases();
+    await open();
+    const release = gate(secondPage);
+    await pickState("fail");
+    failCase("c7");
+    await emit("flows", "editor");
+    expect(document.body.textContent).not.toContain("No use case matches");
+    await release();
+    expect(shown()).toEqual(["007", "008", "150"]);
+  });
+
+  it("does not filter the cases of the run before", async () => {
+    cases();
+    await open();
+    await pickState("fail");
+    expect(shown()).toEqual(["008", "150"]);
+    const release = gate(secondPage);
+    await onlyDrafts();
+    failCase("c7");
+    failCase("c9");
+    await emit("flows", "editor");
+    expect(shown()).not.toContain("007");
+    expect(shown()).not.toContain("009");
+    await release();
+    expect(shown()).toEqual(["009", "150"]);
+  });
+
+  it.each([
+    ["first", (path, url, body) => path === "/api/tools/list_use_cases" && body.limit === 100],
+    ["second", secondPage],
+  ])("does not filter older or partial cases after a failed %s page", async (_page, when) => {
+    cases();
+    await open();
+    await pickState("fail");
+    const release = gate(when);
+    await onlyDrafts();
+    failing.add("/api/tools/list_use_cases");
+    await release();
+    failCase("c7");
+    failCase("c9");
+    await emit("flows", "editor");
+    expect(shown()).not.toContain("007");
+    expect(shown()).not.toContain("009");
+    expect(document.body.textContent).toContain("boom");
+  });
+});
+
+describe("marks that arrive while the case is in use (R7)", () => {
+  async function arrive() {
+    passStepB();
+    await emit("flows", "editor");
+  }
+  const press = async (el, key) => {
+    el.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+    await flush();
+  };
+  function expectCurrent() {
+    expect(states($("#sb-head"))).toEqual(["partial"]);
+    expect(states(card("one-b"))).toEqual(["pass"]);
+  }
+
+  it.each([
+    ["the variant menu", "#sb-variant-trigger", "#sb-variant-menu"],
+    ["the More menu", "#sb-more-trigger", "#sb-more-menu"],
+  ])("leaves %s open with the focus in it", async (_name, trigger, menu) => {
+    await openCaseOne();
+    $(trigger).focus();
+    await press($(trigger), "Enter");
+    $(trigger).click();
+    await flush();
+    const item = document.activeElement;
+    expect($(menu).contains(item)).toBe(true);
+    const words = text(item);
+    await arrive();
+    expect($(menu).dataset.open).toBe("true");
+    expect($(menu).contains(document.activeElement)).toBe(true);
+    expect(text(document.activeElement)).toBe(words);
+    await press(document.activeElement, "Escape");
+    expect($(menu).dataset.open).toBe("false");
+    expect(document.activeElement.id).toBe(trigger.slice(1));
+    expectCurrent();
+  });
+
+  it("keeps the focus on Edit", async () => {
+    await openCaseOne();
+    $("#sb-edit").focus();
+    await arrive();
+    expect(document.activeElement.id).toBe("sb-edit");
+    expectCurrent();
+  });
+
+  it.each(["sb-world-close", "sb-world-open"])(
+    "keeps the world panel open and the focus on %s",
+    async (id) => {
+      caseExtra = { constellations: ["reading-circle"] };
+      await openCaseOne();
+      $("#sb-cell-world").click();
+      await flush();
+      expect($("#sb-world-panel").hidden).toBe(false);
+      $(`#${id}`).focus();
+      await arrive();
+      expect($("#sb-world-panel").hidden).toBe(false);
+      expect(document.activeElement.id).toBe(id);
+      expectCurrent();
+    },
+  );
+
+  it.each(["one-b", "one-late-1"])("keeps the focus on the step card %s", async (id) => {
+    await openCaseOne();
+    card(id).focus();
+    await arrive();
+    expect(document.activeElement.dataset.step).toBe(id);
+    expectCurrent();
+  });
+
+  it.each([".sb-title", '[data-step="one-a"] .sb-action'])(
+    "keeps the text selected in %s",
+    async (selector) => {
+      await openCaseOne();
+      window.getSelection().selectAllChildren($(selector));
+      const selected = window.getSelection().toString();
+      expect(selected).not.toBe("");
+      await arrive();
+      expect(window.getSelection().toString()).toBe(selected);
+      expectCurrent();
+    },
+  );
 });
 
 describe("live updates", () => {

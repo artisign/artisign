@@ -99,6 +99,11 @@ describe.each([
   });
 });
 
+// R3: a step that lost its target has no screen to name.
+it.each([[["step", "screen"]], [["screen"]]])("explains %j without a screen", (parts) => {
+  expect(staleText(parts, undefined)).toBe("The step was changed after this check.");
+});
+
 describe("firstStepToOpen from Analysis", () => {
   const search = "use_case:borrow/search";
   const pick = "use_case:borrow/pick";

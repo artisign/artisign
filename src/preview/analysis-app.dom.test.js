@@ -36,6 +36,7 @@ function stubDaemon() {
     if (pathname === "/api/projects") return json(projects);
     if (pathname === "/api/journeys") {
       requests.push({ root: searchParams.get("project"), part: "journeys" });
+      if (parts.journeysFail) return Response.json({ message: "boom" }, { status: 500 });
       return json(parts.journeys ?? circles());
     }
     if (pathname === "/api/analysis") {
@@ -582,6 +583,76 @@ describe("journey map navigation in Analysis", () => {
     expectPanel("answer-late");
     expect(centre()).toBeGreaterThan(0);
     expect(centre()).toBeLessThan(viewport.clientWidth - panel.offsetWidth);
+  });
+
+  describe("project name in the prompts (34)", () => {
+    const NAME = "Circles of the library";
+    const copied = () => navigator.clipboard.writeText.mock.calls.at(-1)?.[0];
+
+    beforeEach(() => {
+      projects.open[0].name = NAME;
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn(async () => {}) },
+        configurable: true,
+      });
+    });
+
+    it.each([
+      ["a stage without a use case", "#/analysis?stage=answer-late", null, "#analysis-map-panel"],
+      [
+        "the empty state without journeys",
+        "#/analysis",
+        () =>
+          journeysResponse({ stages: [], journeys: [], titles: { "use_case:borrow": "Take a book home" } }),
+        '[data-analysis-empty="no-journeys"]',
+      ],
+      [
+        "the empty state without use cases",
+        "#/analysis",
+        () => journeysResponse({ stages: [], journeys: [] }),
+        '[data-analysis-empty="no-use-cases"]',
+      ],
+    ])("uses the display name for %s", async (_name, hash, data, where) => {
+      if (data) parts.journeys = data();
+      await boot(hash);
+      await click(`${where} [data-action="copy-prompt"]`);
+      expect(copied()).toMatch(new RegExp(` (in|for) ${NAME}$`));
+    });
+
+    it("uses the display name in the off-journey prompt", async () => {
+      changes = findingsData(
+        [
+          {
+            id: "journey.off_journey.use_case|use_case:borrow",
+            check: "journey.off_journey.use_case",
+            severity: "gap",
+            refs: ["use_case:borrow"],
+            related: [],
+            message: "m",
+          },
+        ],
+        common,
+      );
+      await boot("#/analysis");
+      await click('[data-action="show-off-journey"]');
+      await click('#analysis-map-off [data-action="copy-prompt"]');
+      expect(copied()).toMatch(new RegExp(` (in|for) ${NAME}$`));
+    });
+  });
+
+  it("says that the journeys could not be read again and keeps the map (36)", async () => {
+    const notice = () => $("#analysis-view .an-journey .an-page-notice:not([hidden])");
+    await boot("#/analysis");
+    parts.journeysFail = true;
+    emit("usecases");
+    await tick(300);
+    expect($("[data-map-stage]")).not.toBeNull();
+    expect(notice()?.getAttribute("role")).toBe("alert");
+    expect(notice().textContent).toContain("boom");
+    parts.journeysFail = false;
+    emit("usecases");
+    await tick(300);
+    expect(notice()).toBeNull();
   });
 
   it("counts journeys on the tab after first load and each live update without leaving the map", async () => {

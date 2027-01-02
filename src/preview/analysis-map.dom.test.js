@@ -1782,3 +1782,366 @@ describe("words on the map", () => {
     for (const word of expected) expect.soft(text(panel())).toContain(word);
   });
 });
+
+/** Row heads end at x 238, the header at y 96, the panel starts at x 732 and the strip at y 690. */
+const LAYOUT = [
+  ["[data-map-viewport]", { left: 0, top: 0, width: 1200, height: 800 }],
+  [".jm-header", { left: 16, top: 16, width: 1168, height: 80 }],
+  [".jm-strip", { left: 16, top: 690, width: 1168, height: 40 }],
+  [".jm-row-head", { left: 16, top: 300, width: 222, height: 48 }],
+  [".jm-panel", { left: 732, top: 134, width: 452, height: 650 }],
+  [".jm", { left: 0, top: 0, width: 1200, height: 800 }],
+];
+/** What a browser would measure: jsdom has no layout. */
+function stubLayout() {
+  const rect = (el) => {
+    if (el.hidden) return { left: 0, top: 0, width: 0, height: 0 };
+    const found = LAYOUT.find(([selector]) => el.matches(selector));
+    return found ? found[1] : { left: 0, top: 0, width: 0, height: 0 };
+  };
+  const define = (proto, name, get) =>
+    vi.spyOn(proto, name, "get").mockImplementation(function () {
+      return get(rect(this));
+    });
+  for (const [name, of] of [
+    ["offsetLeft", "left"],
+    ["offsetTop", "top"],
+    ["offsetWidth", "width"],
+    ["offsetHeight", "height"],
+  ]) {
+    if (!Object.getOwnPropertyDescriptor(HTMLElement.prototype, name))
+      Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get: () => 0 });
+    define(HTMLElement.prototype, name, (r) => r[of]);
+  }
+  define(Element.prototype, "clientWidth", (r) => r.width);
+  define(Element.prototype, "clientHeight", (r) => r.height);
+  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+    const { left, top, width, height } = rect(this);
+    return { left, top, width, height, x: left, y: top, right: left + width, bottom: top + height };
+  });
+}
+/** The centre of a station on the screen, and the room its title (108 px) and pill take beside it. */
+function onScreen(el) {
+  const zoom = Number(viewport().dataset.zoom);
+  const x = Number(viewport().dataset.panX) + Number(el.dataset.x) * zoom;
+  const y = Number(viewport().dataset.panY) + Number(el.dataset.y) * zoom;
+  return { left: x - 54 * zoom, right: x + 54 * zoom, top: y - 40 * zoom, bottom: y + 20 * zoom };
+}
+function expectFree(el, { left = 238, right = 1200 } = {}) {
+  const box = onScreen(el);
+  const name = el.dataset.mapStage ?? el.dataset.mapVisit;
+  expect.soft(box.left, `${name} right of the left edge`).toBeGreaterThanOrEqual(left - 0.5);
+  expect.soft(box.right, `${name} before the panel`).toBeLessThanOrEqual(right + 0.5);
+  expect.soft(box.top, `${name} below the header`).toBeGreaterThanOrEqual(96 - 0.5);
+  expect.soft(box.bottom, `${name} above the strip`).toBeLessThanOrEqual(690 + 0.5);
+}
+
+describe("the free area of the map (31, 32)", () => {
+  beforeEach(() => stubLayout());
+  afterEach(() => vi.restoreAllMocks());
+
+  it("fits every station of the split view beside the row heads and above the strip", async () => {
+    await open({ data: large() });
+    toSplit();
+    action("fit").click();
+    settle();
+    const all = $$("[data-map-visit]");
+    expect(all).toHaveLength(25);
+    for (const el of all) expectFree(el);
+  });
+
+  it("fits before an open panel", async () => {
+    await open({ data: large() });
+    await openStage("s0");
+    action("fit").click();
+    settle();
+    for (const el of $$("[data-map-stage]")) expectFree(el, { left: 0, right: 732 });
+  });
+
+  it.each([
+    ["under the strip", 0, 2000, "journey:organiser/leave"],
+    ["behind the row heads", -3000, 0, "journey:organiser/install"],
+    ["behind the panel", 3000, 0, "journey:organiser/covered"],
+  ])("brings a followed station out from %s", async (_where, dx, dy, ref) => {
+    const map = await open();
+    toSplit();
+    drag(dx, dy);
+    map.select(ref);
+    await flush();
+    settle();
+    expect(panel()).not.toBeNull();
+    expectFree(visit(ref), { right: 732 });
+  });
+
+  it("brings the station that an arrow key reaches above the strip", async () => {
+    await open({ data: large() });
+    toSplit();
+    drag(0, 300);
+    let from = $('[data-map-visit][tabindex="0"]');
+    from.focus();
+    for (let i = 0; i < 12; i++) {
+      key(from, "ArrowDown");
+      settle();
+      from = document.activeElement;
+    }
+    expectFree(from);
+  });
+});
+
+describe("the hook for a panel beside the map (30)", () => {
+  const beside = () =>
+    root.matches('[data-panel="open"]') || $('.jm[data-panel="open"]', root) !== null;
+  beforeEach(() => stubLayout());
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([
+    ["a stage panel", () => openStage("register"), () => action("close-panel", panel()).click()],
+    [
+      "the off-journey panel",
+      async () => action("show-off-journey").click(),
+      () => action("close-panel", offPanel()).click(),
+    ],
+  ])("is there exactly while %s is open", async (_name, openIt, close) => {
+    await open();
+    expect(beside()).toBe(false);
+    await openIt();
+    await flush();
+    expect(beside()).toBe(true);
+    close();
+    expect(beside()).toBe(false);
+  });
+});
+
+describe("live updates of the off-journey panel and the strip (33)", () => {
+  const cases = (ids) =>
+    ids.map((id) =>
+      finding(id, "journey.off_journey.use_case", "gap", [`use_case:${id}`], `about ${id}`),
+    );
+  const screenFinding = finding("s1", "journey.off_journey.screen", "hint", ["screen:fines"], "m");
+  const all = [...cases(["u1", "u2", "u3"]), screenFinding];
+  let revision = 1;
+  /** An agent changed a stage title, and the findings are what is given. */
+  async function update(map, found = all) {
+    const data = library();
+    revision++;
+    data.stages.find((s) => s.id === "register").title = `Sign up ${revision}`;
+    journeys = data;
+    findings = { ...findings, findings: found };
+    api.fetchJourneys.mockImplementation(ok(data, `j${revision}`));
+    api.fetchAnalysis.mockImplementation((_project, part) =>
+      ok(part === "graph" ? graph : findings, `${part}-${revision}`)(),
+    );
+    await map.refresh();
+    await flush();
+    settle();
+    expect(text(stage("register"))).toContain(`Sign up ${revision}`);
+  }
+  async function openOff(found = all) {
+    const map = await open({ found });
+    action("show-off-journey").click();
+    await flush();
+    return map;
+  }
+  const inList = (id) => action("acknowledge", $(`[data-finding="${id}"]`, offPanel()));
+  const described = () => {
+    const active = document.activeElement;
+    return [
+      active.tagName,
+      active.dataset.action,
+      active.closest("[data-finding]")?.dataset.finding,
+      text(active),
+    ];
+  };
+
+  it.each([
+    ["Acknowledge", () => inList("u2")],
+    ["a link", () => $("button", section("off-screens", offPanel()))],
+    ["the prompt's Copy", () => action("copy-prompt", offPanel())],
+  ])("keeps %s focused and the scroll position", async (_name, control) => {
+    const map = await openOff();
+    control().focus();
+    const before = described();
+    $(".jm-panel-body", offPanel()).scrollTop = 40;
+    await update(map);
+    expect(offPanel().contains(document.activeElement)).toBe(true);
+    expect(described()).toEqual(before);
+    expect($(".jm-panel-body", offPanel()).scrollTop).toBe(40);
+  });
+
+  it("gives the focus to the next one of the list when the focused one is gone", async () => {
+    const map = await openOff();
+    inList("u2").focus();
+    await update(map, [...cases(["u1", "u3"]), screenFinding]);
+    expect(document.activeElement).toBe(inList("u3"));
+  });
+
+  it("gives the focus to the heading when the list is gone", async () => {
+    const map = await openOff([...cases(["u1"]), screenFinding]);
+    inList("u1").focus();
+    await update(map, [screenFinding]);
+    expect(document.activeElement).toBe($("[data-panel-heading]", offPanel()));
+  });
+
+  it("gives the focus to the strip when the panel closes because the findings fail", async () => {
+    const map = await openOff();
+    inList("u2").focus();
+    api.fetchJourneys.mockImplementation(ok(library(), "jx"));
+    api.fetchAnalysis.mockImplementation(async () => ({ ok: false, status: 500, message: "boom" }));
+    await map.refresh();
+    await flush();
+    settle();
+    expect(offPanel()).toBeNull();
+    expect($("[data-map-strip]").contains(document.activeElement)).toBe(true);
+  });
+
+  it.each([
+    ["Show", () => action("show-off-journey")],
+    ["a cross-cutting link", () => $('[data-map-count="cross-cutting"] button')],
+  ])("keeps %s in the strip focused", async (_name, control) => {
+    const map = await open({ found: all });
+    control().focus();
+    await update(map);
+    expect(document.activeElement).toBe(control());
+  });
+
+  it("keeps Try again focused, and stays in the strip when it is gone", async () => {
+    const map = prepare({ found: all });
+    api.fetchAnalysis.mockImplementation(async () => ({ ok: false, status: 500, message: "boom" }));
+    await map.show();
+    await flush();
+    settle();
+    action("retry-findings").focus();
+    api.fetchJourneys.mockImplementation(ok(library(), "j2"));
+    await map.refresh();
+    await flush();
+    settle();
+    expect(document.activeElement).toBe(action("retry-findings"));
+    await update(map);
+    expect(action("retry-findings")).toBeNull();
+    expect($("[data-map-strip]").contains(document.activeElement)).toBe(true);
+  });
+});
+
+/** Journeys with the same two stages, one per persona. */
+const together = (ids, only = {}) =>
+  journeysResponse({
+    stages: ["install", "register"].map((id) => ({ id, use_case: id })),
+    journeys: ids.map((id) => line(id, only[id] ?? ["install", "register"])),
+  });
+const pressed = () =>
+  Object.fromEntries(
+    $$("header [data-map-persona]").map((el) => [
+      el.dataset.mapPersona,
+      el.getAttribute("aria-pressed"),
+    ]),
+  );
+const disabled = () =>
+  $$("header [data-map-persona]")
+    .filter((el) => el.getAttribute("aria-disabled") === "true")
+    .map((el) => el.dataset.mapPersona);
+
+describe("filter, selection and data (35)", () => {
+  const selectedVisits = () => $$("[data-map-visit].is-selected").map((el) => el.dataset.mapVisit);
+  const hide = (persona) => {
+    toggle(persona).click();
+    settle();
+  };
+
+  it("moves the selection to the first visible persona when switching to split", async () => {
+    await open();
+    await openStage("register");
+    hide("organiser");
+    toSplit();
+    expect(panel().dataset.stage).toBe("register");
+    expect(selectedVisits()).toEqual(["journey:co-organiser/register"]);
+    expect(lastRoute().searchParams.get("visit")).toBe("co-organiser/register");
+  });
+
+  it("moves it at once in the split view, with Previous along that journey", async () => {
+    await open();
+    toSplit();
+    visit("journey:organiser/register").click();
+    await flush();
+    hide("organiser");
+    expect(panel()).not.toBeNull();
+    expect(selectedVisits()).toEqual(["journey:co-organiser/register"]);
+    expect(lastRoute().searchParams.get("visit")).toBe("co-organiser/register");
+    action("previous", panel()).click();
+    await flush();
+    expect(panel().dataset.stage).toBe("accept-invitation");
+  });
+
+  it("keeps a stage nobody visible passes selected in the merged view, and closes it in split", async () => {
+    await open();
+    await openStage("create-circle");
+    hide("organiser");
+    expect(panel().dataset.stage).toBe("create-circle");
+    expect(stage("create-circle").dataset.dimmed).toBe("true");
+    toSplit();
+    expect(panel()).toBeNull();
+    expect(selectedVisits()).toEqual([]);
+  });
+
+  it("closes the panel in split when the last visible persona of the stage is hidden", async () => {
+    await open();
+    toSplit();
+    visit("journey:organiser/create").click();
+    await flush();
+    hide("organiser");
+    expect(panel()).toBeNull();
+    expect(selectedVisits()).toEqual([]);
+  });
+
+  async function replace(map, data) {
+    api.fetchJourneys.mockImplementation(ok(data, "j2"));
+    await map.refresh();
+    await flush();
+    settle();
+  }
+
+  it("does not count a hidden persona whose journey is gone", async () => {
+    const map = await open({ data: together(["a", "b", "c"]), found: [] });
+    hide("c");
+    await replace(map, together(["a", "b"]));
+    expect(pressed()).toEqual({ a: "true", b: "true" });
+    expect(disabled()).toEqual([]);
+    hide("a");
+    expect(pressed()).toEqual({ a: "false", b: "true" });
+    expect(disabled()).toEqual(["b"]);
+  });
+
+  it("shows all again when the only visible persona loses its journey", async () => {
+    const map = await open({ data: together(["a", "b", "c"]), found: [] });
+    hide("b");
+    hide("c");
+    await replace(map, together(["b", "c"]));
+    expect(pressed()).toEqual({ b: "true", c: "true" });
+    expect(text($("[data-map-summary]"))).not.toContain("of 2 journeys");
+    expect($$("[data-map-stage]").map((el) => el.dataset.dimmed)).not.toContain("true");
+  });
+});
+
+describe("a failed refetch of the journeys (36)", () => {
+  const failed = async () => ({ ok: false, status: 500, message: "boom" });
+  const notice = () => $(".an-page-notice:not([hidden])", root);
+
+  it.each([
+    ["new data", () => ok(library(), "j3")()],
+    ["nothing new", async () => ({ ok: true, notModified: true })],
+  ])("keeps the map, says why, and takes it back on %s", async (_name, good) => {
+    const map = await open();
+    expect(notice()).toBeNull();
+    api.fetchJourneys.mockImplementationOnce(failed);
+    await map.refresh();
+    await flush();
+    settle();
+    expect($$("[data-map-stage]")).toHaveLength(13);
+    expect(notice().getAttribute("role")).toBe("alert");
+    expect(text(notice())).toContain("boom");
+    api.fetchJourneys.mockImplementationOnce(good);
+    await map.refresh();
+    await flush();
+    settle();
+    expect(notice()).toBeNull();
+  });
+});

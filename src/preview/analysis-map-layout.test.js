@@ -5,6 +5,8 @@ import {
   SPLIT,
   TRANSITION_MS,
   fadeAt,
+  fitView,
+  revealPan,
   interpolate,
   mergedMeetings,
   mergedPositions,
@@ -337,5 +339,162 @@ describe("the change between the views", () => {
     [400, 1],
   ])("has labels and marks at %i ms with opacity %f", (ms, opacity) => {
     expect(fadeAt(ms)).toBeCloseTo(opacity);
+  });
+});
+
+/** Numbers that are random and the same in every run. */
+const randomFrom = (seed) => {
+  let state = seed;
+  return (low, high) => {
+    state = (state * 48271) % 2147483647;
+    return low + (state / 2147483647) * (high - low);
+  };
+};
+const screenBox = (box, zoom, x, y) => ({
+  left: box.left * zoom + x,
+  right: box.right * zoom + x,
+  top: box.top * zoom + y,
+  bottom: box.bottom * zoom + y,
+});
+const freeArea = (viewport, insets, margin = 0) => ({
+  left: insets.left + margin,
+  right: viewport.width - insets.right - margin,
+  top: insets.top + margin,
+  bottom: viewport.height - insets.bottom - margin,
+});
+const randomScene = (random) => {
+  const viewport = { width: random(600, 1600), height: random(500, 1000) };
+  const insets = {
+    left: random(0, 240),
+    top: random(0, 160),
+    right: random(0, 250),
+    bottom: random(0, 150),
+  };
+  return { viewport, insets };
+};
+const randomBox = (random, width, height) => {
+  const left = random(-200, 600);
+  const top = random(-200, 400);
+  return { left, top, right: left + random(20, width), bottom: top + random(20, height) };
+};
+const EPSILON = 0.001;
+
+describe("fitView (31)", () => {
+  const viewport = { width: 1200, height: 800 };
+  const insets = { left: 238, top: 96, right: 468, bottom: 110 };
+
+  it.each([
+    ["fits the width", { left: 100, top: 50, right: 1088, bottom: 250 }, 0.5],
+    ["fits the height", { left: 100, top: 50, right: 300, bottom: 1238 }, 0.5],
+    ["never grows past max", { left: 100, top: 50, right: 150, bottom: 90 }, 1],
+  ])("%s", (_name, bounds, zoom) => {
+    const view = fitView({ bounds, viewport, insets, min: 0.25, max: 1 });
+    expect(view.zoom).toBeCloseTo(zoom);
+    const box = screenBox(bounds, view.zoom, view.panX, view.panY);
+    const free = freeArea(viewport, insets);
+    expect(box.left).toBeGreaterThanOrEqual(free.left - EPSILON);
+    expect(box.top).toBeGreaterThanOrEqual(free.top - EPSILON);
+    expect(box.right).toBeLessThanOrEqual(free.right + EPSILON);
+    expect(box.bottom).toBeLessThanOrEqual(free.bottom + EPSILON);
+  });
+
+  it("starts at the first stations, beside the row heads, when min is not enough", () => {
+    const bounds = { left: 100, top: 50, right: 4100, bottom: 3050 };
+    const view = fitView({ bounds, viewport, insets, min: 0.6, max: 1 });
+    expect(view.zoom).toBe(0.6);
+    const box = screenBox(bounds, view.zoom, view.panX, view.panY);
+    expect(box.left).toBeCloseTo(insets.left);
+    expect(box.top).toBeCloseTo(insets.top);
+  });
+
+  it("puts every box into the free area, or stands at min with the first one", () => {
+    const random = randomFrom(31);
+    let fitted = 0;
+    let stopped = 0;
+    for (let run = 0; run < 500; run++) {
+      const { viewport, insets } = randomScene(random);
+      const bounds = randomBox(random, 2200, 1500);
+      const view = fitView({ bounds, viewport, insets, min: 0.6, max: 1 });
+      const free = freeArea(viewport, insets);
+      const width = bounds.right - bounds.left;
+      const height = bounds.bottom - bounds.top;
+      const wanted = Math.min((free.right - free.left) / width, (free.bottom - free.top) / height);
+      const context = JSON.stringify({ run, bounds, viewport, insets, view });
+      expect(view.zoom, context).toBeCloseTo(Math.max(0.6, Math.min(1, wanted)));
+      const box = screenBox(bounds, view.zoom, view.panX, view.panY);
+      for (const [start, end, size] of [
+        ["left", "right", width],
+        ["top", "bottom", height],
+      ]) {
+        if (size * view.zoom <= free[end] - free[start] + EPSILON) {
+          fitted++;
+          expect(box[start], context).toBeGreaterThanOrEqual(free[start] - EPSILON);
+          expect(box[end], context).toBeLessThanOrEqual(free[end] + EPSILON);
+        } else {
+          stopped++;
+          expect(view.zoom, context).toBe(0.6);
+          expect(box[start], context).toBeCloseTo(free[start]);
+        }
+      }
+    }
+    expect(Math.min(fitted, stopped)).toBeGreaterThan(20);
+  });
+});
+
+describe("revealPan (32)", () => {
+  const viewport = { width: 1200, height: 800 };
+  const insets = { left: 238, top: 96, right: 468, bottom: 110 };
+  // The contract leaves the names inside `pan` open: both are given.
+  const panAt = (x, y) => ({ x, y, panX: x, panY: y });
+  const box = { left: 400, top: 300, right: 500, bottom: 380 };
+  const call = (pan, rest = {}) =>
+    revealPan({ box, pan: panAt(...pan), zoom: 1, viewport, insets, margin: 10, ...rest });
+
+  it.each([
+    ["is there already", [0, 0], [0, 0]],
+    ["lies under the row heads", [-300, 0], [-152, 0]],
+    ["lies under the panel", [400, 0], [222, 0]],
+    ["lies under the header", [0, -250], [0, -194]],
+    ["lies under the strip", [0, 500], [0, 300]],
+    ["is out on both axes", [-300, 500], [-152, 300]],
+  ])("moves by the least when the box %s", (_name, from, [panX, panY]) => {
+    const moved = call(from);
+    expect(moved.panX).toBeCloseTo(panX);
+    expect(moved.panY).toBeCloseTo(panY);
+  });
+
+  it("shows left and top edge of a box larger than the free area", () => {
+    const large = { left: 400, top: 300, right: 2000, bottom: 1600 };
+    const moved = call([0, 0], { box: large });
+    expect(large.left + moved.panX).toBeCloseTo(insets.left + 10);
+    expect(large.top + moved.panY).toBeCloseTo(insets.top + 10);
+  });
+
+  it("is idempotent and never moves more than needed", () => {
+    const random = randomFrom(32);
+    for (let run = 0; run < 500; run++) {
+      const { viewport, insets } = randomScene(random);
+      const box = randomBox(random, 900, 700);
+      const zoom = random(0.6, 2);
+      const margin = random(0, 20);
+      const pan = [random(-2000, 2000), random(-2000, 2000)];
+      const scene = { box, zoom, viewport, insets, margin };
+      const moved = revealPan({ ...scene, pan: panAt(...pan) });
+      const free = freeArea(viewport, insets, margin);
+      const context = JSON.stringify({ run, scene, pan, moved });
+      [
+        ["left", "right", moved.panX, pan[0]],
+        ["top", "bottom", moved.panY, pan[1]],
+      ].forEach(([start, end, got, was]) => {
+        const low = free[start] - box[start] * zoom;
+        const high = free[end] - box[end] * zoom;
+        // The nearest pan that keeps the box inside; of a box too large, the one that shows its start.
+        const least = low > high ? low : Math.min(high, Math.max(low, was));
+        expect(got, context).toBeCloseTo(least);
+      });
+      const again = revealPan({ ...scene, pan: panAt(moved.panX, moved.panY) });
+      expect(again.panX, context).toBeCloseTo(moved.panX);
+      expect(again.panY, context).toBeCloseTo(moved.panY);
+    }
   });
 });

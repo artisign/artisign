@@ -29,7 +29,14 @@ function createPage(el, name) {
   const onScroll = (scroller, draw) => {
     scroller.addEventListener("scroll", () => {
       popover.close(false);
-      later(draw);
+      later(() => {
+        const had = scroller.contains(scroller.ownerDocument.activeElement);
+        draw();
+        // The focused row has left the window: the scroller takes the focus, so the arrow keys go on scrolling.
+        if (!had || scroller.contains(scroller.ownerDocument.activeElement)) return;
+        scroller.tabIndex = -1;
+        scroller.focus({ preventScroll: true });
+      });
     });
     if (typeof ResizeObserver === "undefined") return;
     observer = new ResizeObserver(() => later(draw));

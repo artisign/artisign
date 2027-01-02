@@ -1301,6 +1301,11 @@ export function createUseCasesView(options) {
       await Promise.all([loadPool(), loadList()]);
       renderAll();
     },
+    /** CHR-1226: opens one use case, its variant and the named step (the tab itself is shown by the caller). */
+    async showStep(id, variantId, stepId) {
+      await this.showTarget({ kind: "use_case", name: id, variant: variantId });
+      if (stepId) storyboard.select(stepId, { reveal: true });
+    },
     /** Opens one use case in the tab (the tab itself is shown by the caller). */
     async showCase(id) {
       project = options.getProject();

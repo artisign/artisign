@@ -1,0 +1,66 @@
+{
+  "id": "use-case-agent-uma",
+  "description": "Writes and checks use cases and journeys for Pablo.",
+  "visits": [
+    {
+      "id": "analyse",
+      "stage": "analyse-plan-together",
+      "start": "handoff",
+      "end": true,
+      "next": [
+        {
+          "to": "write-journeys",
+          "kind": "alternative",
+          "label": "the project has no journeys"
+        },
+        {
+          "to": "journeys",
+          "kind": "alternative",
+          "label": "journeys exist"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "product-owner-pablo",
+          "visit": "acknowledge",
+          "kind": "answer",
+          "label": "findings to decide"
+        }
+      ]
+    },
+    {
+      "id": "write-journeys",
+      "stage": "write-journeys"
+    },
+    {
+      "id": "journeys",
+      "stage": "follow-journeys",
+      "end": true
+    },
+    {
+      "id": "check",
+      "stage": "check-use-case-while-writing",
+      "start": "handoff",
+      "end": true,
+      "next": [
+        {
+          "to": "structure",
+          "kind": "sequence"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "structure",
+          "kind": "request",
+          "label": "design the new use case"
+        }
+      ]
+    },
+    {
+      "id": "structure",
+      "stage": "decide-structure-from-graph",
+      "end": true
+    }
+  ]
+}

@@ -5,6 +5,7 @@ import {
   FREQUENT_STEP_LIMIT,
   compareText,
   useCaseRef,
+  type Snapshot,
 } from "../analysis/index.js";
 import { allSteps } from "../analysis/model.js";
 import { personasOf } from "../usecases/query.js";
@@ -13,10 +14,20 @@ function byId(a: { id: string }, b: { id: string }): number {
   return compareText(a.id, b.id);
 }
 
+/** `{use-case id: persona ids}`, sorted; a case without a persona is left out. */
+export function actorsByUseCase({ useCases }: Snapshot): Record<string, string[]> {
+  return Object.fromEntries(
+    useCases.flatMap((base) => {
+      const ids = [...personasOf(base)].sort();
+      return ids.length === 0 ? [] : [[base.id, ids]];
+    }),
+  );
+}
+
 export function coverage({ snapshot, model }: Reviewed): Record<string, unknown> {
   const cases = new Map(snapshot.personas.map(({ id }) => [id, new Array<string>()]));
-  for (const base of snapshot.useCases) {
-    for (const id of personasOf(base)) cases.get(id)?.push(base.id);
+  for (const [caseId, ids] of Object.entries(actorsByUseCase(snapshot))) {
+    for (const id of ids) cases.get(id)?.push(caseId);
   }
   const personas = snapshot.personas.map(({ id, generated }) => ({
     id,

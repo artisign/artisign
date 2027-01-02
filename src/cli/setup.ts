@@ -1,7 +1,7 @@
 import { createInterface } from "node:readline/promises";
 import { CLIENTS, defaultClientEnv, type Client, type ClientEnv } from "../setup/clients.js";
 import { connectClients, detectClients, disconnectClients, runningDaemonInfo, type DetectedClient } from "../setup/connect.js";
-import { installSkill, readSkill, removeSkills, skillStatus } from "../setup/skill.js";
+import { installSkill, readCompanionSkills, readSkill, removeSkills, skillStatus } from "../setup/skill.js";
 import { findRunningDaemon } from "../daemon/lock.js";
 import { isNewer, readVersion } from "../version.js";
 import { runStart } from "./start.js";
@@ -194,7 +194,9 @@ async function installSkills(opts: SetupOptions, deps: SetupDeps, detected: Dete
             ? `Update the artisign skill for ${client.name}? It replaces the changed copy at ${path}. [Y/n/r] `
             : `Install the artisign skill for ${client.name}? [Y/n/r] `;
         const answer = (await deps.ask(question)).trim();
-        if (/^r/i.test(answer)) log(content.replace(/\n$/, ""));
+        if (/^r/i.test(answer)) {
+          for (const skill of [content, ...(await readCompanionSkills()).map((s) => s.content)]) log(skill.replace(/\n$/, ""));
+        }
         else if (/^n/i.test(answer)) break;
         else yes = true;
       }

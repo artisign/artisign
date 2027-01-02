@@ -7,7 +7,8 @@ methodology.
 
 A short version of this guide ships as an agent skill (`artisign setup` installs it into your AI tool's
 skills folder; `artisign skill` prints it). It holds the rules to follow on every task and points back here for
-the details.
+the details. Two task skills are installed with it: `artisign-use-cases` (write use cases and journeys with
+the plan analysis) and `artisign-validate-app` (check a running app against the plan).
 
 ## Core principle
 

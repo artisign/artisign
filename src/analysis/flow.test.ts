@@ -694,3 +694,80 @@ describe("flow rules: start roles, state exception and instance edges", () => {
     expect(findingsOf(result, MISSING)).toEqual([]);
   });
 });
+
+describe("state variants share the flows of their screen", () => {
+  const list = [
+    screen("catalog"),
+    variantOf("catalog-empty", "catalog", "state"),
+    variantOf("catalog-empty-retry", "catalog-empty", "state"),
+    variantOf("catalog-filter", "catalog"),
+    variantOf("catalog-filter-empty", "catalog-filter", "state"),
+    screen("detail"),
+    variantOf("detail-empty", "detail", "state"),
+    ...spare,
+  ];
+  const run = (from: string, to: string, link: string) =>
+    findingsOf(
+      analyze({
+        screens: list,
+        edges: edges(link),
+        useCases: [{ id: "a", steps: [user("s0", from), user("s1", to)] }],
+      }),
+      MISSING,
+    );
+
+  it.each([
+    ["the source is a state variant", "catalog-empty", "detail", "catalog>detail"],
+    ["the target is a state variant", "catalog", "detail-empty", "catalog>detail"],
+    ["the edge joins state variants", "catalog", "detail", "catalog-empty>detail-empty"],
+    ["the source is a state of a state", "catalog-empty-retry", "detail", "catalog>detail"],
+    [
+      "the source is a state of an overlay",
+      "catalog-filter-empty",
+      "detail",
+      "catalog-filter>detail",
+    ],
+  ])("counts a direct edge when %s", (_what, from, to, link) => {
+    expect(run(from, to, link)).toEqual([]);
+  });
+
+  it("stops at the overlay: a state of it does not share the flows of the root", () => {
+    expect(run("catalog-filter-empty", "detail", "catalog>detail")).toMatchObject([
+      {
+        severity: "hint",
+        refs: ["screen:catalog-filter-empty", "screen:detail"],
+        message: 'the flow from "catalog-filter-empty" to "detail" exists only between variants',
+      },
+    ]);
+  });
+
+  it("keeps the direction", () => {
+    expect(run("catalog-empty", "detail", "detail>catalog")).toMatchObject([{ severity: "gap" }]);
+  });
+});
+
+describe("decisions of ADR-019 C18", () => {
+  it("skips flows with no_flows when every edge stays inside one screen", () => {
+    const result = analyze({
+      screens: screens("catalog", "detail"),
+      edges: edges("catalog>catalog", "detail>detail"),
+      useCases: [{ id: "a", steps: [user("a", "catalog"), user("b", "detail")] }],
+    });
+    expect(result.skipped).toContainEqual({ level: "flows", reason: "no_flows" });
+    expect(findingsOf(result, MISSING)).toEqual([]);
+    expect(findingsOf(result, DEAD_END)).toEqual([]);
+  });
+
+  it("reports the transition a variant creates by changing only an actor", () => {
+    const steps = [user("s0", "catalog"), by("librarian", "s1", "detail")];
+    const variants = [{ ...kid([]), actors: { librarian: "reader" } }];
+    const result = analyze({
+      screens: [...screens("catalog", "detail"), ...spare],
+      edges: elsewhere,
+      useCases: [{ id: "a", steps, variants }],
+    });
+    expect(findingsOf(result, MISSING)).toMatchObject([
+      { refs: ["screen:catalog", "screen:detail"], related: ["use_case:a#kid/s1"] },
+    ]);
+  });
+});

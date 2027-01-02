@@ -4163,6 +4163,7 @@ window.addEventListener("popstate", () => {
     if (currentView !== "analysis") pauseFollow();
     analysis.setView(analysisRoute.view, analysisRoute.filters);
     if (currentView !== "analysis") setView("analysis");
+    else void analysis.refresh(); // a view that loads or is drawn on refresh() only would otherwise stay as it was left
     return;
   }
   const section = sectionFromRoute(location.hash);

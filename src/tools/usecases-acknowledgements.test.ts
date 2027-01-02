@@ -15,7 +15,9 @@ import {
   analysisStep,
   numberedIds,
   setupProject,
+  staleAcknowledgementPlans,
   writeAnalysisPlan,
+  writeStaleAcknowledgementPlan,
   type ProjectFixture,
 } from "./test-fixtures.js";
 import type { ToolHandlerContext } from "./types.js";
@@ -327,6 +329,21 @@ describe("finding acknowledgements", () => {
       findings: [{ id: host.id }],
     });
   });
+
+  it.each(staleAcknowledgementPlans)(
+    "lists ids without a check as stale with $name (C35)",
+    async ({ name, skipped }) => {
+      const { stale, withheld } = await writeStaleAcknowledgementPlan(fx.store, name);
+      const result = await write([...stale, withheld]);
+      expect(result.warnings).not.toContainEqual(unknownFinding);
+      const page = await run();
+      expect(page).toMatchObject({ skipped, acknowledged_count: 0 });
+      if (name !== "no use cases") {
+        expect(page.findings.map((finding) => finding.id)).toContain(reader.id);
+      }
+      expect(page.stale_acknowledgements).toEqual(stale.map(({ id }) => id));
+    },
+  );
 
   it("withholds stale ids for the entire check with missing data, but only that check", async () => {
     const loan = { id: "lifecycle.data_object.never_created|data_object:loan", reason: "Imported" };

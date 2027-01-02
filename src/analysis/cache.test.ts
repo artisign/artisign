@@ -327,6 +327,30 @@ describe("analyzeStore", () => {
     expect(result.not_checkable).toEqual(before.not_checkable);
   });
 
+  it.each([
+    ["flows.json", "[]"],
+    ["screens/catalog.meta.json", '{"notes":"","tags":[],"flow_role":"start"}'],
+    ["screens/catalog.html", html],
+  ])("follows %s from readable to broken and back (C29)", async (file, good) => {
+    await catalog();
+    const path = join(fx.dir, file);
+    // Deep nesting is what makes the parser fail.
+    const bad = file.endsWith(".html") ? "<div>".repeat(20_000) : "{";
+    const state = async () => {
+      const { unreadable, result } = await analyzeStore(fx.store);
+      return { unreadable, result };
+    };
+    await writeFile(path, bad);
+    const broken = await state();
+    expect(broken.unreadable).toEqual([file]);
+    expect((await state()).unreadable).toEqual([file]);
+    await writeFile(path, good);
+    const repaired = await state();
+    expect(repaired.unreadable).toEqual([]);
+    await writeFile(path, bad);
+    expect(await state()).toEqual(broken);
+  });
+
   it.each(["component", "token"])(
     "reparses only node mappings when adding a %s name",
     async (kind) => {

@@ -351,6 +351,40 @@ describe("analyzeStore", () => {
     expect(await state()).toEqual(broken);
   });
 
+  it.each([
+    ["flows.json", "readFlows"],
+    ["screens/catalog.meta.json", "readScreenMeta"],
+  ] as const)("does not remember a read error of %s that goes away (C34)", async (file, read) => {
+    await catalog();
+    await fx.store.writeFlows([]);
+    const failure = Object.assign(new Error("too many open files"), { code: "EMFILE" });
+    vi.spyOn(fx.store, read).mockRejectedValueOnce(failure);
+    expect((await analyzeStore(fx.store)).unreadable).toEqual([file]);
+    // Nothing on disk changes between the two calls.
+    const second = await analyzeStore(fx.store);
+    expect(second.unreadable).toEqual([]);
+    expect(second.result).toEqual(analyzeSnapshot(second.snapshot));
+  });
+
+  it.each([
+    ["flows.json", "readFlows"],
+    ["screens/catalog.meta.json", "readScreenMeta"],
+  ] as const)(
+    "does not parse an unparsable %s again until it changes (C34)",
+    async (file, read) => {
+      await catalog();
+      await fx.store.writeFlows([]);
+      await writeFile(join(fx.dir, file), "{");
+      expect((await analyzeStore(fx.store)).unreadable).toEqual([file]);
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew" }] });
+      const spy = vi.spyOn(fx.store, read);
+      const next = await analyzeStore(fx.store);
+      expect(next.unreadable).toEqual([file]);
+      expect(next.snapshot.useCases.map((c) => c.id)).toContain("renew");
+      expect(spy).not.toHaveBeenCalled();
+    },
+  );
+
   it.each(["component", "token"])(
     "reparses only node mappings when adding a %s name",
     async (kind) => {

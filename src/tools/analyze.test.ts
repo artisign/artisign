@@ -465,6 +465,36 @@ describe("analyze", () => {
       expect(page.warnings).toMatchObject(warningFor("screens/catalog-empty.meta.json"));
     });
 
+    it("checks no flow at all while a sidecar is broken, and reports no missing edge (C34)", async () => {
+      await library();
+      await fx.store.writeScreen("catalog-empty", '<main id="empty"></main>');
+      await fx.store.writeScreenMeta("catalog-empty", {
+        notes: "",
+        tags: [],
+        variant_of: "catalog",
+        variant_kind: "state",
+      });
+      const steps = [
+        analysisStep("look", { target: { screen: "catalog-empty" } }),
+        analysisStep("read", { target: { screen: "detail" } }),
+      ];
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse", steps }] });
+      // The state variant uses the edge of its main screen.
+      expect((await run({ checks: ["flow.missing_edge"] })).findings).toEqual([]);
+      await writeFile(join(fx.dir, "screens/catalog-empty.meta.json"), "<<<<<<< HEAD\n{}\n");
+      const page = await run({ limit: 100 });
+      expect(page.findings.filter(({ check }) => check.startsWith("flow."))).toEqual([]);
+      for (const check of ["flow.missing_edge", "flow.unreachable", "flow.dead_end"]) {
+        expect(page.not_checkable, check).toContainEqual(
+          expect.objectContaining({
+            check,
+            data_needed: "readable files: screens/catalog-empty.meta.json",
+          }),
+        );
+      }
+      expect(page.warnings).toMatchObject(warningFor("screens/catalog-empty.meta.json"));
+    });
+
     it("treats a missing sidecar as a screen without metadata, without a warning", async () => {
       await library();
       const page = await run({ checks: ["flow.dead_end"] });

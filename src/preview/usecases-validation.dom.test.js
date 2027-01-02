@@ -1286,6 +1286,193 @@ describe("a flow nobody has checked in a case with results (R10)", () => {
   });
 });
 
+/** An agent records a result: for step b (with it the counts of the case) or only for the branch step. */
+const ARRIVALS = {
+  "this step": () => passStepB(),
+  "another step": () => {
+    const data = oneValidation();
+    data.counts = { passed: 2, total: 4 };
+    data.steps["use_case:one/one-late-1"] = { status: "pass", last: record("pass") };
+    caseValidation.one = data;
+    summaryValidation.one = { status: "fail", counts: data.counts };
+  },
+};
+async function arrival(kind) {
+  ARRIVALS[kind]();
+  await emit("flows", "editor");
+}
+const findingsChip = () => $('[data-action="open-findings"]');
+const chipOf = (id) => $("[data-validation]", card(id));
+/** What a press can start on. */
+const pressable = () => {
+  const button = findingsChip();
+  return [
+    ...$$("[data-step]"),
+    ...$$("[data-step] [data-validation]"),
+    ...$$("[data-step] [data-validation] *"),
+    $("#sb-head [data-validation]"),
+    button,
+    ...$$("*", button),
+    $("[data-validation-summary]"),
+  ];
+};
+
+describe("a press across an arrival in the storyboard (R11)", () => {
+  it.each(Object.keys(ARRIVALS))(
+    "keeps cards, chips, the header and the findings button when a result for %s arrives",
+    async (kind) => {
+      await openCaseOne();
+      const before = pressable();
+      await arrival(kind);
+      expect(states(card(kind === "this step" ? "one-b" : "one-late-1"))).toEqual(["pass"]);
+      const gone = before.filter((el) => !el.isConnected);
+      // A finding that is resolved takes its own count along, nothing else goes.
+      const kept = gone.filter((el) => !el.closest('[data-severity-count="inconsistency"]'));
+      expect(kept.map((el) => el.outerHTML)).toEqual([]);
+    },
+  );
+
+  it("changes the number of the findings button in place", async () => {
+    await openCaseOne();
+    const before = pressable();
+    const words = text(findingsChip());
+    findings = [...findings, finding("f7", "gap", ["use_case:one"])];
+    await emit("flows", "editor");
+    expect(text(findingsChip())).not.toBe(words);
+    expect(before.filter((el) => !el.isConnected).map((el) => el.outerHTML)).toEqual([]);
+  });
+
+  const pressAcross = async (pressed, kind) => {
+    pressed.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    await arrival(kind);
+    // A browser clicks only when what was pressed is still there at the release.
+    expect(pressed.isConnected).toBe(true);
+    pressed.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    pressed.click();
+    await flush();
+  };
+
+  it.each([
+    ["one-a", "this step"],
+    ["one-a", "another step"],
+    ["one-b", "this step"],
+    ["one-b", "another step"],
+  ])(
+    "opens step %s on its chip when a result for %s arrives during the press",
+    async (id, kind) => {
+      await openCaseOne();
+      await pressAcross(chipOf(id), kind);
+      expect(section()).not.toBeNull();
+    },
+  );
+
+  it.each(Object.keys(ARRIVALS))(
+    "opens Analysis on the words of the findings button when a result for %s arrives during the press",
+    async (kind) => {
+      await openCaseOne();
+      const words = $$("*", findingsChip()).findLast((el) => text(el) !== "") ?? findingsChip();
+      await pressAcross(words, kind);
+      expect(location.hash).toMatch(/^#\/analysis\/findings\?.*one/);
+    },
+  );
+});
+
+describe("the avatar of an agent on a list row (R12)", () => {
+  const agent = { id: "b1", name: "ux", client: "Claude Code" };
+  let tick = 0;
+  const call = async (target, over = {}) => {
+    sources.at(-1).onmessage({
+      data: JSON.stringify({
+        type: "activity",
+        tool: "get_use_case",
+        kind: "read",
+        target,
+        nodes: [],
+        ok: true,
+        at: Date.now() + tick++,
+        agent,
+        ...over,
+      }),
+    });
+    await flush();
+  };
+  const onTwo = (over) => call({ kind: "use_case", name: "two" }, over);
+  const entry = () => $(".agent-entry", row("Hold a copy"));
+  const scroll = async () => {
+    $('#uc-list-card [role="tree"]').dispatchEvent(new Event("scroll"));
+    await flush();
+  };
+  const describedBy = (id) => $$(`[aria-describedby~="${id}"]`);
+  function expectOne(first) {
+    expect(entry()).toBe(first);
+    expect($$("#uc-list-card .agent-entry")).toEqual([first]);
+    const id = `${first.id}-desc`;
+    expect($$(`[id="${id}"]`)).toHaveLength(1);
+    expect($$('[id^="agent-entry-"][id$="-desc"]')).toHaveLength(1);
+    const hosts = describedBy(id);
+    expect(hosts).toHaveLength(1);
+    expect(hosts[0].closest('[role="treeitem"]')).toBe(row("Hold a copy"));
+  }
+
+  it("stays one element with one description through arrivals and scrolls", async () => {
+    await open();
+    await onTwo();
+    const first = entry();
+    expect(first).not.toBeNull();
+    for (const passed of [1, 2, 3, 4]) {
+      summaryValidation.two = {
+        status: passed % 2 ? "fail" : "partial",
+        counts: { passed, total: 5 },
+      };
+      summaryValidation.three = {
+        status: passed % 2 ? "fail" : "open",
+        counts: { passed, total: 5 },
+      };
+      await emit("flows", "editor");
+      expectOne(first);
+      await scroll();
+      expectOne(first);
+    }
+  });
+
+  it("names the current text after the agent starts writing", async () => {
+    await open();
+    await onTwo();
+    const first = entry();
+    await scroll();
+    await onTwo({ tool: "set_use_cases", kind: "write" });
+    await scroll();
+    expectOne(first);
+    expect(document.getElementById(`${first.id}-desc`).textContent).toMatch(/^ux is writing/);
+  });
+
+  it.each([
+    [
+      "the agent leaves for a screen",
+      () => call({ kind: "screen", name: "editor" }, { tool: "get_screen" }),
+    ],
+    [
+      "a result takes the row out of the filtered list",
+      async () => {
+        summaryValidation.two = { status: "pass", counts: { passed: 2, total: 2 } };
+        await emit("flows", "editor");
+        await vi.waitFor(() => expect(row("Hold a copy")).toBeUndefined(), { timeout: 5000 });
+      },
+    ],
+  ])("takes its description along when %s", async (_name, leave) => {
+    await open();
+    await pickState("partial");
+    await onTwo();
+    const id = `${entry().id}-desc`;
+    await scroll();
+    await leave();
+    await scroll();
+    expect($$(`[id="${id}"]`)).toHaveLength(0);
+    expect(describedBy(id)).toHaveLength(0);
+    expect($$("#uc-list-card .agent-entry")).toHaveLength(0);
+  });
+});
+
 describe("live updates", () => {
   it("shows a new result without moving focus, selection or the drawer", async () => {
     await open();

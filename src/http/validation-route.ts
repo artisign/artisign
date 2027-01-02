@@ -1,0 +1,59 @@
+/** `GET /api/validation`: what is validated, per use case and per step of one case (ADR-019 §14, C21). */
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { analyzeStoreTagged } from "../analysis/cache.js";
+import { buildModel } from "../analysis/model.js";
+import { screenHashes, validationSpecs } from "../analysis/plan.js";
+import { statusOf } from "../analysis/validation-status.js";
+import type { Store } from "../store/index.js";
+import { sendJson } from "./json.js";
+
+export async function handleValidationRoute(
+  req: IncomingMessage,
+  res: ServerResponse,
+  store: Store,
+  url: URL,
+): Promise<void> {
+  const [{ snapshot, etag }, { results }] = await Promise.all([
+    analyzeStoreTagged(store),
+    store.readAllValidations(),
+  ]);
+  const id = url.searchParams.get("use_case");
+  const { cases } = buildModel(snapshot);
+  const own = id === null ? cases : cases.filter((item) => item.useCase.id === id);
+  if (id !== null && !own.length) {
+    sendJson(res, 404, { code: "not_found", message: `use case "${id}" was not found` });
+    return;
+  }
+  res.setHeader("etag", etag);
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304);
+    res.end();
+    return;
+  }
+
+  const hashes = screenHashes(snapshot);
+  const recorded = new Map(results.map((result) => [result.id, result]));
+  const summaries = own
+    .filter((item) => item.variant === undefined)
+    .map((item) => {
+      const { status, counts, steps } = statusOf(validationSpecs(item, hashes), recorded);
+      return { id: item.useCase.id, status, counts, steps };
+    });
+  if (id === null) {
+    sendJson(
+      res,
+      200,
+      Object.fromEntries(
+        summaries.map(({ id: caseId, status, counts }) => [caseId, { status, counts }]),
+      ),
+    );
+    return;
+  }
+  // The status is the base flow's; the step list also has the refs of the variants.
+  const { status, counts } = summaries[0]!;
+  const { steps } = statusOf(
+    own.flatMap((item) => validationSpecs(item, hashes)),
+    recorded,
+  );
+  sendJson(res, 200, { status, counts, steps });
+}

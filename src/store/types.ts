@@ -1,4 +1,4 @@
-import type { Journey, Stage } from "../usecases/journey-schema.js";
+import type { Journey, Stage, ValidationResult } from "../usecases/journey-schema.js";
 import type { ArtisignConfig } from "../init/artisign-config.js";
 import type { DataObject, PersonaPool, UseCase, World } from "../usecases/schema.js";
 
@@ -228,6 +228,14 @@ export interface Store {
   writeJourney(journey: Journey): Promise<void>;
   /** No-op if the journey does not exist. */
   deleteJourney(id: string): Promise<void>;
+
+  /** Validation results (`usecases/validations/<use-case-id>.json`). Strict: throws `InvalidFileError`; no file reads as empty. */
+  readValidations(useCaseId: string): Promise<ValidationResult[]>;
+  /** The results of every case; files that do not validate are listed in `invalid` instead. */
+  readAllValidations(): Promise<{ results: ValidationResult[]; invalid: UseCaseFileIssue[] }>;
+  writeValidations(useCaseId: string, results: ValidationResult[]): Promise<void>;
+  /** Whether there was a file to delete. */
+  deleteValidations(useCaseId: string): Promise<boolean>;
 
   /**
    * Project-relative path to `ino:mtimeMs:size` of every file plan analysis is computed from: `usecases/**` (JSON), `flows.json`,

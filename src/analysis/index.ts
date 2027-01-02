@@ -7,3 +7,5 @@ export * from "./refs.js";
 export { applyChanges, applyRename } from "./snapshot.js";
 export { loadSnapshot } from "./load.js";
 export { analyzeStore } from "./cache.js";
+export * from "./plan.js";
+export * from "./validation-status.js";

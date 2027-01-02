@@ -35,6 +35,8 @@ export type WarningKind =
   // promote_mockup restructured or dropped mockup markup so it fits a
   // screen's single-root rule; the screen no longer mirrors the mockup file.
   | "mockup_normalized"
+  // set_use_cases recorded a validation result against a fingerprint that is not the current one (ADR-019 §11).
+  | "spec_changed"
   // delete_entity removed a screen another screen names in `data-backdrop`
   // (ADR-008). The dependent keeps its attribute as written — nothing is
   // repaired — so, like `dangling_flow`, it is reported once per dependent.

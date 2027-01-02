@@ -71,6 +71,7 @@ import { mappingRemovedWarnings } from "../usecases/mapping-removed.js";
 import { isGeneratedId } from "../model/node-id.js";
 import type { CommitResult } from "../store/index.js";
 import { createSerializer } from "./serialize.js";
+import { prepareValidations } from "./validations.js";
 import { ToolError, commitFields, type ToolHandlerContext, type Warning } from "./types.js";
 
 const WARNING_CAP = 50;
@@ -192,6 +193,7 @@ const OBJECTS_FILE = "usecases/data-objects.json";
 const STAGES_FILE = "usecases/stages.json";
 const caseFile = (id: string): string => `usecases/cases/${id}.json`;
 const journeyFile = (id: string): string => `usecases/journeys/${id}.json`;
+const validationFile = (id: string): string => `usecases/validations/${id}.json`;
 
 function isEnoent(err: unknown): boolean {
   return (err as NodeJS.ErrnoException).code === "ENOENT";
@@ -515,7 +517,7 @@ export type SetUseCasesInput = {
   constellations?: Record<string, unknown>[];
   stages?: Record<string, unknown>[];
   journeys?: Record<string, unknown>[];
-};
+} & { validations?: Record<string, unknown>[] };
 
 type Parsed<T> = { id: string; value: T; created: boolean };
 
@@ -569,6 +571,7 @@ const KIND_LABELS = {
   use_cases: ["use case", "use cases"],
   stages: ["stage", "stages"],
   journeys: ["journey", "journeys"],
+  validations: ["validation", "validations"],
 } as const;
 
 /**
@@ -657,8 +660,11 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     const items = input[key];
     if (items !== undefined && items.length > ENTITY_LIMIT) throw new ToolError("validation_failed", `${key}: at most ${ENTITY_LIMIT} per call, got ${items.length}`);
   }
-  if (SET_KEYS.every((key) => !input[key]?.length)) {
-    throw new ToolError("validation_failed", `at least one of ${SET_KEYS.join(", ")} is required`);
+  if ((input.validations?.length ?? 0) > ENTITY_LIMIT) {
+    throw new ToolError("validation_failed", `validations: at most ${ENTITY_LIMIT} per call, got ${input.validations!.length}`);
+  }
+  if (SET_KEYS.every((key) => !input[key]?.length) && !input.validations?.length) {
+    throw new ToolError("validation_failed", `at least one of ${[...SET_KEYS, "validations"].join(", ")} is required`);
   }
 
   const [pool, world, objects] = await Promise.all([store.readPersonaPool(), store.readWorld(), store.readDataObjects()]);
@@ -683,6 +689,9 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
   const personaIds = new Set([...pool.personas.map((p) => p.id), ...personas.map((p) => p.id)]);
   const journeyCall = await prepareJourneys(store, input, personaIds, useCases);
   errors.push(...(journeyCall?.problems ?? []));
+  // Before anything is written: the step refs must exist after this call, and no stored result file may be unreadable.
+  const validationCall = await prepareValidations(store, input.validations, new Map(useCases.map((u) => [u.id, u.value])), ctx);
+  errors.push(...validationCall.problems);
   if (errors.length > 0) {
     const more = errors.length > ERROR_LIMIT ? ` (+${errors.length - ERROR_LIMIT} more)` : "";
     throw new ToolError("validation_failed", `nothing written — ${errors.slice(0, ERROR_LIMIT).join("; ")}${more}`);
@@ -753,9 +762,16 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     files.push(...batch.map((journey) => journeyFile(journey.id)));
   }
 
+  const validations = validationCall.entries;
+  for (const { caseId, results } of validationCall.files) {
+    await store.writeValidations(caseId, results);
+    files.push(validationFile(caseId));
+  }
+  warnings.push(...validationCall.warnings);
+
   const counts: Record<string, unknown> = {};
   const summary: string[] = [];
-  for (const [kind, changes] of [["dimensions", dimensions], ["personas", personas], ["entities", entities], ["relationship_types", relationshipTypes], ["constellations", constellations], ["data_objects", dataObjects], ["use_cases", useCases], ["stages", stages], ["journeys", journeys]] as const) {
+  for (const [kind, changes] of [["dimensions", dimensions], ["personas", personas], ["entities", entities], ["relationship_types", relationshipTypes], ["constellations", constellations], ["data_objects", dataObjects], ["use_cases", useCases], ["stages", stages], ["journeys", journeys], ["validations", validations]] as const) {
     if (changes.length === 0) continue;
     const created = changes.filter((c) => c.created).map((c) => c.id);
     const updated = changes.filter((c) => !c.created).map((c) => c.id);
@@ -878,7 +894,7 @@ async function suggestVariantsInner(store: Store, input: SuggestVariantsInput): 
 // delete_entity — use-case kinds
 // ---------------------------------------------------------------------------
 
-export const USE_CASE_ENTITY_KINDS = ["persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type", "stage", "journey"] as const;
+export const USE_CASE_ENTITY_KINDS = ["persona", "data_object", "use_case", "dimension", "entity", "constellation", "relationship_type", "stage", "journey", "validation"] as const;
 export type UseCaseEntityKind = (typeof USE_CASE_ENTITY_KINDS)[number];
 
 export function isUseCaseEntityKind(kind: string): kind is UseCaseEntityKind {
@@ -935,8 +951,13 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
     }
   };
   let casesScanned = false;
+  /** Further files this delete removes. */
+  const alsoRemoved: string[] = [];
 
-  if (kind === "use_case") {
+  if (kind === "validation") {
+    path = validationFile(name);
+    if (!isValidId(name) || !(await store.deleteValidations(name))) throw notFound();
+  } else if (kind === "use_case") {
     path = caseFile(name);
     if (!isValidId(name) || !(await store.listUseCaseIds()).includes(name)) throw notFound();
     const [{ stages, invalid: stageIssues, unreadable: stagesBroken }, { journeys, invalid: journeyIssues }] = await Promise.all([store.readStagesLenient(), store.readJourneys()]);
@@ -950,6 +971,7 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
     ];
     gate(false, warnings);
     await store.deleteUseCase(name);
+    if (await store.deleteValidations(name)) alsoRemoved.push(validationFile(name));
   } else if (kind === "stage") {
     path = STAGES_FILE;
     const stages = await store.readStages();
@@ -1064,7 +1086,7 @@ async function deleteUseCaseEntityInner(store: Store, kind: UseCaseEntityKind, n
     if (invalidCases.length > 10) invalidCount = invalidCases.length;
   }
   const invalidOmitted = invalidCount !== undefined ? invalidCount - 10 : undefined;
-  const commitResult = await commitUseCaseWrite(store, ctx, "delete_entity", `${kind}:${name}`, [path]);
+  const commitResult = await commitUseCaseWrite(store, ctx, "delete_entity", `${kind}:${name}`, [path, ...alsoRemoved]);
   return { kind, name, path, ...commitFields(commitResult), ...reportWarnings(warnings), ...(invalidCount !== undefined ? { invalid_file_count: invalidCount, invalid_file_omitted_count: invalidOmitted } : {}) };
 }
 

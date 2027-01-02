@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Features
 
 - **Plan analysis:** with the new tool `analyze`, agents get the gaps and contradictions of the use-case plan, for example personas no use case names, data that is read but never created, and screens nothing leads to.
+- **App validation:** agents get a step-by-step plan of a use case or journey with `analyze` (mode `validation_plan`), record pass, fail or blocked per step with `set_use_cases` (`validations`), and see which results are stale because the spec changed.
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
 - **Journeys:** agents can describe the order in which each persona passes the use cases, with stages, visits, transitions and meeting points, through `set_use_cases`; `list_use_cases` and `get_use_case` return them.
 

@@ -20,6 +20,7 @@ import {
 } from "../analysis/index.js";
 import type { Store } from "../store/index.js";
 import { ToolError, type Warning } from "./types.js";
+import { validationPlan } from "./validation-plan.js";
 
 type Mode = "findings" | "context" | "impact" | "validation_plan";
 type Field = "scope" | "checks" | "include" | "proposal" | "rename" | "cursor" | "limit";
@@ -164,6 +165,7 @@ export async function analyze(store: Store, input: AnalyzeInput): Promise<Record
   const mode = input.mode ?? "findings";
   const unfit = FIELDS.find((field) => input[field] !== undefined && !MODE_FIELDS[mode].includes(field));
   if (unfit) throw invalid(`${unfit} does not apply to mode "${mode}"`);
+  if (mode === "validation_plan") return validationPlan(store, input.scope, offsetOf(input.cursor), input.limit);
   if (mode !== "findings") throw invalid(`mode "${mode}" is not available yet`);
   return findings(store, input);
 }

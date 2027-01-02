@@ -780,8 +780,29 @@ Workflow, in this order:
    of a state or condition; a persona id matches nothing here — use
    `persona`); `sort`, `cursor`, `limit` (at most 100, default 50); facet
    counts on the first page; `include: ["personas", "dimensions",
-   "data_objects"]` adds the pools). A summary also carries `branches` (count)
+   "data_objects"]` adds the pools, `"journeys"` the `stages` and `journeys`). A summary also carries `branches` (count)
    and `constellations`.
+
+### Journeys (optional)
+
+A use case is a slice. A journey is the order in which one persona passes the
+slices, from the start to the end. **Stages** are shared by all journeys
+(`{id, title, description?, use_case?, branch?, first_value?}`; no `use_case`
+means a known gap, `first_value` marks the first real benefit). A **journey**
+has the persona's id: `{id, description?, visits}`, one per persona. A visit is
+`{id, stage, variant?, start?: "self"|"handoff", end?, next?, meets?, note?}`.
+Without `next` it goes on to the following visit, unless it is an `end`.
+`next` is a list of `{to, kind, label?}`: `sequence` (several from one visit
+are parallel strands), `alternative` (exactly one is taken), `wait` (something
+from outside happens first), `merge` (a strand joins another), `loop` (back to
+this or an earlier visit; every other kind goes forward). `meets` is a list of
+`{journey, visit, kind, label?}` with another persona (`invitation`, `request`,
+`answer` happen before the other visit; `joint` is at the same time), written
+once, on the visit that causes it. Every journey needs a `start` and an `end`.
+Mark use cases that belong to no journey on purpose with `cross_cutting: true`.
+Write both with `set_use_cases {stages, journeys}`, in one call with the cases
+they name; a broken reference in a stage or journey blocks the whole call.
+`get_use_case` lists the visits of its stages as `journeys`.
 
 **Key reference.** Every accepted key per entity — before `|` required, after
 `|` optional; anything else is `validation_failed` (strict). Nested shapes are
@@ -825,7 +846,7 @@ step_op remove_branch: op branch_id |
 variant state entry. `inputs`/`outputs` need at least one entry; a case's `status` defaults to `draft`.)
 
 Writing: `set_use_cases` takes `{dimensions?, personas?, entities?,
-relationship_types?, constellations?, data_objects?, use_cases?}`, each a list of entities with an `id` (lowercase kebab-case,
+relationship_types?, constellations?, data_objects?, use_cases?, stages?, journeys?}`, each a list of entities with an `id` (lowercase kebab-case,
 chosen by you, stable — a use case id is its filename). It upserts by id; an
 existing entity is merged at top level (given keys replace, arrays whole,
 `null` removes a key; a `steps`, `branches` or `variants` list that drops stored ids comes back as an
@@ -834,7 +855,7 @@ call is validated before anything is written; unknown personas, data objects,
 dimensions, example fields or screens only come back as warnings. The
 response gives `created` and `updated` counts per kind, not the ids. Delete with
 `delete_entity` kinds `persona`, `dimension`, `data_object`, `use_case`,
-`entity`, `constellation`, `relationship_type` (always the whole entity; `variant` is rejected for them, it only
+`entity`, `constellation`, `relationship_type`, `stage`, `journey` (always the whole entity; `variant` is rejected for them, it only
 applies to `mockup`).
 
 A referenced pool entry is refused. For `persona`, `dimension`, `data_object`, `entity`,
@@ -844,8 +865,10 @@ scan that used to only warn (`dangling_reference`); if there is at least one, it
 nothing. Pass `force: true` to delete anyway: the entry goes, the response carries the
 `dangling_reference` warnings, and nothing is repaired — the referrers stay and every read
 warns about them from then on (`unknown_persona`, `unknown_dimension`, and so on). A
-`use_case` is referenced by nothing and is never refused. `force` on any other kind
-(`screen`, `component`, `pattern`, `mockup`, `use_case`) is `validation_failed`;
+`use_case` that a stage names is refused the same way, naming the stages and the journeys
+through them; so is a `stage` that a journey visits, and a persona that has a journey (the
+journey stays). `force` on any other kind
+(`screen`, `component`, `pattern`, `mockup`, `journey`) is `validation_failed`;
 `force: false` is accepted everywhere. A referenced component stays refused without any
 override. Guard order: `variant`, then `cascade`, then `force`, then the lookup
 (`not_found`), then the reference scan.
@@ -859,7 +882,7 @@ nothing is referenced, naming up to 5 files; repair them, or pass `force: true`.
 the referrer list may be incomplete. `relationship_type` never fails closed, its scan reads
 no case file. `delete_entity` reads the pools strictly: a pool file with one invalid entry is
 `invalid_state`, before any scan, for the files the kind reads. Per kind: `use_case` reads no
-pool file; `persona` and `dimension` read `personas.json` and `world.json`; `data_object`
+pool file (it reads the stages and journeys, and refuses as incomplete when one it needs does not load); `persona` and `dimension` read `personas.json` and `world.json`; `data_object`
 reads `data-objects.json` and `world.json`; `entity` reads `world.json` and `personas.json`;
 `constellation` and `relationship_type` read `world.json`. The case files are read for every
 kind but `relationship_type` and `use_case` (see the fail-closed rule above).

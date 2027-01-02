@@ -25,7 +25,7 @@ export function isValidId(id: string): boolean {
 
 export const idSchema = z.string().max(ID_MAX).regex(ID_RE, "must be lowercase kebab-case (a-z, 0-9, -)");
 
-function uniqueIds<T extends { id: string }>(items: T[], ctx: z.RefinementCtx, label: string): void {
+export function uniqueIds<T extends { id: string }>(items: T[], ctx: z.RefinementCtx, label: string): void {
   const seen = new Set<string>();
   items.forEach((item, index) => {
     if (seen.has(item.id)) ctx.addIssue({ code: "custom", path: [index, "id"], message: `duplicate ${label} id "${item.id}"` });

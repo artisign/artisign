@@ -47,3 +47,39 @@ export function clear(el) {
   el.replaceChildren();
   return el;
 }
+
+/**
+ * Brings the children of `parent` to what `next` shows, on the nodes that are there: focus, an open menu's button and a
+ * press that has not been released yet survive, and what did not change is not written. Nodes pair up by `keyOf` (by
+ * position without one), so a kept node keeps its listeners: they must not close over anything its key does not fix.
+ * @param {Node} parent
+ * @param {Node[]} next
+ * @param {(node: any) => string | undefined} [keyOf]
+ */
+export function patchChildren(parent, next, keyOf = () => undefined) {
+  const idOf = (node, i) => `${node.nodeName} ${keyOf(node) ?? i}`;
+  const wanted = next.map(idOf);
+  const kept = new Map();
+  [...parent.childNodes].forEach((node, i) => {
+    const id = idOf(node, i);
+    if (wanted.includes(id)) kept.set(id, node);
+    else node.remove(); // first, so that what stays does not have to move
+  });
+  next.forEach((node, i) => {
+    const old = kept.get(wanted[i]);
+    if (old) patchNode(old, node);
+    const child = old ?? node;
+    if (parent.childNodes[i] !== child) parent.insertBefore(child, parent.childNodes[i] ?? null);
+  });
+}
+
+function patchNode(old, next) {
+  if (old.nodeType !== 1) {
+    if (old.nodeValue !== next.nodeValue) old.nodeValue = next.nodeValue;
+    return;
+  }
+  const opens = old.hasAttribute("aria-haspopup"); // whether its menu is open is the menu's to say
+  for (const { name, value } of [...next.attributes]) if (!(opens && name === "aria-expanded") && old.getAttribute(name) !== value) old.setAttribute(name, value);
+  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name)) old.removeAttribute(name);
+  patchChildren(old, [...next.childNodes]);
+}

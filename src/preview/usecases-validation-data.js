@@ -27,8 +27,9 @@ export function stepCounts(steps) {
   return counts;
 }
 
-export function flowSentence(steps) {
-  if (!caseValidates(steps)) return "";
+/** `validated`: the case has a result anywhere, so a flow without one is counted as not validated. */
+export function flowSentence(steps, validated = caseValidates(steps)) {
+  if (!validated || Object.keys(steps).length === 0) return "";
   const counts = stepCounts(steps);
   return `In the app: ${STEP_STATES.filter((s) => counts[s] > 0).map((s) => `${counts[s]} ${VALIDATION_LABELS[s].toLowerCase()}`).join(", ")}`;
 }

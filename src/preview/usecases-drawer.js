@@ -180,6 +180,24 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
   }
 
   /** "Checked in the app": the last recorded result of this step. Its texts go in as text; `capture` is no link. */
+  /** What the "Checked in the app" section is drawn from. */
+  const resultOf = (ctx, stepId) => JSON.stringify(ctx.marks?.steps ? (ctx.marks.steps[stepId] ?? {}) : null);
+  let drawnResult = "";
+
+  /** New marks: only a changed result of the step on show redraws, and only its own section; the rest of the drawer stays. */
+  function mark(ctx) {
+    if (!isOpen() || !last || resultOf(ctx, last.stepId) === drawnResult) return;
+    const item = flowOrder(ctx.bundle.use_case).find((x) => x.step.id === last.stepId);
+    if (!item) return;
+    last = { ctx, stepId: last.stepId };
+    drawnResult = resultOf(ctx, last.stepId);
+    const old = dialog.querySelector('[data-section="validation"]');
+    const next = checked(ctx, item.step);
+    if (!next) old?.remove();
+    else if (old) old.replaceWith(next);
+    else dialog.querySelector(".sd-body")?.prepend(next);
+  }
+
   function checked(ctx, step) {
     if (!ctx.marks?.steps) return null;
     const { status = "open", stale, last } = ctx.marks.steps[step.id] ?? {};
@@ -235,6 +253,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
     const item = order.find((x) => x.step.id === stepId);
     if (!item) return hide();
     last = { ctx, stepId };
+    drawnResult = resultOf(ctx, stepId);
     const step = item.step;
     const kept = dialog.contains(document.activeElement) ? /** @type {HTMLElement} */ (document.activeElement).dataset?.sd : null;
     const scrolled = dialog.dataset.step === stepId ? (dialog.querySelector(".sd-scroll")?.scrollTop ?? 0) : 0; // a redraw of the same step keeps its place
@@ -307,6 +326,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
 
   return {
     show,
+    mark,
     hide,
     isOpen,
     pinned: () => pinned,

@@ -518,7 +518,7 @@ export function createUseCasesView(options) {
     if (!caseOnScreen() || JSON.stringify(caseMarks()) === drawnCaseMarks) return;
     storyboard.mark(detailCtx());
     drawnCaseMarks = JSON.stringify(caseMarks());
-    syncDrawer();
+    drawer?.mark(detailCtx());
   }
 
   /** What the open case shows: null in a project (and case) without results and findings. Steps are those of the shown flow, in its order. */
@@ -530,7 +530,9 @@ export function createUseCasesView(options) {
     const prefix = `use_case:${id}${detail.variantId ? `#${detail.variantId}` : ""}/`;
     const steps = data ? Object.fromEntries(flowOrder(useCase).map(({ step }) => [step.id, data.steps[prefix + step.id] ?? { status: "open" }])) : {};
     const validates = Boolean(data) && (projectValidates(marks.validation) || caseValidates(data.steps));
-    return { status: validates ? data.status : null, steps: validates ? steps : null, chips: caseValidates(steps), sentence: flowSentence(steps), findings: marks.findings?.get(id) ?? null };
+    // A case with a result anywhere marks every card of the shown flow, also of one nobody checked.
+    const chips = caseValidates(data?.steps);
+    return { status: validates ? data.status : null, steps: validates ? steps : null, chips, sentence: flowSentence(steps, chips), findings: marks.findings?.get(id) ?? null };
   }
 
   /** After a search: when the open case is not among the hits, the detail moves to the first hit (the open case stays when it is one of them). */

@@ -1,8 +1,13 @@
 // @vitest-environment jsdom
 // CHR-1226 — the actual preview shell, routes and SSE connection against a fake daemon.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { analyzeModel } from "../analysis/engine.ts";
+import { buildModel } from "../analysis/model.ts";
+import { cost, coverage, graph } from "../http/analysis-parts.ts";
+import { analysisSnapshot, screenStep } from "../tools/test-fixtures.ts";
 import html from "./index.html?raw";
-import { circles } from "./analysis-map.test-helper.js";
+import { placeTarget } from "./analysis-findings-data.js";
+import { circles, journeysResponse } from "./analysis-map.test-helper.js";
 import { findingsData, flow, mapping, note, project, stage } from "./analysis.test-helper.js";
 import { installDialogStubs } from "./dialog-stub.test-helper.js";
 import { baseBundle } from "./usecases.test-helper.js";
@@ -14,7 +19,7 @@ const rows = () => [...document.querySelectorAll("#analysis-view [data-finding]"
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const route = "#/analysis/findings";
 const otherProject = "/town-library";
-let projects, sources, requests, changes, listeners, cases;
+let projects, sources, requests, changes, listeners, cases, parts;
 
 function stubDaemon() {
   vi.stubGlobal("EventSource", class {
@@ -29,11 +34,15 @@ function stubDaemon() {
     const { pathname, searchParams } = new URL(input, location.href);
     const json = (body) => Response.json(body);
     if (pathname === "/api/projects") return json(projects);
-    if (pathname === "/api/journeys") return json(circles());
+    if (pathname === "/api/journeys") {
+      requests.push({ root: searchParams.get("project"), part: "journeys" });
+      return json(parts.journeys ?? circles());
+    }
     if (pathname === "/api/analysis") {
       const root = searchParams.get("project");
-      requests.push({ root, part: searchParams.get("part"), tag: new Headers(init?.headers).get("If-None-Match") });
-      const data = root === project ? changes : findingsData([note], { revision: "town" });
+      const part = searchParams.get("part");
+      requests.push({ root, part, tag: new Headers(init?.headers).get("If-None-Match") });
+      const data = root === project ? parts[part] ?? changes : findingsData([note], { revision: "town" });
       return Response.json(data, { headers: { etag: `"${data.revision}"` } });
     }
     if (pathname === "/api/screens") return json({ screens: [] });
@@ -97,6 +106,7 @@ beforeEach(() => {
     open: [{ root: project, name: "reading-circles" }, { root: otherProject, name: "town-library" }],
   };
   changes = findingsData([flow, stage]);
+  parts = {};
   requests = [];
   sources = [];
   cases = [];
@@ -318,5 +328,203 @@ describe("after the live connection was lost", () => {
     requests.length = 0;
     await reconnect();
     expect(requests).toEqual([]);
+  });
+});
+
+// CHR-1246 — follow places through the real app, including the first load of the map.
+describe("journey map navigation in Analysis", () => {
+  const snapshot = analysisSnapshot({
+    personas: [{ id: "host" }, { id: "reader", name: "Sam" }],
+    screens: [{ name: "library" }],
+    useCases: [
+      { id: "borrow", title: "Take a book home", steps: [screenStep("desk"), screenStep("shelf")] },
+      { id: "join", title: "Join the circle", steps: [screenStep("library")] },
+    ],
+    stages: [
+      { id: "membership", title: "Sign up", use_case: "join" },
+      { id: "pickup", title: "Collect the book", use_case: "borrow" },
+      { id: "answer-late", title: "Say yes later" },
+    ],
+    journeys: [
+      { id: "host", visits: [
+        { id: "prepare", stage: "pickup", start: "self" },
+        { id: "reply", stage: "answer-late", end: true },
+      ] },
+      // The second visit is unreachable so it gets its own place in Findings.
+      { id: "reader", visits: [
+        { id: "enter", stage: "membership", start: "self", end: true },
+        { id: "collect", stage: "pickup", end: true },
+      ] },
+    ],
+  });
+  const model = buildModel(snapshot);
+  const result = analyzeModel(model);
+  const visitFindingId = "journey.unreachable_visit|journey:reader/collect";
+  const journeys = journeysResponse({
+    stages: snapshot.stages, journeys: snapshot.journeys,
+    titles: { "persona:reader": "Sam", "use_case:join": "Join the circle", "use_case:borrow": "Take a book home" },
+    findings: { "stage:answer-late": [stage.id], "journey:host/reply": [stage.id], "journey:reader/collect": [visitFindingId] },
+  });
+  const { titles, groups, revision, warnings } = journeys;
+  const common = { titles, groups, revision, warnings };
+
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    changes = findingsData(result.findings, common);
+    parts = {
+      journeys,
+      cost: { ...common, ...cost({ snapshot, result }) },
+      graph: { ...common, ...graph({ snapshot, model }) },
+      coverage: { ...common, ...coverage({ snapshot, model }) },
+    };
+  });
+
+  async function click(selector) {
+    const button = $(selector);
+    expect(button, selector).not.toBeNull();
+    button.click();
+    await tick();
+  }
+
+  function expectView(view) {
+    expect($("#analysis-view").hidden).toBe(false);
+    expect($('[data-analysis-view][aria-selected="true"]').dataset.analysisView).toBe(view);
+  }
+
+  function expectPanel(id) {
+    expectView("journey");
+    expect($("#analysis-map-panel:not([hidden])")?.dataset.stage).toBe(id);
+    expect($("#analysis-map-panel [data-panel-heading]").textContent).toBe(titles[`stage:${id}`]);
+  }
+
+  const links = [
+    { name: "stage finding", view: "findings", link: `[data-finding="${stage.id}"] [data-place="stage:answer-late"]`, id: "answer-late" },
+    { name: "visit finding", view: "findings", link: `[data-finding="${visitFindingId}"] [data-place="journey:reader/collect"]`, id: "pickup" },
+    { name: "journey name in Cost", view: "cost", link: '[data-row="journey:reader"] th :is(button, a)', id: "membership" },
+  ];
+
+  it.each(links)("opens the right panel from a $name before the map has loaded", async ({ view, link, id }) => {
+    await boot(`#/analysis/${view}`);
+    expect(requests.some((r) => r.part === "journeys")).toBe(false);
+    await click(link);
+    expectPanel(id);
+  });
+
+  it.each(links)("replaces an earlier selection from a $name", async ({ view, link, id }) => {
+    const previous = id === "pickup" ? "membership" : "pickup";
+    await boot(`#/analysis?stage=${previous}`);
+    expectPanel(previous);
+    await click(`[data-analysis-view="${view}"]`);
+    await click(link);
+    expectPanel(id);
+  });
+
+  it.each([
+    ["stage=answer-late", "answer-late"],
+    ["visit=reader%2Fcollect", "pickup"],
+    ["view=split&visit=reader%2Fcollect", "pickup"],
+    ["visit=reader", "membership"],
+  ])("opens the selected panel on page load at #/analysis?%s", async (query, id) => {
+    await boot("#/analysis?" + query);
+    expectPanel(id);
+    if (query.startsWith("view=split")) {
+      expect($('[data-map-visit][tabindex="0"]')?.dataset.mapVisit).toBe("journey:reader/collect");
+    }
+  });
+
+  it("opens the graph focused on the stage's use case via Show in the graph", async () => {
+    await boot("#/analysis?stage=membership");
+    await click('#analysis-map-panel [data-action="show-in-graph"]');
+    expectView("graph");
+    expect($('[data-graph-node][data-role="focus"]')?.dataset.graphNode).toBe("use_case:join");
+    expect(decodeURIComponent(location.hash)).toBe("#/analysis/graph?focus=use_case:join");
+  });
+
+  it("leads from the map without journeys to the findings that are there", async () => {
+    parts.journeys = journeysResponse({ stages: [], journeys: [], titles: { "use_case:borrow": "Take a book home" } });
+    await boot("#/analysis");
+    const empty = $('[data-analysis-empty="no-journeys"]');
+    expect(empty).not.toBeNull();
+    const show = empty.querySelector('[data-action="show-findings"]');
+    expect(show.textContent).toMatch(/^Show \d+ findings?$/);
+    show.click();
+    await tick();
+    expectView("findings");
+    expect(location.hash).toBe(route);
+    expect(rows()).not.toHaveLength(0);
+    expect(show.textContent).toContain(`Show ${rows().length} finding`);
+  });
+
+  it("reloads filtered Findings on Back and the selected stage on Forward", async () => {
+    const filtered = route + "?q=answer-late";
+    // Two different selections keep a stale panel from passing for a restored one.
+    history.replaceState(null, "", "#/analysis?stage=pickup");
+    history.pushState(null, "", filtered);
+    await boot(filtered);
+    await click('[data-place="stage:answer-late"]');
+    expectPanel("answer-late");
+    requests.length = 0;
+    await traverse("back");
+    expectView("findings");
+    expect(requests).toContainEqual(expect.objectContaining({ root: project, part: "findings" }));
+    expect(location.hash).toBe(filtered);
+    expect(rows()).toEqual([stage.id]);
+    await traverse("back");
+    expectPanel("pickup");
+    await traverse("forward");
+    expectView("findings");
+    expect(rows()).toEqual([stage.id]);
+    requests.length = 0;
+    await traverse("forward");
+    expect(requests).toContainEqual(expect.objectContaining({ root: project, part: "journeys" }));
+    expectPanel("answer-late");
+    expect(location.hash).toBe("#/analysis?stage=answer-late");
+  });
+
+  it("starts with the cardless map and wires dragging for every view that supplies a card", async () => {
+    // Only Findings supplies a card today. Give a second view a grip to catch wiring just the first.
+    const { TABLE_VIEW_FACTORIES } = await import("./analysis-adapters.js");
+    const createCoverage = TABLE_VIEW_FACTORIES.coverage;
+    const cardEl = document.createElement("aside");
+    const gripEl = document.createElement("button");
+    cardEl.append(gripEl);
+    vi.spyOn(TABLE_VIEW_FACTORIES, "coverage").mockImplementation((options) => {
+      const view = createCoverage(options);
+      const el = document.createElement("div");
+      el.append(cardEl, view.el);
+      return { ...view, el, card: { cardEl, gripEl } };
+    });
+
+    await boot("#/analysis");
+    expectView("journey");
+    expect($('[data-map-stage="membership"]')).not.toBeNull();
+    await click('[data-analysis-view="findings"]');
+    const filters = $('[data-filter="q"]').closest("aside");
+    drag(filters, filters.querySelector('[aria-label*="handle"]'));
+    await click('[data-analysis-view="coverage"]');
+    drag(cardEl, gripEl);
+
+    function drag(card, grip) {
+      expect(card.isConnected).toBe(true);
+      const start = card.style.left;
+      grip.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 10 }));
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 110 }));
+      window.dispatchEvent(new MouseEvent("pointerup", { clientX: 110 }));
+      expect(card.style.left).not.toBe(start);
+    }
+  });
+
+  it.each([
+    ["stage:answer-late", "answer-late"],
+    ["journey:reader", "membership"],
+  ])("opens the map when Coverage sends the place %s", async (ref, id) => {
+    // Coverage has no journey chip yet. Exercise the onGo supplied to the mounted view.
+    const tables = await import("./analysis-tables.js");
+    const coverageView = vi.spyOn(tables, "createCoverageView");
+    await boot("#/analysis/coverage");
+    expectView("coverage");
+    coverageView.mock.calls[0][0].onGo(placeTarget(ref));
+    await tick();
+    expectPanel(id);
   });
 });

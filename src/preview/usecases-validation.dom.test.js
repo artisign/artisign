@@ -107,6 +107,7 @@ let sources;
 let failing;
 let hold;
 let gates;
+let projects;
 
 function reset() {
   summaries = [
@@ -216,8 +217,7 @@ function stubDaemon() {
       });
     if (path === "/api/journeys")
       return json({ revision: "r1", journeys: [], stages: [], personas: [], warnings: [] });
-    if (path === "/api/projects")
-      return json({ active: "/p", open: [{ root: "/p", name: "demo" }], recent: [] });
+    if (path === "/api/projects") return json(projects);
     if (path === "/api/screens")
       return json({
         screens: [
@@ -276,6 +276,7 @@ beforeEach(() => {
   failing = new Set();
   hold = undefined;
   gates = [];
+  projects = { active: "/p", open: [{ root: "/p", name: "demo" }], recent: [] };
   stepPrefix = undefined;
   caseExtra = {};
   reset();
@@ -967,6 +968,94 @@ describe("marks that arrive while the case is in use (R7)", () => {
       expectCurrent();
     },
   );
+});
+
+describe("a change event for the open case", () => {
+  /** The case is open with its variant menu, entered by keyboard. */
+  async function openWithMenu() {
+    await openCaseOne();
+    const trigger = $("#sb-variant-trigger");
+    trigger.focus();
+    trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    trigger.click();
+    await flush();
+    calls.length = 0;
+  }
+
+  it("reads only the marks when a result was recorded, and leaves the menu as it is", async () => {
+    await openWithMenu();
+    const item = document.activeElement;
+    passStepB();
+    await emit("usecases", "validations/one");
+    expect(requests("/api/tools/get_use_case")).toHaveLength(0);
+    expect(requests("/api/tools/list_use_cases")).toHaveLength(0);
+    expect(requests("/api/validation").map((c) => c.query.get("use_case"))).toContain("one");
+    expect($("#sb-variant-menu").dataset.open).toBe("true");
+    expect(document.activeElement).toBe(item);
+    expect(states(card("one-b"))).toEqual(["pass"]);
+    expect(states(row("Take a book home"))).toEqual(["partial"]);
+  });
+
+  it("loads the case again when the case itself changed", async () => {
+    await openWithMenu();
+    await emit("usecases", "cases/one");
+    expect(requests("/api/tools/get_use_case").map((c) => c.body.id)).toContain("one");
+  });
+});
+
+describe("a mark filter without the response it needs (R5)", () => {
+  /**
+   * The one way there: the validation menu is still open when another project takes over (its own was closed elsewhere), and
+   * a state picked in it filters a project whose validation was not read yet.
+   */
+  async function filterTheNextProject() {
+    await open();
+    filterControl("validation").click();
+    await flush();
+    projects = { active: "/q", open: [{ root: "/q", name: "next" }], recent: [] };
+    sources.at(-1).onmessage({ data: JSON.stringify({ type: "project-closed", root: "/p" }) });
+    await flush();
+    $('[role="menu"] [data-value="fail"]').click();
+    await flush();
+  }
+  const ofNext = (path, url) =>
+    path === "/api/validation" &&
+    url.searchParams.get("project") === "/q" &&
+    !url.searchParams.has("use_case");
+  const noMatch = () => document.body.textContent.includes("No use case matches");
+
+  it("shows that the list is loading until the response is there", async () => {
+    const release = gate(ofNext);
+    await filterTheNextProject();
+    expect($("#uc-list-card .uc-loading-row")).not.toBeNull();
+    expect(titlesShown()).toEqual([]);
+    expect(noMatch()).toBe(false);
+    await release();
+    expect($("#uc-list-card .uc-loading-row")).toBeNull();
+    expect(titlesShown()).toEqual(["Take a book home"]);
+  });
+
+  it("shows the error row when the first read fails, and Retry reads the response again", async () => {
+    await open();
+    failing.add("/api/validation");
+    filterControl("validation").click();
+    await flush();
+    projects = { active: "/q", open: [{ root: "/q", name: "next" }], recent: [] };
+    sources.at(-1).onmessage({ data: JSON.stringify({ type: "project-closed", root: "/p" }) });
+    await flush();
+    $('[role="menu"] [data-value="fail"]').click();
+    await flush();
+    expect($("#uc-list-card .uc-error-row")).not.toBeNull();
+    expect(titlesShown()).toEqual([]);
+    expect(noMatch()).toBe(false);
+    failing.clear();
+    calls.length = 0;
+    $("#uc-list-card .uc-error-row button").click();
+    await flush();
+    expect(requests("/api/validation").map((c) => c.query.get("project"))).toEqual(["/q"]);
+    expect($("#uc-list-card .uc-error-row")).toBeNull();
+    expect(titlesShown()).toEqual(["Take a book home"]);
+  });
 });
 
 describe("live updates", () => {

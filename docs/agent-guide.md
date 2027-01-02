@@ -845,6 +845,10 @@ step_op remove_branch: op branch_id |
 (`unset: true` replaces `value` in a
 variant state entry. `inputs`/`outputs` need at least one entry; a case's `status` defaults to `draft`.)
 
+A case's optional `frequency` (`daily`, `weekly`, `monthly`, `seasonal`, `once`; absent
+means unknown) says how often it runs; the weighted step cost derived from it is an
+estimate, not a measurement.
+
 Writing: `set_use_cases` takes `{dimensions?, personas?, entities?,
 relationship_types?, constellations?, data_objects?, use_cases?, stages?, journeys?}`, each a list of entities with an `id` (lowercase kebab-case,
 chosen by you, stable — a use case id is its filename). It upserts by id; an
@@ -855,7 +859,7 @@ call is validated before anything is written; unknown personas, data objects,
 dimensions, example fields or screens only come back as warnings. The
 response gives `created` and `updated` counts per kind, not the ids. Delete with
 `delete_entity` kinds `persona`, `dimension`, `data_object`, `use_case`,
-`entity`, `constellation`, `relationship_type`, `stage`, `journey` (always the whole entity; `variant` is rejected for them, it only
+`entity`, `constellation`, `relationship_type`, `stage`, `journey`, `validation` (name = use-case id: clears its results; always the whole entity; `variant` is rejected for them, it only
 applies to `mockup`).
 
 A referenced pool entry is refused. For `persona`, `dimension`, `data_object`, `entity`,
@@ -954,7 +958,39 @@ nothing. Give exactly one of `proposal` (the input of `set_use_cases`, without
 cases, screens, data objects and journeys, the findings the change would
 introduce and resolve, and the direct `upstream` and `downstream` use cases.
 
-The mode `validation_plan` is not available yet.
+### Checking a running app (`validation_plan`)
+
+To validate a built app against the plan, call
+`analyze {mode: "validation_plan", scope}` with `use_case:<id>[#<variant>]` (the
+main path), `use_case:<id>[#<variant>]/branch:<branch-id>` or
+`journey:<persona-id>` (all visits in order; `gaps` names stages without a use
+case). It lists per step actor, action, screen, node, data and `spec`, plus the
+preconditions and expected outputs; conditions are listed, not evaluated, so you
+set the app up. Pages hold 30 steps (`limit`, at most 100; follow
+`next_cursor`). artisign runs no app: drive and look at it with your own tools.
+
+Record each step with
+`set_use_cases {validations: [{id, result, spec, note?, capture?, app_version?}]}`:
+`id` and `spec` as the plan gave them, `result` `pass`, `fail` or `blocked`. An
+entry replaces the stored one; artisign sets who and when. A result turns
+`stale` when the step or its screen file changes afterwards (`last.stale` says
+which); check it again.
+
+**The loop.** Every `set_use_cases` call that changes the plan returns
+`findings`: what this write `introduced` and `resolved` (at most 10 each, the
+full number as `introduced_count` / `resolved_count`) and how many are `open` in
+the whole project. Fix what you introduced. `mapping.missing_screen` is left out
+there; the same response already warns with `mapping_stale`.
+
+**Accepting a finding.** When a finding is intended, and the user agrees, record
+it instead of bending the plan:
+`set_use_cases {acknowledgements: [{id: "<finding id>", reason: "..."}]}`. The
+reason is required (at most 500 characters); writing the same id again replaces
+it. Accepted findings are hidden (`include: ["acknowledged"]` lists them with
+their reason) and are never reported as introduced.
+`stale_acknowledgements` names those whose finding is gone: remove them with
+`delete_entity {kind: "acknowledgement", name: "<finding id>"}`, which also
+takes an acceptance back.
 
 ## Anti-pattern checklist
 

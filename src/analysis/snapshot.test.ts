@@ -378,3 +378,43 @@ describe("applyRename inside variants, edges and data fields", () => {
     expect(renamed.variants![0]![side as "inputs"]![0]!.example).toEqual({ held: true });
   });
 });
+
+describe("applyRename of a state with several spellings", () => {
+  const need = (property: string) => ({ subject: "copy-dune", property, value: true });
+  const build = () =>
+    analysisSnapshot({
+      entities: [{ id: "copy-dune", object: "copy" }],
+      useCases: [
+        { id: "a", state: [need("isReserved")] },
+        { id: "b", state: [need("is_reserved")] },
+        {
+          id: "c",
+          outputs: [{ object: "copy", example: { isReserved: true } }],
+          steps: [
+            analysisStep("write", {
+              data: [
+                { object: "copy", after: { is_reserved: true } },
+                { object: "loan", after: { is_reserved: true } },
+              ],
+            }),
+          ],
+        },
+      ],
+    });
+
+  it.each(["state:copy.isReserved", "state:copy.is_reserved"])(
+    "renames every spelling on both sides for %s",
+    (ref) => {
+      const renamed = applyRename(build(), { ref, to: "held" });
+      const [a, b, c] = renamed.useCases;
+      expect([a!.state![0]!.property, b!.state![0]!.property]).toEqual(["held", "held"]);
+      expect(c!.outputs[0]!.example).toEqual({ held: true });
+      expect(c!.steps[0]!.data!.map((d) => d.after)).toEqual([
+        { held: true },
+        { is_reserved: true },
+      ]);
+      const before = analyzeSnapshot(build()).findings;
+      expect(diffFindings(before, analyzeSnapshot(renamed).findings).introduced).toEqual([]);
+    },
+  );
+});

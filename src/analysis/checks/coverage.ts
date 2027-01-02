@@ -1,6 +1,6 @@
 import { caseDimensionCoverage, type Covering } from "../../usecases/generate.js";
 import { personasOf } from "../../usecases/query.js";
-import { ownValue } from "../../usecases/schema.js";
+import { DIMENSION_SCOPES, ownValue, type Dimension } from "../../usecases/schema.js";
 import { groupBy } from "../model.js";
 import type { Check, CheckResult, Model } from "../types.js";
 
@@ -26,10 +26,17 @@ function checkPersonas({ snapshot }: Model): CheckResult {
   return { findings, not_checkable: [] };
 }
 
-function checkDimensions({ snapshot, cases }: Model): CheckResult {
-  const result: CheckResult = { findings: [], not_checkable: [] };
+type DimensionCoverage = {
+  dimension: Dimension;
+  scope: (typeof DIMENSION_SCOPES)[number];
+  named: boolean;
+  explicit: Map<string, Set<string>>;
+  anyValue: string[];
+};
+
+export function* dimensionCoverage({ snapshot, cases }: Model): Generator<DimensionCoverage> {
   const effective = groupBy(cases, ({ useCase }) => useCase.id);
-  for (const scope of ["personas", "constellations"] as const) {
+  for (const scope of DIMENSION_SCOPES) {
     const dimensions = snapshot.dimensions.filter((d) => (d.scope ?? "personas") === scope);
     if (!dimensions.length) continue;
     const pool = snapshot[scope];
@@ -45,40 +52,52 @@ function checkDimensions({ snapshot, cases }: Model): CheckResult {
       }
       return { base, participants };
     });
-    for (const { id, values } of dimensions) {
-      if (!named) {
-        result.not_checkable.push({
-          check: dimensionCheck,
-          ref: `dimension:${id}`,
-          data_needed: `${scope} on use cases`,
-        });
-        continue;
-      }
-      const covered = new Set<string>();
-      let anyValue = false;
+    for (const dimension of dimensions) {
+      const explicit = new Map<string, Set<string>>();
+      const anyValue: string[] = [];
       for (const { base, participants } of participantsByCase) {
-        const coverage = caseDimensionCoverage(base, id, participants);
-        for (const value of coverage.explicit) covered.add(value);
-        anyValue ||= coverage.anyValue;
+        const coverage = caseDimensionCoverage(base, dimension.id, participants);
+        for (const value of coverage.explicit) {
+          const ids = explicit.get(value) ?? new Set<string>();
+          ids.add(base.id);
+          explicit.set(value, ids);
+        }
+        if (coverage.anyValue) anyValue.push(base.id);
       }
-      for (const { id: value } of values) {
-        if (covered.has(value)) continue;
-        const related = pool
-          .filter((entry) => ownValue(entry.traits, id) === value)
-          .map((entry) => `${scope === "personas" ? "persona" : "constellation"}:${entry.id}`);
-        const message = anyValue
-          ? `dimension "${id}" value "${value}" is covered only by participants without that trait`
-          : related.length
-            ? `no use case runs with "${value}" of dimension "${id}"`
-            : `no persona or constellation carries "${value}" of dimension "${id}"`;
-        result.findings.push({
-          check: dimensionCheck,
-          severity: !anyValue && related.length ? "gap" : "hint",
-          refs: [`dimension:${id}/${value}`],
-          related,
-          message,
-        });
-      }
+      yield { dimension, scope, named, explicit, anyValue };
+    }
+  }
+}
+
+function checkDimensions(model: Model): CheckResult {
+  const result: CheckResult = { findings: [], not_checkable: [] };
+  for (const { dimension, scope, named, explicit, anyValue } of dimensionCoverage(model)) {
+    const { id, values } = dimension;
+    if (!named) {
+      result.not_checkable.push({
+        check: dimensionCheck,
+        ref: `dimension:${id}`,
+        data_needed: `${scope} on use cases`,
+      });
+      continue;
+    }
+    for (const { id: value } of values) {
+      if (explicit.has(value)) continue;
+      const related = model.snapshot[scope]
+        .filter((entry) => ownValue(entry.traits, id) === value)
+        .map((entry) => `${scope === "personas" ? "persona" : "constellation"}:${entry.id}`);
+      const message = anyValue.length
+        ? `dimension "${id}" value "${value}" is covered only by participants without that trait`
+        : related.length
+          ? `no use case runs with "${value}" of dimension "${id}"`
+          : `no persona or constellation carries "${value}" of dimension "${id}"`;
+      result.findings.push({
+        check: dimensionCheck,
+        severity: !anyValue.length && related.length ? "gap" : "hint",
+        refs: [`dimension:${id}/${value}`],
+        related,
+        message,
+      });
     }
   }
   return result;

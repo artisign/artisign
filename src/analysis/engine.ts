@@ -1,5 +1,8 @@
+import { checks as cost } from "./checks/cost.js";
 import { checks as coverage } from "./checks/coverage.js";
 import { checks as flow } from "./checks/flow.js";
+import { checks as journeyState } from "./checks/journey-state.js";
+import { checks as journey } from "./checks/journey.js";
 import { checks as lifecycle } from "./checks/lifecycle.js";
 import { checks as mapping } from "./checks/mapping.js";
 import { checks as state } from "./checks/state.js";
@@ -18,9 +21,22 @@ import type {
   Snapshot,
 } from "./types.js";
 
-const checks = [...coverage, ...lifecycle, ...state, ...vocabulary, ...mapping, ...flow];
+const checks = [
+  ...coverage,
+  ...lifecycle,
+  ...state,
+  ...vocabulary,
+  ...mapping,
+  ...flow,
+  ...journey,
+  ...journeyState,
+  ...cost,
+];
 /** Every check the engine runs, for validating a `checks` filter. */
 export const CHECK_IDS: readonly string[] = checks.map((check) => check.id);
+const CHECK_LEVELS: ReadonlyMap<string, Level> = new Map(
+  checks.map((check) => [check.id, check.level]),
+);
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];
 
 function skippedLevels({ snapshot, edges }: Model): Skipped[] {
@@ -49,6 +65,11 @@ function journeyOwners({ journeyCases, families }: Model): Set<string> {
 }
 
 export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
+  return analyzeModel(buildModel(snapshot));
+}
+
+export function analyzeModel(model: Model): AnalysisResult {
+  const { snapshot } = model;
   if (!snapshot.useCases.length) {
     return {
       findings: [],
@@ -57,7 +78,6 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
       metrics: { use_cases: [], families: [], journeys: [] },
     };
   }
-  const model = buildModel(snapshot);
   const skipped = skippedLevels(model);
   const owners = journeyOwners(model);
   const onJourney = (ref: string): boolean =>
@@ -98,6 +118,24 @@ export function analyzeSnapshot(snapshot: Snapshot): AnalysisResult {
     skipped,
     metrics: metrics(model),
   };
+}
+
+/**
+ * The acknowledged ids whose finding is gone for good: it does not occur, and its check ran on every level and reported
+ * nothing as `not_checkable`. Sorted.
+ */
+export function staleIds(result: AnalysisResult, ids: Iterable<string>): string[] {
+  const current = new Set(result.findings.map((finding) => finding.id));
+  const skipped = new Set(result.skipped.map(({ level }) => level));
+  const unchecked = new Set(result.not_checkable.map(({ check }) => check));
+  return [...ids]
+    .filter((id) => {
+      if (current.has(id)) return false;
+      const check = id.split("|", 1)[0]!;
+      const level = CHECK_LEVELS.get(check);
+      return level !== undefined && !skipped.has(level) && !unchecked.has(check);
+    })
+    .sort(compareText);
 }
 
 export function diffFindings(

@@ -6,7 +6,7 @@ import {
   type EffectiveUseCase,
 } from "../usecases/resolve.js";
 import { SYSTEM_ACTOR, type UseCaseStep } from "../usecases/schema.js";
-import { stateRef, useCaseRef } from "./refs.js";
+import { compareText, stateRef, useCaseRef } from "./refs.js";
 import { stateObjects } from "./snapshot.js";
 import { normalizedNames, singular, singularCandidates, tokens } from "./tokens.js";
 import type {
@@ -14,11 +14,14 @@ import type {
   CasePath,
   CrudRow,
   Family,
+  JourneyGraph,
+  MeetingPoint,
   Model,
   Operation,
   ScreenInfo,
   Snapshot,
   StateRequirement,
+  VisitNode,
 } from "./types.js";
 
 function nonOperatorsOf(snapshot: Snapshot): Set<string> {
@@ -82,19 +85,17 @@ function caseModel(
 export function* viewerTransitions(
   path: CasePath,
 ): Generator<{ from: string; to: string; step: string }> {
-  let from: string | undefined;
-  let previousViewer: string | undefined;
-  let tapped = false;
+  const lastByViewer = new Map<string, { screen: string; tapped: boolean }>();
   for (const { step, viewer, operator } of path.steps) {
-    if (operator && viewer === previousViewer) tapped = true;
+    if (viewer === undefined) continue;
+    const previous = lastByViewer.get(viewer);
+    if (previous && operator) previous.tapped = true;
     if (!step.target) continue;
     const to = step.target.screen;
-    if (from !== undefined && from !== to && viewer === previousViewer && tapped) {
-      yield { from, to, step: step.id };
+    if (previous?.tapped && previous.screen !== to) {
+      yield { from: previous.screen, to, step: step.id };
     }
-    from = to;
-    previousViewer = viewer;
-    tapped = operator;
+    lastByViewer.set(viewer, { screen: to, tapped: operator });
   }
 }
 
@@ -116,17 +117,19 @@ export function viewerScreens(
   if (firstOperator !== undefined) return screens.get(firstOperator);
 }
 
-function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "families"> {
-  const byName = new Map(screens.map((screen) => [screen.name, screen]));
+export function screenRoots(
+  screens: ScreenInfo[],
+  parentOf: (screen: ScreenInfo) => string | undefined,
+): Map<string, string> {
+  const parents = new Map(screens.map((screen) => [screen.name, parentOf(screen)]));
   const familyOf = new Map<string, string>();
-  const families = new Map<string, Family>();
   for (const screen of screens) {
     const chain = new Set<string>();
     let name = screen.name;
     while (!familyOf.has(name) && !chain.has(name)) {
       chain.add(name);
-      const parent = byName.get(name)?.variant_of;
-      if (!parent || !byName.has(parent)) {
+      const parent = parents.get(name);
+      if (!parent || !parents.has(parent)) {
         familyOf.set(name, name);
         break;
       }
@@ -136,6 +139,15 @@ function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "famili
     const trail = [...chain];
     const root = familyOf.get(name) ?? trail.slice(trail.indexOf(name)).sort()[0]!;
     for (const member of chain) familyOf.set(member, root);
+  }
+  return familyOf;
+}
+
+function screenFamilies(screens: ScreenInfo[]): Pick<Model, "familyOf" | "families"> {
+  const familyOf = screenRoots(screens, (screen) => screen.variant_of);
+  const families = new Map<string, Family>();
+  for (const screen of screens) {
+    const root = familyOf.get(screen.name)!;
     const family = families.get(root) ?? { members: [], useCases: new Set<string>() };
     family.members.push(screen);
     families.set(root, family);
@@ -376,6 +388,106 @@ export function dependencyIndex(
   return (id) => ({ upstream: linked(id, needs, providers), downstream: linked(id, provides, consumers) });
 }
 
+type OrderedNode<T> = { before: { from: T }[] };
+
+/** Whether `to` is `from` or follows it in the precedence graph built so far. */
+export function follows<T extends OrderedNode<T>>(from: T, to: T): boolean {
+  // Walks backwards from `to`, because a node only knows its incoming precedence edges.
+  const seen = new Set([to]);
+  for (const node of seen) {
+    if (node === from) return true;
+    for (const edge of node.before) seen.add(edge.from);
+  }
+  return false;
+}
+
+export function topologicalOrder<T extends OrderedNode<T>>(nodes: T[]): T[] {
+  const order: T[] = [];
+  const seen = new Set<T>();
+  function place(node: T): void {
+    if (seen.has(node)) return;
+    seen.add(node);
+    for (const edge of node.before) place(edge.from);
+    order.push(node);
+  }
+  nodes.forEach(place);
+  return order;
+}
+
+export function journeyGraph(
+  snapshot: Pick<Snapshot, "stages" | "journeys">,
+  cases: CaseModel[],
+): JourneyGraph {
+  const stages = new Map(snapshot.stages.map((stage) => [stage.id, stage]));
+  const caseKey = (id: string, variant?: string): string => JSON.stringify([id, variant ?? null]);
+  const byKey = new Map(cases.map((item) => [caseKey(item.useCase.id, item.variant), item]));
+  const nodes = new Map<string, VisitNode>();
+  const journeys = [...snapshot.journeys]
+    .sort((a, b) => compareText(a.id, b.id))
+    .map(({ id: persona, visits }) => ({
+      persona,
+      visits: visits.map((visit, index) => {
+        const stage = stages.get(visit.stage);
+        const id = stage?.use_case;
+        const item =
+          id === undefined
+            ? undefined
+            : (byKey.get(caseKey(id, visit.variant)) ?? byKey.get(caseKey(id)));
+        const path =
+          stage?.branch === undefined
+            ? item?.main
+            : item?.branches.find((p) => p.branch!.id === stage.branch);
+        const ref = `journey:${persona}/${visit.id}`;
+        const node: VisitNode = {
+          persona,
+          ref,
+          index,
+          visit,
+          stage,
+          case: path && item,
+          path,
+          next: [],
+          before: [],
+        };
+        nodes.set(ref, node);
+        return node;
+      }),
+    }));
+
+  for (const { persona, visits } of journeys) {
+    for (const node of visits) {
+      const following = visits[node.index + 1];
+      const transitions = node.visit.next?.length
+        ? node.visit.next
+        : node.visit.end || !following
+          ? []
+          : [{ to: following.visit.id, kind: "sequence" as const }];
+      for (const { to, kind } of transitions) {
+        const target = nodes.get(`journey:${persona}/${to}`);
+        if (!target) continue;
+        node.next.push({ to: target, kind });
+        // Only a loop may point back; leaving the others out keeps the graph free of cycles.
+        if (kind !== "loop" && target.index > node.index) target.before.push({ from: node, kind });
+      }
+    }
+  }
+
+  // Meetings join one by one, so of two that contradict each other the later one is reported.
+  const meetings: MeetingPoint[] = [];
+  for (const from of nodes.values()) {
+    for (const meeting of from.visit.meets ?? []) {
+      const to = nodes.get(`journey:${meeting.journey}/${meeting.visit}`);
+      const point: MeetingPoint = { from, to, meeting };
+      meetings.push(point);
+      if (!to) point.conflict = "missing";
+      else if (meeting.kind === "joint") continue;
+      else if (follows(to, from)) point.conflict = "earlier";
+      else to.before.push({ from, kind: "meeting" });
+    }
+  }
+  return { journeys, meetings, order: topologicalOrder([...nodes.values()]) };
+}
+
 export function buildModel(snapshot: Snapshot): Model {
   const nonOperators = nonOperatorsOf(snapshot);
   const cases: CaseModel[] = [];
@@ -402,6 +514,7 @@ export function buildModel(snapshot: Snapshot): Model {
     crud: new Map(),
     requirements: [],
     producers: new Map(),
+    journeys: journeyGraph(snapshot, cases),
   };
   indexCases(model);
   return model;

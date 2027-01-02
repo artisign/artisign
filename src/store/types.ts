@@ -1,4 +1,4 @@
-import type { Acknowledgement, Journey, Stage } from "../usecases/journey-schema.js";
+import type { Acknowledgement, Journey, Stage, ValidationResult } from "../usecases/journey-schema.js";
 import type { ArtisignConfig } from "../init/artisign-config.js";
 import type { DataObject, PersonaPool, UseCase, World } from "../usecases/schema.js";
 
@@ -221,8 +221,6 @@ export interface Store {
   /** Read path: valid entries are kept. `unreadable` is set instead of throwing when there is nothing to salvage. */
   readStagesLenient(): Promise<{ stages: Stage[]; invalid: PoolEntryIssue[]; unreadable?: string }>;
   writeStages(stages: Stage[]): Promise<void>;
-  /** `usecases/acknowledgements.json`, read like `readStagesLenient`. */
-  readAcknowledgements(): Promise<{ acknowledgements: Acknowledgement[]; invalid: PoolEntryIssue[]; unreadable?: string }>;
   /** Propagates `ENOENT` for a missing journey; throws `InvalidFileError` when it does not validate. */
   readJourney(id: string): Promise<Journey>;
   /** Every journey, sorted by id; files that do not validate are listed in `invalid` instead. */
@@ -231,11 +229,26 @@ export interface Store {
   /** No-op if the journey does not exist. */
   deleteJourney(id: string): Promise<void>;
 
+  /** Validation results (`usecases/validations/<use-case-id>.json`). Strict: throws `InvalidFileError`; no file reads as empty. */
+  readValidations(useCaseId: string): Promise<ValidationResult[]>;
+  /** The results of every case; files that do not validate are listed in `invalid` instead. */
+  readAllValidations(): Promise<{ results: ValidationResult[]; invalid: UseCaseFileIssue[] }>;
+  writeValidations(useCaseId: string, results: ValidationResult[]): Promise<void>;
+  /** Whether there was a file to delete. */
+  deleteValidations(useCaseId: string): Promise<boolean>;
+
   /**
    * Project-relative path to `ino:mtimeMs:size` of every file plan analysis is computed from: `usecases/**` (JSON), `flows.json`,
    * `screens/*.html`, `screens/*.meta.json` and `design-system/tokens.json`. Reads no content; a missing file is left out.
    */
   sourceSignatures(): Promise<Map<string, string>>;
+
+  /** Accepted findings (`usecases/acknowledgements.json`); a missing file reads as empty. */
+  /** Strict: throws `InvalidFileError` when the file or any entry is invalid. */
+  readAcknowledgements(): Promise<Acknowledgement[]>;
+  /** Read path: valid entries are kept. `unreadable` is set instead of throwing when there is nothing to salvage. */
+  readAcknowledgementsLenient(): Promise<{ acknowledgements: Acknowledgement[]; invalid: PoolEntryIssue[]; unreadable?: string }>;
+  writeAcknowledgements(acknowledgements: Acknowledgement[]): Promise<void>;
 
   /** Derived cache under `.artisign/`. `undefined` when no cache exists yet. */
   readCacheIndex(): Promise<unknown | undefined>;

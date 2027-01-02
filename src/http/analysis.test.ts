@@ -190,6 +190,16 @@ describe("GET /api/analysis", () => {
     for (const id of ids) expect(JSON.stringify(invalid)).toContain(`${id}.json`);
   });
 
+  it("warns about unreadable tokens.json even after caching a registry with no tokens", async () => {
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
+    await fx.store.writeTokens({ color: {} });
+    expect((await findings()).warnings).toEqual([]);
+    await writeFile(join(fx.dir, "design-system/tokens.json"), "{");
+    const { warnings } = await findings();
+    expect(warnings).toMatchObject([{ kind: "invalid_file" }]);
+    expect(JSON.stringify(warnings)).toContain("tokens.json");
+  });
+
   it("returns 304 for a matching ETag and fresh findings immediately after a case changes", async () => {
     await writeAnalysisPlan(fx.store, {
       personas: [{ id: "reader" }],

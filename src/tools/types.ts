@@ -35,6 +35,8 @@ export type WarningKind =
   // promote_mockup restructured or dropped mockup markup so it fits a
   // screen's single-root rule; the screen no longer mirrors the mockup file.
   | "mockup_normalized"
+  // set_use_cases recorded a validation result against a fingerprint that is not the current one (ADR-019 §11).
+  | "spec_changed"
   // delete_entity removed a screen another screen names in `data-backdrop`
   // (ADR-008). The dependent keeps its attribute as written — nothing is
   // repaired — so, like `dangling_flow`, it is reported once per dependent.
@@ -95,7 +97,10 @@ export type WarningKind =
   | "external_unreadable"
   // list_repos {recent} (ADR-017): a repository or worktree that cannot be read; the rest is still listed.
   | "repo_unreadable"
-  | "worktree_unreadable";
+  | "worktree_unreadable"
+  // set_use_cases (ADR-019): an acknowledged id that no finding has at the moment, and a write whose findings could not be computed.
+  | "unknown_finding"
+  | "analysis_failed";
 
 export type Warning = {
   kind: WarningKind;

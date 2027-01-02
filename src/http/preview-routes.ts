@@ -12,6 +12,7 @@ import { compareScreens } from "../tools/compare.js";
 import { ToolError } from "../tools/types.js";
 import { poolEntryWarnings } from "../tools/usecases.js";
 import { handleAnalysisRoute } from "./analysis-route.js";
+import { handleValidationRoute } from "./validation-route.js";
 import { InvalidFileError, isValidId } from "../usecases/index.js";
 import {
   parseScreen,
@@ -62,8 +63,13 @@ export async function handlePreviewRoutes(req: IncomingMessage, res: ServerRespo
   if (req.method !== "GET") return false;
   const url = new URL(req.url ?? "/", "http://127.0.0.1");
 
-  if (url.pathname === "/api/analysis") {
+  if (url.pathname === "/api/analysis" || url.pathname === "/api/journeys") {
     await handleAnalysisRoute(req, res, store, url);
+    return true;
+  }
+
+  if (url.pathname === "/api/validation") {
+    await handleValidationRoute(req, res, store, url);
     return true;
   }
 

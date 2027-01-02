@@ -46,10 +46,11 @@ describe("MCP server — protocol-level", () => {
     expect(client.getServerVersion()).toMatchObject({ name: "artisign", version });
   });
 
-  it("lists all 37 tools", async () => {
+  // CHR-1216 (ADR-019): analyze joins the palette: 37 to 38 tools.
+  it("lists all 38 tools", async () => {
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name).sort()).toEqual(TOOLS.map((t) => t.name).sort());
-    expect(tools).toHaveLength(37);
+    expect(tools).toHaveLength(38);
   });
 
   it("successfully calls every one of the 27 tools that don't need a browser or daemon board-state context (get_screenshot/inspect_node/set_board_state excluded)", async () => {
@@ -255,8 +256,9 @@ describe("MCP server — instructions budget", () => {
   // CHR-1451 (ADR-016): the WORKSPACE block names get_branch_diff (+66 chars): 1347.5 to 1364, measured at 1364.
   // CHR-1538 (ADR-018): external repositories take open_branch too: 1364 to 1363.5 (-2 chars).
   // CHR-1243 (ADR-019): stages and journeys join the LIFECYCLE delete kinds: 1363.5 to 1367.25 (+15 chars).
-  it("pins the measured instructions size as information, not a limit (~1367 tokens, chars/4 heuristic)", () => {
-    expect(INSTRUCTIONS.length / 4).toBe(1367.25);
+  // CHR-1216 (ADR-019): USE CASES points to analyze for gaps and contradictions: 1367.25 to 1377.5 (+41 chars).
+  it("pins the measured instructions size as information, not a limit (~1378 tokens, chars/4 heuristic)", () => {
+    expect(INSTRUCTIONS.length / 4).toBe(1377.5);
   });
 });
 
@@ -324,9 +326,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1216 (ADR-019): frequency and cross_cutting on a use case: 47,586 to 47,761 (+175 chars, ~+44 tokens).
   // CHR-1219 (ADR-019): flow_role on set_meta and in the get_screen fields: 47,761 to 47,829 (+68 chars, ~+17 tokens).
   // CHR-1243 (ADR-019): stages and journeys in the use-case tools and delete_entity: 47,829 to 49,926 (+2,097 chars, ~+524 tokens).
+  // CHR-1216 (ADR-019): the new tool analyze: 49,926 to 51,738 (+1,812 chars, ~+453 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (49,926 chars, ~12,482 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(49_926);
+  it("pins the measured tools/list size as information, not a limit (51,738 chars, ~12,935 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(51_738);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own
@@ -346,7 +349,8 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   });
 
   it("advertises no $schema key on any inputSchema", () => {
-    expect(tools).toHaveLength(37);
+    // CHR-1216 (ADR-019): analyze adds one input schema: 37 to 38 tools.
+    expect(tools).toHaveLength(38);
     for (const tool of tools) {
       expect(tool.inputSchema, tool.name).not.toHaveProperty("$schema");
     }

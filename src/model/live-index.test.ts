@@ -157,6 +157,9 @@ class FakeStore implements Store {
   async readAsset(): Promise<Buffer> {
     throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
   }
+  async sourceSignatures(): Promise<Map<string, string>> {
+    return new Map();
+  }
   async readCacheIndex(): Promise<unknown> {
     return this.cache;
   }

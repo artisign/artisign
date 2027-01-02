@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changes
 
 - `delete_entity` refuses to delete a use case that a journey stage names, unless `force: true`.
+- Deleting a journey that others meet, and reading stages and journeys, report `dangling_reference` warnings for what no longer exists.
 
 ### Bugfixes
 

@@ -1,0 +1,330 @@
+{
+  "id": "judge-plan-in-preview",
+  "title": "Understand how the plan fits together and decide",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215"
+  ],
+  "status": "ready",
+  "personas": [
+    "product-owner-pablo"
+  ],
+  "constellations": [
+    "plan-team-large-project"
+  ],
+  "trigger": {
+    "text": "Pablo wants to know whether the plan for returns holds together before anyone builds it.",
+    "actor": "product-owner-pablo",
+    "via": "browser preview"
+  },
+  "goal": "Pablo understands how use cases and screens relate, where gaps are, what a use case costs and where users are likely to struggle, and decides.",
+  "outcome": "Pablo's decision stands as a comment on the use case, and the agent that has to act on it has read it.",
+  "inputs": [
+    {
+      "object": "finding",
+      "source": "Plan analysis",
+      "example": {
+        "id": "flow.missing_edge|screen:order-detail|screen:return-items",
+        "severity": "gap",
+        "message": "no flow from \"order-detail\" to \"return-items\", needed by 1 use case(s)"
+      }
+    },
+    {
+      "object": "comment",
+      "source": "The agent's written interpretation",
+      "example": {
+        "id": "c-63",
+        "node": "use_case:return-order",
+        "status": "open"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "comment",
+      "target": "comments.jsonl",
+      "example": {
+        "id": "c-64",
+        "node": "use_case:return-order",
+        "body": "Nine steps are too many for a return. Let people start from the order list.",
+        "status": "open"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-plan-analysis",
+      "actor": "product-owner-pablo",
+      "action": "Opens the plan analysis",
+      "via": "browser preview"
+    },
+    {
+      "id": "show-plan-overview",
+      "actor": "system",
+      "action": "Shows the journeys with the ranked findings on them, and the graph of use cases and screens for exploring",
+      "data": [
+        {
+          "object": "journey"
+        },
+        {
+          "object": "finding"
+        },
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        }
+      ]
+    },
+    {
+      "id": "open-finding-references",
+      "actor": "product-owner-pablo",
+      "action": "Selects a finding on the returns path and follows it to the use cases, screens and data objects it is about",
+      "data": [
+        {
+          "object": "finding"
+        },
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        }
+      ],
+      "via": "browser preview"
+    },
+    {
+      "id": "read-interpretation",
+      "actor": "product-owner-pablo",
+      "action": "Reads what Uma wrote about the finding, marked as the agent's interpretation",
+      "data": [
+        {
+          "object": "comment"
+        }
+      ],
+      "via": "browser preview"
+    },
+    {
+      "id": "compare-cost",
+      "actor": "product-owner-pablo",
+      "action": "Compares what the use cases cost the user: steps, branches and how deep the entry lies, each number marked as computed or estimated",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        }
+      ],
+      "via": "browser preview"
+    },
+    {
+      "id": "write-decision",
+      "actor": "product-owner-pablo",
+      "action": "Writes the decision as a comment on return-order",
+      "target": {
+        "screen": "usecases-comments",
+        "node": "popover"
+      },
+      "data": [
+        {
+          "object": "comment",
+          "after": {
+            "id": "c-64",
+            "node": "use_case:return-order",
+            "body": "Nine steps are too many for a return. Let people start from the order list.",
+            "status": "open"
+          }
+        }
+      ]
+    },
+    {
+      "id": "pick-up-decision",
+      "actor": "use-case-agent-uma",
+      "action": "Reads the decision and plans the change",
+      "data": [
+        {
+          "object": "comment"
+        }
+      ],
+      "via": "MCP"
+    }
+  ],
+  "branches": [
+    {
+      "id": "nothing-open",
+      "title": "No finding is open",
+      "from": "open-plan-analysis",
+      "when": [
+        {
+          "subject": "system",
+          "property": "open_finding_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-clean-plan",
+          "actor": "system",
+          "action": "Shows the journeys without markers and lists the checks that could not run or were skipped",
+          "data": [
+            {
+              "object": "journey"
+            },
+            {
+              "object": "finding"
+            },
+            {
+              "object": "not-checkable"
+            }
+          ]
+        }
+      ],
+      "outcome": "Pablo releases the returns plan for building."
+    },
+    {
+      "id": "no-interpretation",
+      "title": "No agent has interpreted the finding yet",
+      "from": "open-finding-references",
+      "when": [
+        {
+          "subject": "system",
+          "property": "interpretation_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-computed-only",
+          "actor": "system",
+          "action": "Shows the computed message and its references only, without inventing an explanation",
+          "data": [
+            {
+              "object": "finding"
+            }
+          ]
+        },
+        {
+          "id": "ask-for-interpretation",
+          "actor": "product-owner-pablo",
+          "action": "Asks Uma in a comment what the finding means for users",
+          "target": {
+            "screen": "usecases-comments",
+            "node": "popover"
+          },
+          "data": [
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-65",
+                "node": "use_case:return-order",
+                "body": "What does the missing way from the order to the return mean for people?",
+                "status": "open"
+              }
+            }
+          ]
+        },
+        {
+          "id": "answer-with-interpretation",
+          "actor": "use-case-agent-uma",
+          "action": "Answers in the thread",
+          "data": [
+            {
+              "object": "comment",
+              "before": {
+                "id": "c-65",
+                "status": "open"
+              },
+              "after": {
+                "id": "c-65",
+                "status": "resolved"
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "compare-cost"
+    },
+    {
+      "id": "entry-depth-unknown",
+      "title": "The project marks no start screen",
+      "from": "read-interpretation",
+      "when": [
+        {
+          "subject": "system",
+          "property": "start_screen_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-entry-depth-unknown",
+          "actor": "system",
+          "action": "Shows the steps and branches of each use case, and the entry depth as unknown instead of zero, because no screen is marked as a start",
+          "data": [
+            {
+              "object": "use-case"
+            },
+            {
+              "object": "screen"
+            },
+            {
+              "object": "not-checkable"
+            }
+          ]
+        }
+      ],
+      "rejoin": "write-decision"
+    },
+    {
+      "id": "decides-intended",
+      "title": "Pablo decides that the finding is intended",
+      "from": "compare-cost",
+      "when": [
+        {
+          "subject": "system",
+          "property": "finding_decision",
+          "value": "intended"
+        }
+      ],
+      "steps": [
+        {
+          "id": "accept-in-preview",
+          "actor": "product-owner-pablo",
+          "action": "Accepts the finding with a reason",
+          "data": [
+            {
+              "object": "acknowledgement",
+              "after": {
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items",
+                "reason": "The return starts from the link in the delivery e-mail.",
+                "by": "human",
+                "at": "2027-01-02T11:05:00Z"
+              }
+            },
+            {
+              "object": "finding",
+              "before": {
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items"
+              },
+              "after": {
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items",
+                "acknowledged": {
+                  "reason": "The return starts from the link in the delivery e-mail.",
+                  "by": "human",
+                  "at": "2027-01-02T11:05:00Z"
+                }
+              }
+            }
+          ],
+          "note": "The full flow is acknowledge-finding.",
+          "via": "browser preview"
+        }
+      ],
+      "outcome": "The finding leaves the list. Nothing is changed in the plan."
+    }
+  ]
+}

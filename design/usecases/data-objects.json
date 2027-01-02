@@ -390,6 +390,12 @@
               }
             }
           ]
+        },
+        {
+          "name": "cross_cutting",
+          "type": "boolean",
+          "description": "Belongs to no journey on purpose, such as a password reset",
+          "example": false
         }
       ]
     },
@@ -1068,6 +1074,508 @@
           "type": "datetime",
           "description": "Time of the object's own last change; empty when unknown",
           "example": "2026-12-18T10:04:00Z"
+        }
+      ]
+    },
+    {
+      "id": "finding",
+      "name": "Finding",
+      "description": "One result of a plan-analysis check, computed by Artisign without an LLM and never stored. The same gap keeps the same id across runs; a fixed one no longer occurs.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The check and its refs, joined with |",
+          "example": "lifecycle.data_object.never_created|data_object:return-label"
+        },
+        {
+          "name": "check",
+          "type": "string",
+          "example": "lifecycle.data_object.never_created"
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "inconsistency",
+            "gap",
+            "hint"
+          ],
+          "example": "hint"
+        },
+        {
+          "name": "refs",
+          "type": "list",
+          "description": "What the finding is about; part of the id",
+          "example": [
+            "data_object:return-label"
+          ]
+        },
+        {
+          "name": "related",
+          "type": "list",
+          "description": "Context, never part of the id",
+          "example": [
+            "use_case:return-order"
+          ]
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "example": "data object \"return-label\" is read by 1 use case(s) but never created"
+        },
+        {
+          "name": "on_journey",
+          "type": "boolean",
+          "description": "Only set when it lies on a journey",
+          "example": true
+        },
+        {
+          "name": "acknowledged",
+          "type": "object",
+          "description": "Only on a finding a human accepted as intended",
+          "example": {
+            "reason": "Invoices are kept for ten years, nobody deletes them.",
+            "by": "human",
+            "at": "2027-01-02T10:20:00Z"
+          }
+        }
+      ]
+    },
+    {
+      "id": "acknowledgement",
+      "name": "Acknowledgement",
+      "description": "A human's decision that a finding is intended, kept in the project files with its reason. While its finding occurs, the finding does not come back; afterwards Artisign shows the acknowledgement as stale, which is computed and not stored.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The id of the finding",
+          "example": "lifecycle.data_object.never_deleted|data_object:invoice"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "description": "Required",
+          "example": "Invoices are kept for ten years, nobody deletes them."
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "description": "Set by Artisign: human for the preview, otherwise the name of the MCP client",
+          "example": "human"
+        },
+        {
+          "name": "at",
+          "type": "datetime",
+          "description": "Set by Artisign",
+          "example": "2027-01-02T10:20:00Z"
+        }
+      ]
+    },
+    {
+      "id": "use-case-context",
+      "name": "Use-case context",
+      "description": "The neighbourhood of one use case or one screen, returned in one call instead of reading the whole project. Long lists are cut and carry their full length. Derived, never stored.",
+      "fields": [
+        {
+          "name": "use_case",
+          "type": "object",
+          "description": "Only for a use case",
+          "example": {
+            "id": "return-order",
+            "status": "ready"
+          }
+        },
+        {
+          "name": "related",
+          "type": "object",
+          "description": "Only for a use case: what shares its screens or data, what comes before and after it",
+          "example": {
+            "shares_screens": [
+              {
+                "id": "track-order",
+                "screens": [
+                  "order-detail"
+                ]
+              }
+            ],
+            "upstream": [
+              {
+                "id": "place-order",
+                "provides": [
+                  "order"
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "screens",
+          "type": "list",
+          "description": "Only for a use case, each with the use cases on it",
+          "example": [
+            {
+              "screen": "order-detail",
+              "family": "order-detail",
+              "use_cases": [
+                "track-order",
+                "return-order"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "data_objects",
+          "type": "list",
+          "description": "Only for a use case: who creates, reads, updates and deletes each object",
+          "example": [
+            {
+              "id": "return-label",
+              "create": [],
+              "read": [
+                "return-order"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "screen",
+          "type": "object",
+          "description": "Only for a screen",
+          "example": {
+            "name": "order-detail",
+            "family": "order-detail"
+          }
+        },
+        {
+          "name": "use_cases",
+          "type": "list",
+          "description": "Only for a screen, with the steps that use it",
+          "example": [
+            {
+              "id": "return-order",
+              "steps": [
+                {
+                  "step": "request-return",
+                  "screen": "order-detail"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "flows",
+          "type": "object",
+          "description": "Only for a screen",
+          "example": {
+            "in": [
+              {
+                "screen": "order-list",
+                "triggers": 1
+              }
+            ],
+            "out": []
+          }
+        },
+        {
+          "name": "missing_edges",
+          "type": "list",
+          "description": "Only for a screen: transitions the use cases need and no flow provides",
+          "example": [
+            {
+              "from": "order-detail",
+              "to": "return-items",
+              "use_cases": [
+                "return-order"
+              ]
+            }
+          ]
+        },
+        {
+          "name": "variants",
+          "type": "list",
+          "description": "Only for a screen, with the use cases and branches that need each",
+          "example": [
+            {
+              "screen": "order-detail-return-expired",
+              "kind": "state",
+              "use_cases": [
+                {
+                  "id": "return-order",
+                  "branch": "return-expired"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "findings",
+          "type": "list",
+          "example": [
+            {
+              "id": "flow.missing_edge|screen:order-detail|screen:return-items"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "impact-report",
+      "name": "Impact report",
+      "description": "What a proposed change or a rename would touch and which findings it would introduce or resolve. A dry run: nothing is written.",
+      "fields": [
+        {
+          "name": "affected",
+          "type": "object",
+          "example": {
+            "use_cases": [
+              "pay-order",
+              "return-order"
+            ],
+            "screens": [
+              "checkout-payment"
+            ],
+            "data_objects": [
+              "refund"
+            ],
+            "journeys": [
+              "customer"
+            ]
+          }
+        },
+        {
+          "name": "findings",
+          "type": "object",
+          "description": "The same as after the real write",
+          "example": {
+            "introduced": [
+              {
+                "id": "lifecycle.data_object.never_created|data_object:store-credit"
+              }
+            ],
+            "resolved": [],
+            "open": 37
+          }
+        },
+        {
+          "name": "upstream",
+          "type": "list",
+          "example": [
+            "fill-cart"
+          ]
+        },
+        {
+          "name": "downstream",
+          "type": "list",
+          "example": [
+            "track-order"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey",
+      "name": "Journey",
+      "description": "The order in which one persona passes the stages, from a start to an end. One per persona. Journeys meet where a visit of one persona causes or shares a visit of another.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The persona id",
+          "example": "customer"
+        },
+        {
+          "name": "description",
+          "type": "string",
+          "example": "From the first start to deleting the account"
+        },
+        {
+          "name": "visits",
+          "type": "list",
+          "description": "In order; each names a stage and may have start, end, next and meets",
+          "example": [
+            {
+              "id": "register",
+              "stage": "register",
+              "start": "self"
+            },
+            {
+              "id": "return",
+              "stage": "return-item",
+              "meets": [
+                {
+                  "journey": "warehouse-clerk",
+                  "visit": "receive",
+                  "kind": "request"
+                }
+              ]
+            },
+            {
+              "id": "leave",
+              "stage": "delete-account",
+              "end": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "validation-plan",
+      "name": "Validation plan",
+      "description": "The ordered steps an agent checks in the running app, derived from one use case, one branch or one journey. The same specs give the same plan. Artisign does not run it and never evaluates its conditions. Derived, never stored.",
+      "fields": [
+        {
+          "name": "total_steps",
+          "type": "number",
+          "example": 42
+        },
+        {
+          "name": "segments",
+          "type": "list",
+          "description": "One per use case: preconditions, the steps with their screen and the fingerprint of their spec, and what to expect at the end",
+          "example": [
+            {
+              "visit": "return",
+              "use_case": "return-order",
+              "preconditions": {
+                "state": []
+              },
+              "steps": [
+                {
+                  "id": "use_case:return-order/request-return",
+                  "spec": "3f2a91c07b1e-90ab12cd34ef",
+                  "screen": "return-items"
+                }
+              ],
+              "expect": {
+                "outcome": "The parcel is on its way"
+              }
+            }
+          ]
+        },
+        {
+          "name": "gaps",
+          "type": "list",
+          "description": "Stages without a use case",
+          "example": [
+            "stage:item-damaged"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "validation-result",
+      "name": "Validation result",
+      "description": "What an agent found for one step in a run that a human started. Only the last result per step is kept. A step without a result is open; a result whose spec changed since is stale, which is computed and not stored.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "The step",
+          "example": "use_case:return-order/request-return"
+        },
+        {
+          "name": "result",
+          "type": "enum",
+          "description": "blocked: the step could not be reached, so nothing is known about it",
+          "values": [
+            "pass",
+            "fail",
+            "blocked"
+          ],
+          "example": "pass"
+        },
+        {
+          "name": "spec",
+          "type": "string",
+          "description": "Fingerprint of the step and its screen, taken from the plan",
+          "example": "3f2a91c07b1e-90ab12cd34ef"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "description": "What was seen instead, or why the step is blocked",
+          "example": "The drop-off date is missing."
+        },
+        {
+          "name": "capture",
+          "type": "string",
+          "description": "Id of the capture the agent judged; Artisign does not resolve it",
+          "example": "cap_4k2m9x"
+        },
+        {
+          "name": "app_version",
+          "type": "string",
+          "example": "1.8.0-test.3"
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "description": "Set by Artisign: the name of the MCP client",
+          "example": "claude-code"
+        },
+        {
+          "name": "at",
+          "type": "datetime",
+          "description": "Set by Artisign",
+          "example": "2027-01-02T14:05:00Z"
+        }
+      ]
+    },
+    {
+      "id": "not-checkable",
+      "name": "Check without data",
+      "description": "A check that could not run for one place in the plan because data is missing. Not a finding: it has no severity, cannot be acknowledged and is never reported as a gap.",
+      "fields": [
+        {
+          "name": "check",
+          "type": "string",
+          "example": "lifecycle.data_object.never_created"
+        },
+        {
+          "name": "ref",
+          "type": "string",
+          "example": "use_case:return-order/pay-refund"
+        },
+        {
+          "name": "data_needed",
+          "type": "string",
+          "example": "data (before/after) for \"refund\""
+        }
+      ]
+    },
+    {
+      "id": "stage",
+      "name": "Stage",
+      "description": "A named point journeys pass. It names a use case or one of its branches; without one it is a known gap. Several personas can pass the same stage.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "example": "return-item"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "example": "Return an item"
+        },
+        {
+          "name": "use_case",
+          "type": "ref",
+          "ref": "use-case",
+          "example": "return-order"
+        },
+        {
+          "name": "branch",
+          "type": "string",
+          "example": "return-expired"
+        },
+        {
+          "name": "first_value",
+          "type": "boolean",
+          "description": "The persona gets the first real benefit here",
+          "example": false
         }
       ]
     }

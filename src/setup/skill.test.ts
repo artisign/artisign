@@ -192,6 +192,52 @@ describe("the task skills", () => {
     expect(await refreshSkills(env(), CLIENTS)).toEqual([]);
   });
 
+  it.each([
+    ["an edited task skill", ["artisign-validate-app"], []],
+    ["a missing task skill", [], ["artisign-use-cases"]],
+    ["the main skill and a task skill", ["artisign", "artisign-validate-app"], []],
+    ["everything but one, edited or missing", ["artisign", "artisign-validate-app"], ["artisign-use-cases"]],
+  ])("names exactly the files an update writes, and asks with them: %s", async (_what, edited, gone) => {
+    await installSkill(cursor, env(), skill);
+    for (const name of edited) await writeFile(installedFile(name), "mine\n");
+    for (const name of gone) await rm(installedFile(name));
+    // The main skill first, then the task skills by name.
+    const changed = ALL.filter((name) => edited.includes(name) || gone.includes(name)).map(installedFile);
+    expect(await skillStatus(cursor, env(), skill)).toEqual({
+      status: "outdated",
+      path: skillMd(cursor),
+      changed,
+    });
+
+    await mkdir(join(home, ".cursor"), { recursive: true });
+    const ask = vi.fn(async () => "n");
+    await runSetup(
+      { cliEntry: "e", skill: true },
+      {
+        env: env(),
+        clients: [cursor],
+        version: "9.9.9",
+        isTTY: true,
+        ask,
+        restartDaemon: vi.fn(async () => "unchanged" as const),
+        log: () => {},
+        error: () => {},
+      },
+    );
+    expect(ask.mock.calls).toEqual([
+      [`Update the artisign skills for Cursor? It replaces or adds: ${changed.join(", ")}. [Y/n/r] `],
+    ]);
+  });
+
+  it("names no files when nothing is there or nothing differs", async () => {
+    expect(await skillStatus(cursor, env(), skill)).toEqual({ status: "missing", path: skillMd(cursor) });
+    await installSkill(cursor, env(), skill);
+    expect(await skillStatus(cursor, env(), skill)).toEqual({ status: "installed", path: skillMd(cursor) });
+    await rm(installedFile("artisign"));
+    await writeFile(installedFile("artisign-use-cases"), "mine\n");
+    expect(await skillStatus(cursor, env(), skill)).toEqual({ status: "missing", path: skillMd(cursor) });
+  });
+
   it("do not count without the main skill: missing, and an update installs nothing", async () => {
     await installSkill(cursor, env(), skill);
     await rm(installedFile("artisign"));
@@ -306,7 +352,7 @@ describe("setup: the skill step", () => {
     await installSkill(cursor, env(), "old\n");
     const { d, out } = make();
     await runSetup({ cliEntry: "e", skill: true }, d);
-    expect(d.ask).toHaveBeenCalledWith(`Update the artisign skill for Cursor? It replaces the changed copy at ${skillMd(cursor)}. [Y/n/r] `);
+    expect(d.ask).toHaveBeenCalledWith(`Update the artisign skills for Cursor? It replaces or adds: ${skillMd(cursor)}. [Y/n/r] `);
     expect(await readFile(skillMd(cursor), "utf8")).toBe(skill);
     expect(out.join("\n")).not.toContain("Next: open your AI tool");
   });
@@ -346,7 +392,7 @@ describe("setup: the skill step", () => {
     const { d } = make();
     await runSetup({ cliEntry: "e", skill: true }, d);
     expect(d.ask).toHaveBeenCalledWith(
-      expect.stringMatching(/^Update the artisign skill for Cursor\?/),
+      `Update the artisign skills for Cursor? It replaces or adds: ${installedFile("artisign-validate-app")}. [Y/n/r] `,
     );
     expect(await readFile(installedFile("artisign-validate-app"), "utf8")).toBe(
       await shippedText("artisign-validate-app"),

@@ -1,0 +1,884 @@
+/* CHR-1246 — the journey map (design `analysis-journey-map*`, components `jm-*`). It covers the window; only its parts take the
+   pointer. Uses only --chrome-* members, so the theme switches the root. */
+
+.jm,
+#analysis-key {
+  --jm-warning-text: #92520a;
+  --jm-ok-subtle: #dcfce7;
+  --jm-error-subtle: #fde8e8;
+}
+
+.jm {
+  --jm-top: 122px;
+  --jm-left: 84px;
+  --jm-panel-width: 452px;
+  --jm-reserve: var(--reserve-right);
+  position: absolute;
+  inset: 0;
+  color: var(--chrome-text);
+  font-size: var(--ui-base);
+}
+
+:root[data-theme="dark"] .jm,
+:root[data-theme="dark"] #analysis-key {
+  --jm-warning-text: #fbbf24;
+  --jm-ok-subtle: #14321f;
+  --jm-error-subtle: #3b1a1a;
+}
+
+.jm > * {
+  pointer-events: auto;
+}
+
+/* Beside an open panel header, strip and zoom end before it: it covers no control (point 30). */
+.jm[data-panel="open"] {
+  --jm-reserve: max(var(--reserve-right), calc(var(--jm-panel-width) + 2 * var(--space-xl)));
+}
+
+.jm[data-panel="open"] .jm-strip,
+.jm[data-panel="open"] .jm-strip-cross {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.jm > .an-page-notice {
+  bottom: 136px;
+}
+
+.jm [hidden] {
+  display: none !important;
+}
+
+.jm-muted {
+  color: var(--chrome-text-secondary);
+}
+
+.jm-text-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: var(--size-control-sm);
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--chrome-accent);
+  font: inherit;
+  font-size: var(--ui-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.jm button:focus-visible,
+.jm-panel-title:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: 1px;
+}
+
+/* The map has no list card: the tool bar sits at the left edge (design). */
+#app[data-shell-view="analysis"]:has(#analysis-view .jm) #tool-bar {
+  top: var(--shell-top);
+  left: var(--space-xl);
+}
+
+/* ---- Header ---- */
+
+.jm-header {
+  position: absolute;
+  z-index: 20;
+  top: var(--jm-top);
+  right: var(--jm-reserve);
+  left: var(--jm-left);
+}
+
+.jm-header-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-lg);
+}
+
+.jm-modes button {
+  padding: 0 var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-xs);
+  background: none;
+  color: var(--chrome-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.jm-modes button[aria-pressed="true"] {
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-raised);
+  color: var(--chrome-text);
+}
+
+.jm-filter,
+.jm-personas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.jm-filter {
+  margin-top: var(--space-lg);
+}
+
+.jm-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: var(--size-control);
+  padding: 0 var(--space-lg) 0 var(--space-md);
+  border: 1px solid var(--chrome-border);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: var(--ui-sm);
+  cursor: pointer;
+}
+
+.jm-toggle[aria-pressed="false"] {
+  border-style: dashed;
+  background: none;
+  color: var(--chrome-text-secondary);
+}
+
+.jm-toggle[aria-pressed="false"] .uc-avatar {
+  opacity: 0.5;
+}
+
+.jm-toggle[aria-disabled="true"] {
+  cursor: default;
+}
+
+.jm-toggle .icon {
+  font-size: var(--size-icon-sm);
+}
+
+.jm-toggle-name {
+  font-weight: 600;
+}
+
+.jm-toggle-line {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--avatar-color);
+}
+
+/* ---- Map ---- */
+
+.jm-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  cursor: grab;
+  touch-action: none;
+}
+
+.jm-viewport.is-dragging {
+  cursor: grabbing;
+}
+
+.jm-world,
+.jm-layer,
+.jm-lines {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.jm-world {
+  transform-origin: 0 0;
+}
+
+.jm-lines {
+  overflow: visible;
+  fill: none;
+}
+
+.jm-line {
+  stroke: var(--line);
+  stroke-width: 3;
+}
+
+.jm-edge[data-kind="wait"] .jm-line {
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.1 7;
+}
+
+.jm-edge[data-return="true"] .jm-line {
+  stroke-width: 2.5;
+  stroke-dasharray: 6 4;
+}
+
+.jm-hit {
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+  cursor: pointer;
+}
+
+.jm-meeting {
+  stroke: var(--chrome-text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.jm-stage {
+  position: absolute;
+  width: 108px;
+  height: calc(56px + var(--jm-pill));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.jm button.jm-stage:focus-visible {
+  outline: none;
+}
+
+.jm-stage-title {
+  position: absolute;
+  bottom: calc(var(--jm-pill) + 22px);
+  left: 50%;
+  width: var(--jm-title, 108px);
+  translate: -50% 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: calc(var(--ui-xs) * var(--jm-k, 1));
+  font-weight: 500;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Lines run behind the words of a station. */
+.jm-stage-title,
+.jm-marks {
+  border-radius: var(--radius-item);
+  background: var(--chrome-workspace);
+}
+
+.jm-marks {
+  position: absolute;
+  top: 34px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  height: 18px;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+
+/* Marks stay inside their column, like the title: only the words of a mark give way. */
+.jm-marks {
+  justify-content: center;
+  max-width: var(--jm-title, 108px);
+  overflow: hidden;
+}
+
+.jm-mark.is-worded {
+  min-width: 0;
+}
+
+.jm-mark.is-worded .icon {
+  flex: none;
+}
+
+.jm-mark-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.jm-mark:not(.is-worded) {
+  flex: none;
+}
+
+.jm-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--chrome-text-secondary);
+  font-size: calc(var(--ui-2xs) * var(--jm-k, 1));
+}
+
+.jm-mark .icon {
+  font-size: calc(var(--size-icon-sm) * var(--jm-k, 1));
+}
+
+.jm-mark.is-inconsistency,
+.jm-mark[data-status="fail"] {
+  color: var(--chrome-error);
+}
+
+.jm-mark.is-gap {
+  color: var(--jm-warning-text);
+}
+
+.jm-mark[data-status="pass"],
+.jm-mark[data-status="partial"] {
+  color: var(--chrome-ok);
+}
+
+.jm-mark[data-status="stale"] {
+  color: var(--chrome-info);
+}
+
+.jm-mark.is-first-value {
+  color: var(--chrome-accent);
+}
+
+.jm-pill {
+  position: absolute;
+  top: 56px;
+  left: 50%;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 30px;
+  height: var(--jm-pill);
+  border: 2px solid var(--chrome-text);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-raised);
+  translate: -50% 0;
+}
+
+.jm-avatar,
+.jm-slot {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  translate: 0 var(--jm-offset, 0);
+}
+
+.jm-slot::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chrome-border-strong);
+  content: "";
+}
+
+.jm-stage.is-gap .jm-pill {
+  border: 2px dashed var(--chrome-warning);
+}
+
+.jm-stage.is-dimmed {
+  color: var(--chrome-text-tertiary);
+}
+
+.jm-stage.is-dimmed .jm-pill {
+  border-color: var(--chrome-border-strong);
+}
+
+.jm-stage.is-selected .jm-stage-title {
+  color: var(--chrome-accent);
+}
+
+.jm-stage.is-selected .jm-pill {
+  border-color: var(--chrome-accent);
+  box-shadow: 0 0 0 5px var(--chrome-focus-ring);
+}
+
+.jm-stage:focus-visible .jm-pill {
+  outline: 3px solid var(--chrome-accent);
+  outline-offset: 2px;
+}
+
+.jm-label {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--chrome-workspace);
+  color: var(--chrome-text-secondary);
+  font: inherit;
+  font-size: calc(var(--ui-2xs) * var(--jm-k, 1));
+  white-space: nowrap;
+  box-sizing: border-box;
+  translate: -50% -50%;
+}
+
+button.jm-label {
+  cursor: pointer;
+}
+
+/* A word with less room than it needs (point 28): cut, its icon alone, or left out; whole under the pointer or the focus. */
+.jm-label-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.jm-label[data-label-state="short"] .icon {
+  flex: none;
+}
+
+.jm-label[data-label-state="icon"] {
+  justify-content: center;
+  width: 18px;
+  padding-inline: 0;
+  overflow: hidden;
+}
+
+.jm-label[data-label-state="icon"] .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.jm-label[data-label-state="icon"] .jm-label-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.jm-label[data-label-state="hidden"] {
+  display: none;
+}
+
+.jm-label:is(:hover, :focus-visible) {
+  z-index: 3;
+  width: auto !important;
+  padding-inline: var(--space-sm);
+  overflow: visible;
+}
+
+.jm-label:is(:hover, :focus-visible) .jm-label-text {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+}
+
+.jm-label.is-meeting {
+  padding: 2px var(--space-md);
+  border: 1px solid var(--chrome-border);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
+}
+
+.jm-label .icon {
+  font-size: calc(var(--size-icon-xs) * var(--jm-k, 1));
+}
+
+.jm-viewport.is-far .jm-stage-title,
+.jm-viewport.is-far .jm-label,
+.jm-viewport.is-far .jm-mark.is-first-value,
+.jm-viewport.is-far .jm-mark.is-joint {
+  visibility: hidden;
+}
+
+.jm-viewport.is-far .jm-stage:is(:hover, :focus-visible) .jm-stage-title {
+  visibility: visible;
+}
+
+.jm-row-head {
+  position: absolute;
+  left: var(--jm-left);
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-xs) var(--space-md);
+  border-radius: var(--radius-item);
+  background: var(--chrome-workspace);
+  translate: 0 -50%;
+}
+
+.jm-row-head > span:last-child {
+  display: flex;
+  flex-direction: column;
+  font-size: var(--ui-sm);
+}
+
+/* ---- Strip, zoom, key ---- */
+
+.jm-strip {
+  position: absolute;
+  z-index: 20;
+  right: var(--jm-reserve);
+  bottom: 74px;
+  left: var(--jm-left);
+  display: flex;
+  align-items: center;
+  gap: var(--space-xl);
+  padding: var(--space-md) var(--space-xl);
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--chrome-float);
+  box-shadow: var(--chrome-shadow-card);
+  font-size: var(--ui-sm);
+  white-space: nowrap;
+}
+
+.jm-strip-off,
+.jm-strip-cross {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.jm-strip-cross {
+  min-width: 0;
+  overflow: hidden;
+  padding-left: var(--space-xl);
+  border-left: 1px solid var(--chrome-border);
+}
+
+.jm-zoom {
+  position: absolute;
+  z-index: 20;
+  bottom: var(--space-xl);
+  left: calc(50% - var(--jm-reserve) / 2 + var(--jm-left) / 2);
+  translate: -50% 0;
+}
+
+.jm-zoom-value {
+  min-width: 44px;
+  text-align: center;
+  font-size: var(--ui-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Key to the marks and the persona list ---- */
+
+#analysis-key,
+.jm-persona-list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--chrome-raised);
+  color: var(--chrome-text);
+  box-shadow: var(--chrome-shadow-card);
+  font-size: var(--ui-sm);
+}
+
+#analysis-key:popover-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-xl) var(--space-2xl);
+  max-height: calc(100vh - 16px);
+  padding: var(--space-xl) var(--space-3xl);
+}
+
+#analysis-key [hidden] {
+  display: none;
+}
+
+.jm-persona-list:popover-open {
+  padding: var(--space-lg);
+}
+
+.jm-persona-list .jm-personas {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.jm-persona-chip[hidden] {
+  display: none;
+}
+
+#analysis-key ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#analysis-key li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  min-height: 26px;
+}
+
+.an-key-line {
+  width: 36px;
+  border-top: 3px solid var(--chrome-text-secondary);
+}
+
+.an-key-line.is-wait {
+  border-top-style: dotted;
+}
+
+.an-key-line.is-back {
+  border-top-style: dashed;
+}
+
+.an-key-line.is-meet {
+  border-top: 1.5px dashed var(--chrome-text-secondary);
+}
+
+.an-key-dot {
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--chrome-text);
+  border-radius: 50%;
+}
+
+.an-key-dot.is-gap {
+  border: 2px dashed var(--chrome-warning);
+}
+
+#analysis-key .jm-validation-chip[data-status="pass"],
+#analysis-key .jm-validation-chip[data-status="partial"] {
+  color: var(--chrome-ok);
+}
+
+/* ---- Panels ---- */
+
+.jm-panel {
+  position: absolute;
+  z-index: 30;
+  top: 134px;
+  right: var(--space-xl);
+  bottom: var(--space-xl);
+  width: var(--jm-panel-width);
+  max-width: calc(100% - 2 * var(--space-xl));
+}
+
+.jm-panel-title {
+  flex: 1;
+  font-size: var(--ui-title);
+}
+
+.jm-panel-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-xl);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-md) var(--space-3xl) var(--space-xl);
+}
+
+.jm-panel-body p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.jm-panel-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-md);
+  padding: var(--space-lg) var(--space-3xl);
+  border-top: 1px solid var(--chrome-border);
+}
+
+.jm-panel-foot > .dialog-btn {
+  flex: 1;
+  min-width: 0;
+  /* A long stage title wraps inside its button. */
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.jm-panel-foot > .dialog-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.jm-panel-foot > p,
+.jm-panel-foot > .jm-code {
+  width: 100%;
+  margin: 0;
+}
+
+.jm-menu {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding: var(--space-xs);
+  border-radius: var(--radius-menu);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.jm-menu button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+  min-height: var(--size-row-menu);
+  align-items: center;
+  padding: 0 var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--chrome-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.jm-menu button:is(:hover, :focus-visible) {
+  background: var(--chrome-hover);
+}
+
+.jm-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.jm-section-title {
+  margin: 0;
+  color: var(--chrome-text-secondary);
+  font-size: var(--ui-xs);
+  font-weight: 600;
+}
+
+.jm-facts,
+.jm-person,
+.jm-usecase,
+.jm-screen,
+.jm-finding-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.jm-usecase,
+.jm-finding-top {
+  justify-content: space-between;
+}
+
+.jm-connection {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: var(--space-md);
+}
+
+.jm-connection-values {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+}
+
+.jm-connection-values > .jm-screen {
+  width: 100%;
+}
+
+.jm-findings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li.jm-finding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-pad) var(--space-lg);
+  border-radius: var(--radius-item);
+  background: var(--chrome-field);
+}
+
+.jm-validation-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px var(--space-md);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-field);
+  font-size: var(--ui-2xs);
+  font-weight: 600;
+}
+
+.jm-validation-chip .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.jm-validation-chip[data-status="pass"] {
+  background: var(--jm-ok-subtle);
+}
+
+.jm-validation-chip[data-status="fail"] {
+  background: var(--jm-error-subtle);
+  color: var(--chrome-error);
+}
+
+.jm-validation-chip[data-status="stale"] {
+  background: var(--chrome-info-subtle);
+  color: var(--chrome-info);
+}
+
+.jm-note {
+  border-left-color: var(--chrome-agent);
+}
+
+.jm-code code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.jm-empty {
+  position: absolute;
+  inset: var(--jm-top) var(--reserve-right) var(--space-xl) var(--jm-left);
+  overflow-y: auto;
+}
+
+/* ---- Narrow ---- */
+
+@media (max-width: 719px) {
+  .jm-header,
+  .jm-strip,
+  .jm-empty {
+    right: var(--space-xl);
+  }
+
+  .jm-strip {
+    overflow-x: auto;
+  }
+
+  .jm-panel {
+    top: var(--jm-top);
+    left: var(--space-xl);
+    width: auto;
+  }
+
+  .jm-zoom {
+    left: 50%;
+  }
+}
+
+.jm-ways {
+  display: grid;
+  gap: var(--space-xs);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.jm-ways li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-md);
+}

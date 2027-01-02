@@ -5,11 +5,12 @@
 import { h, icon } from "./usecases-dom.js";
 import { ANALYSIS_VIEWS, analysisRouteFor } from "./analysis-route.js";
 import { createFindingsView } from "./analysis-findings.js";
+import { createJourneyView } from "./analysis-journey.js";
 import { clampBarCenter } from "./canvas-insets.js";
 import { TABLE_VIEW_FACTORIES } from "./analysis-adapters.js";
 
-const VIEW_FACTORIES = { findings: createFindingsView, ...TABLE_VIEW_FACTORIES };
-const VIEW_ICONS = { findings: "checklist", coverage: "grid_on", objects: "database", cost: "timer", graph: "hub" };
+const VIEW_FACTORIES = { journey: createJourneyView, findings: createFindingsView, ...TABLE_VIEW_FACTORIES };
+const VIEW_ICONS = { journey: "route", findings: "checklist", coverage: "grid_on", objects: "database", cost: "timer", graph: "hub" };
 /** A view shows its own part, and all but Findings the findings beside it. */
 const partsOf = (view) => (view.part === "findings" ? ["findings"] : [view.part, "findings"]);
 /** The body stays empty this long before it says that it is working. */
@@ -17,6 +18,47 @@ const SLOW_MS = 300;
 /** The floating bars the view switch has to keep clear of, and the room it leaves beside them. */
 const BARS = "#tool-bar, #agent-bar, .an-card";
 const BAR_GAP = 8;
+
+/** The tab's dialog and popovers stand outside its root. */
+const OWN_LAYERS = "#analysis-ack-dialog, [data-popover]";
+/** A click follows its release at once; a release without a click (a drag) waits no longer than this. */
+const CLICK_MS = 20;
+
+/**
+ * A press is never lost (CHR-1246): from pointerdown inside the tab until its click is handled, new data waits, so that
+ * what is pressed is not redrawn under the pointer. `waiting()` is a promise while a press is held, else null.
+ */
+function pressHold(doc, rootEl) {
+  let press = null;
+  let timer;
+  const end = () => {
+    clearTimeout(timer);
+    press?.resolve();
+    press = null;
+  };
+  const release = () => {
+    if (!press) return;
+    clearTimeout(timer);
+    timer = setTimeout(end, CLICK_MS);
+  };
+  const on = (type, handle) => doc.addEventListener(type, handle, true);
+  on("pointerdown", (event) => {
+    const inside = rootEl.contains(event.target) || event.target.closest?.(OWN_LAYERS);
+    if (!inside || event.button !== 0) return end();
+    clearTimeout(timer); // the release of an earlier click must not end this press
+    if (!press) {
+      let resolve;
+      const promise = new Promise((done) => (resolve = done));
+      press = { promise, resolve };
+    }
+  });
+  on("pointerup", release);
+  on("pointercancel", release);
+  // A pointer that was lost shows with the next move without a button, or with the next key.
+  on("pointermove", (event) => event.buttons === 0 && release());
+  on("keydown", end);
+  return { waiting: () => press?.promise ?? null, end };
+}
 
 /**
  * @param {{
@@ -31,7 +73,7 @@ const BAR_GAP = 8;
  *   [extra: string]: any,
  * }} options `canGo`: a place that cannot be opened yet is named, not linked. Further options reach every view's factory as they are.
  */
-export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = Date.now, canGo = () => true, hasScreens = () => true, ...extra }) {
+export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = Date.now, canGo = () => true, hasScreens = () => true, onView = () => {}, ...extra }) {
   let current = ANALYSIS_VIEWS[0].id;
   let shown = false;
   let loadedFor = null;
@@ -41,12 +83,14 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   const drawn = new Map();
   let request = 0;
   let slowTimer = null;
+  const press = pressHold(rootEl.ownerDocument, rootEl);
 
   const views = Object.fromEntries(
     ANALYSIS_VIEWS.map((v) => [
       v.id,
       VIEW_FACTORIES[v.id]({
         ...extra,
+        held: press.waiting,
         project,
         api,
         onGo,
@@ -57,6 +101,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
         onFilter: (filters) => showFindings(filters),
         onRoute,
         refresh: () => refresh(),
+        onCount: () => draw(),
       }),
     ]),
   );
@@ -174,6 +219,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   function draw() {
     const view = views[current];
     if (view.el.parentNode !== body) attach(view.el);
+    onView(current);
     for (const v of ANALYSIS_VIEWS) {
       const selected = v.id === current;
       const count = views[v.id].count(cache.get(views[v.id].part)?.data ?? null);
@@ -199,6 +245,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   }
 
   async function refresh() {
+    if (press.waiting()) await press.waiting();
     const root = project();
     if (!root) return;
     if (loadedFor !== root) {
@@ -228,6 +275,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       paint(view);
     }
     const answers = await Promise.all(parts.map((part) => api.fetchAnalysis(root, part, cache.get(part)?.etag)));
+    if (press.waiting()) await press.waiting(); // pressed while the answer was on its way
     if (mine !== request || project() !== root) return;
     clearTimeout(slowTimer);
     // An answer belongs to the view that asked: one that was left keeps it for when it is opened again.
@@ -265,6 +313,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     },
     hide() {
       shown = false;
+      press.end();
       clearTimeout(slowTimer);
       for (const view of Object.values(views)) view.hide();
     },
@@ -286,7 +335,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       onRoute(analysisRouteFor(current), { replace: true });
       void refresh();
     },
-    /** What the shell wires dragging to. */
-    card: () => views[current].card,
+    /** The cards of the views that have one, for the shell to wire dragging to. */
+    cards: () => Object.values(views).flatMap((view) => (view.card ? [view.card] : [])),
   };
 }

@@ -314,6 +314,28 @@ export function createToolBar({ barEl, toolsEl, foldEl, gripEl, liveEl, storage,
       if (pressed !== undefined) button.setAttribute("aria-pressed", String(pressed));
       syncHint(button);
     },
+    /**
+     * Puts a tool that exists only for a while at the end of the bar, behind its own divider.
+     * @param {HTMLButtonElement} button
+     * @param {HTMLElement} separator
+     * @returns {() => void} takes both out again
+     */
+    addTool(button, separator) {
+      toolsEl.append(separator, button);
+      separator.setAttribute("aria-orientation", orientation === "horizontal" ? "vertical" : "horizontal");
+      buttons.push(button);
+      separatorEls.push(separator);
+      syncHint(button);
+      syncRoving();
+      return () => {
+        separator.remove();
+        button.remove();
+        button.tabIndex = -1;
+        buttons.splice(buttons.indexOf(button), 1);
+        separatorEls.splice(separatorEls.indexOf(separator), 1);
+        syncRoving();
+      };
+    },
     /** Call after tools were shown or hidden: the roving tab stop moves to a visible tool when its own is gone. */
     syncRoving,
   };

@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 // CHR-1226 — the actual preview shell, routes and SSE connection against a fake daemon.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { analyzeModel } from "../analysis/engine.ts";
+import { buildModel } from "../analysis/model.ts";
+import { cost, coverage, graph, lifecycle } from "../http/analysis-parts.ts";
+import { analysisSnapshot, screenStep } from "../tools/test-fixtures.ts";
 import html from "./index.html?raw";
+import { placeTarget } from "./analysis-findings-data.js";
+import { circles, journeysResponse, line } from "./analysis-map.test-helper.js";
 import { findingsData, flow, mapping, note, project, stage } from "./analysis.test-helper.js";
-import { installDialogStubs } from "./dialog-stub.test-helper.js";
+import { installDialogStubs, makeNativePopover } from "./dialog-stub.test-helper.js";
 import { baseBundle } from "./usecases.test-helper.js";
 
 const body = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
@@ -13,7 +19,7 @@ const rows = () => [...document.querySelectorAll("#analysis-view [data-finding]"
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const route = "#/analysis/findings";
 const otherProject = "/town-library";
-let projects, sources, requests, changes, townChanges, listeners, documentListeners, cases;
+let projects, sources, requests, changes, townChanges, listeners, documentListeners, cases, parts;
 
 function stubDaemon() {
   vi.stubGlobal("EventSource", class {
@@ -28,15 +34,21 @@ function stubDaemon() {
     const { pathname, searchParams } = new URL(input, location.href);
     const json = (body) => Response.json(body);
     if (pathname === "/api/projects") return json(projects);
+    if (pathname === "/api/journeys") {
+      requests.push({ root: searchParams.get("project"), part: "journeys" });
+      if (parts.journeysFail) return Response.json({ message: "boom" }, { status: 500 });
+      return json(parts.journeys ?? circles());
+    }
     if (pathname === "/api/analysis") {
       const root = searchParams.get("project");
-      requests.push({ root, part: searchParams.get("part"), tag: new Headers(init?.headers).get("If-None-Match") });
-      const data = searchParams.get("part") === "coverage"
+      const part = searchParams.get("part");
+      requests.push({ root, part, tag: new Headers(init?.headers).get("If-None-Match") });
+      const data = part === "coverage" && !parts.coverage
         ? {
           revision: changes.revision, titles: changes.titles, groups: changes.groups, warnings: [],
           personas: [{ id: "reader", generated: false, use_cases: ["borrow"] }], dimensions: [],
         }
-        : root === project ? changes : townChanges;
+        : root === project ? parts[part] ?? changes : townChanges;
       return Response.json(data, { headers: { etag: `"${data.revision}"` } });
     }
     if (pathname === "/api/screens") return json({ screens: [] });
@@ -100,6 +112,7 @@ beforeEach(() => {
     open: [{ root: project, name: "reading-circles" }, { root: otherProject, name: "town-library" }],
   };
   changes = findingsData([flow, stage]);
+  parts = {};
   townChanges = findingsData([note], { revision: "town" });
   requests = [];
   sources = [];
@@ -123,7 +136,8 @@ afterEach(() => {
 });
 
 describe("Analysis in the preview", () => {
-  it("places Analysis Beta after Use Cases, loads Findings on open and removes its route on exit", async () => {
+  it("places Analysis Beta after Use Cases, opens the Journey map, loads Findings when selected and removes its route on exit", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
     await boot();
     expect(requests).toEqual([]);
     const tabs = [...document.querySelectorAll("#view-tabs [data-view]")].map((el) => el.dataset.view);
@@ -134,6 +148,14 @@ describe("Analysis in the preview", () => {
     expect(tab("analysis").getAttribute("aria-pressed")).toBe("true");
     expect($("#analysis-view").hidden).toBe(false);
     expect($("#screens-view").hidden).toBe(true);
+    expect(location.hash).toBe("#/analysis");
+    expect($('[data-analysis-view="journey"]').getAttribute("aria-selected")).toBe("true");
+    expect($('[data-map-stage="answer-late"]')).not.toBeNull();
+    // The map also reads findings for its marks. Count the Findings tab's own request.
+    requests.length = 0;
+    $('[data-analysis-view="findings"]').click();
+    await tick();
+    expect($('[data-analysis-view="findings"]').getAttribute("aria-selected")).toBe("true");
     expect(location.hash).toBe(route);
     expect(requests).toEqual([{ root: project, part: "findings", tag: null }]);
     expect(rows()).toEqual([flow.id, stage.id]);
@@ -267,9 +289,12 @@ describe("the / shortcut", () => {
 
   it("leaves focus and the folded Screens card alone when Analysis has no search", async () => {
     changes = findingsData([]);
-    await boot();
+    // Findings, not the journey map the tab opens with: it is the view without a search field here.
+    await boot(route);
+    await select("screens");
     $("#sidebar-screens-collapse").click();
     await select("analysis");
+    expect($('[data-analysis-view="findings"]').getAttribute("aria-selected")).toBe("true");
     expect($('[data-filter="q"]')).toBeNull();
     expect($("#sidebar-screens").dataset.collapsed).toBe("true");
     pressSlash("analysis");
@@ -281,8 +306,7 @@ describe("the / shortcut", () => {
 
 describe("live analysis", () => {
   it.each(["usecases", "flows", "screen", "component", "tokens"])("refetches 300 ms after the last %s change with the current tag", async (kind) => {
-    await boot();
-    await select("analysis");
+    await boot(route);
     requests.length = 0;
     changes = findingsData([note], { revision: "r2" });
     emit(kind);
@@ -311,8 +335,7 @@ describe("live analysis", () => {
   });
 
   it("stops pending refreshes on exit, ignores hidden changes and fetches again on return", async () => {
-    await boot();
-    await select("analysis");
+    await boot(route);
     requests.length = 0;
     emit("screen");
     await select("screens");
@@ -391,5 +414,571 @@ describe("after the live connection was lost", () => {
     requests.length = 0;
     await reconnect();
     expect(requests).toEqual([]);
+  });
+});
+
+// CHR-1246 — follow places through the real app, including the first load of the map.
+describe("journey map navigation in Analysis", () => {
+  const snapshot = analysisSnapshot({
+    personas: [{ id: "host" }, { id: "reader", name: "Sam" }],
+    screens: [{ name: "library" }],
+    useCases: [
+      { id: "borrow", title: "Take a book home", steps: [screenStep("desk"), screenStep("shelf")] },
+      { id: "join", title: "Join the circle", steps: [screenStep("library")] },
+    ],
+    stages: [
+      { id: "membership", title: "Sign up", use_case: "join" },
+      { id: "pickup", title: "Collect the book", use_case: "borrow" },
+      { id: "answer-late", title: "Say yes later" },
+    ],
+    journeys: [
+      { id: "host", visits: [
+        { id: "prepare", stage: "pickup", start: "self" },
+        { id: "reply", stage: "answer-late", end: true },
+      ] },
+      // The second visit is unreachable so it gets its own place in Findings.
+      { id: "reader", visits: [
+        { id: "enter", stage: "membership", start: "self", end: true },
+        { id: "collect", stage: "pickup", end: true },
+      ] },
+    ],
+  });
+  const model = buildModel(snapshot);
+  const result = analyzeModel(model);
+  const visitFindingId = "journey.unreachable_visit|journey:reader/collect";
+  const journeys = journeysResponse({
+    stages: snapshot.stages, journeys: snapshot.journeys,
+    titles: { "persona:reader": "Sam", "use_case:join": "Join the circle", "use_case:borrow": "Take a book home" },
+    findings: { "stage:answer-late": [stage.id], "journey:host/reply": [stage.id], "journey:reader/collect": [visitFindingId] },
+  });
+  const { titles, groups, revision, warnings } = journeys;
+  const common = { titles, groups, revision, warnings };
+
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({ matches: true }));
+    changes = findingsData(result.findings, common);
+    parts = {
+      journeys,
+      cost: { ...common, ...cost({ snapshot, result }) },
+      graph: { ...common, ...graph({ snapshot, model }) },
+      coverage: { ...common, ...coverage({ snapshot, model }) },
+    };
+  });
+
+  async function click(selector) {
+    const button = $(selector);
+    expect(button, selector).not.toBeNull();
+    button.click();
+    await tick();
+  }
+
+  function expectView(view) {
+    expect($("#analysis-view").hidden).toBe(false);
+    expect($('[data-analysis-view][aria-selected="true"]').dataset.analysisView).toBe(view);
+  }
+
+  function expectPanel(id) {
+    expectView("journey");
+    expect($("#analysis-map-panel:not([hidden])")?.dataset.stage).toBe(id);
+    expect($("#analysis-map-panel [data-panel-heading]").textContent).toBe(titles[`stage:${id}`]);
+  }
+
+  it("keeps the switch's split mode in the URL when following a finding without a mode", async () => {
+    await boot("#/analysis");
+    await click('[data-map-mode="split"]');
+    expect(location.hash).toBe("#/analysis?view=split");
+    await click('[data-analysis-view="findings"]');
+    await click('[data-place="stage:answer-late"]');
+    expectPanel("answer-late");
+    expect.soft($('[data-map-mode="split"]').getAttribute("aria-pressed")).toBe("true");
+    expect(new URLSearchParams(location.hash.split("?")[1]).get("view")).toBe("split");
+  });
+
+  it("leaves the map and its open panel untouched on a live update answered with 304", async () => {
+    const daemon = fetch;
+    const revalidated = [];
+    vi.stubGlobal("fetch", async (input, init) => {
+      const { pathname, searchParams } = new URL(input, location.href);
+      if (!["/api/journeys", "/api/analysis"].includes(pathname)) return daemon(input, init);
+      const part = searchParams.get("part") ?? "journeys";
+      const tag = `"${part}-1"`;
+      if (new Headers(init?.headers).get("If-None-Match") === tag) {
+        revalidated.push(part);
+        return new Response(null, { status: 304 });
+      }
+      const response = await daemon(input, init);
+      response.headers.set("etag", tag);
+      return response;
+    });
+    await boot("#/analysis?stage=pickup");
+    expectPanel("pickup");
+    const next = $('#analysis-map-panel [data-action="next"]');
+    next.focus();
+    expect(document.activeElement).toBe(next);
+    let mutations = 0;
+    const observer = new MutationObserver((records) => { mutations += records.length; });
+    for (const selector of ["[data-map-viewport]", "[data-map-strip]", "#analysis-map-panel", "[data-map-summary]"]) {
+      observer.observe($(selector), { childList: true, subtree: true, characterData: true });
+    }
+    emit("usecases");
+    await tick(300);
+    observer.disconnect();
+    expect(revalidated).toEqual(expect.arrayContaining(["journeys", "findings"]));
+    expect.soft(document.activeElement === next).toBe(true);
+    expect(mutations).toBe(0);
+  });
+
+  it.each([
+    ["coverage", "#coverage-tool-toggle"],
+    ["drawer", '#usecases-view [data-step="pick"]'],
+  ])("releases the map's fold but preserves the Use Cases %s fold when hiding Analysis again", async (owner, selector) => {
+    cases = [{ id: "borrow", title: "Take a book home", status: "draft", steps: 3 }];
+    const folded = () => $("#agent-bar").dataset.collapsed;
+    await boot("#/analysis?stage=pickup");
+    expect(folded()).toBe("true");
+    await select("usecases");
+    expect(folded()).toBe("false");
+    await click(selector);
+    expect($("#tool-panel").dataset.panel).toBe(owner);
+    expect(folded()).toBe("true");
+    // Reselecting the current tab hides Analysis again while the wide panel is still open.
+    await select("usecases");
+    expect($("#tool-panel").dataset.panel).toBe(owner);
+    expect(folded()).toBe("true");
+  });
+
+  it.each(["a finding", "Back", "Forward"])("pans a previously loaded map beside the panel on following %s", async (source) => {
+    // The last stage sits inside the viewport but behind the panel at the original pan.
+    const ids = ["register", "create-circle", "plan-sessions", "ask-volunteers", "pickup"];
+    const host = line("host", [...ids, "answer-late"]);
+    host.visits.at(-1).id = "reply";
+    parts.journeys = journeysResponse({
+      stages: [...ids.map((id) => ({ id, use_case: id })), { id: "answer-late", title: titles["stage:answer-late"] }],
+      journeys: [host],
+      findings: { "stage:answer-late": [stage.id], "journey:host/reply": [stage.id] },
+    });
+    await boot("#/analysis");
+    const viewport = $("[data-map-viewport]");
+    const panel = $("#analysis-map-panel");
+    // As in the browser, detached views have no dimensions.
+    Object.defineProperties(viewport, {
+      clientWidth: { get: () => viewport.isConnected ? 1000 : 0 },
+      clientHeight: { get: () => viewport.isConnected ? 700 : 0 },
+    });
+    Object.defineProperty(panel, "offsetWidth", { get: () => panel.isConnected && !panel.hidden ? 452 : 0 });
+    const centre = () => Number(viewport.dataset.panX) +
+      Number($('[data-map-stage="answer-late"]').dataset.x) * Number(viewport.dataset.zoom);
+    const target = "#/analysis?stage=answer-late";
+    expect(centre()).toBeGreaterThan(1000 - 452);
+    expect(centre()).toBeLessThan(1000);
+    if (source === "Back") history.replaceState(null, "", target);
+    await click('[data-analysis-view="findings"]');
+    if (source === "a finding") await click('[data-place="stage:answer-late"]');
+    else if (source === "Back") await traverse("back");
+    else {
+      history.pushState(null, "", target);
+      await traverse("back");
+      await traverse("forward");
+    }
+    expectPanel("answer-late");
+    expect(centre()).toBeGreaterThan(0);
+    expect(centre()).toBeLessThan(viewport.clientWidth - panel.offsetWidth);
+  });
+
+  describe("project name in the prompts (34)", () => {
+    const NAME = "Circles of the library";
+    const copied = () => navigator.clipboard.writeText.mock.calls.at(-1)?.[0];
+
+    beforeEach(() => {
+      projects.open[0].name = NAME;
+      Object.defineProperty(navigator, "clipboard", {
+        value: { writeText: vi.fn(async () => {}) },
+        configurable: true,
+      });
+    });
+
+    it.each([
+      ["a stage without a use case", "#/analysis?stage=answer-late", null, "#analysis-map-panel"],
+      [
+        "the empty state without journeys",
+        "#/analysis",
+        () =>
+          journeysResponse({ stages: [], journeys: [], titles: { "use_case:borrow": "Take a book home" } }),
+        '[data-analysis-empty="no-journeys"]',
+      ],
+      [
+        "the empty state without use cases",
+        "#/analysis",
+        () => journeysResponse({ stages: [], journeys: [] }),
+        '[data-analysis-empty="no-use-cases"]',
+      ],
+    ])("uses the display name for %s", async (_name, hash, data, where) => {
+      if (data) parts.journeys = data();
+      await boot(hash);
+      await click(`${where} [data-action="copy-prompt"]`);
+      expect(copied()).toMatch(new RegExp(` (in|for) ${NAME}$`));
+    });
+
+    it("uses the display name in the off-journey prompt", async () => {
+      changes = findingsData(
+        [
+          {
+            id: "journey.off_journey.use_case|use_case:borrow",
+            check: "journey.off_journey.use_case",
+            severity: "gap",
+            refs: ["use_case:borrow"],
+            related: [],
+            message: "m",
+          },
+        ],
+        common,
+      );
+      await boot("#/analysis");
+      await click('[data-action="show-off-journey"]');
+      await click('#analysis-map-off [data-action="copy-prompt"]');
+      expect(copied()).toMatch(new RegExp(` (in|for) ${NAME}$`));
+    });
+  });
+
+  it("says that the journeys could not be read again and keeps the map (36)", async () => {
+    const notice = () => $("#analysis-view .an-journey .an-page-notice:not([hidden])");
+    await boot("#/analysis");
+    parts.journeysFail = true;
+    emit("usecases");
+    await tick(300);
+    expect($("[data-map-stage]")).not.toBeNull();
+    expect(notice()?.getAttribute("role")).toBe("alert");
+    expect(notice().textContent).toContain("boom");
+    parts.journeysFail = false;
+    emit("usecases");
+    await tick(300);
+    expect(notice()).toBeNull();
+  });
+
+  it("counts journeys on the tab after first load and each live update without leaving the map", async () => {
+    const count = () => $('[data-analysis-view="journey"] .uc-view-tab-count').textContent;
+    await boot("#/analysis");
+    expectView("journey");
+    expect.soft(count()).toBe("2");
+    for (const data of [circles({ revision: "r2" }), { ...journeys, revision: "r3" }]) {
+      parts.journeys = data;
+      emit("usecases");
+      await tick(300);
+      expectView("journey");
+      expect($("[data-map-summary]").textContent).toContain(`${data.journeys.length} journeys`);
+      expect.soft(count()).toBe(String(data.journeys.length));
+    }
+  });
+
+  describe("Key to the marks", () => {
+    const tool = () => $("#tool-bar-tools button.tool-btn#analysis-key-toggle:not([hidden])");
+    const tools = () => [...document.querySelectorAll("#tool-bar-tools .tool-btn:not([hidden])")];
+    const key = () => $("#analysis-key");
+    const commonGroups = ["findings", "validation"];
+    const mapGroups = [...commonGroups, "lines", "stages"];
+    const press = (name) => document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+    );
+
+    // Install before boot for shell markup, or on first use for a dynamically mounted key.
+    let initial, native;
+    beforeEach(() => {
+      initial = key();
+      if (initial) native = makeNativePopover(initial);
+    });
+
+    async function openKey() {
+      expect(tool(), "Key to the marks tool on " + location.hash).not.toBeNull();
+      expect(document.querySelectorAll("#analysis-key")).toHaveLength(1);
+      expect(key().hasAttribute("popover")).toBe(true);
+      const popover = initial === key() ? native : makeNativePopover(key());
+      expect(popover.isOpen()).toBe(false);
+      expect(tool().getAttribute("aria-expanded")).toBe("false");
+      await click("#analysis-key-toggle");
+      expect(popover.isOpen()).toBe(true);
+      expect(tool().getAttribute("aria-expanded")).toBe("true");
+      return popover;
+    }
+
+    function expectGroups(expected) {
+      expect(key().matches(":popover-open")).toBe(true);
+      const groups = [...key().querySelectorAll("[data-key-group]")].filter((el) => !el.closest("[hidden]"));
+      expect(groups.map((el) => el.dataset.keyGroup).sort()).toEqual([...expected].sort());
+    }
+
+    it("adds the last tool only on Analysis, greys every other tool and includes the key in roving focus", async () => {
+      await boot();
+      expect(tool()).toBeNull();
+      await select("analysis");
+      const button = tool();
+      expect(button, "Key to the marks button").not.toBeNull();
+      expect(tools().at(-1)).toBe(button);
+      expect(button.getAttribute("aria-label")).toBe("Key to the marks");
+      expect(button.dataset.tooltip).toBe("Key to the marks");
+      expect(button.getAttribute("aria-controls")).toBe("analysis-key");
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute("aria-disabled")).not.toBe("true");
+      const others = tools().slice(0, -1);
+      expect(others.map((el) => el.id)).toEqual(expect.arrayContaining([
+        "comment-mode-toggle", "inspect-mode-toggle", "flow-mode-toggle",
+        "notes-tool-toggle", "comments-tool-toggle", "coverage-tool-toggle",
+      ]));
+      for (const other of others) expect(other.getAttribute("aria-disabled"), other.id).toBe("true");
+      others[0].focus();
+      press("End");
+      expect(document.activeElement).toBe(button);
+      expect(tools().filter((el) => el.tabIndex === 0)).toEqual([button]);
+      for (const view of ["screens", "board", "design-system", "usecases"]) {
+        await select(view);
+        expect(tool(), view).toBeNull();
+      }
+    });
+
+    it.each(["Escape", "outside click", "button"])("closes the native key by %s and restores focus to its tool", async (how) => {
+      await boot("#/analysis");
+      const popover = await openKey();
+      // Start away from the trigger so a missing focus return cannot pass.
+      tab("analysis").focus();
+      expect(popover.isOpen()).toBe(true);
+      if (how === "button") tool().click();
+      if (how === "Escape" && press("Escape") && key().getAttribute("popover") !== "manual") {
+        popover.lightDismiss();
+      }
+      if (how === "outside click") {
+        document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+        document.body.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+        if (key().getAttribute("popover") !== "manual") popover.lightDismiss();
+        document.body.click();
+      }
+      await tick();
+      expect(popover.isOpen()).toBe(false);
+      expect(tool().getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(tool());
+    });
+
+    it.each([
+      ["journey", "", mapGroups],
+      ["journey", "?view=split", mapGroups],
+      ["findings", "/findings", commonGroups],
+      ["coverage", "/coverage", commonGroups],
+      ["objects", "/data-objects", commonGroups],
+      ["cost", "/cost", commonGroups],
+      ["graph", "/graph", commonGroups],
+    ])("opens with the groups for %s at #/analysis%s", async (view, suffix, groups) => {
+      parts.lifecycle = { ...common, ...lifecycle({ snapshot, model }) };
+      await boot("#/analysis" + suffix);
+      expectView(view);
+      await openKey();
+      expectGroups(groups);
+    });
+
+    it("updates the open key in both directions when the Analysis view changes", async () => {
+      // History changes the view without an outside pointer press dismissing the popover.
+      history.replaceState(null, "", route);
+      history.pushState(null, "", "#/analysis");
+      await boot(location.hash);
+      const popover = await openKey();
+      expectGroups(mapGroups);
+      await traverse("back");
+      expectView("findings");
+      expectGroups(commonGroups);
+      await traverse("forward");
+      expectView("journey");
+      expectGroups(mapGroups);
+      expect(popover.isOpen()).toBe(true);
+    });
+
+    it("closes the key when leaving Analysis and returns with it closed", async () => {
+      await boot("#/analysis");
+      const popover = await openKey();
+      await select("screens");
+      expect(popover.isOpen()).toBe(false);
+      expect(tool()).toBeNull();
+      await select("analysis");
+      expect(tool().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    function readMark(selector, station = "[data-map-stage]") {
+      const mark = $(`${station} ${selector}`);
+      expect(mark, selector).not.toBeNull();
+      const word = mark.getAttribute("aria-label").replace(/^\d+\s+/, "");
+      const icon = mark.querySelector('[aria-hidden="true"]').textContent;
+      return { word, icon };
+    }
+
+    function expectMarks(group, marks) {
+      const legend = key().querySelector(`[data-key-group="${group}"]`);
+      const icons = [...legend.querySelectorAll('[aria-hidden="true"]')];
+      for (const { word, icon } of marks) {
+        // Match the word beside this icon, so swapping two captions cannot pass.
+        const sample = icons.find((el) => el.textContent === icon);
+        expect(sample, `${group}: ${icon}`).toBeDefined();
+        let entry = sample.parentElement;
+        while (entry !== legend && !entry.textContent.replace(icon, "").trim()) entry = entry.parentElement;
+        const caption = entry.textContent.replace(icon, "").trim().toLowerCase();
+        if (group === "stages") expect(caption, icon).toContain(word.toLowerCase());
+        else expect(caption, icon).toBe(word.toLowerCase());
+      }
+    }
+
+    it("uses the words and icons of all three finding marks", async () => {
+      changes = findingsData([...result.findings, { ...note, severity: "hint" }], common);
+      await boot("#/analysis");
+      const marks = ["inconsistency", "gap", "hint"].map((severity) => readMark(`[data-map-mark="${severity}"]`));
+      await openKey();
+      expectMarks("findings", marks);
+    });
+
+    it("uses the stage and validation marks' own words and icons", async () => {
+      const checked = (status, passed = 0) => ({ status, counts: { passed, total: 2 } });
+      parts.journeys = circles({ validation: {
+        "stage:install": checked("pass", 2),
+        "stage:register": checked("partial", 1),
+        "stage:create-circle": checked("fail"),
+        "stage:plan-sessions": checked("blocked"),
+        "stage:ask-volunteers": checked("stale"),
+        "stage:session-covered": checked("open"),
+      } });
+      await boot("#/analysis");
+      const stages = [readMark('[data-map-mark="first-value"]'), readMark("[data-map-joint]")];
+      const validation = Object.keys(parts.journeys.validation).map((ref) =>
+        readMark('[data-map-mark="validation"]', `[data-map-stage="${ref.slice("stage:".length)}"]`),
+      );
+      expect(validation.map((mark) => mark.word)).toEqual(expect.arrayContaining(["Outdated", "Not validated"]));
+      await openKey();
+      expectMarks("stages", stages);
+      expectMarks("validation", validation);
+    });
+  });
+
+  const links = [
+    { name: "stage finding", view: "findings", link: `[data-finding="${stage.id}"] [data-place="stage:answer-late"]`, id: "answer-late" },
+    { name: "visit finding", view: "findings", link: `[data-finding="${visitFindingId}"] [data-place="journey:reader/collect"]`, id: "pickup" },
+    { name: "journey name in Cost", view: "cost", link: '[data-row="journey:reader"] th :is(button, a)', id: "membership" },
+  ];
+
+  it.each(links)("opens the right panel from a $name before the map has loaded", async ({ view, link, id }) => {
+    await boot(`#/analysis/${view}`);
+    expect(requests.some((r) => r.part === "journeys")).toBe(false);
+    await click(link);
+    expectPanel(id);
+  });
+
+  it.each(links)("replaces an earlier selection from a $name", async ({ view, link, id }) => {
+    const previous = id === "pickup" ? "membership" : "pickup";
+    await boot(`#/analysis?stage=${previous}`);
+    expectPanel(previous);
+    await click(`[data-analysis-view="${view}"]`);
+    await click(link);
+    expectPanel(id);
+  });
+
+  it.each([
+    ["stage=answer-late", "answer-late"],
+    ["visit=reader%2Fcollect", "pickup"],
+    ["view=split&visit=reader%2Fcollect", "pickup"],
+    ["visit=reader", "membership"],
+  ])("opens the selected panel on page load at #/analysis?%s", async (query, id) => {
+    await boot("#/analysis?" + query);
+    expectPanel(id);
+    if (query.startsWith("view=split")) {
+      expect($('[data-map-visit][tabindex="0"]')?.dataset.mapVisit).toBe("journey:reader/collect");
+    }
+  });
+
+  it("opens the graph focused on the stage's use case via Show in the graph", async () => {
+    await boot("#/analysis?stage=membership");
+    await click('#analysis-map-panel [data-action="show-in-graph"]');
+    expectView("graph");
+    expect($('[data-graph-node][data-role="focus"]')?.dataset.graphNode).toBe("use_case:join");
+    expect(decodeURIComponent(location.hash)).toBe("#/analysis/graph?focus=use_case:join");
+  });
+
+  it("leads from the map without journeys to the findings that are there", async () => {
+    parts.journeys = journeysResponse({ stages: [], journeys: [], titles: { "use_case:borrow": "Take a book home" } });
+    await boot("#/analysis");
+    const empty = $('[data-analysis-empty="no-journeys"]');
+    expect(empty).not.toBeNull();
+    const show = empty.querySelector('[data-action="show-findings"]');
+    expect(show.textContent).toMatch(/^Show \d+ findings?$/);
+    show.click();
+    await tick();
+    expectView("findings");
+    expect(location.hash).toBe(route);
+    expect(rows()).not.toHaveLength(0);
+    expect(show.textContent).toContain(`Show ${rows().length} finding`);
+  });
+
+  it("reloads filtered Findings on Back and the selected stage on Forward", async () => {
+    const filtered = route + "?q=answer-late";
+    // Two different selections keep a stale panel from passing for a restored one.
+    history.replaceState(null, "", "#/analysis?stage=pickup");
+    history.pushState(null, "", filtered);
+    await boot(filtered);
+    await click('[data-place="stage:answer-late"]');
+    expectPanel("answer-late");
+    requests.length = 0;
+    await traverse("back");
+    expectView("findings");
+    expect(requests).toContainEqual(expect.objectContaining({ root: project, part: "findings" }));
+    expect(location.hash).toBe(filtered);
+    expect(rows()).toEqual([stage.id]);
+    await traverse("back");
+    expectPanel("pickup");
+    await traverse("forward");
+    expectView("findings");
+    expect(rows()).toEqual([stage.id]);
+    requests.length = 0;
+    await traverse("forward");
+    expect(requests).toContainEqual(expect.objectContaining({ root: project, part: "journeys" }));
+    expectPanel("answer-late");
+    expect(location.hash).toBe("#/analysis?stage=answer-late");
+  });
+
+  it("starts with the cardless map and wires dragging for every view that supplies a card", async () => {
+    // Only Findings supplies a card today. Give a second view a grip to catch wiring just the first.
+    const { TABLE_VIEW_FACTORIES } = await import("./analysis-adapters.js");
+    const createCoverage = TABLE_VIEW_FACTORIES.coverage;
+    const cardEl = document.createElement("aside");
+    const gripEl = document.createElement("button");
+    cardEl.append(gripEl);
+    vi.spyOn(TABLE_VIEW_FACTORIES, "coverage").mockImplementation((options) => {
+      const view = createCoverage(options);
+      const el = document.createElement("div");
+      el.append(cardEl, view.el);
+      return { ...view, el, card: { cardEl, gripEl } };
+    });
+
+    await boot("#/analysis");
+    expectView("journey");
+    expect($('[data-map-stage="membership"]')).not.toBeNull();
+    await click('[data-analysis-view="findings"]');
+    const filters = $('[data-filter="q"]').closest("aside");
+    drag(filters, filters.querySelector('[aria-label*="handle"]'));
+    await click('[data-analysis-view="coverage"]');
+    drag(cardEl, gripEl);
+
+    function drag(card, grip) {
+      expect(card.isConnected).toBe(true);
+      const start = card.style.left;
+      grip.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: 10 }));
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 110 }));
+      window.dispatchEvent(new MouseEvent("pointerup", { clientX: 110 }));
+      expect(card.style.left).not.toBe(start);
+    }
+  });
+
+  it.each([
+    ["stage:answer-late", "answer-late"],
+    ["journey:reader", "membership"],
+  ])("opens the map when Coverage sends the place %s", async (ref, id) => {
+    // Coverage has no journey chip yet. Exercise the onGo supplied to the mounted view.
+    const tables = await import("./analysis-tables.js");
+    const coverageView = vi.spyOn(tables, "createCoverageView");
+    await boot("#/analysis/coverage");
+    expectView("coverage");
+    coverageView.mock.calls[0][0].onGo(placeTarget(ref));
+    await tick();
+    expectPanel(id);
   });
 });

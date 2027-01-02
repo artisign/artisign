@@ -4,12 +4,15 @@ import { EMPTY_FILTERS } from "./analysis-findings-data.js";
 
 /** The views that exist, in the order of the switch. A view that ships later adds its entry here (order of the design: journey map, findings, coverage, data objects, cost, graph). */
 export const ANALYSIS_VIEWS = /** @type {const} */ ([
+  { id: "journey", label: "Journey map", route: "" },
   { id: "findings", label: "Findings", route: "findings" },
   { id: "coverage", label: "Coverage", route: "coverage" },
   { id: "objects", label: "Data objects", route: "data-objects" },
   { id: "cost", label: "Cost", route: "cost" },
   { id: "graph", label: "Graph", route: "graph" },
 ]);
+/** The journey map's own query: its mode and its selection. */
+const JOURNEY_KEYS = ["view", "stage", "visit"];
 
 const LIST_FILTERS = ["severity", "check"];
 
@@ -20,6 +23,10 @@ const LIST_FILTERS = ["severity", "check"];
  */
 export function analysisRouteFor(view, filters = {}) {
   const { id, route } = ANALYSIS_VIEWS.find((v) => v.id === view) ?? ANALYSIS_VIEWS[0];
+  if (id === "journey") {
+    const own = new URLSearchParams(JOURNEY_KEYS.filter((key) => filters[key]).map((key) => [key, filters[key]])).toString();
+    return `#/analysis${own ? `?${own}` : ""}`;
+  }
   if (id !== "findings") {
     const graph = id !== "graph" ? "" : filters.view === "overview" ? "?view=overview" : filters.focus ? `?focus=${encodeURIComponent(filters.focus)}` : "";
     return `#/analysis/${route}${graph}`;
@@ -40,6 +47,7 @@ export function analysisFromRoute(hash) {
   const view = ANALYSIS_VIEWS.find((v) => v.route === (match[1] ?? ""));
   if (!view) return null;
   const params = new URLSearchParams(match[2] ?? "");
+  if (view.id === "journey") return { view: view.id, filters: Object.fromEntries(JOURNEY_KEYS.filter((key) => params.get(key)).map((key) => [key, params.get(key)])) };
   if (view.id === "graph") {
     const focus = params.get("focus");
     return { view: view.id, filters: params.get("view") === "overview" ? { view: "overview" } : focus ? { focus } : {} };

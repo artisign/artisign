@@ -265,9 +265,19 @@ function stubDaemon() {
   });
 }
 
+// Every test loads the app again and the app of the test before stays alive. Its timers must not: one that runs out
+// later (an agent's badge) would draw into the next test's page.
+const timers = new Set();
+
 beforeEach(() => {
   memory.clear();
   vi.resetModules();
+  const schedule = globalThis.setTimeout;
+  vi.spyOn(globalThis, "setTimeout").mockImplementation((...args) => {
+    const id = schedule(...args);
+    timers.add(id);
+    return id;
+  });
   history.replaceState(null, "", location.pathname);
   installDialogStubs();
   document.body.innerHTML = bodyHtml;
@@ -284,6 +294,8 @@ beforeEach(() => {
   stubDaemon();
 });
 afterEach(() => {
+  for (const id of timers) clearTimeout(id);
+  timers.clear();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });

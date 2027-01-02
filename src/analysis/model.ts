@@ -82,19 +82,17 @@ function caseModel(
 export function* viewerTransitions(
   path: CasePath,
 ): Generator<{ from: string; to: string; step: string }> {
-  let from: string | undefined;
-  let previousViewer: string | undefined;
-  let tapped = false;
+  const lastByViewer = new Map<string, { screen: string; tapped: boolean }>();
   for (const { step, viewer, operator } of path.steps) {
-    if (operator && viewer === previousViewer) tapped = true;
+    if (viewer === undefined) continue;
+    const previous = lastByViewer.get(viewer);
+    if (previous && operator) previous.tapped = true;
     if (!step.target) continue;
     const to = step.target.screen;
-    if (from !== undefined && from !== to && viewer === previousViewer && tapped) {
-      yield { from, to, step: step.id };
+    if (previous?.tapped && previous.screen !== to) {
+      yield { from: previous.screen, to, step: step.id };
     }
-    from = to;
-    previousViewer = viewer;
-    tapped = operator;
+    lastByViewer.set(viewer, { screen: to, tapped: operator });
   }
 }
 

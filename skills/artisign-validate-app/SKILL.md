@@ -15,6 +15,8 @@ artisign holds what the app must do (use cases) and how it looks (screens). It r
 - `use_case:<id>/branch:<branch id>` — one alternative or error path (`get_use_case {id}` lists them); of a variant: `use_case:<id>#<variant>/branch:<branch id>`;
 - `journey:<persona id>` — all visits of one persona in order.
 
+Read its `warnings` first: an unreadable use case is missing in `segments` and `gaps`, so the run would look complete without it. Report it.
+
 The answer holds `segments`, one per case or visit, each with `preconditions`, `steps` and `expect`. Each step has `id`, `actor`, `action`, `screen`, `node`, `data`, `spec` and, if checked before, `last` (`stale` there: the step or its screen changed, check it again). `gaps` names stages without a use case: report them. Follow `next_cursor` until it is gone.
 
 A journey plan has only the path each stage names (the main path or one branch). Check the other branches of its use cases with their own `use_case:<id>/branch:<branch id>` plan; if the segment of the visit has a `variant`, `use_case:<id>#<variant>/branch:<branch id>`.

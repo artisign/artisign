@@ -192,7 +192,9 @@ async function installSkills(opts: SetupOptions, deps: SetupDeps, detected: Dete
         const question =
           status === "outdated"
             ? `Update the artisign skills for ${client.name}? It replaces or adds: ${changed!.join(", ")}. [Y/n/r] `
-            : `Install the artisign skill for ${client.name}? [Y/n/r] `;
+            : changed
+              ? `Install the artisign skills for ${client.name}? It replaces: ${changed.join(", ")}. [Y/n/r] `
+              : `Install the artisign skill for ${client.name}? [Y/n/r] `;
         const answer = (await deps.ask(question)).trim();
         if (/^r/i.test(answer)) {
           for (const skill of [content, ...(await readCompanionSkills()).map((s) => s.content)]) log(skill.replace(/\n$/, ""));

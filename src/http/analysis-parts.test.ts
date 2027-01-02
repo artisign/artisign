@@ -264,6 +264,41 @@ describe("GET /api/analysis parts", () => {
     expect(body.groups).toEqual({ "request-loan": "Lending" });
   });
 
+  it("provides also from a case that only changes an object, and counts an inherited step once (C22.3)", async () => {
+    const loan = { object: "loan", example: { code: "a" } };
+    const target = { screen: "home" };
+    await writeAnalysisPlan(fx.store, {
+      dimensions: [{ id: "age", values: [{ id: "child", label: "Child" }] }],
+      personas: [{ id: "reader", traits: { age: "child" } }],
+      useCases: [
+        {
+          id: "renew",
+          inputs: [{ object: "card", example: { code: "a" } }],
+          steps: [
+            analysisStep("extend", {
+              actor: "reader",
+              target,
+              data: [{ object: "loan", before: { due: "May" }, after: { due: "June" } }],
+            }),
+          ],
+          variants: [{ id: "kid", title: "Kid", when: { age: ["child"] } }],
+        },
+        { id: "return", inputs: [loan] },
+      ],
+    });
+    await fx.store.writeScreen("home", '<div id="go">home</div>');
+    const { edges } = await read<Graph>("graph");
+    expect(edges).toContainEqual({
+      from: "use_case:renew",
+      to: "use_case:return",
+      kind: "provides",
+      objects: ["loan"],
+    });
+    expect(edges.filter(({ kind }) => kind === "uses")).toEqual([
+      { from: "use_case:renew", to: "screen:home", kind: "uses", count: 1 },
+    ]);
+  });
+
   it("counts every flow between two families, also from one node by event or into another variant", async () => {
     await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
     for (const name of ["home", "catalog", "catalog-list"]) {

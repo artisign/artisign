@@ -81,6 +81,73 @@ it("leaves a view alone that has drawn the last answer", async () => {
   expect(root.querySelector("[data-finding]")).toBe(first);
 });
 
+function libraryCases(revision, hasCase) {
+  const titles = { "screen:catalog": "catalog" };
+  if (hasCase) Object.assign(titles, { "use_case:borrow": "Take a book home", "persona:reader": "Sam", "data_object:loan": "Loan" });
+  const common = { revision, titles, groups: {}, warnings: [] };
+  const skipped = hasCase ? [] : ["plan", "screens", "flows", "journeys"].map((level) => ({ level, reason: "no_use_cases" }));
+  findings = findingsData([], { ...common, skipped });
+  const nodes = [{ ref: "screen:catalog", title: "catalog" }];
+  if (hasCase) nodes.push({ ref: "use_case:borrow", title: titles["use_case:borrow"] });
+  parts = {
+    coverage: { ...common, personas: hasCase ? [{ id: "reader", generated: false, use_cases: ["borrow"] }] : [], dimensions: [] },
+    lifecycle: {
+      ...common,
+      data_objects: hasCase ? [{ id: "loan", create: ["borrow"], read: [], update: [], delete: [], unknown: [] }] : [],
+    },
+    cost: {
+      ...noCosts, ...common,
+      metrics: { ...noCosts.metrics, use_cases: hasCase ? [{ id: "borrow", user_steps: 1, entry_depth: null, weighted_cost: null }] : [] },
+    },
+    graph: { ...common, families: {}, edges: [], nodes },
+  };
+}
+
+it.each([
+  ["coverage", '[data-row="persona:reader"]'],
+  ["objects", '[data-row="data_object:loan"]'],
+  ["cost", '[data-row="use_case:borrow"]'],
+  ["graph", '[data-graph-node="use_case:borrow"]'],
+])("shows the Findings prompt in %s until the first case and again after the last is deleted", async (id, content) => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const state = () => root.querySelector('[data-analysis-empty="no-use-cases"]');
+  const words = (el) => {
+    const copy = el.cloneNode(true);
+    for (const other of copy.querySelectorAll('[role="tablist"], [hidden], [aria-hidden="true"]')) other.remove();
+    return copy.textContent.replace(/\s+/g, " ").trim();
+  };
+  libraryCases("r2", false);
+  await view.refresh();
+  const message = words(state());
+  const prompt = state().querySelector("code").textContent;
+  expect(prompt).toContain("reading-circles");
+
+  async function expectEmpty() {
+    expect(view.view()).toBe(id);
+    expect.soft(state()).not.toBeNull();
+    expect.soft(words(root)).toBe(message);
+    expect.soft(root.querySelectorAll("table, [data-graph-search], [data-graph-node]")).toHaveLength(0);
+    if (!state()) return;
+    expect(words(state())).toBe(message);
+    expect(state().querySelector("code").textContent).toBe(prompt);
+    writeText.mockClear();
+    state().querySelector('[aria-label="Copy the prompt"]').click();
+    await tick();
+    expect(writeText.mock.calls).toEqual([[prompt]]);
+  }
+
+  await open(id);
+  await expectEmpty();
+  libraryCases("r3", true);
+  await view.refresh();
+  expect(state()).toBeNull();
+  expect(root.querySelector(content)).not.toBeNull();
+  libraryCases("r4", false);
+  await view.refresh();
+  await expectEmpty();
+});
+
 function selectRoute(hash) {
   const route = analysisFromRoute(hash);
   view.setView(route.view, route.filters);

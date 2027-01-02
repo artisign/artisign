@@ -736,9 +736,10 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
   function groupLabel(edge, kind, at) {
     const ends = { from: edge.from, to: edge.to, kind };
     if (kind === "uses") return label(ends, at, [icon("web_asset"), h("span", null, plural(edge.shared, "shared screen"))]);
-    const words = `${objectsText(objectTitles(edge.objects))}, ${edge.count}`;
+    const names = objectsText(objectTitles(edge.objects));
+    const words = `${names}, ${edge.count}`;
     const direction = `${edge.from || "No group"} to ${edge.to || "No group"}: `;
-    return label(ends, at, [icon("database"), h("span", null, h("span", { class: "visually-hidden" }, direction), words)], undefined, direction + words);
+    return label(ends, at, [icon("database"), h("span", { class: "an-edge-words" }, h("span", { class: "visually-hidden" }, direction), h("span", { class: "an-edge-name" }, names), `, ${edge.count}`)], undefined, direction + words);
   }
 
   function drawOverview() {
@@ -836,8 +837,15 @@ export function createGraphView({ el, onGo, onFilter, onNavigate = () => {} }) {
       data = nextData;
       findings = nextFindings;
       const result = root.ownerDocument.activeElement?.dataset?.searchResult;
+      // The header takes the search field and its list with it, and an element that moves forgets where it was scrolled to.
+      const scrolled = [results];
+      for (let e = root; e; e = e.parentElement) scrolled.push(e);
+      const tops = scrolled.map((e) => e.scrollTop);
       popover.survive(() => keepFocus(root, draw));
       drawResults();
+      scrolled.forEach((e, i) => {
+        if (e.scrollTop !== tops[i]) e.scrollTop = tops[i];
+      });
       if (result === undefined) return;
       const again = [...results.querySelectorAll("[data-search-result]")].find((e) => e.dataset.searchResult === result);
       (again ?? search).focus({ preventScroll: true });

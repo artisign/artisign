@@ -735,10 +735,16 @@ th .an-basis {
 }
 
 /* A long object name is cut; the full words are in the tooltip. */
-.an-page[data-mode="focus"] .an-link-label--provides {
+.an-link-label--provides {
   max-width: 170px;
 }
 
+/* Between groups only the name is cut: the number behind it stays. */
+.an-link-label > .an-edge-words {
+  display: flex;
+}
+
+.an-edge-name,
 .an-link-label > span:not(.icon) {
   min-width: 0;
   overflow: hidden;

@@ -131,6 +131,8 @@ export function createPopover(root) {
     if (!el) return draw();
     const active = root.ownerDocument.activeElement;
     const inside = el.contains(active);
+    const onItself = active === el;
+    const elsewhere = !inside && active !== root.ownerDocument.body ? active : null;
     const key = active && root.contains(active) ? active.dataset.focus : null;
     const anchor = anchorKey;
     const scrolled = el.scrollTop;
@@ -139,11 +141,14 @@ export function createPopover(root) {
     const found = [...root.querySelectorAll("[data-focus]")].find((e) => e.dataset.focus === anchor);
     if (found) {
       found.click();
-      if (inside) focusByKey(el, key);
+      if (onItself) el.focus({ preventScroll: true });
+      else if (inside) focusByKey(el, key);
+      else if (elsewhere?.isConnected) elsewhere.focus({ preventScroll: true });
       else focusByKey(root, key);
       el.scrollTop = scrolled;
       return;
     }
+    if (elsewhere?.isConnected) return;
     const heading = root.querySelector("h1");
     if (!heading) return;
     heading.tabIndex = -1;

@@ -903,7 +903,7 @@ condition subject — per case and per variant), conflicting
 traits (`trait_conflict`), an entity in no constellation (`entity_unrelated`),
 a branch `from` / `rejoin` that is no main-flow step (`branch_from_missing`,
 `branch_rejoin_missing`), a step rewritten without the `target` it had, or a variant `replace` op whose
-step lacks the base step's `target` (`mapping_removed`, `set_use_cases` only — resend the `target` to keep the mapping), or a replaced `steps`, `branches` or `variants` list that dropped stored ids (`items_removed`, `set_use_cases` only — one warning per case and list, ids in stored order). Data-object references are checked only when
+step lacks the base step's `target` (`mapping_removed`, `set_use_cases` only, and only when this write causes it: the variant or the step in it is new, the step had a target before, or the base step gets its target with this write — resend the `target` to keep the mapping), or a replaced `steps`, `branches` or `variants` list that dropped stored ids (`items_removed`, `set_use_cases` only — one warning per case and list, ids in stored order). Data-object references are checked only when
 `data-objects.json` exists (an empty file counts). `get_use_case` also checks
 the world objects of its bundle; `set_use_cases` re-checks the constellations
 whose members or relationship types the call touches.
@@ -1068,7 +1068,7 @@ journey persona's mappings if available, then the first operator's.
 | `journey.off_journey.screen` | `hint` | Only cases flagged by the preceding check target the family. | Only cancellation opens the refund screen. |
 | `journey.stage_without_use_case` | `gap` | A visit names a missing stage, a stage with no valid `use_case` or a `branch` that the case does not have in the variant of that visit. | A late reply has a stage but no case. |
 | `journey.transition_without_flow` | `gap` | Needs edges and two visits with cases linked by a transition other than `wait`. Missing step `target` mappings for the viewer make it `not_checkable`. No path connects the last mapped family to the next visit's first. | No route leads from a circle to its calendar. |
-| `journey.state_missing_on_path` | `hint` | A visit needs `state`, `trigger.state`, branch `when` or an object it uses before creating it. Only objects created somewhere count. A missing object with unknown earlier step `data` is `not_checkable`. So is a property with no producer anywhere and no entity `object`, unless the subject is a persona or `system`: that is silent. | One route skips creating the circle before scheduling. |
+| `journey.state_missing_on_path` | `hint` | A visit needs `state`, `trigger.state`, branch `when` or an object it uses before creating it. Only objects created somewhere count, and an object of an entity in the constellation of the visit's case exists. A missing object with unknown earlier step `data` is `not_checkable`. So is a property with no producer anywhere and no entity `object`, unless the subject is a persona or `system`: that is silent. | One route skips creating the circle before scheduling. |
 | `journey.no_path_to_end` | `gap` | A visit's transitions reach no `end: true` visit. | Retry loops forever. |
 | `journey.unreachable_visit` | `gap` | No `start` reaches the visit through transitions. | Both choices skip the review. |
 | `journey.unmatched_meeting_point` | `inconsistency` | A `meets` target disappeared, a directed meeting contradicts visit order or a `handoff` start lacks an incoming directed meeting. | A host starts by invitation but nobody invites them. |
@@ -1084,6 +1084,12 @@ counts when the path reaches the last main step.
 
 - A condition that asks for `false`, `0`, `null` or `""` with `eq` is never
   missing.
+- What the world contains exists. If the constellation a visit's case starts
+  in, in the variant of that visit, holds an entity with `object: X`, the data
+  object `X` exists at that visit and from then on. Use this to say that
+  something is there already. It gives the object, not its state: a required
+  property still needs a step that sets it. An entity outside the case's
+  constellations gives nothing.
 - A visit with `start: "self"` brings the state it needs. The data objects it
   works with are still required.
 - What a visit requires counts as there for the later visits of the same

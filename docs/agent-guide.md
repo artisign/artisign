@@ -919,6 +919,24 @@ step lacks the base step's `target` (`mapping_removed`, `set_use_cases` only —
 the world objects of its bundle; `set_use_cases` re-checks the constellations
 whose members or relationship types the call touches.
 
+### Plan analysis (`analyze`)
+
+`analyze` computes over the use cases, the world, the data objects, the screens
+and their flows and reports what does not add up; it never writes. Call it with
+no input (`mode: "findings"`) after a round of use-case or screen work. Each
+finding has a stable `id`, a `severity` (`inconsistency`, `gap`, `hint`), the
+`refs` it is about and, as context, `related` refs. Fix what is wrong in the
+plan; a `hint` is often intended. `not_checkable` is not a gap: data is missing
+(for example a step that names a data object has no `data` block), grouped by
+check and by what it needs. `skipped` names the levels that could not run.
+
+Narrow with `scope` (`use_case:<id>`, `screen:<name>`, covering its variants,
+`persona:<id>`, `data_object:<id>`, `journey:<persona-id>`, `stage:<id>`) or
+`checks` (id prefixes such as `lifecycle`). Pages hold 25 findings (`limit`, at
+most 100; follow `next_cursor`); the summaries come with the first page.
+`include: ["metrics"]` adds step counts per use case and the screen families.
+The modes `context`, `impact` and `validation_plan` are not available yet.
+
 ## Anti-pattern checklist
 
 Before calling a screen done, verify none of these apply:

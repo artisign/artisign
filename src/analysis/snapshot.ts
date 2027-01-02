@@ -24,7 +24,8 @@ export function applyChanges(snapshot: Snapshot, changes: SnapshotChanges): Snap
   };
 }
 
-function writtenSteps(base: UseCase): UseCaseStep[] {
+/** Every step as authored: main flow, branches and the steps of variant ops. */
+export function writtenSteps(base: UseCase): UseCaseStep[] {
   const steps = [...base.steps, ...(base.branches ?? []).flatMap((branch) => branch.steps)];
   for (const variant of base.variants ?? []) {
     for (const op of variant.steps ?? []) steps.push(...stepsOfOp(op));

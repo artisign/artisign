@@ -254,8 +254,9 @@ describe("MCP server — instructions budget", () => {
   // CHR-1450 (ADR-016): the WORKSPACE block names external repositories (+108 chars): 1320.5 to 1347.5, measured at 1347.5.
   // CHR-1451 (ADR-016): the WORKSPACE block names get_branch_diff (+66 chars): 1347.5 to 1364, measured at 1364.
   // CHR-1538 (ADR-018): external repositories take open_branch too: 1364 to 1363.5 (-2 chars).
-  it("pins the measured instructions size as information, not a limit (~1364 tokens, chars/4 heuristic)", () => {
-    expect(INSTRUCTIONS.length / 4).toBe(1363.5);
+  // CHR-1243 (ADR-019): stages and journeys join the LIFECYCLE delete kinds: 1363.5 to 1367.25 (+15 chars).
+  it("pins the measured instructions size as information, not a limit (~1367 tokens, chars/4 heuristic)", () => {
+    expect(INSTRUCTIONS.length / 4).toBe(1367.25);
   });
 });
 
@@ -322,18 +323,20 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1538 (ADR-018): open_branch describes external repositories: 47,466 to 47,586 (+120 chars, ~+30 tokens).
   // CHR-1216 (ADR-019): frequency and cross_cutting on a use case: 47,586 to 47,761 (+175 chars, ~+44 tokens).
   // CHR-1219 (ADR-019): flow_role on set_meta and in the get_screen fields: 47,761 to 47,829 (+68 chars, ~+17 tokens).
+  // CHR-1243 (ADR-019): stages and journeys in the use-case tools and delete_entity: 47,829 to 49,926 (+2,097 chars, ~+524 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (47,829 chars, ~11,957 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(47_829);
+  it("pins the measured tools/list size as information, not a limit (49,926 chars, ~12,482 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(49_926);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own
   // (information, not a limit) instead of the 2,000 char guard of the other tools.
+  // CHR-1243 (ADR-019): stages and journeys added to set_use_cases: 18,339 to 20,469 (+2,130 chars, ~+533 tokens).
   it("keeps every other advertised tool entry within 2,000 chars and pins the set_use_cases entry", () => {
     for (const tool of tools.filter((t) => t.name !== "set_use_cases")) {
       expect(JSON.stringify(tool).length, tool.name).toBeLessThanOrEqual(2_000);
     }
-    expect(JSON.stringify(tools.find((t) => t.name === "set_use_cases")).length).toBe(18_339);
+    expect(JSON.stringify(tools.find((t) => t.name === "set_use_cases")).length).toBe(20_469);
   });
 
   it("keeps every description within 500 chars", () => {

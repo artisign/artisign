@@ -14,11 +14,15 @@ import {
   type ScreenDocument,
 } from "../model/index.js";
 import { loadScreen } from "./context.js";
+import { createSerializer } from "./serialize.js";
 import { findFillById } from "./patch.js";
 import { formatNodeRef } from "./node-ref.js";
-import type { FlowEventName, PublicFlow, Warning } from "./types.js";
+import { ToolError, type FlowEventName, type PublicFlow, type Warning } from "./types.js";
 
 const FLOW_EVENTS = new Set<FlowEventName>(["tap", "hover", "longpress", "swipe-left", "swipe-right"]);
+
+/** Every read-modify-write of flows.json runs in this queue, one per project (CHR-1620). */
+export const withFlowsLock = createSerializer();
 
 /**
  * Converts a raw `flows.json` record to the public `Flow` shape. Unlike a
@@ -143,12 +147,30 @@ function freshScreenRecords(doc: ScreenDocument, expansion: ExpansionContext | n
   return ranked.sort((a, b) => a.rank - b.rank).map(({ flow }) => toFlowRecord(toPublicFlow(doc.id, flow)));
 }
 
-/** Replaces every flows.json entry for `doc.id` with the flows of `doc` (see `freshScreenRecords`). */
-export async function syncScreenFlows(store: Store, doc: ScreenDocument): Promise<void> {
-  const all = await store.readFlows();
-  const others = all.filter((record) => !belongsToScreen(record, doc.id));
-  const expansion = hasInstances(doc) ? await loadExpansionContext(store) : null;
-  await store.writeFlows([...others, ...freshScreenRecords(doc, expansion)]);
+/**
+ * The screen as it is on disk now: a parallel write may have replaced the
+ * caller's `doc` while it waited in the queue. Null when the screen is gone.
+ */
+async function currentScreenDoc(store: Store, doc: ScreenDocument): Promise<ScreenDocument | null> {
+  try {
+    const current = await loadScreen(store, doc.id);
+    // A partial doc would drop records of everything it lost.
+    return current.errors.some((e) => e.code === "malformed_html") ? doc : current.doc;
+  } catch (err) {
+    if (err instanceof ToolError && err.code === "not_found") return null;
+    throw err;
+  }
+}
+
+/** Replaces every flows.json entry for `doc.id` with the flows of that screen (see `freshScreenRecords`). */
+export function syncScreenFlows(store: Store, doc: ScreenDocument): Promise<void> {
+  return withFlowsLock(store, async () => {
+    const current = await currentScreenDoc(store, doc);
+    const expansion = current && hasInstances(current) ? await loadExpansionContext(store) : null;
+    const all = await store.readFlows();
+    const others = all.filter((record) => !belongsToScreen(record, doc.id));
+    await store.writeFlows([...others, ...(current ? freshScreenRecords(current, expansion) : [])]);
+  });
 }
 
 /**
@@ -158,7 +180,11 @@ export async function syncScreenFlows(store: Store, doc: ScreenDocument): Promis
  * instances. A screen that cannot be read or has malformed markup keeps its records; one whose
  * records are unchanged stays where it is in the file.
  */
-export async function syncAllScreenFlows(store: Store): Promise<void> {
+export function syncAllScreenFlows(store: Store): Promise<void> {
+  return withFlowsLock(store, () => resyncAllScreens(store));
+}
+
+async function resyncAllScreens(store: Store): Promise<void> {
   const all = await store.readFlows();
   const expansion = await loadExpansionContext(store);
   let next = all;

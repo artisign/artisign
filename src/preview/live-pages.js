@@ -12,6 +12,8 @@ const MOST = 4; // of six: two stay free for requests
 const pageId = Math.random().toString(36).slice(2);
 let sequence = 0; // while a lock replaces another both are held for a moment: the higher number counts
 
+let hiddenSince = null; // of the page, not of one connection: a project change must not make it look newly hidden
+
 const isHidden = () => document.visibilityState === "hidden";
 
 /**
@@ -37,7 +39,8 @@ export function sharePages(release) {
     const until = new Promise((resolve) => (done = resolve));
     unlock = done;
     heldHidden = isHidden();
-    navigator.locks.request(`${PREFIX}:${pageId}:${++sequence}:${heldHidden ? Date.now() : ""}`, () => {
+    hiddenSince = heldHidden ? (hiddenSince ?? Date.now()) : null;
+    navigator.locks.request(`${PREFIX}:${pageId}:${++sequence}:${hiddenSince ?? ""}`, () => {
       previous?.();
       if (unlock === done) then();
       return until;
@@ -73,8 +76,7 @@ export function sharePages(release) {
     turned() {
       if (!unlock || heldHidden === isHidden()) return;
       hold(() => {
-        if (!heldHidden) return;
-        channel.postMessage({});
+        channel.postMessage({}); // also when shown: a page chosen to make room may be the one shown, so the next one must
         void count();
       });
     },

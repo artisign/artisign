@@ -37,14 +37,16 @@ import { sharePages } from "./live-pages.js";
  *     the caller can resync state it may have missed while disconnected (EventSource itself only
  *     replays messages sent after it re-opens, never the gap)
  *   onDisconnect?: () => void,
+ *   onResume?: () => void, // once each time a released page connects again: lifecycle events were missed
  * }} options
  *   A release on purpose (hidden page making room, page left) never calls `onDisconnect`.
  * @returns {{ close: () => void }} `close()` ends the connection and its page listeners
  */
-export function connectEvents({ project, onChange, onLifecycle, onBoardState, onActivity, onAgents, onOpen, onDisconnect }) {
+export function connectEvents({ project, onChange, onLifecycle, onBoardState, onActivity, onAgents, onOpen, onDisconnect, onResume }) {
   const url = project ? `/events?project=${encodeURIComponent(project)}` : "/events";
   let source = null; // null while released
-  let hasOpenedBefore = false; // across releases: the first open after one resyncs, as after a drop
+  let hasOpenedBefore = false;
+  let released = false; // from then on every connect is a return: its first open resyncs, as after a drop
 
   const dispatch = (evt) => {
     try {
@@ -66,9 +68,11 @@ export function connectEvents({ project, onChange, onLifecycle, onBoardState, on
   };
 
   const release = () => {
+    if (!source) return;
     pages.leave();
-    source?.close();
+    source.close();
     source = null;
+    released = true;
   };
   const pages = sharePages(release);
 
@@ -82,6 +86,10 @@ export function connectEvents({ project, onChange, onLifecycle, onBoardState, on
     };
     source.onerror = () => onDisconnect?.();
     source.onmessage = dispatch;
+    if (released) {
+      hasOpenedBefore = true;
+      onResume?.();
+    }
   };
 
   const onVisibilityChange = () => {

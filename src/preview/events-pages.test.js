@@ -76,6 +76,7 @@ async function openPage({ state = "visible", lacks } = {}) {
     onDisconnect: vi.fn(),
     onActivity: vi.fn(),
     onChange: vi.fn(),
+    onResume: vi.fn(),
   };
   const page = { sources, log, handlers, most: 0 };
 
@@ -132,6 +133,7 @@ async function openPage({ state = "visible", lacks } = {}) {
     pagehide: () => leave("pagehide", true),
     pageshow: () => leave("pageshow", true),
     crash: shared.crash,
+    delayMessages: shared.delayMessages,
     connect: (project = "/library") => {
       page.connection = connectEvents({ project, ...handlers });
     },
@@ -301,16 +303,27 @@ describe("a released page (L3, L5, L6)", () => {
   it.each([
     ["had been open", true],
     ["had never been open", false],
-  ])("connects on return; the connection %s: onOpen(%s)", async (_name, opened) => {
+  ])("connects on return; the connection %s: onOpen(true)", async (_name, opened) => {
     const page = await released({ opened });
     page.handlers.onOpen.mockClear();
     await page.show();
     expect(page.live()).toHaveLength(1);
     expect(page.live()[0].url).toBe("/events?project=%2Flibrary");
     page.live()[0].open();
-    expect(page.handlers.onOpen.mock.calls).toEqual([[opened]]);
+    expect(page.handlers.onOpen.mock.calls).toEqual([[true]]);
     page.live()[0].emit({ type: "change", kind: "screen", name: "catalog" });
     expect(page.handlers.onChange).toHaveBeenCalled();
+  });
+
+  it("reconnects with onOpen(true) from the back/forward cache, also when it had never been open (L9)", async () => {
+    const page = await openPage();
+    page.connection.close();
+    page.connect();
+    page.handlers.onOpen.mockClear();
+    await page.pagehide();
+    await page.pageshow();
+    page.live()[0].open();
+    expect(page.handlers.onOpen.mock.calls).toEqual([[true]]);
   });
 
   it("takes the place of the page that is now the longest hidden", async () => {
@@ -345,6 +358,72 @@ describe("a released page (L3, L5, L6)", () => {
     await page.pageshow();
     expect(page.live()).toHaveLength(1);
     expect(page.most).toBe(1);
+  });
+});
+
+describe("onResume: once per return after a release (L10)", () => {
+  const resumed = (page) => page.handlers.onResume.mock.calls.length;
+
+  it("is not called on the first connect, nor after a drop that repairs itself", async () => {
+    const page = await openPage();
+    const [source] = page.live();
+    source.onerror();
+    source.open();
+    await page.hide();
+    await page.show();
+    await page.pageshow();
+    expect(page.handlers.onOpen.mock.calls).toEqual([[false], [true]]);
+    expect(resumed(page)).toBe(0);
+  });
+
+  it("is called once for every time a released page connects again", async () => {
+    const page = await openPage();
+    for (const round of [1, 2]) {
+      await page.hide();
+      const others = await openPages(4);
+      expect(page.live()).toHaveLength(0);
+      expect(resumed(page), "not while released").toBe(round - 1);
+      await page.show();
+      page.live()[0].open();
+      for (const other of others) other.connection.close();
+      await page.hide();
+      await page.show();
+      expect(resumed(page)).toBe(round);
+    }
+  });
+
+  it("is called once for a return from the back/forward cache", async () => {
+    const page = await openPage();
+    await page.pagehide();
+    expect(resumed(page)).toBe(0);
+    await page.pageshow();
+    page.live()[0].open();
+    await page.pageshow();
+    expect(resumed(page)).toBe(1);
+  });
+
+  it("is optional", async () => {
+    const page = await openPage();
+    page.connection.close();
+    page.handlers.onResume = undefined;
+    page.connect();
+    await page.pagehide();
+    await page.pageshow();
+    expect(page.live()).toHaveLength(1);
+  });
+});
+
+describe("a page that becomes visible is counted again (L11)", () => {
+  it("makes the next longest hidden release when the chosen one is shown before it has counted", async () => {
+    const four = await openPages(4);
+    for (const i of [1, 3, 0, 2]) await four[i].hide();
+    const arrive = four[1].delayMessages();
+    await openPage();
+    expect(holding(), "the chosen one has not heard of the fifth yet").toBe("11111");
+    await four[1].show();
+    arrive();
+    await settle();
+    expect(holding()).toBe("11101");
   });
 });
 

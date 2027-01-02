@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 // CHR-1623 — through app.js: a hidden tab that had to give its /events connection back to other tabs is, on return,
 // as it was, with the changes made on disk meanwhile. Each case runs for such a tab and for a drop, which keeps it today.
+import process from "node:process";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import html from "./index.html?raw";
 import { findingsData, flow, project, stage, unused } from "./analysis.test-helper.js";
@@ -19,6 +20,9 @@ const screenRow = (name) => $(`#screen-list li[data-screen="${name}"]`);
 const screenCurrent = (name) =>
   screenRow(name).querySelector("button[aria-current]").getAttribute("aria-current");
 
+const ROOT_NEXT = "/work/town-library";
+/** What `/api/projects` answers, how often it was asked, and how it fails. */
+let projects, projectReads, projectsFail;
 let sources, visibility, findings, cases, screens, listeners, documentListeners;
 /** The app's own connections; the other tabs' are for another project. */
 const own = () => sources.filter((source) => !source.url.includes("other-library"));
@@ -60,12 +64,12 @@ function stubDaemon() {
     const { pathname } = new URL(input, location.href);
     const sent = init?.body ? JSON.parse(init.body) : null;
     const json = (value, headers) => Response.json(value, { headers });
-    if (pathname === "/api/projects")
-      return json({
-        active: project,
-        recent: [],
-        open: [{ root: project, name: "reading-circles" }],
-      });
+    if (pathname === "/api/projects") {
+      projectReads++;
+      if (projectsFail === "the network") throw new TypeError("Failed to fetch");
+      if (projectsFail) return new Response("no", { status: 500 });
+      return json(projects);
+    }
     if (pathname === "/api/analysis") return json(findings, { etag: `"${findings.revision}"` });
     if (pathname === "/api/screens")
       return json({ screens: screens.map((name) => ({ name, tags: [], notes: "" })) });
@@ -116,6 +120,9 @@ beforeEach(() => {
     clear: () => memory.clear(),
   });
   visibility = "visible";
+  projects = { active: project, recent: [], open: [{ root: project, name: "reading-circles" }] };
+  projectReads = 0;
+  projectsFail = null;
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
   vi.spyOn(document, "hidden", "get").mockImplementation(() => visibility === "hidden");
   sources = [];
@@ -306,4 +313,98 @@ describe("a change made while the tab was hidden (L3)", () => {
     expect(findingRows()).toContain(newFinding.id);
     expect(live()).toHaveLength(1);
   });
+});
+
+describe("the projects are read again after the return (L10)", () => {
+  const other = { root: ROOT_NEXT, name: "town-library" };
+  const chip = () => `${$("#connection").dataset.state} ${$("#connection-label").textContent}`;
+
+  /** The tab is released, `meanwhile` happens, the tab returns. */
+  async function releasedWhile(meanwhile) {
+    await setVisibility("hidden", 1000);
+    const closeOtherTabs = await openOtherTabs();
+    expect(live(), "released").toHaveLength(0);
+    meanwhile();
+    projectReads = 0;
+    await setVisibility("visible");
+    return closeOtherTabs;
+  }
+
+  it("moves to the active project when its own was closed meanwhile, and is not Offline", async () => {
+    await boot();
+    const closeOtherTabs = await releasedWhile(() => {
+      projects = { active: ROOT_NEXT, recent: [project], open: [other] };
+    });
+    // The daemon refuses the closed project's stream: if the tab still waits for it, it says so.
+    for (const source of live()) if (!source.url.includes("town-library")) source.onerror?.();
+    await tick(1000);
+    expect($("#project-button-name").textContent).toBe("town-library");
+    expect(live().map((source) => source.url)).toEqual([
+      `/events?project=${encodeURIComponent(ROOT_NEXT)}`,
+    ]);
+    live()[0].onopen();
+    await tick(1000);
+    expect(chip()).toBe("live Live");
+    closeOtherTabs();
+  });
+
+  it("moves to a project opened meanwhile when it had none", async () => {
+    projects = { active: null, recent: [], open: [] };
+    await boot();
+    const closeOtherTabs = await releasedWhile(() => {
+      projects = { active: ROOT_NEXT, recent: [], open: [other] };
+    });
+    await tick(1000);
+    expect($("#project-button-name").textContent).toBe("town-library");
+    closeOtherTabs();
+  });
+
+  it("lists a project opened and closed meanwhile among the recent ones", async () => {
+    projects = { active: null, recent: [], open: [] };
+    await boot();
+    const closeOtherTabs = await releasedWhile(() => {
+      projects = { active: null, recent: [ROOT_NEXT], open: [] };
+    });
+    live().at(-1).onopen();
+    await tick(1000);
+    expect($("#empty-recent-list").textContent).toContain(ROOT_NEXT);
+    closeOtherTabs();
+  });
+
+  it("stays on its project when another one was opened meanwhile", async () => {
+    await boot();
+    const closeOtherTabs = await releasedWhile(() => {
+      projects = { ...projects, active: ROOT_NEXT, open: [...projects.open, other] };
+    });
+    live().at(-1).onopen();
+    await tick(1000);
+    expect(projectReads, "read again").toBeGreaterThan(0);
+    expect($("#project-button-name").textContent).toBe("reading-circles");
+    expect(live()).toHaveLength(1);
+    closeOtherTabs();
+  });
+
+  it.each(["the network", "the daemon"])(
+    "throws nothing when %s fails the request",
+    async (failing) => {
+      const thrown = [];
+      const collect = (reason) => thrown.push(reason);
+      process.on("unhandledRejection", collect);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await boot();
+      const closeOtherTabs = await releasedWhile(() => {
+        projectsFail = failing;
+      });
+      live().at(-1).onopen();
+      await tick(1000);
+      vi.useRealTimers();
+      await new Promise((resolve) => setTimeout(resolve, 0)); // rejections are reported after the microtasks
+      process.off("unhandledRejection", collect);
+      expect(projectReads, "read again").toBeGreaterThan(0);
+      expect(thrown).toEqual([]);
+      expect($("#project-button-name").textContent).toBe("reading-circles");
+      expect(chip()).toBe("live Live");
+      closeOtherTabs();
+    },
+  );
 });

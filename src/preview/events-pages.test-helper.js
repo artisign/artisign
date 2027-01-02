@@ -40,6 +40,8 @@ export function fakeOrigin() {
   /** What one page is given. `announced` is called for everything it tells the others. */
   function forPage(clientId, announced = () => {}) {
     const own = new Set();
+    /** Messages for this page that wait, while it is not yet given them. */
+    let waiting = null;
     const locks = {
       request(name, options, callback) {
         if (typeof options === "function") [options, callback] = [{}, options];
@@ -79,6 +81,7 @@ export function fakeOrigin() {
         this.name = name;
         this.onmessage = null;
         this.listeners = new Set();
+        this.deliver = (arrive) => (waiting ? waiting.push(arrive) : arrive());
         channels.add(this);
         own.add(this);
       }
@@ -87,13 +90,16 @@ export function fakeOrigin() {
         const sent = structuredClone(data);
         for (const other of channels) {
           if (other === this || other.name !== this.name) continue;
-          setTimeout(() => {
-            if (!channels.has(other)) return;
-            const event = { type: "message", data: structuredClone(sent) };
-            other.onmessage?.(event);
-            for (const listener of other.listeners) listener(event);
-          }, 0);
+          setTimeout(() => other.receive(structuredClone(sent)), 0);
         }
+      }
+      receive(data) {
+        this.deliver(() => {
+          if (!channels.has(this)) return;
+          const event = { type: "message", data };
+          this.onmessage?.(event);
+          for (const listener of this.listeners) listener(event);
+        });
       }
       addEventListener(type, listener) {
         if (type === "message") this.listeners.add(listener);
@@ -114,7 +120,17 @@ export function fakeOrigin() {
       next();
     }
 
-    return { locks, BroadcastChannel, crash };
+    /** From here on messages to this page are on their way, until the returned function is called. */
+    function delayMessages() {
+      waiting = [];
+      return () => {
+        const arrivals = waiting;
+        waiting = null;
+        for (const arrive of arrivals) arrive();
+      };
+    }
+
+    return { locks, BroadcastChannel, crash, delayMessages };
   }
 
   return { forPage };

@@ -1,0 +1,604 @@
+{
+  "id": "follow-journeys",
+  "title": "Follow the journeys of several personas and find what fits none",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215"
+  ],
+  "status": "ready",
+  "personas": [
+    "product-owner-pablo",
+    "use-case-agent-uma"
+  ],
+  "constellations": [
+    "plan-team-large-project"
+  ],
+  "trigger": {
+    "text": "Pablo wants to walk through the shop as the customer and the warehouse clerk experience it.",
+    "actor": "product-owner-pablo",
+    "via": "browser preview"
+  },
+  "goal": "Every stage of the journeys has a use case, and every use case and screen has its place on a journey or is marked as cross-cutting.",
+  "outcome": "The gap in the journey has a use case, the use case and the screen that fitted no journey have a place, and the findings are resolved.",
+  "inputs": [
+    {
+      "object": "journey",
+      "source": "Project files",
+      "example": {
+        "id": "customer",
+        "persona": "customer",
+        "entry": "installs-app",
+        "end": "delete-account"
+      }
+    },
+    {
+      "object": "use-case",
+      "source": "usecases/cases/",
+      "example": {
+        "id": "collect-points",
+        "status": "ready"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "journey",
+      "target": "Project files",
+      "example": {
+        "id": "customer",
+        "visits": [
+          {
+            "stage": "return-item",
+            "use_case": "return-order"
+          },
+          {
+            "stage": "collect-points",
+            "use_case": "collect-points"
+          }
+        ]
+      }
+    },
+    {
+      "object": "use-case",
+      "target": "usecases/cases/",
+      "example": {
+        "id": "report-damaged-return",
+        "status": "draft"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "open-journeys",
+      "actor": "product-owner-pablo",
+      "action": "Opens the journey map",
+      "via": "browser preview"
+    },
+    {
+      "id": "show-merged",
+      "actor": "system",
+      "action": "Shows all journeys merged into one map from left to right; a stage several personas pass is drawn once",
+      "data": [
+        {
+          "object": "journey"
+        },
+        {
+          "object": "persona"
+        }
+      ]
+    },
+    {
+      "id": "choose-personas",
+      "actor": "product-owner-pablo",
+      "action": "Keeps only the customer and the warehouse clerk",
+      "data": [
+        {
+          "object": "persona"
+        }
+      ],
+      "via": "browser preview"
+    },
+    {
+      "id": "split-journeys",
+      "actor": "product-owner-pablo",
+      "action": "Splits the map into one row per persona",
+      "data": [
+        {
+          "object": "journey"
+        }
+      ],
+      "via": "browser preview"
+    },
+    {
+      "id": "follow-meeting-points",
+      "actor": "product-owner-pablo",
+      "action": "Follows both rows to where they meet, when the clerk receives the customer's parcel, and to where they drift apart again",
+      "data": [
+        {
+          "object": "journey"
+        },
+        {
+          "object": "use-case"
+        }
+      ],
+      "via": "browser preview"
+    },
+    {
+      "id": "find-journey-gap",
+      "actor": "system",
+      "action": "Marks the stage on the clerk's row that no use case covers: the item arrives damaged",
+      "data": [
+        {
+          "object": "journey"
+        },
+        {
+          "object": "finding",
+          "after": {
+            "id": "journey.stage_without_use_case:warehouse-clerk/item-damaged",
+            "check": "journey.stage_without_use_case",
+            "severity": "gap",
+            "status": "open",
+            "refs": [
+              "journey:warehouse-clerk"
+            ],
+            "message": "The stage item-damaged has no use case."
+          }
+        }
+      ]
+    },
+    {
+      "id": "list-off-journey",
+      "actor": "system",
+      "action": "Lists the use cases that are on no journey and the screens only they use",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        },
+        {
+          "object": "finding",
+          "after": {
+            "id": "journey.off_journey:collect-points",
+            "check": "journey.off_journey",
+            "severity": "gap",
+            "status": "open",
+            "refs": [
+              "use_case:collect-points",
+              "screen:points-overview"
+            ],
+            "message": "collect-points is on no journey. Only collect-points uses points-overview."
+          }
+        }
+      ]
+    },
+    {
+      "id": "decide-places",
+      "actor": "product-owner-pablo",
+      "action": "Decides for each marked stage and each listed item: write a use case, give it a place on a journey or leave it out of the plan",
+      "target": {
+        "screen": "usecases-comments",
+        "node": "popover"
+      },
+      "data": [
+        {
+          "object": "finding"
+        },
+        {
+          "object": "comment",
+          "after": {
+            "id": "c-71",
+            "node": "use_case:collect-points",
+            "body": "Belongs on the customer journey, after the return. Please also write the use case for the damaged item.",
+            "status": "open"
+          }
+        }
+      ]
+    },
+    {
+      "id": "write-missing-use-case",
+      "actor": "use-case-agent-uma",
+      "action": "Writes the missing use case and gives it its stage",
+      "data": [
+        {
+          "object": "comment"
+        },
+        {
+          "object": "use-case",
+          "after": {
+            "id": "report-damaged-return",
+            "status": "draft"
+          }
+        },
+        {
+          "object": "journey",
+          "before": {
+            "id": "warehouse-clerk",
+            "visits": [
+              {
+                "stage": "item-damaged"
+              }
+            ]
+          },
+          "after": {
+            "id": "warehouse-clerk",
+            "visits": [
+              {
+                "stage": "item-damaged",
+                "use_case": "report-damaged-return"
+              }
+            ]
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "place-off-journey",
+      "actor": "use-case-agent-uma",
+      "action": "Places collect-points on the customer journey and resolves the comment",
+      "data": [
+        {
+          "object": "journey",
+          "before": {
+            "id": "customer",
+            "visits": [
+              {
+                "stage": "return-item",
+                "use_case": "return-order"
+              }
+            ]
+          },
+          "after": {
+            "id": "customer",
+            "visits": [
+              {
+                "stage": "return-item",
+                "use_case": "return-order"
+              },
+              {
+                "stage": "collect-points",
+                "use_case": "collect-points"
+              }
+            ]
+          }
+        },
+        {
+          "object": "comment",
+          "before": {
+            "id": "c-71",
+            "status": "open"
+          },
+          "after": {
+            "id": "c-71",
+            "status": "resolved"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "confirm-journeys",
+      "actor": "system",
+      "action": "Checks the journeys again and resolves the findings",
+      "data": [
+        {
+          "object": "finding",
+          "before": {
+            "id": "journey.stage_without_use_case:warehouse-clerk/item-damaged",
+            "status": "open"
+          },
+          "after": {
+            "id": "journey.stage_without_use_case:warehouse-clerk/item-damaged",
+            "status": "resolved"
+          }
+        },
+        {
+          "object": "finding",
+          "before": {
+            "id": "journey.off_journey:collect-points",
+            "status": "open"
+          },
+          "after": {
+            "id": "journey.off_journey:collect-points",
+            "status": "resolved"
+          }
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "no-journeys-yet",
+      "title": "The project has no journeys yet",
+      "from": "open-journeys",
+      "when": [
+        {
+          "subject": "system",
+          "property": "journey_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "say-not-checkable",
+          "actor": "system",
+          "action": "Says that no journey is written and that the journey checks are therefore not checkable, instead of listing every use case as misplaced",
+          "data": [
+            {
+              "object": "journey"
+            }
+          ]
+        },
+        {
+          "id": "ask-for-journeys",
+          "actor": "product-owner-pablo",
+          "action": "Asks Uma to draft them and names where each persona starts",
+          "via": "chat"
+        },
+        {
+          "id": "draft-journeys",
+          "actor": "use-case-agent-uma",
+          "action": "Writes one journey per persona from the existing use cases and leaves a stage empty where none fits",
+          "data": [
+            {
+              "object": "use-case"
+            },
+            {
+              "object": "persona"
+            },
+            {
+              "object": "journey",
+              "after": {
+                "id": "customer",
+                "persona": "customer",
+                "entry": "installs-app",
+                "end": "delete-account",
+                "visits": [
+                  {
+                    "stage": "register",
+                    "use_case": "register"
+                  },
+                  {
+                    "stage": "return-item",
+                    "use_case": "return-order"
+                  }
+                ]
+              }
+            },
+            {
+              "object": "journey",
+              "after": {
+                "id": "warehouse-clerk",
+                "persona": "warehouse-clerk",
+                "entry": "invited-by-shop",
+                "end": "leave-shop",
+                "visits": [
+                  {
+                    "stage": "receive-return",
+                    "use_case": "receive-return"
+                  },
+                  {
+                    "stage": "item-damaged"
+                  }
+                ]
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "show-merged"
+    },
+    {
+      "id": "journey-has-no-gap",
+      "title": "Every stage has a use case",
+      "from": "follow-meeting-points",
+      "when": [
+        {
+          "subject": "system",
+          "property": "stage_without_use_case_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-no-gap",
+          "actor": "system",
+          "action": "Marks no stage and says that both journeys reach their end",
+          "data": [
+            {
+              "object": "journey"
+            },
+            {
+              "object": "finding"
+            }
+          ]
+        }
+      ],
+      "rejoin": "list-off-journey"
+    },
+    {
+      "id": "nothing-off-journey",
+      "title": "Every use case and screen fits a journey",
+      "from": "find-journey-gap",
+      "when": [
+        {
+          "subject": "system",
+          "property": "off_journey_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "show-nothing-off-journey",
+          "actor": "system",
+          "action": "Says that every use case and every screen is on a journey or cross-cutting",
+          "data": [
+            {
+              "object": "use-case"
+            },
+            {
+              "object": "screen"
+            }
+          ]
+        }
+      ],
+      "rejoin": "decide-places"
+    },
+    {
+      "id": "use-case-is-cross-cutting",
+      "title": "A listed use case belongs to no journey on purpose",
+      "from": "list-off-journey",
+      "when": [
+        {
+          "subject": "system",
+          "property": "off_journey_decision",
+          "value": "cross-cutting"
+        }
+      ],
+      "steps": [
+        {
+          "id": "call-it-cross-cutting",
+          "actor": "product-owner-pablo",
+          "action": "Says in a comment that reset-password can happen at any point",
+          "target": {
+            "screen": "usecases-comments",
+            "node": "popover"
+          },
+          "data": [
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-72",
+                "node": "use_case:reset-password",
+                "body": "Cross-cutting, can happen at any time.",
+                "status": "open"
+              }
+            }
+          ]
+        },
+        {
+          "id": "mark-cross-cutting",
+          "actor": "use-case-agent-uma",
+          "action": "Marks reset-password as cross-cutting, so it needs no place on a journey, and resolves the comment",
+          "data": [
+            {
+              "object": "finding",
+              "before": {
+                "id": "journey.off_journey:reset-password",
+                "status": "open"
+              },
+              "after": {
+                "id": "journey.off_journey:reset-password",
+                "status": "resolved"
+              }
+            },
+            {
+              "object": "comment",
+              "before": {
+                "id": "c-72",
+                "status": "open"
+              },
+              "after": {
+                "id": "c-72",
+                "status": "resolved"
+              }
+            }
+          ],
+          "note": "Where the mark is stored is decided by the journey spec (chr-1242).",
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "decide-places"
+    }
+  ],
+  "variants": [
+    {
+      "id": "followed-by-agent",
+      "title": "An agent follows the journeys",
+      "description": "Uma reads the same journeys and findings through MCP and has no map. Pablo still decides where things belong.",
+      "when": {
+        "actor-type": [
+          "agent"
+        ]
+      },
+      "personas": [
+        "use-case-agent-uma"
+      ],
+      "trigger": {
+        "text": "Pablo asks Uma to check the journeys of the customer and the warehouse clerk.",
+        "actor": "product-owner-pablo",
+        "via": "chat"
+      },
+      "steps": [
+        {
+          "op": "replace",
+          "step_id": "open-journeys",
+          "step": {
+            "id": "open-journeys",
+            "actor": "use-case-agent-uma",
+            "action": "Asks for the journeys of the project",
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "show-merged",
+          "step": {
+            "id": "show-merged",
+            "actor": "system",
+            "action": "Returns the journeys with their shared stages and meeting points",
+            "data": [
+              {
+                "object": "journey"
+              },
+              {
+                "object": "persona"
+              }
+            ]
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "choose-personas",
+          "step": {
+            "id": "choose-personas",
+            "actor": "use-case-agent-uma",
+            "action": "Narrows them to the customer and the warehouse clerk",
+            "data": [
+              {
+                "object": "persona"
+              }
+            ],
+            "via": "MCP"
+          }
+        },
+        {
+          "op": "remove",
+          "step_id": "split-journeys"
+        },
+        {
+          "op": "replace",
+          "step_id": "follow-meeting-points",
+          "step": {
+            "id": "follow-meeting-points",
+            "actor": "use-case-agent-uma",
+            "action": "Compares the order of both journeys around their meeting points",
+            "data": [
+              {
+                "object": "journey"
+              },
+              {
+                "object": "use-case"
+              }
+            ],
+            "via": "MCP"
+          }
+        }
+      ]
+    }
+  ]
+}

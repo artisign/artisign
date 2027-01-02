@@ -1,0 +1,377 @@
+{
+  "id": "decide-structure-from-graph",
+  "title": "Decide from the graph: reuse or add, where to enter, one use case or two",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215"
+  ],
+  "status": "ready",
+  "personas": [
+    "design-agent-dex",
+    "use-case-agent-uma"
+  ],
+  "constellations": [
+    "plan-team-large-project"
+  ],
+  "trigger": {
+    "text": "A ticket asks Dex to design the new use case for exchanging an item.",
+    "actor": "product-owner-pablo",
+    "via": "ticket"
+  },
+  "goal": "The exchange gets the fewest new screens, an entry where people already are, and no second use case for the same goal.",
+  "outcome": "exchange-item runs on an existing screen with its own state, starts from the order detail, and the write introduced no finding.",
+  "inputs": [
+    {
+      "object": "use-case",
+      "source": "usecases/cases/",
+      "example": {
+        "id": "exchange-item",
+        "status": "draft"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "screen",
+      "target": "screens/",
+      "example": {
+        "screen": "return-items-exchange",
+        "variant_of": "return-items",
+        "variant_kind": "state"
+      }
+    },
+    {
+      "object": "flow",
+      "target": "flows.json",
+      "example": {
+        "from": "order-detail.btn-exchange",
+        "to": "return-items-exchange",
+        "trigger": "tap"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "request-use-case-context",
+      "actor": "design-agent-dex",
+      "action": "Asks for the context of exchange-item",
+      "via": "MCP"
+    },
+    {
+      "id": "return-use-case-context",
+      "actor": "system",
+      "action": "Returns the use cases that share its screens or data, and how many use cases each of those screens already carries",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        },
+        {
+          "object": "flow"
+        },
+        {
+          "object": "use-case-context",
+          "after": {
+            "kind": "use_case",
+            "subject": "exchange-item",
+            "related_use_cases": [
+              "return-order",
+              "track-order"
+            ],
+            "screens": [
+              "order-detail",
+              "return-items"
+            ],
+            "data_objects": [
+              "order",
+              "return-label"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "compare-screens",
+      "actor": "design-agent-dex",
+      "action": "Compares what the screens of the related use cases show with what the exchange needs",
+      "data": [
+        {
+          "object": "use-case-context"
+        },
+        {
+          "object": "screen"
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "reuse-screen",
+      "actor": "design-agent-dex",
+      "action": "Reuses return-items and adds the exchange as its state variant",
+      "data": [
+        {
+          "object": "screen",
+          "after": {
+            "screen": "return-items-exchange",
+            "variant_of": "return-items",
+            "variant_kind": "state"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "place-entry",
+      "actor": "design-agent-dex",
+      "action": "Places the entry on order-detail, where the related use cases already start",
+      "data": [
+        {
+          "object": "flow",
+          "after": {
+            "from": "order-detail.btn-exchange",
+            "to": "return-items-exchange",
+            "trigger": "tap"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "map-and-finish",
+      "actor": "design-agent-dex",
+      "action": "Maps the steps onto the chosen screen and sets the use case to ready",
+      "data": [
+        {
+          "object": "use-case",
+          "before": {
+            "id": "exchange-item",
+            "status": "draft"
+          },
+          "after": {
+            "id": "exchange-item",
+            "status": "ready"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "confirm-structure",
+      "actor": "system",
+      "action": "Checks the change and returns no introduced finding: the screen can be reached and every step has one",
+      "data": [
+        {
+          "object": "finding"
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "same-goal-exists",
+      "title": "Another use case already has the same goal",
+      "from": "return-use-case-context",
+      "when": [
+        {
+          "subject": "system",
+          "property": "same_goal_use_case_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "propose-merge",
+          "actor": "use-case-agent-uma",
+          "action": "Proposes in a comment to make the exchange a branch of return-order",
+          "data": [
+            {
+              "object": "use-case"
+            },
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-69",
+                "node": "use_case:exchange-item",
+                "body": "Same start, same screen, same data as return-order. Only the end differs. Make it a branch?",
+                "status": "open"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "confirm-merge",
+          "actor": "product-owner-pablo",
+          "action": "Agrees and resolves the comment",
+          "target": {
+            "screen": "usecases-comments",
+            "node": "popover"
+          },
+          "data": [
+            {
+              "object": "comment",
+              "before": {
+                "id": "c-69",
+                "status": "open"
+              },
+              "after": {
+                "id": "c-69",
+                "status": "resolved"
+              }
+            }
+          ]
+        },
+        {
+          "id": "add-as-branch",
+          "actor": "use-case-agent-uma",
+          "action": "Adds the exchange as a branch of return-order",
+          "data": [
+            {
+              "object": "use-case",
+              "before": {
+                "id": "return-order",
+                "branches": []
+              },
+              "after": {
+                "id": "return-order",
+                "branches": [
+                  {
+                    "id": "wants-exchange",
+                    "from": "request-return"
+                  }
+                ]
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "delete-duplicate",
+          "actor": "use-case-agent-uma",
+          "action": "Deletes exchange-item",
+          "data": [
+            {
+              "object": "use-case",
+              "before": {
+                "id": "exchange-item",
+                "status": "draft"
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "outcome": "One use case covers return and exchange. Dex designs the branch, not a second flow."
+    },
+    {
+      "id": "no-screen-fits",
+      "title": "No existing screen fits",
+      "from": "compare-screens",
+      "when": [
+        {
+          "subject": "system",
+          "property": "matching_screen_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "add-screen",
+          "actor": "design-agent-dex",
+          "action": "Adds a new screen for the exchange and notes on it why no existing one fits",
+          "data": [
+            {
+              "object": "screen",
+              "after": {
+                "screen": "exchange-item"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "enter-new-screen",
+          "actor": "design-agent-dex",
+          "action": "Places its entry on order-detail, so the new screen can be reached",
+          "data": [
+            {
+              "object": "flow",
+              "after": {
+                "from": "order-detail.btn-exchange",
+                "to": "exchange-item",
+                "trigger": "tap"
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "map-and-finish"
+    },
+    {
+      "id": "screen-carries-too-much",
+      "title": "The matching screen already carries many use cases",
+      "from": "compare-screens",
+      "when": [
+        {
+          "subject": "system",
+          "property": "matching_screen_count",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "screen_use_case_count",
+          "op": "gt",
+          "value": 10
+        }
+      ],
+      "steps": [
+        {
+          "id": "ask-reuse-or-split",
+          "actor": "design-agent-dex",
+          "action": "Shows Pablo in a comment which use cases already run over the screen and asks whether to add one more",
+          "data": [
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-70",
+                "node": "use_case:exchange-item",
+                "body": "return-items already serves 12 use cases. Add the exchange there or give it its own screen?",
+                "status": "open"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "decide-reuse",
+          "actor": "product-owner-pablo",
+          "action": "Decides to reuse the screen and resolves the comment",
+          "target": {
+            "screen": "usecases-comments",
+            "node": "popover"
+          },
+          "data": [
+            {
+              "object": "comment",
+              "before": {
+                "id": "c-70",
+                "status": "open"
+              },
+              "after": {
+                "id": "c-70",
+                "status": "resolved"
+              }
+            }
+          ]
+        }
+      ],
+      "rejoin": "reuse-screen"
+    }
+  ]
+}

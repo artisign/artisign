@@ -1070,6 +1070,431 @@
           "example": "2026-12-18T10:04:00Z"
         }
       ]
+    },
+    {
+      "id": "finding",
+      "name": "Finding",
+      "description": "One result of a plan-analysis check, computed by Artisign without an LLM. The same gap keeps the same id across runs. A check that lacks the data it needs yields not_checkable, never a gap.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "description": "Derived from the check and what it refers to",
+          "example": "lifecycle.data_object:return-label"
+        },
+        {
+          "name": "check",
+          "type": "string",
+          "example": "lifecycle.data_object"
+        },
+        {
+          "name": "severity",
+          "type": "enum",
+          "values": [
+            "gap",
+            "inconsistency",
+            "hint"
+          ],
+          "example": "gap"
+        },
+        {
+          "name": "status",
+          "type": "enum",
+          "description": "resolved: the last run no longer finds it. acknowledged: a human accepted it as intended",
+          "values": [
+            "open",
+            "acknowledged",
+            "resolved",
+            "not_checkable"
+          ],
+          "example": "open"
+        },
+        {
+          "name": "refs",
+          "type": "list",
+          "description": "The use cases, steps, screens, personas, data objects or journeys it is about",
+          "example": [
+            "use_case:return-order/send-parcel",
+            "data_object:return-label"
+          ]
+        },
+        {
+          "name": "message",
+          "type": "string",
+          "example": "return-label is read in return-order but no use case creates it."
+        },
+        {
+          "name": "data_needed",
+          "type": "list",
+          "description": "Only for not_checkable: the fields the check misses",
+          "example": [
+            "use_case:return-order/pay-refund.data"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "acknowledgement",
+      "name": "Acknowledgement",
+      "description": "A human's decision that a finding is intended, kept in the project files with its reason. Keyed by the finding id, so the finding does not come back.",
+      "fields": [
+        {
+          "name": "finding_id",
+          "type": "ref",
+          "ref": "finding",
+          "example": "lifecycle.data_object:invoice"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "description": "Required",
+          "example": "Invoices are kept for ten years, nobody deletes them."
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "description": "The human who decided, also when an agent recorded it",
+          "example": "Pablo"
+        },
+        {
+          "name": "at",
+          "type": "datetime",
+          "example": "2027-01-02T10:20:00Z"
+        },
+        {
+          "name": "stale",
+          "type": "boolean",
+          "description": "The finding it belongs to no longer occurs",
+          "example": false
+        }
+      ]
+    },
+    {
+      "id": "use-case-context",
+      "name": "Use-case context",
+      "description": "The neighbourhood of one use case or one screen, returned in one call instead of reading the whole project. Derived, never stored.",
+      "fields": [
+        {
+          "name": "kind",
+          "type": "enum",
+          "values": [
+            "use_case",
+            "screen"
+          ],
+          "example": "use_case"
+        },
+        {
+          "name": "subject",
+          "type": "string",
+          "description": "The use case or screen it was asked for",
+          "example": "return-order"
+        },
+        {
+          "name": "related_use_cases",
+          "type": "list",
+          "description": "Use cases that share screens or data objects with the subject",
+          "example": [
+            "track-order",
+            "cancel-order"
+          ]
+        },
+        {
+          "name": "upstream",
+          "type": "list",
+          "description": "Use cases that produce what the subject needs",
+          "example": [
+            "place-order"
+          ]
+        },
+        {
+          "name": "downstream",
+          "type": "list",
+          "description": "Use cases that consume what the subject produces",
+          "example": [
+            "pay-refund"
+          ]
+        },
+        {
+          "name": "screens",
+          "type": "list",
+          "example": [
+            "order-detail",
+            "return-items"
+          ]
+        },
+        {
+          "name": "data_objects",
+          "type": "list",
+          "example": [
+            "order",
+            "return-label"
+          ]
+        },
+        {
+          "name": "flow_edges",
+          "type": "list",
+          "example": [
+            "order-list > order-detail"
+          ]
+        },
+        {
+          "name": "missing_transitions",
+          "type": "list",
+          "description": "Step transitions the use cases need and no flow provides",
+          "example": [
+            "order-detail > return-items"
+          ]
+        },
+        {
+          "name": "open_findings",
+          "type": "list",
+          "example": [
+            "flow.missing_edge:order-detail>return-items"
+          ]
+        },
+        {
+          "name": "omitted_count",
+          "type": "number",
+          "description": "Entries left out to keep the response small",
+          "example": 0
+        }
+      ]
+    },
+    {
+      "id": "impact-report",
+      "name": "Impact report",
+      "description": "What a proposed change would touch and which findings it would introduce or resolve. A dry run: nothing is written.",
+      "fields": [
+        {
+          "name": "proposed_change",
+          "type": "string",
+          "example": "Add pay-with-store-credit, rename refund.target to refund.method"
+        },
+        {
+          "name": "affected_use_cases",
+          "type": "list",
+          "example": [
+            "return-order",
+            "pay-order"
+          ]
+        },
+        {
+          "name": "affected_screens",
+          "type": "list",
+          "example": [
+            "checkout-payment"
+          ]
+        },
+        {
+          "name": "affected_data_objects",
+          "type": "list",
+          "example": [
+            "refund"
+          ]
+        },
+        {
+          "name": "introduced_findings",
+          "type": "list",
+          "example": [
+            "lifecycle.data_object:store-credit"
+          ]
+        },
+        {
+          "name": "resolved_findings",
+          "type": "list",
+          "example": []
+        },
+        {
+          "name": "not_checkable",
+          "type": "list",
+          "description": "Use cases the report cannot judge because they lack data",
+          "example": [
+            "cancel-order"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "journey",
+      "name": "Journey",
+      "description": "The path of one persona through the product in that persona's own order, from an entry point to an end. Each visit names a stage, a stage names a use case or is a gap. Journeys meet where one persona acts on another.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "example": "customer"
+        },
+        {
+          "name": "persona",
+          "type": "ref",
+          "ref": "persona",
+          "example": "customer"
+        },
+        {
+          "name": "entry",
+          "type": "string",
+          "description": "How the persona gets in",
+          "example": "installs-app"
+        },
+        {
+          "name": "end",
+          "type": "string",
+          "example": "delete-account"
+        },
+        {
+          "name": "visits",
+          "type": "list",
+          "example": [
+            {
+              "stage": "register",
+              "use_case": "register"
+            },
+            {
+              "stage": "return-item",
+              "use_case": "return-order"
+            }
+          ]
+        },
+        {
+          "name": "meeting_points",
+          "type": "list",
+          "example": [
+            {
+              "from": "return-item",
+              "to": "warehouse-clerk/receive-return"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "validation-plan",
+      "name": "Validation plan",
+      "description": "The ordered list of steps an agent checks in the running app, derived from the use cases, screens and journeys in scope. The same specs give the same plan. Artisign does not run it.",
+      "fields": [
+        {
+          "name": "id",
+          "type": "string",
+          "example": "return-order"
+        },
+        {
+          "name": "scope",
+          "type": "list",
+          "example": [
+            "use_case:return-order",
+            "journey:customer"
+          ]
+        },
+        {
+          "name": "spec_version",
+          "type": "string",
+          "description": "Changes when a spec in scope changes",
+          "example": "spec-7c1e"
+        },
+        {
+          "name": "steps",
+          "type": "list",
+          "description": "In the order to check them, each with its expected screen and state",
+          "example": [
+            {
+              "step": "return-order/request-return",
+              "screen": "return-items",
+              "expected": "The items of the order are listed, none is selected"
+            }
+          ]
+        },
+        {
+          "name": "not_checkable",
+          "type": "list",
+          "description": "Steps without a screen or an expected state",
+          "example": [
+            "return-order/pay-refund"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "validation-result",
+      "name": "Validation result",
+      "description": "What an agent found for one step of a validation plan in one run that a human started. A step without a result counts as not run.",
+      "fields": [
+        {
+          "name": "step",
+          "type": "string",
+          "example": "return-order/request-return"
+        },
+        {
+          "name": "use_case",
+          "type": "ref",
+          "ref": "use-case",
+          "example": "return-order"
+        },
+        {
+          "name": "screen",
+          "type": "ref",
+          "ref": "screen",
+          "example": "return-items"
+        },
+        {
+          "name": "result",
+          "type": "enum",
+          "description": "blocked: the step could not be reached, so nothing is known about it",
+          "values": [
+            "pass",
+            "fail",
+            "blocked"
+          ],
+          "example": "pass"
+        },
+        {
+          "name": "stale",
+          "type": "boolean",
+          "description": "The spec of the step changed after the run",
+          "example": false
+        },
+        {
+          "name": "expected",
+          "type": "string",
+          "example": "The refund amount is shown before sending"
+        },
+        {
+          "name": "observed",
+          "type": "string",
+          "example": "The amount is missing"
+        },
+        {
+          "name": "reason",
+          "type": "string",
+          "description": "Why a step is blocked",
+          "example": "The app does not start"
+        },
+        {
+          "name": "capture",
+          "type": "string",
+          "description": "Id of the capture the agent judged",
+          "example": "cap_4k2m9x"
+        },
+        {
+          "name": "spec_version",
+          "type": "string",
+          "example": "spec-7c1e"
+        },
+        {
+          "name": "app_version",
+          "type": "string",
+          "example": "1.8.0-test.3"
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "example": "Vic"
+        },
+        {
+          "name": "at",
+          "type": "datetime",
+          "example": "2027-01-02T14:05:00Z"
+        }
+      ]
     }
   ]
 }

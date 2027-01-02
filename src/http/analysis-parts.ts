@@ -103,11 +103,11 @@ export function graph({ snapshot, model }: Reviewed): Record<string, unknown> {
       if (family !== undefined) add("uses", useCaseRef(useCase.id), `screen:${family}`, id);
     }
   }
-  for (const { from_screen, from_node, to_screen } of model.edges) {
+  for (const { from_screen, from_node, event, to_screen } of model.edges) {
     const from = model.familyOf.get(from_screen);
     const to = model.familyOf.get(to_screen);
     if (from !== undefined && to !== undefined) {
-      add("flow", `screen:${from}`, `screen:${to}`, `${from_screen}.${from_node}`);
+      add("flow", `screen:${from}`, `screen:${to}`, JSON.stringify([from_screen, from_node, event, to_screen]));
     }
   }
   for (const [object, row] of model.crud) {
@@ -127,5 +127,12 @@ export function graph({ snapshot, model }: Reviewed): Record<string, unknown> {
         ? { ...edge, objects: [...items].sort() }
         : { ...edge, count: items.size },
     );
-  return { nodes, edges };
+  // Which family a variant screen belongs to: a finding names the screen, the graph draws its family.
+  const families = Object.fromEntries(
+    [...model.familyOf]
+      .filter(([screen, family]) => screen !== family)
+      .sort(([a], [b]) => compareText(a, b))
+      .map(([screen, family]) => [`screen:${screen}`, `screen:${family}`]),
+  );
+  return { nodes, edges, families };
 }

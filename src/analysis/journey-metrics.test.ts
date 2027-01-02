@@ -13,6 +13,25 @@ const browse = { id: "browse", steps: [action("open"), analysisStep("load"), act
 const borrow = { id: "borrow", steps: [action("confirm")] };
 
 describe("journey metrics", () => {
+  it.each(["omitted", "empty"])("counts the steps to first value with next %s", (kind) => {
+    const extra = kind === "empty" ? { next: [] } : {};
+    const snapshot = readerJourney(
+      [browse, borrow],
+      [
+        { id: "open", stage: "catalog", start: "self", ...extra },
+        { id: "read", stage: "book" },
+        { id: "close", stage: "catalog", end: true },
+      ],
+      {
+        stages: [
+          { id: "catalog", use_case: "browse" },
+          { id: "book", use_case: "borrow", first_value: true },
+        ],
+      },
+    );
+    expect(metrics(snapshot)).toMatchObject([{ steps_to_first_value: 3 }]);
+  });
+
   it("uses the cheapest path in user steps for both first value and the loop, including both ends", () => {
     const cases: CaseSpec[] = [
       { id: "join", steps: [action("register")] },

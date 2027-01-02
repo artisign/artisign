@@ -2,6 +2,7 @@
 //
 // CHR-1226 — the graph in the DOM. It is driven through the shell, because focus and overview live in the route: the view
 // asks for a new one, the shell writes the route, and Back sets the previous route again.
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildModel } from "../analysis/model.ts";
 import { graph } from "../http/analysis-parts.ts";
@@ -9,7 +10,7 @@ import { analysisEdge, analysisSnapshot, numberedIds, screenStep } from "../tool
 import { focusGraph, overviewGraph } from "./analysis-graph-data.js";
 import { analysisFromRoute } from "./analysis-route.js";
 import { createAnalysisView } from "./analysis.js";
-import { findingsData, project } from "./analysis.test-helper.js";
+import { accepted, findingsData, project } from "./analysis.test-helper.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -25,9 +26,7 @@ const edges = () =>
   $$("[data-graph-edge]")
     .map((el) => `${el.dataset.from}>${el.dataset.to} ${el.dataset.kind}`)
     .sort();
-const flush = async () => {
-  for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
-};
+const flush = () => vi.advanceTimersByTimeAsync(0);
 const key = (el, name) => {
   const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
   el.dispatchEvent(event);
@@ -136,14 +135,59 @@ const gapOf = (id) => ({
 });
 const borrow = "use_case:borrow";
 
+function withProviders() {
+  const extra = numberedIds("issue", 8).map((id) => ({ ref: `use_case:${id}`, title: id }));
+  return {
+    ...plan,
+    nodes: [...plan.nodes, ...extra],
+    edges: [
+      ...plan.edges,
+      ...extra.map((n) => ({ from: n.ref, to: borrow, kind: "provides", objects: ["card"] })),
+    ],
+    titles: { ...titles, ...Object.fromEntries(extra.map((n) => [n.ref, n.title])) },
+  };
+}
+
+function withMoreGroups() {
+  const branches = numberedIds("branch", 20);
+  const nodes = [
+    ...branches.map((id) => ({ ref: `use_case:${id}`, title: id })),
+    ...plan.nodes.filter((n) =>
+      ["use_case:join", "use_case:read", "screen:notice"].includes(n.ref),
+    ),
+  ];
+  return {
+    ...plan,
+    nodes,
+    edges: [],
+    titles: Object.fromEntries(nodes.map((n) => [n.ref, n.title])),
+    groups: {
+      ...Object.fromEntries(branches.map((id, i) => [id, `Branch ${i + 1}`])),
+      join: "Reading circles",
+      read: "Reading circles/Books",
+    },
+  };
+}
+
 let root, shell, api, onGo, onRoute, data, findings;
+const observers = new Map();
 
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      disconnect() {}
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe(target) {
+        observers.set(target, this.callback);
+      }
+      disconnect() {
+        for (const [target, callback] of observers) {
+          if (callback === this.callback) observers.delete(target);
+        }
+      }
     },
   );
   vi.stubGlobal("CSS", { escape: (s) => s });
@@ -172,14 +216,15 @@ beforeEach(() => {
 afterEach(() => {
   shell?.hide();
   document.body.replaceChildren();
+  observers.clear();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 async function go(hash) {
   const { view, filters } = analysisFromRoute(hash);
   shell.setView(view, filters);
-  shell.show();
-  await flush();
+  await shell.show();
 }
 const focusHash = (ref) => `#/analysis/graph?focus=${encodeURIComponent(ref)}`;
 const open = (ref) => go(ref ? focusHash(ref) : "#/analysis/graph");
@@ -196,6 +241,35 @@ describe("around a use case", () => {
   it("starts with the case that has the most open findings", async () => {
     await open();
     expect(focusRef()).toBe(borrow);
+  });
+
+  it.each([
+    ["absent", null],
+    ["unknown", "use_case:removed"],
+  ])(
+    "replaces an %s focus in the route so Back restores the chosen case",
+    async (_reason, initial) => {
+      await open(initial);
+      expect(focusRef()).toBe(borrow);
+      expect(pushed()).toEqual([]);
+      expect(onRoute).toHaveBeenLastCalledWith(focusHash(borrow), { replace: true });
+      const previous = onRoute.mock.calls.at(-1)[0];
+      await click(node("use_case:renew"));
+      expect(pushed()).toEqual([focusHash("use_case:renew")]);
+      await go(previous);
+      expect(focusRef()).toBe(borrow);
+      expect(pushed()).toHaveLength(1);
+    },
+  );
+
+  it("replaces a deleted focus with the new choice without pushing another entry", async () => {
+    await open("use_case:archive");
+    expect(focusRef()).toBe("use_case:archive");
+    data = { ...plan, nodes: plan.nodes.filter((n) => n.ref !== "use_case:archive") };
+    await shell.refresh();
+    expect(focusRef()).toBe(borrow);
+    expect(pushed()).toEqual([]);
+    expect(onRoute).toHaveBeenLastCalledWith(focusHash(borrow), { replace: true });
   });
 
   it("draws the groups and the edges of the focus", async () => {
@@ -237,6 +311,69 @@ describe("around a use case", () => {
     });
     expect($(`[data-finding="${missing.id}"]`)).not.toBeNull();
   });
+
+  it.each([
+    ["desk-help", "catalog"],
+    ["desk", "catalog-list"],
+    ["desk-help", "catalog-list"],
+  ])("draws %s → %s between families and opens the original finding", async (from, to) => {
+    data = {
+      ...plan,
+      families: { "screen:desk-help": "screen:desk", "screen:catalog-list": "screen:catalog" },
+    };
+    const gap = {
+      ...missing,
+      id: `flow.missing_edge|screen:${from}|screen:${to}`,
+      refs: [`screen:${from}`, `screen:${to}`],
+      related: [`use_case:borrow/open-${to}`],
+      message: `no flow from "${from}" to "${to}", needed by 1 use case(s)`,
+    };
+    const inside = {
+      ...missing,
+      id: "flow.missing_edge|screen:desk|screen:desk-help",
+      severity: "hint",
+      refs: ["screen:desk", "screen:desk-help"],
+      related: ["use_case:borrow/open-desk-help"],
+      message: 'no flow from "desk" to "desk-help" inside one screen family',
+    };
+    findings = findingsData([gap, inside], { titles, groups });
+    await open(borrow);
+    const missingEdges = () => edges().filter((e) => e.endsWith(" missing"));
+    expect(missingEdges()).toEqual(["screen:desk>screen:catalog missing"]);
+    await click(toggle("flow"));
+    expect(missingEdges()).toEqual([]);
+    await click(toggle("flow"));
+    await click($('[data-graph-edge][data-kind="missing"]'));
+    expect(shell.view()).toBe("findings");
+    expect(shell.filters().finding).toBe(gap.id);
+
+    findings = findingsData([{ ...gap, acknowledged: accepted.acknowledged }, inside], {
+      titles,
+      groups,
+    });
+    await open(borrow);
+    expect(missingEdges()).toEqual([]);
+  });
+
+  it.each([
+    ["screen:desk", "screen:loans", "screen:catalog"],
+    ["screen:catalog", "screen:home", "screen:desk"],
+  ])(
+    "distinguishes unused neighbours of %s from a screen used only by the focused case",
+    async (focus, unused, used) => {
+      data = {
+        ...plan,
+        edges: plan.edges.filter((e) => e.kind !== "uses" || e.to !== used || e.from === borrow),
+      };
+      await open(focus);
+      expect(text(node(unused))).toContain("in no use case");
+      expect(text(node(unused))).not.toContain("only here");
+      expect(node(used)).not.toBeNull();
+      expect(text(node(used))).not.toMatch(/only here|in no use case/);
+      await click(node(borrow));
+      expect(text(node(used))).toContain("only here");
+    },
+  );
 
   it("counts the objects on an edge that carries several", async () => {
     data = {
@@ -306,16 +443,7 @@ describe("around a use case", () => {
   });
 
   it("caps a group and lists the rest in a popover", async () => {
-    const extra = numberedIds("issue", 8).map((id) => ({ ref: `use_case:${id}`, title: id }));
-    data = {
-      ...plan,
-      nodes: [...plan.nodes, ...extra],
-      edges: [
-        ...plan.edges,
-        ...extra.map((n) => ({ from: n.ref, to: borrow, kind: "provides", objects: ["card"] })),
-      ],
-      titles: { ...titles, ...Object.fromEntries(extra.map((n) => [n.ref, n.title])) },
-    };
+    data = withProviders();
     await open(borrow);
     expect(byRole("upstream")).toHaveLength(6);
     expect(text(more("upstream"))).toContain("4 more");
@@ -374,8 +502,153 @@ describe("around a use case", () => {
   });
 });
 
+const overview = () => go("#/analysis/graph?view=overview");
+
+describe("graph popovers across a live update", () => {
+  const place = (ref) => $(`[data-place="${ref}"]`, popover());
+  const anchors = [
+    {
+      label: "a group",
+      setup: () => plan,
+      show: overview,
+      anchor: () => node("Reading circles"),
+      ref: "use_case:read",
+      moved: { ...plan, groups: { ...groups, read: "Library", join: "Library" } },
+    },
+    {
+      label: "more providers",
+      setup: withProviders,
+      show: () => open(borrow),
+      anchor: () => more("upstream"),
+      ref: "use_case:issue-007",
+      moved: plan,
+    },
+    {
+      label: "more groups",
+      setup: withMoreGroups,
+      show: overview,
+      anchor: () => more("groups"),
+      ref: "use_case:read",
+      moved: plan,
+    },
+  ];
+
+  it.each(anchors)(
+    "keeps $label open with fresh content and the same focused link",
+    async ({ setup, show, anchor, ref }) => {
+      data = setup();
+      await show();
+      await click(anchor());
+      place(ref).focus();
+      const title = `${data.titles[ref]} (revised)`;
+      data = {
+        ...data,
+        titles: { ...data.titles, [ref]: title },
+        nodes: data.nodes.map((n) => (n.ref === ref ? { ...n, title } : n)),
+      };
+      await shell.refresh();
+      expect(popover()).not.toBeNull();
+      expect(text(place(ref))).toContain(title);
+      expect(document.activeElement).toBe(place(ref));
+    },
+  );
+
+  it.each(anchors)(
+    "closes $label and focuses the graph heading or container when its anchor disappears",
+    async ({ setup, show, anchor, ref, moved }) => {
+      data = setup();
+      await show();
+      await click(anchor());
+      place(ref).focus();
+      data = moved;
+      await shell.refresh();
+      expect(anchor()).toBeNull();
+      expect(popover()).toBeNull();
+      const active = document.activeElement;
+      expect(root.contains(active)).toBe(true);
+      const heading = active.matches("h1, h2, h3, h4, h5, h6, [role=heading]");
+      expect(heading || active.contains($("[data-graph-node]"))).toBe(true);
+    },
+  );
+});
+
+describe("narrow graph", () => {
+  // The drawing can still be in the DOM while the stylesheet hides it and shows the lists.
+  const css = readFileSync("src/preview/analysis-views.css", "utf8");
+  let style;
+  beforeEach(() => {
+    style = document.createElement("style");
+    style.textContent = css;
+    document.head.append(style);
+  });
+  afterEach(() => style.remove());
+
+  function narrow() {
+    for (const [target, callback] of observers) {
+      if (root.contains(target)) callback([{ target, contentRect: { width: 640 } }]);
+    }
+  }
+
+  function visible(element) {
+    for (let el = element; el; el = el.parentElement) {
+      const { display, visibility, clipPath } = getComputedStyle(el);
+      if (el.hidden || display === "none" || visibility === "hidden" || clipPath === "inset(50%)")
+        return false;
+    }
+    return true;
+  }
+
+  it.each([
+    [borrow, "Take a book home", { view: "usecases", useCase: "borrow" }],
+    ["screen:desk", "desk", { view: "screens", screen: "desk" }],
+  ])("shows %s above the lists and opens it", async (ref, title, target) => {
+    await open(ref);
+    narrow();
+    const list = $$("[data-graph-list]").find(visible);
+    expect(list).toBeDefined();
+    const focus = $$('[data-graph-node][data-role="focus"]').find(visible);
+    expect(text(focus)).toContain(title);
+    expect(focus.dataset.graphNode).toBe(ref);
+    expect(focus.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click($("button, a", focus) ?? focus);
+    expect(onGo).toHaveBeenLastCalledWith(target);
+  });
+
+  it.each([
+    ["use_case:archive", "No other use case shares data or a screen with this one."],
+    ["screen:notice", "Nothing is next to this"],
+  ])("keeps the empty neighbourhood message visible for %s", async (ref, message) => {
+    await open(ref);
+    narrow();
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const shown = [];
+    while (walker.nextNode()) {
+      if (walker.currentNode.data.trim() && visible(walker.currentNode.parentElement)) {
+        shown.push(walker.currentNode.data);
+      }
+    }
+    expect(shown.join(" ").replace(/\s+/g, " ")).toContain(message);
+  });
+
+  it.each([
+    ["upstream", withProviders, () => open(borrow), "use_case:issue-007"],
+    ["groups", withMoreGroups, overview, "use_case:read"],
+  ])("reaches a case behind more in %s from the lists", async (group, setup, show, ref) => {
+    data = setup();
+    await show();
+    narrow();
+    const button = $$(`[data-graph-more="${group}"]`).find(visible);
+    if (button) await click(button);
+    const link = $$(`[data-place="${ref}"], [data-graph-list="${group}"] button`).find(
+      (el) => visible(el) && (el.dataset.place === ref || text(el) === data.titles[ref]),
+    );
+    expect(link, `reachable ${ref}`).toBeDefined();
+    await click(link);
+    expect(routed().searchParams.get("focus")).toBe(ref);
+  });
+});
+
 describe("all groups", () => {
-  const overview = () => go("#/analysis/graph?view=overview");
   const drawn = () =>
     $$("[data-graph-node]")
       .map((el) => el.dataset.graphNode)
@@ -412,6 +685,15 @@ describe("all groups", () => {
     await click($('[data-place="use_case:register"]', popover()));
     expect(focusRef()).toBe("use_case:register");
     expect(routed().searchParams.get("focus")).toBe("use_case:register");
+  });
+
+  it("counts both cases in the overflow group and excludes screens from the total", async () => {
+    data = withMoreGroups();
+    findings = findingsData([], { titles: data.titles, groups: data.groups });
+    await overview();
+    expect(drawn()).toHaveLength(20);
+    expect(node("Reading circles")).toBeNull();
+    expect(text($("header", root))).toMatch(/\b22 use cases\b/);
   });
 
   it("puts the groups past 20 into one node", async () => {

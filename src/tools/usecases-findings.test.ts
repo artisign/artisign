@@ -30,6 +30,8 @@ const uncovered = (id: string) => ({
 });
 const reader = persona("reader");
 const accepted = { id: coverageId("reader"), reason: "Uses the printed catalogue" };
+const guestId = coverageId("guest");
+const booksId = "mapping.missing_screen|use_case:browse/select|catalog.books";
 const browse = { id: "browse" };
 const noChanges = { introduced: [], resolved: [], open: 0 };
 
@@ -170,19 +172,39 @@ describe("set_use_cases findings", () => {
     expect(result.findings).toEqual({ introduced: [uncovered("host")], resolved: [], open: 1 });
   });
 
-  const validations = [
-    { id: "use_case:browse/select", result: "pass", spec: "0123456789ab" },
-  ] as const;
   it.each([
-    { kind: "acknowledgements", input: { acknowledgements: [accepted] } },
-    { kind: "validations", input: { validations: [...validations] } },
-    { kind: "both", input: { acknowledgements: [accepted], validations: [...validations] } },
-  ])("omits the findings key for a write containing only $kind", async ({ input }) => {
+    { check: "plan", ids: [guestId], warnings: [{ kind: "unknown_finding" }] },
+    { check: "node", ids: [booksId], warnings: [] },
+    { check: "node and plan", ids: [booksId, guestId], warnings: [{ kind: "unknown_finding" }] },
+  ])(
+    "keeps findings without parsing screens for $check acknowledgements (C31)",
+    async ({ ids, warnings }) => {
+      await fx.store.writeScreen("catalog", '<main id="books"></main>');
+      const select = analysisStep("select", { target: { screen: "catalog", node: "books" } });
+      await writeAnalysisPlan(fx.store, { useCases: [{ ...browse, steps: [select] }] });
+      const parses = vi.spyOn(parser, "parseScreen");
+      const result = await write({
+        personas: [reader],
+        acknowledgements: ids.map((id) => ({
+          id,
+          reason: "The circle uses the printed catalogue",
+        })),
+      });
+      expect(result.findings).toEqual({ introduced: [uncovered("reader")], resolved: [], open: 1 });
+      expect.soft(result.warnings).toMatchObject(warnings);
+      expect.soft(parses).not.toHaveBeenCalled();
+
+      const { analyze } = await import("./analyze.js");
+      expect((await analyze(fx.store, {})).stale_acknowledgements).toEqual([...ids].sort());
+    },
+  );
+
+  it("omits the findings key for a write containing only acknowledgements", async () => {
     await writeAnalysisPlan(fx.store, {
       personas: [reader],
       useCases: [{ ...browse, steps: [analysisStep("select")] }],
     });
-    expect(await write(input)).not.toHaveProperty("findings");
+    expect(await write({ acknowledgements: [accepted] })).not.toHaveProperty("findings");
   });
 
   it("returns no findings and writes nothing when validation fails", async () => {

@@ -19,7 +19,7 @@ const rows = () => [...document.querySelectorAll("#analysis-view [data-finding]"
 const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
 const route = "#/analysis/findings";
 const otherProject = "/town-library";
-let projects, sources, requests, changes, listeners, cases, parts;
+let projects, sources, requests, changes, townChanges, listeners, documentListeners, cases, parts;
 
 function stubDaemon() {
   vi.stubGlobal("EventSource", class {
@@ -42,7 +42,12 @@ function stubDaemon() {
       const root = searchParams.get("project");
       const part = searchParams.get("part");
       requests.push({ root, part, tag: new Headers(init?.headers).get("If-None-Match") });
-      const data = root === project ? parts[part] ?? changes : findingsData([note], { revision: "town" });
+      const data = part === "coverage" && !parts.coverage
+        ? {
+          revision: changes.revision, titles: changes.titles, groups: changes.groups, warnings: [],
+          personas: [{ id: "reader", generated: false, use_cases: ["borrow"] }], dimensions: [],
+        }
+        : root === project ? parts[part] ?? changes : townChanges;
       return Response.json(data, { headers: { etag: `"${data.revision}"` } });
     }
     if (pathname === "/api/screens") return json({ screens: [] });
@@ -64,7 +69,7 @@ function stubDaemon() {
 }
 
 function emit(kind) {
-  const name = { usecases: "cases/join", flows: "flows", screen: "catalog" }[kind];
+  const name = { usecases: "cases/join", flows: "flows", screen: "catalog", component: "book-card", tokens: "tokens" }[kind];
   sources.at(-1).onmessage({ data: JSON.stringify({ type: "change", kind, name }) });
 }
 
@@ -107,17 +112,22 @@ beforeEach(() => {
   };
   changes = findingsData([flow, stage]);
   parts = {};
+  townChanges = findingsData([note], { revision: "town" });
   requests = [];
   sources = [];
   cases = [];
   installDialogStubs();
   listeners = vi.spyOn(window, "addEventListener");
+  documentListeners = vi.spyOn(document, "addEventListener");
   stubDaemon();
 });
 
 afterEach(() => {
-  // A fresh app import must not inherit another preview's history handlers.
+  // A fresh app import must not inherit another preview's history or shortcut handlers.
   for (const [type, handler, options] of listeners.mock.calls) window.removeEventListener(type, handler, options);
+  for (const [type, handler, options] of documentListeners.mock.calls) {
+    if (type === "keydown") document.removeEventListener(type, handler, options);
+  }
   history.replaceState(null, "", location.pathname);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -154,6 +164,23 @@ describe("Analysis in the preview", () => {
     expect($("#screens-view").hidden).toBe(false);
   });
 
+  it("uses the project display name in the empty prompt, falling back to the folder only without a name", async () => {
+    const skipped = ["plan", "screens", "flows", "journeys"].map((level) => ({ level, reason: "no_use_cases" }));
+    changes = findingsData([], { skipped });
+    townChanges = findingsData([], { skipped });
+    projects.open[0].name = "";
+    const prompt = () => $('[data-analysis-empty="no-use-cases"] code').textContent;
+    await boot(route);
+    expect(prompt()).toContain("reading-circles");
+
+    projects = { active: otherProject, open: [{ root: otherProject, name: "Riverside Library" }], recent: [] };
+    sources.at(-1).onmessage({ data: JSON.stringify({ type: "project-closed", root: project }) });
+    await tick();
+    if ($("#analysis-view").hidden) await select("analysis");
+    expect(prompt()).toContain("Riverside Library");
+    expect(prompt()).not.toContain("town-library");
+  });
+
   it("restores a filtered Findings URL on reload and replaces it on a filter edit", async () => {
     await boot(route + "?q=book%2Ddetail&on_journey=1");
     expect(rows()).toEqual([flow.id]);
@@ -182,6 +209,22 @@ describe("Analysis in the preview", () => {
       expect($('[data-filter="q"]').value).toBe(q);
       expect(rows()).toEqual([finding.id]);
     }
+  });
+
+  it("loads unvisited Coverage on Back and updated Findings on Forward within Analysis", async () => {
+    history.replaceState(null, "", "#/analysis/coverage");
+    history.pushState(null, "", route);
+    await boot(location.hash);
+    expect(rows()).toEqual([flow.id, stage.id]);
+
+    await traverse("back");
+    expect(location.hash).toBe("#/analysis/coverage");
+    expect.soft($('#analysis-view [data-row="persona:reader"]')?.textContent ?? "").toContain("Sam");
+
+    changes = findingsData([mapping], { revision: "r2" });
+    await traverse("forward");
+    expect(location.hash).toBe(route);
+    expect(rows()).toEqual([mapping.id]);
   });
 
   it("drops the old project's filters, etag and rows when the current project closes", async () => {
@@ -218,8 +261,47 @@ describe("Analysis in the preview", () => {
   });
 });
 
+describe("the / shortcut", () => {
+  function pressSlash(view) {
+    tab(view).focus();
+    tab(view).dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true, cancelable: true }));
+  }
+
+  it("focuses the search of Screens, Use Cases and Findings without changing the findings", async () => {
+    await boot(route + "?q=catalog");
+    const screenSearch = $("#screen-filter-input");
+    const focused = vi.fn();
+    screenSearch.addEventListener("focus", focused);
+    pressSlash("analysis");
+    expect.soft(document.activeElement).toBe($('[data-filter="q"]'));
+    expect.soft(focused).not.toHaveBeenCalled();
+    expect(location.hash).toBe(route + "?q=catalog");
+    expect(rows()).toEqual([flow.id]);
+
+    await select("screens");
+    pressSlash("screens");
+    expect(document.activeElement).toBe(screenSearch);
+    await select("usecases");
+    pressSlash("usecases");
+    expect(document.activeElement).toBe($("#uc-list-card .uc-search-input"));
+  });
+
+  it("leaves focus and the folded Screens card alone when Analysis has no search", async () => {
+    changes = findingsData([]);
+    await boot();
+    $("#sidebar-screens-collapse").click();
+    await select("analysis");
+    expect($('[data-filter="q"]')).toBeNull();
+    expect($("#sidebar-screens").dataset.collapsed).toBe("true");
+    pressSlash("analysis");
+    expect($("#sidebar-screens").dataset.collapsed).toBe("true");
+    expect(document.activeElement).toBe(tab("analysis"));
+    expect(location.hash).toBe(route);
+  });
+});
+
 describe("live analysis", () => {
-  it.each(["usecases", "flows", "screen"])("refetches 300 ms after the last %s change with the current tag", async (kind) => {
+  it.each(["usecases", "flows", "screen", "component", "tokens"])("refetches 300 ms after the last %s change with the current tag", async (kind) => {
     await boot(route);
     requests.length = 0;
     changes = findingsData([note], { revision: "r2" });

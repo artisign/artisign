@@ -7,6 +7,7 @@ import { focusGraph, overviewGraph, searchNodes, startFocus } from "./analysis-g
 import { accepted, findingsData, flow, mapping, note, stage, unused } from "./analysis.test-helper.js";
 
 /** @typedef {{ ref: string, title: string }} GraphNode */
+/** @typedef {{ nodes: GraphNode[], edges: import("./analysis-graph-data.js").GraphEdge[], families: Record<string, string> }} GraphPart */
 /** @param {GraphNode | string} node */
 const refOf = (node) => typeof node === "string" ? node : node.ref;
 /** @param {(GraphNode | string)[]} nodes */
@@ -54,10 +55,17 @@ const snapshot = analysisSnapshot({
   ],
   edges: [analysisEdge("home", "catalog"), analysisEdge("catalog", "desk"), analysisEdge("desk", "loans")],
 });
-const model = buildModel(snapshot);
-const part = /** @type {{ nodes: GraphNode[], edges: object[] }} */ (graph({
-  snapshot, model, result: analyzeModel(model), revision: "r1", etag: '"r1"', acknowledgements: [], invalid: [],
-}));
+/** @param {ReturnType<typeof analysisSnapshot>} snapshot */
+function graphAndFindings(snapshot) {
+  const model = buildModel(snapshot);
+  const result = analyzeModel(model);
+  const part = /** @type {GraphPart} */ (graph({
+    snapshot, model, result, revision: "r1", unreadable: [],
+    acknowledgements: { entries: new Map(), invalid: [] },
+  }));
+  return { part, findings: result.findings };
+}
+const { part } = graphAndFindings(snapshot);
 const data = {
   ...part,
   titles: Object.fromEntries(snapshot.useCases.map((c) => [`use_case:${c.id}`, c.title])),
@@ -76,6 +84,25 @@ function network(nodes, edges, groups = {}) {
 }
 
 describe("focusGraph", () => {
+  it("maps missing-flow refs to the displayed family nodes even in a variant cycle (ADR-019 §4)", () => {
+    const snapshot = analysisSnapshot({
+      personas: [{ id: "reader" }],
+      useCases: [{ id: "borrow", steps: steps("list", "receipt") }],
+      screens: [
+        { name: "catalog", variant_of: "list", variant_kind: "overlay" },
+        { name: "desk" },
+        { name: "list", variant_of: "catalog", variant_kind: "step" },
+        { name: "receipt", variant_of: "desk", variant_kind: "overlay" },
+      ],
+      edges: [analysisEdge("desk", "catalog")],
+    });
+    const { part, findings } = graphAndFindings(snapshot);
+    const gap = findings.find((f) => f.check === "flow.missing_edge");
+    expect(gap?.refs).toEqual(["screen:list", "screen:receipt"]);
+    expect(refs(focusGraph(part, borrow).screens)).toEqual(["screen:catalog", "screen:desk"]);
+    expect(part.families).toEqual({ "screen:list": "screen:catalog", "screen:receipt": "screen:desk" });
+  });
+
   it("places a two-way case upstream once with both edges and gives data priority over sharing", () => {
     const view = focusGraph(data, borrow);
     expect(refOf(view.focus)).toBe(borrow);

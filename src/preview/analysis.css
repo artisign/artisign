@@ -106,7 +106,8 @@
   /* The padding below brings the content back to the design's edge, with room left for the card shadows. */
   right: calc(var(--reserve-right) + var(--panel-right-extra, 0px) - var(--space-xl));
   bottom: 0;
-  left: 336px;
+  /* Beside the card and the tool bar, whatever width the panels were given. */
+  left: calc(2 * var(--space-xl) + var(--size-nav-card) + var(--size-toolbar) - var(--space-xs));
   overflow-y: auto;
   padding: var(--space-xl);
   container-type: inline-size;
@@ -117,8 +118,15 @@
   left: 84px;
 }
 
+/* A folded Screens card does not move the tool bar here: the Findings card stands in that place. */
+#app[data-shell-view="analysis"] #tool-bar {
+  top: var(--shell-top);
+  left: calc(2 * var(--space-xl) + var(--size-nav-card));
+}
+
 /* Without the filter card the tool bar moves to the window's edge (design `analysis-findings-none`). */
 #app[data-shell-view="analysis"]:has(.an-findings[data-card="none"]) #tool-bar {
+  top: var(--shell-top);
   left: var(--space-xl);
 }
 
@@ -650,5 +658,22 @@ dialog.float-dialog.an-dialog {
   #app[data-shell-view="analysis"]:has(.an-findings[data-card="shown"]) #tool-bar {
     top: calc(var(--shell-top) + 56px);
     left: var(--space-xl);
+  }
+}
+
+/* No room left beside the view switch for the folded card: it goes under the switch, and what stands under the card with it. */
+@media (max-width: 819px) {
+  .an-card {
+    top: calc(var(--shell-top) + 40px);
+    max-height: calc(100% - var(--shell-top) - 40px - var(--space-xl));
+  }
+
+  .an-column,
+  .an-findings[data-card="none"] .an-column {
+    top: calc(var(--shell-top) + 96px);
+  }
+
+  #app[data-shell-view="analysis"]:has(.an-findings[data-card="shown"]) #tool-bar {
+    top: calc(var(--shell-top) + 96px);
   }
 }

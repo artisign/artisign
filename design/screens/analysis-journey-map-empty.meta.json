@@ -1,0 +1,9 @@
+{
+  "notes": "**No journeys yet** (`journeys` is empty, use cases exist). Journeys are written by agents only, so there is no \"New journey\" button; the prompt names the project and can be copied.\n\n- The foot line shows the number of use cases and the open findings of the other checks. Without findings the button is left out.\n- No use cases at all: the map shows the same state as `analysis-findings-no-use-cases`.\n- No strip, no zoom pill, Key greyed. The view appears by itself when the first journey is written.",
+  "tags": [
+    "chr-1244",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "state"
+}

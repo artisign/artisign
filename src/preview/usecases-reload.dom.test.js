@@ -5,7 +5,7 @@
 // write's confirmation, a failed first reload of a group is not silent.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { createUseCasesView } from "./usecases.js";
-import { installDialogStubs } from "./dialog-stub.test-helper.js";
+import { installDialogStubs, pressEscape } from "./dialog-stub.test-helper.js";
 import { rawUseCase, personas, dimensions, objects, baseBundle } from "./usecases.test-helper.js";
 
 let calls;
@@ -17,6 +17,7 @@ let holdLists; // a promise the list_use_cases answers wait for, or null
 let source;
 let alphaCount; // how many cases the fake daemon holds in group alpha
 let poolObjects; // the data objects the fake daemon holds
+let deleteConflict;
 
 const flush = async () => {
   for (let i = 0; i < 30; i++) await new Promise((r) => setTimeout(r, 0));
@@ -46,12 +47,16 @@ function stubDaemon() {
       if (holdLists) await holdLists;
       if (body.group && failGroup) return { ok: false, status: 500, json: async () => ({ code: "io_error", message: "disk on fire" }) };
       const all = Array.from({ length: alphaCount }, (_, i) => ({ id: i === 0 ? "map-step" : `map-step-${i}`, title: rawUseCase.title, group: "alpha", status: "ready", steps: 3 }));
-      return json({ total: alphaCount, use_cases: body.group || body.limit !== 1 ? all.slice(0, body.limit ?? all.length) : [], counts: { use_cases: 1, personas: personas.length, dimensions: dimensions.length, data_objects: objects.length }, facets: { status: {}, group: { alpha: alphaCount }, tag: {}, persona: {} }, personas, dimensions, data_objects: poolObjects, ...invalid });
+      const warnings = invalid.warnings?.filter((w) => w.kind !== "dangling_reference" || body.include?.includes("journeys"));
+      return json({ total: alphaCount, use_cases: body.group || body.limit !== 1 ? all.slice(0, body.limit ?? all.length) : [], counts: { use_cases: 1, personas: personas.length, dimensions: dimensions.length, data_objects: objects.length }, facets: { status: {}, group: { alpha: alphaCount }, tag: {}, persona: {} }, personas, dimensions, data_objects: poolObjects, ...invalid, warnings });
     }
     if (path === "/api/world" && worldFail) return { ok: false, status: 422, json: async () => ({ code: "invalid_state", message: "world.json is not valid" }) };
     if (path === "/api/tools/get_use_case") return json(bundle);
     if (path === "/api/tools/suggest_use_case_variants") return json({ suggestions: [] });
     if (path === "/api/use-case") return json({ use_case: source });
+    if (path === "/api/tools/delete_entity" && deleteConflict && !body.force) {
+      return { ok: false, status: 409, json: async () => ({ code: "conflict", message: deleteConflict }) };
+    }
     if (path === "/api/tools/set_use_cases") {
       poolObjects.push(...(body.data_objects ?? []));
       return json({ warnings: [] });
@@ -60,7 +65,7 @@ function stubDaemon() {
   });
 }
 
-async function openView() {
+function createView() {
   document.body.innerHTML = `<div id="root"></div><div id="drawer-host"></div>`;
   let view;
   view = createUseCasesView({
@@ -74,6 +79,11 @@ async function openView() {
     fetchScreenNodes: async () => ({ ok: true, nodes: [] }),
     openScreen: () => {},
   });
+  return view;
+}
+
+async function openView() {
+  const view = createView();
   await view.show();
   await flush();
   return view;
@@ -95,6 +105,7 @@ beforeEach(() => {
   holdLists = null;
   source = structuredClone(rawUseCase);
   poolObjects = [...objects];
+  deleteConflict = null;
   stubDaemon();
 });
 afterEach(() => {
@@ -130,6 +141,19 @@ describe("one reload per write", () => {
 
 describe("the invalid-files toast", () => {
   const warnings = [{ kind: "invalid_file", message: "usecases/cases/bad.json is not loaded" }];
+
+  it("shows broken stage and journey references from the journeys read", async () => {
+    invalid = {
+      warnings: [
+        { kind: "dangling_reference", target: "stage:schedule", message: 'stages (schedule).use_case: use case "view-session" does not exist' },
+        { kind: "dangling_reference", target: "journey:reader", message: 'journeys (reader).visits.read.stage: stage "shelf" does not exist' },
+      ],
+    };
+    await createView().show();
+    const report = $(".uc-toast");
+    expect(report.hidden).toBe(false);
+    for (const warning of invalid.warnings) expect(report.textContent).toContain(warning.message);
+  });
 
   it("shows once for a set of invalid files and again only when the set changes", async () => {
     invalid = { warnings, invalid_file_count: 1 };
@@ -257,7 +281,56 @@ describe("New data object inside the use case dialog", () => {
   });
 });
 
+describe("editing with unreadable stages and journeys", () => {
+  it.each([
+    ["cases", "#sb-edit"],
+    ["personas", ".uc-persona-open"],
+    ["personas", ".uc-dim-name"],
+    ["objects", ".uc-io-pencil"],
+    ["world", ".uc-world-guide [data-opens]"],
+  ])("opens the %s editor from %s", async (section, selector) => {
+    invalid = {
+      warnings: [
+        { kind: "invalid_file", target: "stages", message: "usecases/stages.json is not loaded: invalid JSON" },
+        { kind: "invalid_file", target: "journey:reader", message: "usecases/journeys/reader.json is not loaded: invalid JSON" },
+      ],
+    };
+    const view = createView();
+    await view.show();
+    view.setSection(section);
+    const control = $(`.uc-content ${selector}`);
+    expect(control.getAttribute("aria-disabled")).not.toBe("true");
+    control.click();
+    await vi.waitFor(() => expect($("dialog[open]")).not.toBeNull());
+  });
+});
+
 describe("deleting a use case", () => {
+  const deletes = () => calls.filter((c) => c.tool === "delete_entity").map((c) => c.body);
+  const dialogButton = (label) => $$("dialog[open] button").find((b) => b.textContent === label);
+  const target = { kind: "use_case", name: rawUseCase.id };
+
+  it.each(["retry", "dismiss"])("shows the stage on conflict and waits for a decision (%s)", async (decision) => {
+    deleteConflict = `use case "${target.name}" is still referenced by 1 stage(s): schedule — remove these references first (set_use_cases), or pass force: true to delete anyway`;
+    await createView().show();
+    $("[aria-label='More actions']").click();
+    $$(".sb-menu-item").find((b) => b.textContent.includes("Delete use case")).click();
+    dialogButton("Delete use case").click();
+
+    await vi.waitFor(() => expect($$("dialog[open] button").map((b) => b.textContent)).toContain("Delete anyway"));
+    expect($("dialog[open]").textContent).toMatch(/schedule/i);
+    expect(deletes()).toEqual([target]);
+    if (decision === "dismiss") {
+      pressEscape($("dialog[open]"));
+      expect(deletes()).toEqual([target]);
+      expect($$(".uc-list-row.is-selected")).toHaveLength(1);
+    } else {
+      dialogButton("Delete anyway").click();
+      await vi.waitFor(() => expect($$(".uc-list-row.is-selected")).toHaveLength(0));
+      expect(deletes()).toEqual([target, { ...target, force: true }]);
+    }
+  });
+
   it("clears the selected row at once, and the reload that follows opens a use case only once", async () => {
     const view = await openView();
     expect($$(".uc-list-row.is-selected")).toHaveLength(1);

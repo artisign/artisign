@@ -62,7 +62,7 @@ function placeLabel(titles, ref) {
 /**
  * @param {{ project: () => string | null, api: Record<string, Function>, onGo: Function, canGo: Function, now: () => number, hasScreens: () => boolean, onFilters: (filters: Record<string, any>) => void, refresh: () => Promise<void> }} options
  */
-export function createFindingsView({ project, api, onGo, canGo, now, hasScreens, onFilters, refresh }) {
+export function createFindingsView({ project, api, onGo, canGo, now, hasScreens, onFilters, refresh, projectName = () => "" }) {
   let filters = { ...EMPTY_FILTERS };
   let state = { data: null, error: null, slow: false };
   const expanded = new Map(); // section key → shown in full, for the session
@@ -110,7 +110,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
 
   function change(next) {
     clearTimeout(searchTimer);
-    filters = { ...filters, ...next };
+    filters = { ...filters, q: search.value, ...next }; // a search typed and not applied yet goes along
     delete filters.finding; // one finding stands alone: any change made here drops it
     if (!filters.useCase) delete filters.useCase;
     wanted = null;
@@ -384,7 +384,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   }
 
   function noUseCases() {
-    const name = (project() ?? "").split("/").filter(Boolean).at(-1) ?? "this project";
+    const name = projectName() || (project() ?? "").split("/").filter(Boolean).at(-1) || "this project";
     const prompt = hasScreens() ? `Write use cases for the screens in ${name}` : `Write use cases for ${name}`;
     const label = h("span", { class: "icon", "aria-hidden": "true" }, "content_copy");
     const code = h("code", null, prompt);
@@ -605,6 +605,15 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     count: (data) => (!data || data.skipped.some((s) => s.reason === "no_use_cases") ? null : data.findings.filter((f) => !f.acknowledged).length),
     failed: () => state.error !== null,
     filters: copyFilters,
+    /** `/`: focus the search field. Returns whether there is one. */
+    focusSearch() {
+      if (!card.isConnected) return false;
+      // Below 900 px the card is folded and shows the button that unfolds it.
+      if (card.dataset.open !== "true" && getComputedStyle(fold).display !== "none") fold.click();
+      search.focus();
+      search.select();
+      return true;
+    },
     setFilters(next) {
       clearTimeout(searchTimer);
       filters = { ...EMPTY_FILTERS, ...next, severity: [...(next.severity ?? [])], check: [...(next.check ?? [])] };

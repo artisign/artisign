@@ -44,11 +44,11 @@ export function onlyGapsButton(pressed, onClick) {
   );
 }
 
-/** A chip that leads to a place. */
-export function placeChip(ref, label, onClick, iconName = "list_alt") {
+/** A chip that leads to a place. `where` tells apart chips to the same place, so that a redraw focuses the same one. */
+export function placeChip(ref, label, onClick, iconName = "list_alt", where = "") {
   return h(
     "button",
-    { type: "button", class: "an-ref", dataset: { place: ref, focus: `place|${ref}` }, onClick },
+    { type: "button", class: "an-ref", dataset: { place: ref, focus: where ? `place|${where}|${ref}` : `place|${ref}` }, onClick },
     icon(iconName),
     h("span", { class: "an-ref-label" }, label),
   );
@@ -122,7 +122,33 @@ export function createPopover(root) {
     root.ownerDocument.addEventListener("pointerdown", outside, true);
   }
 
-  return { open, close };
+  /**
+   * Redraws under an open popover. While its anchor is still there it stays open with the new content and the focus on the
+   * same entry (else the first); when the anchor is gone it closes and the view's heading takes the focus.
+   * @param {() => void} draw
+   */
+  function survive(draw) {
+    if (!el) return draw();
+    const active = root.ownerDocument.activeElement;
+    const inside = el.contains(active);
+    const key = active && root.contains(active) ? active.dataset.focus : null;
+    const anchor = anchorKey;
+    close(false);
+    draw();
+    const found = [...root.querySelectorAll("[data-focus]")].find((e) => e.dataset.focus === anchor);
+    if (found) {
+      found.click();
+      if (inside) focusByKey(el, key);
+      else focusByKey(root, key);
+      return;
+    }
+    const heading = root.querySelector("h1");
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+  }
+
+  return { open, close, survive };
 }
 
 /** @param {HTMLElement} root @param {string | null | undefined} key */
@@ -146,19 +172,44 @@ const OVERSCAN = 10;
 const MIN_WINDOW = 40;
 
 /**
- * The rows of a long table that are drawn: all up to 100, above that a window around what is scrolled into view.
- * @param {number} count
+ * The rows of a long table that are drawn: all up to 100, above that a window around what is scrolled into view. It follows the
+ * measured height of the rows and where the body (`tbody[data-long]`) starts inside the scroller, so no strip stays empty.
  * @param {HTMLElement} scroller
- * @param {number} rowHeight
- * @param {number} [offset] where the first row starts inside the scroller
+ * @param {number} estimate the row height before a row has been drawn
  */
-export function rowWindow(count, scroller, rowHeight, offset = 0) {
-  if (count <= VIRTUAL_ABOVE) return { start: 0, end: count, before: 0, after: 0 };
-  const size = Math.max(MIN_WINDOW, Math.ceil(scroller.clientHeight / rowHeight) + 2 * OVERSCAN);
-  const first = Math.floor((scroller.scrollTop - offset) / rowHeight) - OVERSCAN;
-  const start = Math.max(0, Math.min(first, count - size));
-  const end = Math.min(count, start + size);
-  return { start, end, before: start * rowHeight, after: (count - end) * rowHeight };
+export function createRowWindow(scroller, estimate) {
+  let height = estimate;
+  const body = () => scroller.querySelector("tbody[data-long]");
+  return {
+    height: () => height,
+    /** Scrolls so that the row at `index` of a long table lies in the drawn window. */
+    reveal(index) {
+      const tbody = body();
+      const offset = tbody ? tbody.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop : 0;
+      scroller.scrollTop = Math.max(0, offset + index * height - scroller.clientHeight / 2);
+    },
+    /** @param {number} count */
+    slice(count) {
+      if (count <= VIRTUAL_ABOVE) return { start: 0, end: count, before: 0, after: 0 };
+      const tbody = body();
+      const offset = tbody ? tbody.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop : 0;
+      // The window's height, not the scroller's: a table card is only as high as what is in it.
+      const viewport = Math.max(scroller.clientHeight, scroller.ownerDocument.defaultView.innerHeight);
+      const size = Math.max(MIN_WINDOW, Math.ceil(viewport / Math.min(height, estimate)) + 2 * OVERSCAN);
+      const first = Math.floor((scroller.scrollTop - offset) / height) - OVERSCAN;
+      const start = Math.max(0, Math.min(first, count - size));
+      const end = Math.min(count, start + size);
+      return { start, end, before: start * height, after: (count - end) * height };
+    },
+    /** Takes the height of the drawn rows; true when it differs from what the window was computed with. */
+    measure() {
+      const rows = [...(body()?.querySelectorAll(":scope > tr:not(.an-spacer-row)") ?? [])];
+      const average = rows.reduce((sum, row) => sum + row.offsetHeight, 0) / (rows.length || 1);
+      if (!average || Math.abs(average - height) <= 2) return false;
+      height = average;
+      return true;
+    },
+  };
 }
 
 /** The empty row that stands for the rows that are not drawn. */

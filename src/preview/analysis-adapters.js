@@ -11,13 +11,15 @@ import { pageHeader } from "./analysis-view-parts.js";
  * @param {{ part: string, title: string, create: Function, count?: (data: any) => number | null }} view
  * @param {Record<string, any>} shell the options the shell gives every view
  */
-function adapt({ part, title, create, count = () => null }, { project, onGo, canGo, onFilter, onRoute, refresh, id }) {
+function adapt({ part, title, create, count = () => null }, { project, projectName = () => "", onGo, canGo, onFilter, onRoute, refresh, id }) {
   const host = h("div", { class: "an-view" });
   const waiting = h("div", { class: "an-page an-page--waiting" });
   const notice = h("p", { class: "an-page-notice", role: "alert", hidden: true });
   let view = null;
   let failed = false;
   let route = {};
+  /** A place still to be shown (a finding's persona, dimension value or data object). */
+  let place = null;
 
   function mount() {
     if (view) return view;
@@ -28,12 +30,12 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
       onFilter,
       labels: {
         get project() {
-          return project()?.split("/").pop();
+          return projectName() || (project() ?? "").split("/").filter(Boolean).at(-1);
         },
       },
-      onNavigate: (filters) => {
+      onNavigate: (filters, { replace = false } = {}) => {
         route = filters;
-        onRoute(analysisRouteFor(id, filters), { replace: false });
+        onRoute(analysisRouteFor(id, filters), { replace });
       },
     });
     view.setState?.(route);
@@ -59,7 +61,22 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
     count: (data) => (data ? count(data) : null),
     failed: () => failed,
     filters: () => view?.state?.() ?? route,
+    /** `/`: the graph's search; the tables have none. */
+    focusSearch() {
+      const search = host.querySelector("[data-graph-search]");
+      search?.focus();
+      return Boolean(search);
+    },
+    pending: () => place !== null,
+    /** The answers asked for are in: a place that is not there by now does not exist. */
+    settle() {
+      place = null;
+    },
     setFilters(filters) {
+      if (filters.view === "analysis") {
+        place = filters;
+        return;
+      }
       route = filters;
       view?.setState?.(filters);
     },
@@ -74,7 +91,7 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
         return;
       }
       waiting.remove();
-      mount().render(state.data, state.findings);
+      if (mount().render(state.data, state.findings, place ?? undefined)) place = null;
       notice.textContent = state.error ?? "";
       notice.hidden = !notice.textContent;
       host.append(notice);
@@ -84,6 +101,7 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
       view?.destroy();
       view = null;
       route = {};
+      place = null;
       failed = false;
       host.replaceChildren();
     },

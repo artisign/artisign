@@ -55,7 +55,7 @@ function offsetOf(cursor: string | undefined): number {
 }
 
 function checkFilter(prefixes: string[] | undefined): (check: string) => boolean {
-  if (prefixes === undefined) return () => true;
+  if (!prefixes?.length) return () => true;
   const matches = (check: string, prefix: string): boolean => check === prefix || check.startsWith(`${prefix}.`);
   for (const prefix of prefixes) {
     if (!CHECK_IDS.some((check) => matches(check, prefix))) throw invalid(`checks: "${prefix}" matches no check`);
@@ -146,7 +146,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const offset = offsetOf(input.cursor);
   const limit = Math.min(input.limit ?? FINDINGS_DEFAULT_LIMIT, ANALYZE_MAX_LIMIT);
   const wanted = checkFilter(input.checks);
-  const { snapshot, result, acknowledgements } = await analyzeReviewed(store);
+  const { snapshot, result, unreadable, acknowledgements } = await analyzeReviewed(store);
   const inScope = scopeFilter(input.scope, snapshot);
   const matching = result.findings.filter(({ check, refs, related }) => wanted(check) && (refs.some(inScope) || related.some(inScope)));
   const open = matching.filter((finding) => !acknowledgements.entries.has(finding.id));
@@ -163,7 +163,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const counts: Record<string, number> = {};
   for (const { check } of open) counts[check] = (counts[check] ?? 0) + 1;
   const groups = groupNotCheckable(result.not_checkable.filter(({ check, ref }) => ref === "project" || (wanted(check) && inScope(ref))));
-  const warnings = [...invalidFileWarnings(snapshot.invalid), ...acknowledgementWarnings(acknowledgements)];
+  const warnings = [...invalidFileWarnings(unreadable), ...acknowledgementWarnings(acknowledgements)];
   const stale = staleIds(result, acknowledgements.entries.keys()).filter((id) => wanted(id.split("|", 1)[0]!));
   return {
     ...page,

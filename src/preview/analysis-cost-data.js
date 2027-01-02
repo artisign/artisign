@@ -2,7 +2,7 @@
 // `user_steps` and `entry_depth` are proxies, `weighted_cost` is an estimate; no number is a time.
 
 /**
- * @typedef {{ id: string, title: string, user_steps: number, entry_depth: number | null, frequency: string | null,
+ * @typedef {{ id: string, title: string, user_steps: number, entry_depth: number | null, entry_depth_reason: string | null, frequency: string | null,
  *   weighted_cost: number | null, bar: number | null, over: boolean }} CostRow
  */
 
@@ -14,9 +14,15 @@ const LIMITED_FREQUENCIES = new Set(["daily", "weekly"]);
 /**
  * By yearly steps, then user steps, then id; cases without a frequency last.
  * @param {object} data the response of `part=cost`
+ * @param {object} [findings] the response of `part=findings`
  * @returns {{ rows: CostRow[], hasFrequency: boolean }}
  */
-export function costRows(data) {
+export function costRows(data, findings) {
+  const withScreen = new Set((data.metrics.families ?? []).flatMap((family) => family.use_cases));
+  const unchecked = findings?.not_checkable?.find((n) => n.check === "flow.unreachable")?.data_needed;
+  const noDistance = !unchecked
+    ? "Cannot be reached"
+    : unchecked.startsWith("readable files") ? "Some files could not be read" : "No start screen is marked";
   const cases = data.metrics.use_cases;
   const largest = Math.max(0, ...cases.map((c) => c.weighted_cost?.value ?? 0));
   const rows = cases.map(({ id, user_steps, entry_depth, weighted_cost }) => {
@@ -27,6 +33,7 @@ export function costRows(data) {
       title: data.titles[`use_case:${id}`] ?? id,
       user_steps,
       entry_depth,
+      entry_depth_reason: entry_depth !== null ? null : withScreen.has(id) ? noDistance : "No screen in this case",
       frequency,
       weighted_cost: value,
       bar: value === null ? null : largest ? value / largest : 0,

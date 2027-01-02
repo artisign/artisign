@@ -7,7 +7,10 @@
  * @typedef {{ ref: string, label: string, generated?: boolean, cells: Record<string, CoverageCell>, coveredBy: number,
  *   state: "gap" | "hint" | null }} CoverageRow
  */
-/** @typedef {{ key: string, label: string, scope?: string, covered: number, total: number, rows: CoverageRow[] }} CoverageSection */
+/**
+ * @typedef {{ key: string, label: string, scope?: string, notCheckable?: string, covered: number, total: number,
+ *   rows: CoverageRow[] }} CoverageSection `notCheckable`: why the dimension could not be checked
+ */
 /** @typedef {{ columns: CoverageColumn[], sections: CoverageSection[] }} CoverageTable */
 
 /** @param {string} a @param {string} b */
@@ -85,9 +88,12 @@ export function coverageTable(data, findings, { open = [] } = {}) {
     ...row(`persona:${id}`, data.titles[`persona:${id}`] ?? id, use_cases, []),
     generated,
   }));
+  /** Listed for the dimension itself, or for the project when the check did not run at all. */
+  const unchecked = (ref) =>
+    (findings.not_checkable ?? []).find((n) => n.check === "coverage.dimension" && (n.ref === ref || n.ref === "project"))?.data_needed;
   const dimensions = data.dimensions.map(({ id, scope, values }) =>
     section(
-      { key: `dimension:${id}`, label: dimensionLabel(id), scope },
+      { key: `dimension:${id}`, label: data.titles[`dimension:${id}`] ?? dimensionLabel(id), scope, notCheckable: unchecked(`dimension:${id}`) },
       values.map((value) => {
         const ref = `dimension:${id}/${value.id}`;
         return row(ref, data.titles[ref] ?? value.id, value.use_cases, value.any);

@@ -55,6 +55,14 @@ export function openAcknowledgeDialog({ finding, draft, onDraft, submit, onClose
     count.classList.toggle("is-over", over > 0);
   }
 
+  /** A write on its way cannot be called off, so nothing closes the dialog until it has answered. */
+  function setSaving(value) {
+    saving = value;
+    cancel.disabled = value;
+    closeButton.disabled = value;
+    dialog.setAttribute("closedby", value ? "none" : "any");
+  }
+
   async function save() {
     if (saving) return;
     const reason = field.value.trim();
@@ -64,12 +72,12 @@ export function openAcknowledgeDialog({ finding, draft, onDraft, submit, onClose
       field.focus();
       return;
     }
-    saving = true;
+    setSaving(true);
     serverError = "";
     confirm.textContent = "Acknowledging";
     draw();
     const res = await submit(reason);
-    saving = false;
+    setSaving(false);
     confirm.textContent = "Acknowledge";
     if (res.ok) {
       saved = true;
@@ -92,6 +100,9 @@ export function openAcknowledgeDialog({ finding, draft, onDraft, submit, onClose
       void save();
     }
   });
+  dialog.addEventListener("cancel", (event) => {
+    if (saving) event.preventDefault();
+  });
   dialog.addEventListener("close", () => {
     dialog.remove();
     onClosed(saved);
@@ -105,7 +116,7 @@ export function openAcknowledgeDialog({ finding, draft, onDraft, submit, onClose
     };
     dialog.addEventListener("pointerdown", (event) => (pressedOutside = outside(event)));
     dialog.addEventListener("pointerup", (event) => {
-      if (pressedOutside && outside(event)) dialog.close();
+      if (!saving && pressedOutside && outside(event)) dialog.close();
     });
   }
 

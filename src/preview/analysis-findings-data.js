@@ -74,7 +74,9 @@ export function filterFindings(data, filters) {
     if (filters.group !== null && !allRefs(finding).some((ref) => data.groups?.[useCaseOf(ref) ?? ""] === filters.group)) return false;
     if (filters.persona !== null && !matchesPersona(data, finding, filters.persona)) return false;
     if (needle === "") return true;
-    return [finding.message, finding.id, ...allRefs(finding).map((ref) => titleOf(data.titles, ref) ?? "")].some((text) => text.toLowerCase().includes(needle));
+    // A place shows its title where it has one and its raw name where it has none; both are found.
+    const places = allRefs(finding).flatMap((ref) => [titleOf(data.titles, ref) ?? "", ref.slice(ref.indexOf(":") + 1)]);
+    return [finding.message, finding.id, ...places].some((text) => text.toLowerCase().includes(needle));
   });
 }
 

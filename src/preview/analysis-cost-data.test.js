@@ -4,6 +4,7 @@ import { buildModel } from "../analysis/model.ts";
 import { cost } from "../http/analysis-parts.ts";
 import { analysisEdge, analysisSnapshot, analysisStep, numberedIds } from "../tools/test-fixtures.ts";
 import { costRows, factorText, journeyRows, sortCostRows } from "./analysis-cost-data.js";
+import { findingsData } from "./analysis.test-helper.js";
 
 /** @param {string} id @param {number} count @param {string} [frequency] @param {string} [screen] */
 function reading(id, count, frequency, screen) {
@@ -14,7 +15,7 @@ function reading(id, count, frequency, screen) {
 }
 
 /** @param {import("../tools/test-fixtures.ts").CaseSpec[]} useCases */
-function costs(useCases, extra = {}) {
+function costFixture(useCases, extra = {}) {
   const snapshot = analysisSnapshot({
     useCases, personas: [{ id: "reader", name: "Sam" }],
     screens: [{ name: "home", flow_role: "start" }, { name: "list" }, { name: "desk" }],
@@ -27,11 +28,18 @@ function costs(useCases, extra = {}) {
     ...snapshot.stages.map((s) => [`stage:${s.id}`, s.title]),
   ]);
   const model = buildModel(snapshot);
+  const result = analyzeModel(model);
   const part = /** @type {{ metrics: import("../analysis/types.ts").Metrics }} */ (cost({
-    snapshot, model, result: analyzeModel(model), revision: "r1", etag: '"r1"', acknowledgements: [], invalid: [],
+    snapshot, model, result, revision: "r1", etag: '"r1"', acknowledgements: [], invalid: [],
   }));
-  return { ...part, titles, groups: {} };
+  return {
+    data: { ...part, titles, groups: {} },
+    findings: findingsData(result.findings, { titles, groups: {}, not_checkable: result.not_checkable }),
+  };
 }
+
+/** @param {import("../tools/test-fixtures.ts").CaseSpec[]} useCases */
+const costs = (useCases, extra = {}) => costFixture(useCases, extra).data;
 
 describe("costRows", () => {
   const data = costs([
@@ -64,6 +72,23 @@ describe("costRows", () => {
     });
     expect(rows.find((r) => r.id === "renew").entry_depth).toBe(1);
     expect(rows.find((r) => r.id === "join").entry_depth).toBeNull();
+  });
+
+  it.each([
+    ["No start screen is marked", { name: "home" }],
+    ["Cannot be reached", { name: "home", flow_role: "start" }],
+  ])('uses "%s" only for the case with a mapped screen', (reason, home) => {
+    // Both depths are null, but only one case touches a screen.
+    const { data, findings } = costFixture([reading("ask", 1), reading("join", 1, "weekly", "desk")], {
+      screens: [{ name: "desk" }, home, { name: "list" }],
+      // Another unchecked rule must not be mistaken for a missing start.
+      dimensions: [{ id: "size", scope: "constellations", values: [{ id: "large", label: "Large" }] }],
+    });
+    const { rows } = costRows(data, findings);
+    expect(rows).toMatchObject([
+      { id: "join", entry_depth: null, entry_depth_reason: reason },
+      { id: "ask", entry_depth: null, entry_depth_reason: "No screen in this case" },
+    ]);
   });
 
   it("scales every bar against the largest estimate and leaves a missing one null", () => {

@@ -47,7 +47,8 @@ function stubDaemon() {
       if (holdLists) await holdLists;
       if (body.group && failGroup) return { ok: false, status: 500, json: async () => ({ code: "io_error", message: "disk on fire" }) };
       const all = Array.from({ length: alphaCount }, (_, i) => ({ id: i === 0 ? "map-step" : `map-step-${i}`, title: rawUseCase.title, group: "alpha", status: "ready", steps: 3 }));
-      return json({ total: alphaCount, use_cases: body.group || body.limit !== 1 ? all.slice(0, body.limit ?? all.length) : [], counts: { use_cases: 1, personas: personas.length, dimensions: dimensions.length, data_objects: objects.length }, facets: { status: {}, group: { alpha: alphaCount }, tag: {}, persona: {} }, personas, dimensions, data_objects: poolObjects, ...invalid });
+      const warnings = invalid.warnings?.filter((w) => w.kind !== "dangling_reference" || body.include?.includes("journeys"));
+      return json({ total: alphaCount, use_cases: body.group || body.limit !== 1 ? all.slice(0, body.limit ?? all.length) : [], counts: { use_cases: 1, personas: personas.length, dimensions: dimensions.length, data_objects: objects.length }, facets: { status: {}, group: { alpha: alphaCount }, tag: {}, persona: {} }, personas, dimensions, data_objects: poolObjects, ...invalid, warnings });
     }
     if (path === "/api/world" && worldFail) return { ok: false, status: 422, json: async () => ({ code: "invalid_state", message: "world.json is not valid" }) };
     if (path === "/api/tools/get_use_case") return json(bundle);
@@ -140,6 +141,19 @@ describe("one reload per write", () => {
 
 describe("the invalid-files toast", () => {
   const warnings = [{ kind: "invalid_file", message: "usecases/cases/bad.json is not loaded" }];
+
+  it("shows broken stage and journey references from the journeys read", async () => {
+    invalid = {
+      warnings: [
+        { kind: "dangling_reference", target: "stage:schedule", message: 'stages (schedule).use_case: use case "view-session" does not exist' },
+        { kind: "dangling_reference", target: "journey:reader", message: 'journeys (reader).visits.read.stage: stage "shelf" does not exist' },
+      ],
+    };
+    await createView().show();
+    const report = $(".uc-toast");
+    expect(report.hidden).toBe(false);
+    for (const warning of invalid.warnings) expect(report.textContent).toContain(warning.message);
+  });
 
   it("shows once for a set of invalid files and again only when the set changes", async () => {
     invalid = { warnings, invalid_file_count: 1 };

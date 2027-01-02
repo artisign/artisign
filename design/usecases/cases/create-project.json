@@ -92,9 +92,6 @@
       "data": [
         {
           "object": "project",
-          "before": {
-            "open": false
-          },
           "after": {
             "open": true,
             "screen_count": 0

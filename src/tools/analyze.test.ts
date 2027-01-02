@@ -158,7 +158,6 @@ describe("analyze", () => {
     it.each([
       { mode: "context", scope },
       { mode: "impact", proposal },
-      { mode: "validation_plan", scope },
     ])("reports that $mode is not available yet", async (input) => {
       await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow" }] });
       await expect(run(input)).rejects.toMatchObject({

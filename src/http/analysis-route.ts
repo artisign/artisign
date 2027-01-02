@@ -3,11 +3,15 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { ownerOf, staleIds, type Finding, type Snapshot } from "../analysis/index.js";
 import { analyzeReviewed, type Reviewed } from "../analysis/cache.js";
 import { layoutOf } from "../analysis/layout.js";
+import { journeyValidationSpecs } from "../analysis/plan.js";
+import { statusOf, type ValidationSummary } from "../analysis/validation-status.js";
+import type { ValidationResult } from "../usecases/journey-schema.js";
 import { actorsByUseCase, cost, coverage, graph, lifecycle } from "./analysis-parts.js";
 import type { Store } from "../store/index.js";
 import { poolEntryWarnings } from "../tools/usecases.js";
 import type { Warning } from "../tools/types.js";
 import { sendJson } from "./json.js";
+import { validationWarnings } from "./validation-route.js";
 
 const parts = new Map([
   ["findings", findings],
@@ -71,12 +75,24 @@ function findings({
   };
 }
 
-function journeys({
-  snapshot,
-  model,
-  result,
-  acknowledgements,
-}: Reviewed): Record<string, unknown> {
+function validationOf(
+  snapshot: Snapshot,
+  model: Reviewed["model"],
+  results: ValidationResult[],
+): Record<string, ValidationSummary> {
+  const recorded = new Map(results.map((entry) => [entry.id, entry]));
+  return Object.fromEntries(
+    [...journeyValidationSpecs(snapshot, model)].map(([ref, specs]) => {
+      const { status, counts } = statusOf(specs, recorded);
+      return [ref, { status, counts }];
+    }),
+  );
+}
+
+function journeys(
+  { snapshot, model, result, acknowledgements }: Reviewed,
+  results: ValidationResult[],
+): Record<string, unknown> {
   const accepted = acknowledgements.entries;
   const findings: Record<string, string[]> = {};
   for (const { id, refs, related } of result.findings) {
@@ -96,7 +112,7 @@ function journeys({
       .filter((c) => c.cross_cutting)
       .map((c) => c.id)
       .sort(),
-    validation: {}, // CHR-1619 supplies status and counts by stage and visit ref.
+    validation: validationOf(snapshot, model, results),
   };
 }
 
@@ -131,12 +147,13 @@ export async function handleAnalysisRoute(
   url: URL,
 ): Promise<void> {
   const part = url.searchParams.get("part") ?? "findings";
-  const present = url.pathname === "/api/journeys" ? journeys : parts.get(part);
-  if (!present) {
+  const isJourneys = url.pathname === "/api/journeys";
+  const present = parts.get(part);
+  if (!isJourneys && !present) {
     sendJson(res, 400, { code: "validation_failed", message: `unknown part "${part}"` });
     return;
   }
-  const analysis = await analyzeReviewed(store, present === findings || present === journeys);
+  const analysis = await analyzeReviewed(store, isJourneys || present === findings);
   const { revision, snapshot, etag } = analysis;
   if (etag !== undefined) {
     res.setHeader("etag", etag);
@@ -146,13 +163,18 @@ export async function handleAnalysisRoute(
       return;
     }
   }
+  // Only the journeys show validation results, so only they read them and report the files that are not loaded.
+  const validations = isJourneys ? await store.readAllValidations() : { results: [], invalid: [] };
   sendJson(res, 200, {
     revision,
-    warnings: warningsOf(analysis.unreadable, analysis.acknowledgements),
+    warnings: [
+      ...warningsOf(analysis.unreadable, analysis.acknowledgements),
+      ...validationWarnings(validations.invalid),
+    ],
     titles: titles(snapshot),
     groups: Object.fromEntries(
       snapshot.useCases.flatMap((c) => (c.group === undefined ? [] : [[c.id, c.group]])),
     ),
-    ...present(analysis),
+    ...(isJourneys ? journeys(analysis, validations.results) : present!(analysis)),
   });
 }

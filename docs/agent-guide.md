@@ -781,34 +781,14 @@ Workflow, in this order:
    of a state or condition; a persona id matches nothing here — use
    `persona`); `sort`, `cursor`, `limit` (at most 100, default 50); facet
    counts on the first page; `include: ["personas", "dimensions",
-   "data_objects"]` adds the pools, `"journeys"` the `stages` and `journeys`). A summary also carries `branches` (count)
-   and `constellations`.
+   "data_objects"]` adds the pools). A summary also carries `branches`
+   (count) and `constellations`.
 
-### Journeys (optional)
+### Use case and world reference
 
-A use case is a slice. A journey is the order in which one persona passes the
-slices, from the start to the end. **Stages** are shared by all journeys
-(`{id, title, description?, use_case?, branch?, first_value?}`; no `use_case`
-means a known gap, `first_value` marks the first real benefit). A **journey**
-has the persona's id: `{id, description?, visits}`, one per persona. A visit is
-`{id, stage, variant?, start?: "self"|"handoff", end?, next?, meets?, note?}`.
-Without `next` it goes on to the following visit, unless it is an `end`.
-`next` is a list of `{to, kind, label?}`: `sequence` (several from one visit
-are parallel strands), `alternative` (exactly one is taken), `wait` (something
-from outside happens first), `merge` (a strand joins another), `loop` (back to
-this or an earlier visit; every other kind goes forward). `meets` is a list of
-`{journey, visit, kind, label?}` with another persona (`invitation`, `request`,
-`answer` happen before the other visit; `joint` is at the same time), written
-once, on the visit that causes it. Every journey needs a `start` and an `end`.
-Mark use cases that belong to no journey on purpose with `cross_cutting: true`.
-Write both with `set_use_cases {stages, journeys}`, in one call with the cases
-they name; a broken reference in a stage or journey blocks the whole call.
-`get_use_case` lists the visits of its stages as `journeys`.
-
-**Key reference.** Every accepted key per entity — before `|` required, after
-`|` optional; anything else is `validation_failed` (strict). Nested shapes are
-named `parent.key`; `[]` is a list item. `traits` is `{dimension: value}`;
-`avatar` is `{emoji, color}`.
+The keys before `|` are required. The rest are optional. Unknown keys
+cause `validation_failed`. Each `parent.key` names a nested shape and
+`[]` marks a list item. Write `traits` as `{dimension: value}`.
 
 ```shapes
 dimension: id name values | description scope
@@ -843,26 +823,23 @@ step_op replace_branch: op branch_id branch |
 step_op remove_branch: op branch_id |
 ```
 
-(`unset: true` replaces `value` in a
-variant state entry. `inputs`/`outputs` need at least one entry; a case's `status` defaults to `draft`.)
+A case defaults to `status: "draft"`.
 
-A case's optional `frequency` (`daily`, `weekly`, `monthly`, `seasonal`, `once`; absent
-means unknown) says how often it runs. The weighted step cost is user steps times a
-factor per year (`daily` 365, `weekly` 52, `monthly` 12, `seasonal` 4, `once` 1), so its unit
-is user steps per year: an estimate for comparing use cases, not a measurement.
+Use `set_use_cases` to write lists of `dimensions`, `personas`, `entities`,
+`relationship_types`, `constellations`, `data_objects`, `use_cases`, `stages`
+or `journeys`. Choose stable lowercase ids with words separated by hyphens.
+A use case's id is its file name. Entries merge by id at the top level.
+Given keys replace the old values, arrays replace whole arrays and `null`
+removes a key. For example, `{id: "plan-session", status: "ready"}` changes
+only the status. The tool validates the whole call before writing and returns
+`created` and `updated` counts per kind. Unknown personas, data objects,
+dimensions, example fields and screens only come back as warnings and the
+write happens. Missing references block in stages, journeys and validations. The separate `acknowledgements` and
+`validations` lists replace entries by id.
 
-Writing: `set_use_cases` takes `{dimensions?, personas?, entities?,
-relationship_types?, constellations?, data_objects?, use_cases?, stages?, journeys?}`, each a list of entities with an `id` (lowercase kebab-case,
-chosen by you, stable — a use case id is its filename). It upserts by id; an
-existing entity is merged at top level (given keys replace, arrays whole,
-`null` removes a key; a `steps`, `branches` or `variants` list that drops stored ids comes back as an
-`items_removed` warning naming them, per case and list, and is still written), so a status change is `{id, status: "ready"}`. The whole
-call is validated before anything is written; unknown personas, data objects,
-dimensions, example fields or screens only come back as warnings. The
-response gives `created` and `updated` counts per kind, not the ids. Delete with
-`delete_entity` kinds `persona`, `dimension`, `data_object`, `use_case`,
-`entity`, `constellation`, `relationship_type`, `stage`, `journey`, `validation` (name = use-case id: clears its results; always the whole entity; `variant` is rejected for them, it only
-applies to `mockup`).
+Use `delete_entity` to delete a whole entry. Only mockups accept `variant`.
+The `validation` kind takes a use case id as `name` and clears all results
+for that case. Deleting the case also removes its results.
 
 A referenced pool entry is refused. For `persona`, `dimension`, `data_object`, `entity`,
 `constellation` and `relationship_type`, `delete_entity` finds the references with the same
@@ -874,10 +851,16 @@ warns about them from then on (`unknown_persona`, `unknown_dimension`, and so on
 `use_case` that a stage names is refused the same way, naming the stages and the journeys
 through them; so is a `stage` that a journey visits, and a persona that has a journey (the
 journey stays). `force` on any other kind
-(`screen`, `component`, `pattern`, `mockup`, `journey`) is `validation_failed`;
+(`screen`, `component`, `pattern`, `mockup`, `journey`, `acknowledgement`, `validation`) is `validation_failed`;
 `force: false` is accepted everywhere. A referenced component stays refused without any
 override. Guard order: `variant`, then `cascade`, then `force`, then the lookup
 (`not_found`), then the reference scan.
+
+A screen, pattern, mockup or journey is never refused because something uses
+it. A screen with variants still needs `cascade: true`, and steps that map a
+deleted screen warn `mapping_stale`. A use case that other cases use only
+through their data is not refused either. Read `context` first and delete a
+screen or a use case only when you know who uses it.
 
 If a case file under `usecases/cases/` fails to load, the scan cannot rule out a referrer.
 For `persona`, `dimension`, `data_object`, `constellation` and `entity` (an entity only
@@ -920,87 +903,405 @@ condition subject — per case and per variant), conflicting
 traits (`trait_conflict`), an entity in no constellation (`entity_unrelated`),
 a branch `from` / `rejoin` that is no main-flow step (`branch_from_missing`,
 `branch_rejoin_missing`), a step rewritten without the `target` it had, or a variant `replace` op whose
-step lacks the base step's `target` (`mapping_removed`, `set_use_cases` only — resend the `target` to keep the mapping), or a replaced `steps`, `branches` or `variants` list that dropped stored ids (`items_removed`, `set_use_cases` only — one warning per case and list, ids in stored order). Data-object references are checked only when
+step lacks the base step's `target` (`mapping_removed`, `set_use_cases` only, never for a new case and only when this write causes it: the variant or the step in it is new, the step had a target before, or the base step gets its target with this write — resend the `target` to keep the mapping), or a replaced `steps`, `branches` or `variants` list that dropped stored ids (`items_removed`, `set_use_cases` only — one warning per case and list, ids in stored order). Data-object references are checked only when
 `data-objects.json` exists (an empty file counts). `get_use_case` also checks
 the world objects of its bundle; `set_use_cases` re-checks the constellations
 whose members or relationship types the call touches.
 
+### Journeys (optional)
+
+A **journey** puts use cases in the order one persona experiences them.
+You choose that order. For example, an organiser creates a reading circle
+before scheduling its first session.
+
+1. Define **stages** once for all journeys. Give each an `id` and `title`,
+   optionally a `description`. Set `use_case` to the case id. Add `branch`
+   to follow that branch instead of the main path. Leave `use_case` out to
+   mark a known gap. Set `first_value: true` where the person first gets
+   the benefit, such as a confirmed date for the first session.
+2. Write one journey per persona. Its `id` is the persona id. Give it an
+   optional `description` and a nonempty `visits` list. A **visit** is one
+   occurrence of a `stage`. Give each visit a unique `id` within the journey,
+   even on a return to the same stage. Add `variant` to select a case
+   variant for this visit or `note` to explain it.
+3. Mark at least one entry and one exit. Use `start: "self"` when the
+   person starts independently or `start: "handoff"` when another persona
+   brings them in. Put multiple starts in the same journey. Mark each
+   possible exit with `end: true`. The last visit needs an end or a successor.
+4. Save `stages` and `journeys` with `set_use_cases`. You can include the
+   personas and cases in the same call. Missing references in the submitted
+   stages or journeys block the write. Set `cross_cutting: true` on the case
+   itself if it belongs outside any journey, such as a password reset.
+
+A **transition** connects visits within one journey. Omit `next` or send `next: []` to continue to the following visit, or stop at an end.
+An explicit `next` replaces that default. Give each entry a distinct `to`
+(visit id), a `kind` and optionally a `label`.
+
+| Kind | Where to go |
+|---|---|
+| `sequence` | Continue to a later visit. Several sequences from one visit run in parallel. |
+| `alternative` | Choose exactly one route. Rejoin with a sequence or another alternative. |
+| `wait` | Continue after an outside event, such as a reply. |
+| `merge` | Join parallel strands. The destination needs another incoming transition that is not a loop. |
+| `loop` | Return to this visit or an earlier one. All other kinds go forward in the list. |
+
+A **meeting** connects two personas. Write it once on the visit that causes
+it, for example `meets: [{journey: "host", visit: "invited", kind: "invitation"}]`.
+An `invitation`, `request` or `answer` puts this visit before the other one
+and can supply a handoff. A `joint` meeting puts neither first and passes
+no data. Each meeting can have a `label`.
+
+Read `list_use_cases {project: "reading-circles", include: ["journeys"]}`
+before replacing `visits`. Check its `dangling_reference` warnings after
+changes elsewhere. For one case, `get_use_case` lists its visits as
+`journeys: [{persona, visit, stage}]` when any exist.
+
 ### Plan analysis (`analyze`)
 
-`analyze` computes over the use cases, the world, the data objects, the screens
-and their flows and reports what does not add up; it never writes. Call it with
-no input (`mode: "findings"`) after a round of use-case or screen work. Each
-finding has a stable `id`, a `severity` (`inconsistency`, `gap`, `hint`), the
-`refs` it is about and, as context, `related` refs. Fix what is wrong in the
-plan; a `hint` is often intended. `not_checkable` is not a gap: data is missing
-(for example a step that names a data object has no `data` block), grouped by
-check and by what it needs. `skipped` names the levels that could not run.
+Run `analyze {project: "reading-circles"}` after a round of work. It reads
+the plan without changing it. In the default mode, `findings`,
+each **finding** describes one open issue in the plan.
 
-Narrow with `scope` (`use_case:<id>`, `screen:<name>`, covering its variants,
-`persona:<id>`, `data_object:<id>`, `journey:<persona-id>`, `stage:<id>`) or
-`checks` (id prefixes such as `lifecycle`). Pages hold 25 findings (`limit`, at
-most 100; follow `next_cursor`); the summaries come with the first page.
-`include: ["metrics"]` adds step counts per use case and the screen families.
+- `check` names the rule. `severity` is `inconsistency` for a contradiction,
+  `gap` for something missing or `hint` for something worth reviewing.
+  `message` explains the issue.
+- `refs` lists the references that identify the issue, in the check's order.
+  `related` gives other places to inspect, such as steps that need a flow.
+  `on_journey: true` means either list touches a journey, a stage, a case on
+  a journey or a screen family that such a case uses. A **family** is a
+  screen and all its variants.
+- `id` joins `check` and the ordered `refs` with `|`. In each ref, escape
+  `%` as `%25` first, then `|` as `%7C`. For example,
+  `flow.missing_edge|screen:catalog|screen:book` identifies a direction.
+  Reversing it or renaming a referenced screen changes the id. The id stays
+  stable across changes to the message, severity, related steps or journey
+  flag. Copy the returned id when you refer to a finding.
 
-`mode: "context"` answers what surrounds one thing, before you change it. With
-`scope: "use_case:<id>"`: the cases that share screens or data objects, the ones
-upstream (they provide what it needs) and downstream (they use what it writes;
-a state links two cases only when its subject is an entity with an `object`),
-its screens and nodes, who creates, reads, updates and deletes its data objects,
-and its open findings. With `scope: "screen:<name>"`, answered for the screen
-and its variants: the cases and steps on it, incoming and outgoing flows with
-their trigger nodes, transitions without a flow, which case needs which variant,
-and the open findings. Lists are capped; a cut list carries its full length as
-`<name in singular>_count`.
+Findings sort by severity in the order above, then those on journeys first,
+then by check and id. Filter with `scope` (`use_case:<id>`, `screen:<name>`,
+`persona:<id>`, `data_object:<id>`, `journey:<persona-id>` or `stage:<id>`).
+The scope matches owners in either list, including a case's steps and a
+screen's family. Use `checks: ["lifecycle"]` for a whole group or give exact
+check ids. Omit `checks`, or send an empty list, to see all checks.
 
-`mode: "impact"` asks before a change what it touches and breaks, and writes
-nothing. Give exactly one of `proposal` (the input of `set_use_cases`, without
-`acknowledgements` and `validations`; refused the same way a write would be) or
-`rename` (`{ref: "data_object:<id>" | "state:<object>.<property>" |
-"screen:<name>", to: "<new bare name>"}`). The answer lists the `affected` use
-cases, screens, data objects and journeys, the findings the change would
-introduce and resolve, and the direct `upstream` and `downstream` use cases.
+Pass `next_cursor` back as `cursor` for the next page. The default `limit`
+is 25 findings, at most 100. `total` counts all selected findings. The
+first page gives open `counts` by check and the review summaries. A cut
+list carries its full size, for example `related_count` beyond five refs.
+
+**Read the limits of the result.** `skipped` names whole levels that could
+not run. Without any use cases all four levels stop. `not_checkable` groups
+places by `check` and `data_needed`, with a `count` and up to five `refs`.
+These groups have no severity and cannot be acknowledged. Read
+`invalid_file` warnings first. Unreadable plan files prevent checks that
+rely on proving something absent. Zero findings alone cannot tell you
+whether the plan is complete.
+
+#### Checks by level
+
+An **operator** is any actor except `system` and personas of kind `agent`
+or `service`. An unknown actor id counts as an operator. Checks consider the
+base case and resolved variants unless stated otherwise. They compare names
+and links without evaluating conditions.
+
+**Plan.** Each `inputs` entry reads its object. An `outputs` entry creates
+the object or updates it if it was also an input. In step `data`, a nonempty
+`after` alone creates, a nonempty `before` alone deletes, and two different
+nonempty values update. Equal or empty values count as a read. If a step's
+`id` or `action` names an object but the step omits `data`, the operation
+is unknown. That turns a potential lifecycle finding for the object into
+`not_checkable`. Free text in `source` cannot establish where an object
+comes from.
+
+A `before` of `{}` or `{exists: false}` counts like no `before`. A step whose
+`before` values are all `null` creates the object only if nothing else clearly
+creates it: an output that is not also an input, a step without an earlier state
+or a world entity that names the object. Otherwise it is an update, such as a
+return date that was `null`. So a plan that only records the return date of a
+loan nobody creates gets no `never_created` finding.
+
+| Check id | Severity | What it needs and tests | Example |
+|---|---|---|---|
+| `coverage.persona` | `gap` | A pool persona absent from case and variant `personas`, actor maps, trigger actors and step actors. Constellation membership alone does not count. A `generated: true` persona is a suggestion and gives no finding. The Coverage view still lists it. | No case names the librarian. |
+| `coverage.dimension` | `gap` or `hint` | Dimension `values` and case `personas` or `constellations` according to `scope`. Without those participants the check is `not_checkable`. A value in the pool that no participant trait or variant `when` covers is a gap. Only unspecified traits or no pool match give a hint. | The pool includes students but only staff borrow books. |
+| `lifecycle.data_object.never_created` | `hint` for one case, `gap` for two or more | Cases read, update or delete the object. No case creates it and no entity names it in `object`. Silent when one case only takes it as input and no step data uses it. | Two cases read loans that nobody creates. |
+| `lifecycle.data_object.never_read` | `hint` | A case creates an object. Nothing reads, updates or deletes it and no other object's `ref` or `list` field references it. | A saved circle has no reader. |
+| `lifecycle.data_object.never_deleted` | `hint` | Cases in the same `group` create two objects. The plan deletes only one of them. | Lending deletes reservations but keeps loans. |
+| `state.producer` | `hint` | A case `state`, `trigger.state` or branch `when` needs a property of a data object (the subject is an entity with `object`) absent from step `data[].after` and output examples. A condition that asks for `false`, `0`, `null` or `""` with `eq` needs no producer. A state of a persona or of `system` without a producer is not reported at all. Any other subject without `object` is `not_checkable`. | A copy must be reserved but nothing sets `reserved`. |
+| `vocabulary.near_duplicate` | `hint` | Two object ids or two required properties of the same object or subject match after word splitting, case and plural handling, and removal of suffixes such as `record`. | `loan` and `loan-record`. |
+| `cost.frequent_long_path` | `hint` | Base `frequency` is `daily` or `weekly` and more than seven main steps have an operator. | Weekly renewals take eight user steps. |
+| `cost.unknown_frequency` | `hint` | At least one case sets `frequency` and another omits it. | Renewals run weekly. Returns have no frequency. |
+
+**Screens.** This level needs at least one screen. A mapping is a step's
+`target` on the main path or a branch.
+
+| Check id | Severity | What it needs and tests | Example |
+|---|---|---|---|
+| `mapping.missing_screen` | `inconsistency` | `target.screen` or its optional `node` no longer exists. If a node looks missing, also check that the screen parses. | The reserve button was removed. |
+| `screen.unused` | `hint` | A screen family has no step targeting any member. | No step opens the cafe menu. |
+
+**Flows.** This level also needs at least one edge, a flow between distinct
+screens. Each operator sees their own sequence of screens. System steps
+keep the current viewer. Before the first operator acts, the viewer defaults
+to the trigger actor or the first operator on the path. Mark entry points
+and intended exits with [screen metadata](#screen-variants).
+
+A step without a `target` may be the way from one screen to the next. When the
+operator takes such a step between two mappings and some chain of flows leads
+from the first screen to the second, the pair is no finding. It is
+`not_checkable` with `data_needed: "target on the step"`.
+
+| Check id | Severity | What it needs and tests | Example |
+|---|---|---|---|
+| `flow.missing_edge` | `gap` or `hint` | Successive mappings to different screens for one viewer need a direct edge if the operator acts at or between them. No edge between families is a gap. An edge only on other variants or a missing link within a family gives a hint. State variants share flows across families and need no link within one. | A reader selects a book but the catalogue has no flow to its details. |
+| `flow.unreachable` | `gap` | The first mapped main step for an operator has no path from any start family. Without `flow_role: "start"` the check is `not_checkable`. | The loan desk cannot be reached from Home. |
+| `flow.dead_end` | `gap` | A step targets the family or another family leads to it. No member leads out or has `flow_role: "terminal"`. | The receipt has no exit. |
+
+**Journeys.** This level needs at least one journey. A visit uses the
+stage's case and branch with the visit's variant. If the variant disappears,
+the visit falls back to the base case. For screen transitions, use the
+journey persona's mappings if available, then the first operator's.
+
+| Check id | Severity | What it needs and tests | Example |
+|---|---|---|---|
+| `journey.off_journey.use_case` | `hint` | No visited stage names the case and it lacks `cross_cutting: true`. | Nobody visits the case for cancelling a session. |
+| `journey.off_journey.screen` | `hint` | Only cases flagged by the preceding check target the family. | Only cancellation opens the refund screen. |
+| `journey.stage_without_use_case` | `gap` | A visit names a missing stage, a stage with no valid `use_case` or a `branch` that the case does not have in the variant of that visit. | A late reply has a stage but no case. |
+| `journey.transition_without_flow` | `gap` | Needs edges and two visits with cases linked by a transition other than `wait`. Missing step `target` mappings for the viewer make it `not_checkable`. No path connects the last mapped family to the next visit's first. | No route leads from a circle to its calendar. |
+| `journey.state_missing_on_path` | `hint` | A visit needs `state`, `trigger.state`, branch `when` or an object it uses before creating it. Only objects created somewhere count, and an object of an entity in the constellation of the visit's case exists. A missing object with unknown earlier step `data` is `not_checkable`. So is a property with no producer anywhere and no entity `object`, unless the subject is a persona or `system`: that is silent. | One route skips creating the circle before scheduling. |
+| `journey.no_path_to_end` | `gap` | A visit's transitions reach no `end: true` visit. | Retry loops forever. |
+| `journey.unreachable_visit` | `gap` | No `start` reaches the visit through transitions. | Both choices skip the review. |
+| `journey.unmatched_meeting_point` | `inconsistency` | A `meets` target disappeared, a directed meeting contradicts visit order or a `handoff` start lacks an incoming directed meeting. | A host starts by invitation but nobody invites them. |
+
+At a join, ordinary routes supply only what all of them provide. A `merge`
+or directed meeting adds what its source provides. Starts ignore ordinary
+incoming data. Loops and joint meetings supply nothing. The path check
+looks for state at visit entry. A branch's `when` can also be met by the main
+steps of the same case up to and including the step named in `from`. An output
+counts when the path reaches the last main step.
+
+`journey.state_missing_on_path` reports a gap once:
+
+- A condition that asks for `false`, `0`, `null` or `""` with `eq` is never
+  missing.
+- What the world contains exists. If the constellation a visit's case starts
+  in, in the variant of that visit, holds an entity with `object: X`, the data
+  object `X` exists at that visit and from then on. Use this to say that
+  something is there already. It gives the object, not its state: a required
+  property still needs a step that sets it. An entity outside the case's
+  constellations gives nothing.
+- A visit with `start: "self"` brings the state it needs. The data objects it
+  works with are still required.
+- What a visit requires counts as there for the later visits of the same
+  journey, never for another persona. A path that skips that visit still gets
+  its finding.
+- An input is not required when the same path creates it before any step
+  reads, updates or deletes it.
+- Such an assumed state of a persona or of `system` belongs to its subject.
+
+Two limits. A persona's state is matched by object and property, not per
+person. And a recorded "no", such as an inspection that found no damage, is not
+asked for.
+
+#### Review a change
+
+**Context.** Inspect the mapped screens and nodes, shared objects and
+open findings before editing a case. Each object lists the cases that
+create, read, update or delete it and the steps with unknown operations.
+Upstream cases supply what it needs. Downstream cases use what it writes.
+Both context and impact follow direct dependencies only. They trace a
+state property only when its subject is an entity linked by `object`.
+A matching property name alone is too weak to establish a dependency.
+
+Every list of a context answer holds at most 5 entries, only `screens` holds
+10. Every list inside an entry holds 2, also the `related` of a finding. A cut
+list carries its full count, such as `use_case_count`. Read `warnings` first:
+an unreadable file is missing from the answer. Most cut lists can be read in
+full with other calls, a few cannot. A family is the screen and its variants,
+so repeat a screen call for each of them.
+
+| Cut list | Where to read on |
+|---|---|
+| `findings` | `analyze {scope: "use_case:<id>"}` or `scope: "screen:<name>"`, paged with `cursor` |
+| `missing_edges` | `analyze {scope: "screen:<name>", checks: ["flow.missing_edge"]}`, paged with `cursor`; up to 5 of the steps of each edge are in its `related` |
+| `screens` of a case, their `nodes` | `get_use_case {id}`, which includes the screens of branches and variants |
+| `data_objects` of a case | `get_use_case {id}`, only the objects in the data model and without the operations |
+| `use_cases` of a screen or of an entry in `screens`, `shares_screens` | `list_use_cases {screen: "<name>"}`, 50 per page, then `next_cursor` |
+| `steps` of a use case on a screen | `get_use_case {id}`, and `get_use_case {id, variant}` for the steps of a variant |
+| `flows.out` and its triggers | `get_screen {screen, view: "full", fields: ["flows"]}` |
+| `flows.in` | `get_screen {screen, view: "full", fields: ["reached_from"]}` names the screens; their own flows hold the triggers |
+| `variants` | `get_project {view: "tree"}`: follow `variant_of` down from the root screen, variants of variants included |
+| `shares_objects`, the cases behind an operation | `analyze {mode: "impact", rename: {ref: "data_object:<id>", to: "<unused id>"}}`, which changes nothing: `affected.use_cases` lists the cases that use one object, without the operation, in pages with `cursor` |
+
+These have no full list:
+
+- `related` of a finding. `analyze` returns up to 5 entries and `related_count`
+  gives the total. No tool call returns the others.
+- `upstream` and `downstream`. `analyze {mode: "impact", proposal: {use_cases:
+  [{id: "<id>"}]}}`, which changes nothing, returns up to 20 ids each.
+
+These calls use the [reading circles example](./design-workflow-tutorial.md#reading-circles)
+after the acknowledgement. Answers show selected fields.
+
+```text
+analyze {project: "reading-circles", mode: "context", scope: "use_case:plan-session"}
+{
+  "related": {
+    "upstream": [{"id": "create-circle", "provides": ["circle"]}],
+    "downstream": []
+  },
+  "findings": []
+}
+```
+
+Use `scope: "screen:<name>"` for the family's cases, steps and variants,
+incoming and outgoing flows with trigger nodes, missing edges and open
+findings.
+
+**Impact.** Try a change without writing it. The `affected` lists name
+cases, screens, data objects and journeys. Here, setting a weekly frequency
+for session planning reveals that circle creation has no frequency.
+
 Each `affected` list holds at most 50 entries. A cut list carries its full
 count, and `next_cursor` is there while any of the four lists goes on. Call
 again with the same `proposal` or `rename` and that `cursor`. A page holds
 `affected`, `next_cursor` and `warnings`; findings, upstream and downstream
 are in the first answer. Each page is computed from the current plan.
 
+```text
+analyze {project: "reading-circles", mode: "impact",
+  proposal: {use_cases: [{id: "plan-session", frequency: "weekly"}]}}
+{
+  "affected": {"use_cases": ["plan-session"], "journeys": ["organiser"]},
+  "findings": {
+    "introduced": [{"check": "cost.unknown_frequency", "refs": ["use_case:create-circle"]}],
+    "resolved": [], "open": 1
+  },
+  "upstream": ["create-circle"], "downstream": []
+}
+```
+
+Supply exactly one of `proposal` or `rename`. A proposal takes the plan
+fields of `set_use_cases`, excluding `acknowledgements` and `validations`.
+For a rename, give `ref` (`data_object:<id>`, `screen:<name>` or
+`state:<object>.<property>`) and `to` (the bare new name). Use the subject
+in a state ref when it has no object.
+
+**Write and check again.**
+
+1. Read `findings` after each plan write with `set_use_cases`. It compares
+   finding ids across the project immediately before and after that call.
+   `findings.introduced` contains new unacknowledged findings without
+   `related`. `findings.resolved` lists ids that disappeared, even acknowledged
+   ones. A severity change alone appears in neither list. Each stops at ten.
+   `introduced_count` and `resolved_count` give the totals when cut.
+2. `findings.open` counts all unacknowledged findings left in the project.
+   Both writes and impact omit `mapping.missing_screen` and
+   `journey.off_journey.screen` from the comparison and the count, because
+   `mapping_stale` and the finding of the use case say the same. Check `mapping_stale` warnings and run `analyze` for the
+   full picture. A write with only acknowledgements or validation results
+   returns no `findings`. If you see `analysis_failed`, the write succeeded.
+   Rerun analysis before editing again.
+3. Fix unintended changes, then check that the expected ids disappeared.
+   Stop when you have reviewed the affected scope, resolved new mistakes
+   and called out any missing evidence or decisions for the user. Leave
+   unrelated findings alone.
+
+**Acknowledgements.** The user decides whether a finding is intentional.
+With their agreement, send its exact `id` and a nonblank `reason` of at most
+500 characters.
+
+```text
+set_use_cases {project: "reading-circles", acknowledgements: [{
+  id: "lifecycle.data_object.never_created|data_object:branch",
+  reason: "The library directory supplies the branches."
+}]}
+```
+
+Writing the same id again replaces the previous entry. Check `unknown_finding` warnings
+for typos even though the entry was saved. A missing warning does not prove the id exists, because accepting never runs the analysis. Use `include: ["acknowledged"]`
+in findings mode to see accepted findings with `acknowledged` metadata
+(`reason`, `by`, `at`). They stay out of open counts and introductions.
+
+`stale_acknowledgements` lists ids that no longer occur when the level of
+their check ran and the check reported no `not_checkable` entries. An id whose
+check does not exist, for example one that a later version removed, is always
+listed.
+Use `delete_entity` with `kind: "acknowledgement"` and the finding id as
+`name` to remove a stale decision or reopen a current finding.
+
+#### Reading the numbers
+
+Request `include: ["metrics"]` in findings mode for project metrics, up to
+20 entries each in `use_cases`, `families` and `journeys`.
+
+- **Exact counts** describe the plan. `steps` counts base main steps,
+  `branches` counts base branches and `variants` counts family members
+  besides the root. A journey lists distinct `stages` in first visit order.
+- **A proxy** is a plan count used to represent effort. With `basis: "proxy"`,
+  `user_steps` counts operator steps on the base main path. `entry_depth`
+  counts the fewest edges between families from a start to the entry
+  screen, zero at a start and `null` if unknown or unreachable.
+  `steps_to_first_value` counts the fewest operator steps from any start to
+  a reachable `first_value` stage, or `null` if none. Each `loops` entry
+  gives the fewest `user_steps` from `to` back to `from`. Both
+  journey measures include both endpoint visits. A visit without a case
+  costs zero. Neither measure predicts elapsed time.
+- **An estimate** uses an assumption. Set `frequency` on the case when
+  you know how often people expect to run it. `weighted_cost.value` estimates
+  annual user steps by multiplying `user_steps` by 365 for `daily`, 52 for
+  `weekly`, 12 for `monthly`, 4 for `seasonal` or 1 for `once`. It carries
+  `basis: "estimate"` inside `weighted_cost`. Omit `frequency` for unknown
+  usage and the estimate disappears.
+- **Response tokens** measure model input. For planning, divide the JSON
+  character count by four and round up. The budgets of 2,700 tokens per
+  default findings page and 5,000 per default validation page are estimates.
+  The tools limit items. Actual token counts depend on the model.
+
 ### Checking a running app (`validation_plan`)
 
-To validate a built app against the plan, call
-`analyze {mode: "validation_plan", scope}` with `use_case:<id>[#<variant>]` (the
-main path), `use_case:<id>[#<variant>]/branch:<branch-id>` or
-`journey:<persona-id>` (all visits in order; `gaps` names stages without a use
-case). It lists per step actor, action, screen, node, data and `spec`, plus the
-preconditions and expected outputs; conditions are listed, not evaluated, so you
-set the app up. Pages hold 30 steps (`limit`, at most 100; follow
-`next_cursor`). artisign runs no app: drive and look at it with your own tools.
+1. Request `analyze {project: "reading-circles", mode: "validation_plan", scope: "journey:organiser"}`.
+   Read `warnings` first. A use case with an unreadable file is missing from
+   `segments` and `gaps`, so the run would look complete without it.
+   Use `use_case:<id>[#<variant>]` for a main path or append
+   `/branch:<branch-id>` for one branch path. For a journey, the plan
+   follows the visit list once in order. `segments` lists paths with steps.
+   Check `gaps` for stages without a usable case or path.
+   Follow `next_cursor` with `cursor`. The default `limit` is 30 steps,
+   at most 100. Keep the start of each segment. Only that page includes
+   its `preconditions` and `expect`.
+2. Set up the app using the starting state, branch conditions, constellations
+   and example inputs in `preconditions`. Drive the running app with a
+   browser or inspect it with Artisign Capture. You perform the check.
+   Follow each step's `actor` and `action`. Compare any mapped `screen`
+   and `node`, the data changes and the expected outcome and outputs.
+   A branch that ends without rejoining uses its own outcome, if present,
+   and has no outputs.
+3. Send `validations` to `set_use_cases`. Copy each step's `id` and `spec`
+   from the plan you tested. Set `result` to `pass` for a match, `fail` for
+   an observed difference or `blocked` when you cannot check. Describe
+   the evidence in an optional `note` (up to 2,000 characters). `capture` and
+   `app_version` are optional and take up to 200 characters each.
+   Artisign stores a capture reference as text. It sets `by` and `at` itself.
 
-Record each step with
-`set_use_cases {validations: [{id, result, spec, note?, capture?, app_version?}]}`:
-`id` and `spec` as the plan gave them, `result` `pass`, `fail` or `blocked`. An
-entry replaces the stored one; artisign sets who and when. A result turns
-`stale` when the step or its screen file changes afterwards (`last.stale` says
-which); check it again.
+Artisign keeps the latest result per step id. An unknown step blocks the
+write. A step id has the form
+`use_case:<id>[#<variant>]/<step-id>`. The case and all visits using that
+step share the result. A variant has separate ids. Reordering visits
+preserves results and tells you nothing about travel between visits.
 
-**The loop.** Every `set_use_cases` call that changes the plan returns
-`findings`: what this write `introduced` and `resolved` (at most 10 each, the
-full number as `introduced_count` / `resolved_count`) and how many are `open` in
-the whole project. Fix what you introduced. `mapping.missing_screen` is left out
-there; the same response already warns with `mapping_stale`.
+`spec` is a fingerprint of `actor`, `action`, `target`, `via`, `data`, the
+effective case's `state` and a branch step's `when`. A second part covers
+the mapped screen's HTML when available. A changed note or design token
+alone leaves it current. A mismatched `spec` on write produces a
+`spec_changed` warning and a stored but stale result. Read the plan again.
+`last.result` and `last.at` describe the previous check. If `last.stale`
+lists `step`, `screen` or both, repeat the check against the current plan.
 
-**Accepting a finding.** When a finding is intended, and the user agrees, record
-it instead of bending the plan:
-`set_use_cases {acknowledgements: [{id: "<finding id>", reason: "..."}]}`. The
-reason is required (at most 500 characters); writing the same id again replaces
-it. An `unknown_finding` warning says the id does not occur; without it the
-id may still be unchecked, because accepting a finding never runs the analysis.
-Accepted findings are hidden (`include: ["acknowledged"]` lists them with
-their reason) and are never reported as introduced.
-`stale_acknowledgements` names those whose finding is gone: remove them with
-`delete_entity {kind: "acknowledgement", name: "<finding id>"}`, which also
-takes an acceptance back.
+In **Use Cases**, the base case includes its branches. Each step id counts
+once. A current `fail` takes precedence, then `blocked`, then `stale`.
+Otherwise all steps passed means `pass`, some passed means `partial` and
+none checked means `open`.
 
 ## Anti-pattern checklist
 

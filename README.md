@@ -8,7 +8,7 @@ Your agent writes use case specs and designs screens through MCP, you review bot
 
 One Node process on `127.0.0.1`. No database, no accounts, no hosting.
 
-**Status:** Stable (`2.5.0`) — CLI, store, parser/model, the MCP surface (38 tools, including the use-case and workspace tools), browser preview with live reload/flows/comments, screen variants with side-by-side compare, the design system (tokens, variants, drift warnings, `promote_to_system`), and packaging are all implemented. artisign designs its own browser preview — see [Designed with itself](#designed-with-itself).
+**Status:** Stable (`2.5.0`) — CLI, store, parser/model, the MCP surface (38 tools, including the use-case and workspace tools), browser preview with live reload/flows/comments, screen variants with side-by-side compare, the design system (tokens, variants, drift warnings, `promote_to_system`), plan analysis and packaging are all implemented. artisign designs its own browser preview — see [Designed with itself](#designed-with-itself).
 
 ## Why
 
@@ -146,7 +146,7 @@ Every tool except `list_projects`, `init_project`, `get_guide` and the six works
 | Writes | `update_refs` | Change a node's token/component/variant bindings without a full HTML parse. |
 | Writes | `set_tokens` | Design-system token mutation — one call re-resolves every bound screen. |
 | Writes | `set_flow` | Set or clear the click flow of a screen node or a component definition node. |
-| Writes | `set_meta` | Screen notes/tags and `variant_of`/`variant_kind`, design-system idea/decisions, component/pattern usage, a tag's own notes — the handoff contract. |
+| Writes | `set_meta` | Screen notes/tags and `variant_of`/`variant_kind`/`flow_role`, design-system idea/decisions, component/pattern usage, a tag's own notes — the handoff contract. |
 | Writes | `write_mockup` | Create or revise one variant of a mockup — raw HTML, outside the design system. |
 | Writes | `set_board_state` | Read or mutate the Board's shared filter, pinned screens and expanded variant clusters — daemon memory only. |
 | Lifecycle | `list_projects` | Every project the daemon has opened or created, as `{ name, root, open }`; works with no project open. |
@@ -167,19 +167,19 @@ Every tool except `list_projects`, `init_project`, `get_guide` and the six works
 
 ### Use cases
 
-Specs that coding agents write and read: **use case specs**, an optional `usecases/` folder with personas, data objects and use cases whose steps map onto screens and elements (a use case spec describes a flow a user goes through, not a purpose). A project without it behaves exactly as before. These six tools and seven extra `delete_entity` kinds are listed below. The preview shows them in a fourth tab, **Use Cases**, where people can also create, edit and delete the same data.
+Specs that coding agents write and read: **use case specs**, an optional `usecases/` folder with personas, data objects and use cases whose steps map onto screens and elements (a use case spec describes a flow a user goes through, not a purpose). A project without it behaves exactly as before. These six tools and eleven extra `delete_entity` kinds are listed below. The preview shows them in a fourth tab, **Use Cases**, where people can also create, edit and delete the same data. A **journey** puts use cases in the order one persona experiences them. Open **Analysis** to spot gaps and see which cases share screens or pass data to each other. Once the app is built, your agent can check it against the plan with Artisign Capture or a browser and record the result of each step.
 
 Optionally a use case plays in a **world model**, so the spec says who and what is there and what the case starts from, not only what the screen does. A library example: a *main entity* is a thing with identity that relates to a persona or another entity (a book copy held by a branch); a *constellation* is one fixed starting world (a member, a branch library and a copy, joined by `member-of` and `held-by` relationships that hold before the case starts; `borrows` would be its result); a *property state* is a value at the start of a case (`copy-0042.status = "available"`). A use case adds a `trigger` (an action of a persona, with `via` for the interface, or a state or point in time), a starting `state` (`copy-0042.status = "available"`), and **branches**: alternative paths that fork after a main-flow step, or before the first one, when conditions hold (`member-ana.open-loans` is at least 5) and either rejoin the flow or end the case. Variants can change the constellations, the state and the branches too. artisign stores, resolves, validates and shows states and conditions; it never evaluates them. World problems (an unknown participant, an entity acting as a persona, a participant outside the case's constellations, conflicting traits) come back as warnings and never block a write. Nothing new is needed in the tool list: `set_use_cases` takes `entities`, `relationship_types` and `constellations`, `get_use_case` returns the world of one case, and `list_use_cases` filters by `constellation` and `entity`. The Use Cases tab has read views and editors for it.
 
 | Bucket | Tool | Does |
 |---|---|---|
-| Reads | `list_use_cases` | Use cases filtered by group prefix, persona, screen, node, tag, status, text, variants, constellation or entity; sorted, paged, with facet counts. `include` adds the personas, dimensions and data objects. |
-| Reads | `get_use_case` | One-call bundle for a coding agent: the (variant-resolved) use case, its personas, data objects and the mapped screens with their nodes, plus its world (entities, constellations, relationship types) when it has one. |
-| Reads | `analyze` | Computed analysis of the use-case plan: gaps and contradictions, for example a persona no use case names or data that is read but never created, and what cannot be checked for lack of data. Read-only. |
+| Reads | `list_use_cases` | Use cases filtered by group prefix, persona, screen, node, tag, status, text, variants, constellation or entity; sorted, paged, with facet counts. `include` adds the personas, dimensions, data objects or journeys with their stages. |
+| Reads | `get_use_case` | One-call bundle for a coding agent: the (variant-resolved) use case, its personas, data objects and the mapped screens with their nodes, plus its world (entities, constellations, relationship types) and journey visits when it has them. |
+| Reads | `analyze` | Computed analysis of the use-case plan: gaps and contradictions, for example a persona no use case names or data that is read but never created, and what cannot be checked for lack of data. Also the context of a case or screen, the impact of a proposed change and the steps to check in a built app. Read-only. |
 | Reads | `suggest_use_case_variants` | For one use case, the persona-pool trait values (and, for a case with constellations, the constellation-scoped values) no variant covers yet, with variant skeletons to fill in. |
-| Writes | `set_use_cases` | Bulk upsert of dimensions, personas, entities, relationship types, constellations, data objects and use cases; one commit per call, reference problems are warnings. |
+| Writes | `set_use_cases` | Bulk upsert of dimensions, personas, entities, relationship types, constellations, data objects, use cases, stages and journeys; one commit per call, reference problems are warnings (in stages, journeys and validation results they block). Also records acknowledged findings and step results, and answers with the findings the write introduced or resolved. |
 | Writes | `generate_personas` | Deterministic generic personas from the dimensions (`pairwise` or `all`), skipping combinations already covered; `target: "constellations"` writes constellation skeletons instead; `dry_run` previews. |
-| Lifecycle | `delete_entity` | Also takes the seven use-case kinds `persona`, `dimension`, `data_object`, `use_case`, `entity`, `constellation` and `relationship_type`. A still-referenced `persona`, `dimension`, `data_object`, `entity`, `constellation` or `relationship_type` is refused with `conflict` listing the referrers; it is deleted only with `force: true`, which then warns `dangling_reference`. A `use_case` is referenced by nothing and is never refused. |
+| Lifecycle | `delete_entity` | Also takes the eleven use-case kinds `persona`, `dimension`, `data_object`, `use_case`, `entity`, `constellation`, `relationship_type`, `stage`, `journey`, `acknowledgement` and `validation`. A still-referenced `persona`, `dimension`, `data_object`, `entity`, `constellation`, `relationship_type`, `use_case` (named by a stage) or `stage` (visited by a journey) is refused with `conflict` listing the referrers; it is deleted only with `force: true`, which then warns `dangling_reference`. |
 
 ### Workspace
 
@@ -216,6 +216,7 @@ It renders in a browser already installed on the machine, and the result names w
 ├── mockups/<name>/<variant>.html # raw HTML per variant, written verbatim
 ├── assets/                       # local images, referenced as assets/<path>
 ├── flows.json                    # click routes between screens
+├── usecases/                     # optional plan, journeys, acknowledgements and validation results
 ├── comments.jsonl                # append-only, anchored to node ids
 └── .artisign/                    # derived cache, gitignored — safe to delete, rebuilt on next `serve`
 ```
@@ -260,7 +261,8 @@ Served at `http://127.0.0.1:<port>` once the daemon is running — plain ES modu
 - **Mockup view** — the Mockups tab of the card opens a mockup's variants side by side as frames on the dotted canvas, each under a label with the mockup icon, the variant's letter and "mockup title: variant title" (the variant's description is its tooltip, the comment counts sit next to it); the variant picked in the card's variant tree (a mockup opens on its first) carries a teal ring, in the tree and on the canvas. Comment pins show in every column with one comment mode across them, and the zoom pill scales the whole row. On a mockup only the Comment and Comments tools apply; Inspect, Notes, Flow and Design system are greyed out, and the tool bar lines up with the frames' top
 - **Agent bar** — a floating card in the right column: the Live chip (green "Live", a red "Offline" while the live connection is down), the agent's latest activity ("Writing home", "Idle" when nothing happened for a minute), the Follow the agent switch, the Activity feed (the last 50 tool calls, newest first: writes, reads, comments, failed calls, and calls on something that no longer exists; a row that leads somewhere opens it and pauses Follow). The grip drags the card (the place is remembered per browser), the chevron (or `]`) folds it to its head; it folds by itself above an open Inspect, Notes, Comments or Differences panel and comes back when that closes
 - **Follow mode** — off by default; the Agent bar's Follow the agent switch (off / on, and "Follow paused" with a Resume button) makes the preview track a live agent session's own MCP tool calls, switching the view/selection to whatever it touches and briefly outlining the affected nodes (solid teal for a read, dashed violet + wash for a write, or a dashed border + "Updated" badge around the whole screen after `write_html`). Human navigation — a screen/tab click or opening comment/inspect mode — pauses it; only Resume (or switching it off and on) un-pauses it
-- **Use Cases tab** — a fourth tab for the use-case specs: list, detail, variants, mapping onto screens and elements, world view, personas, dimensions and data objects, with dialogs to create, edit and delete them
+- **Use Cases tab** — a fourth tab for the use-case specs: list, detail, variants, mapping onto screens and elements, world view, personas, dimensions and data objects, with dialogs to create, edit and delete them; each step shows its latest app check
+- **Analysis tab** — Journey map, Findings, Coverage, Data objects, Cost and Graph for the whole plan
 - Live reload over SSE — any file change on disk shows up in the browser within ~200 ms
 
 ## Deterministic render baseline

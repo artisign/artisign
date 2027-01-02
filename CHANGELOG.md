@@ -16,11 +16,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Accepting findings:** a finding that is intended can be acknowledged with a reason, in the project files, and stops coming back.
 - **App validation:** agents get a step-by-step plan of a use case or journey with `analyze` (mode `validation_plan`), record pass, fail or blocked per step with `set_use_cases` (`validations`), and see which results are stale because the spec changed.
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
-- **Analysis tab (Beta):** the preview lists the findings of the plan analysis with filters and search, opens the place of each one, and lets you acknowledge a finding with a reason or take that back.
-- **Journey map:** the Analysis tab opens with a map of how every persona passes the use cases, merged or split by persona, with the findings at each place and the details of a stage beside it.
-- **Analysis tab, four more views:** Coverage (personas and dimension values against the use case groups), Data objects (who creates, reads, changes and deletes each one), Cost (user steps, screens away and steps per year, plus the journeys) and Graph (one use case with its neighbours, or all groups).
-- **Validation results in the preview:** the use-case list, the storyboard and the step drawer show what was checked in the running app and the open findings of each use case, with filters for both; a use case can be given a frequency.
-- **Journeys:** agents can describe the order in which each persona passes the use cases, with stages, visits, transitions and meeting points, through `set_use_cases`; `list_use_cases` and `get_use_case` return them.
+- **Journeys** let agents put use cases in order for each persona and show where people meet.
+- In the new **Analysis** tab (Beta), search **Findings**, filter them by severity, group or persona and open the place each one is about. Acknowledge a finding with a reason, or take that back.
+- The **Journey map** lets you switch between shared stages and a separate path for each persona. It marks the findings at each stage and opens the details of a stage beside it.
+- **Coverage** shows which personas and values in your world model the use cases leave out.
+- In **Data objects**, you can see which cases create, read, change or delete each object.
+- **Cost** lets you compare estimated steps per year and see how many steps lead to the first benefit on a journey.
+- **Graph** shows which cases share screens, which supply data to others and where a flow is missing. Switch to all groups to see the data and screens that link them.
+- **Use Cases** marks what was checked in the running app in the list and at each step. You can filter by open findings or validation status and read the agent's notes on a failed, blocked or outdated step.
+- **Frequency in Use Cases** lets you say how often people perform a task so you can weigh everyday work against occasional tasks.
 
 ### Changes
 

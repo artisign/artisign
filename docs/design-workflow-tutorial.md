@@ -432,6 +432,113 @@ actor, a participant outside the case's constellations) are warnings and never
 block a write. In the preview, the **Use Cases** tab has read views for the
 world and editors for it.
 
+### Reading circles
+
+What happens to a reading circle after Ana saves it? Try this in an empty
+project called `reading-circles`. The calls show what your agent sends.
+The answers show just the fields to watch.
+
+**Write the first case.** Ana organises a circle called Owls at the North
+branch. The branch is the input. The circle is the output. The step says
+that it reads the branch and creates the circle.
+
+```text
+set_use_cases {project: "reading-circles",
+  personas: [{id: "organiser", name: "Ana"}],
+  use_cases: [{id: "create-circle", title: "Create a reading circle",
+    personas: ["organiser"],
+    inputs: [{object: "branch", example: {name: "North"}}],
+    outputs: [{object: "circle", example: {name: "Owls"}}],
+    steps: [{id: "save", actor: "organiser", action: "Save Owls at North",
+      data: [{object: "branch"}, {object: "circle", after: {name: "Owls"}}]}]}]}
+
+{"findings": {"introduced": [
+  {"id": "lifecycle.data_object.never_created|data_object:branch", "severity": "hint"},
+  {"id": "lifecycle.data_object.never_read|data_object:circle", "severity": "hint"}
+], "open": 2}}
+```
+
+Open **Analysis** in the preview and choose **Findings**. A finding is
+something in the plan worth checking. Start with the circle. We can save
+Owls, but nobody ever uses it. What does Ana want to do next?
+
+**Give the circle a first session.** Ana opens Owls and sets a date.
+Now the output of one case is the input of the next.
+
+```text
+set_use_cases {project: "reading-circles",
+  use_cases: [{id: "plan-session", title: "Plan the first session",
+    personas: ["organiser"],
+    inputs: [{object: "circle", example: {name: "Owls"}}],
+    outputs: [{object: "circle", example: {name: "Owls", date: "2027-02-04"}}],
+    steps: [{id: "schedule", actor: "organiser",
+      action: "Save 4 February 2027 and reopen Owls"}]}]}
+
+{"findings": {"introduced": [], "open": 1,
+  "resolved": ["lifecycle.data_object.never_read|data_object:circle"]}}
+```
+
+**Follow Ana.** A journey puts the cases in order for one persona.
+Define two stages that other personas can reuse. Give Ana a visit to
+each. She starts on her own. Her first real benefit is a date she can
+give the readers.
+
+```text
+set_use_cases {project: "reading-circles",
+  stages: [{id: "create", title: "Start a circle", use_case: "create-circle"},
+           {id: "plan", title: "Set a date", use_case: "plan-session", first_value: true}],
+  journeys: [{id: "organiser", visits: [
+    {id: "start", stage: "create", start: "self"},
+    {id: "date", stage: "plan", end: true}]}]}
+
+{"stages": {"created": 2}, "journeys": {"created": 1}}
+```
+
+In **Analysis**, choose **Journey map** to trace Ana's visits. **Graph** shows
+what links the two cases. Both use the same circle.
+
+**Decide what to do with the hint.** Where did North come from? The
+librarian confirms that branches already exist in the library directory.
+With that decision, the agent can acknowledge the hint and keep the reason.
+
+```text
+set_use_cases {project: "reading-circles", acknowledgements: [{
+  id: "lifecycle.data_object.never_created|data_object:branch",
+  reason: "The library directory supplies the branches."}]}
+
+{"acknowledgements": {"created": 1}}
+```
+
+**Try the built app.** Ask for the steps behind Ana's journey.
+
+```text
+analyze {project: "reading-circles", mode: "validation_plan", scope: "journey:organiser"}
+
+{"total_steps": 2, "segments": [
+  {"visit": "start", "steps": [{"id": "use_case:create-circle/save", "spec": "fe037a960fbb"}]},
+  {"visit": "date", "steps": [{"id": "use_case:plan-session/schedule", "spec": "06feaae3378f"}]}
+]}
+```
+
+Have the agent check the running app with Artisign Capture or a browser.
+Select North, save Owls and check that it appears. Set 4 February 2027,
+then reopen Owls. Suppose the circle is there but the date is blank.
+The first step passed and the second failed. Copy each `id` and `spec`
+from your own answer. The `spec` identifies the version of the step you
+checked.
+
+```text
+set_use_cases {project: "reading-circles", validations: [
+  {id: "use_case:create-circle/save", result: "pass", spec: "fe037a960fbb"},
+  {id: "use_case:plan-session/schedule", result: "fail", spec: "06feaae3378f",
+   note: "Owls has no date after reopening."}]}
+
+{"validations": {"created": 2}}
+```
+
+Open **Use Cases** and select the failed step to read the note. After the
+fix, repeat the check. Can Ana still see the date when she reopens Owls?
+
 ---
 
 ## 9. Anti-patterns, and why each one bites

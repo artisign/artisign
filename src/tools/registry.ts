@@ -23,6 +23,7 @@ import { writeMockup, getMockup, promoteMockup } from "./mockups.js";
 import { setBoardState } from "./board-state.js";
 import { listRepos, cloneRepo, openBranch, commitBranch, pushBranch, getBranchDiff } from "./workspace.js";
 import { listUseCases, getUseCase, setUseCases, generatePersonas, suggestVariants } from "./usecases.js";
+import { analyze } from "./analyze.js";
 import { SORT_KEYS, USE_CASE_STATUSES } from "../usecases/index.js";
 import {
   constellationSchema,
@@ -241,6 +242,21 @@ export const TOOLS: ToolDefinition[] = [
     "One-call bundle to implement a use case spec: it, its personas, dimensions, data objects, journeys and mapped screens with nodes (scope element|screen, stale when gone), plus warnings. variant resolves that variant (steps marked change changed|added, removed_steps); without it the base case plus its variants.",
     { id: z.string(), variant: z.string().optional() },
     (store, input) => getUseCase(store, input as never),
+  ),
+  tool(
+    "analyze",
+    "Computed analysis of the use-case plan; read only. mode findings (default): gaps and contradictions, plus not_checkable where data is missing; context: what surrounds a use case or screen; impact: what a proposal or rename would change (nothing is written); validation_plan: steps to check in the running app, recorded via set_use_cases validations. Accept a finding via set_use_cases acknowledgements.",
+    {
+      mode: z.enum(["findings", "context", "impact", "validation_plan"]).optional(),
+      scope: z.string().describe("A ref: use_case:<id>, screen:<name>, persona:<id>, data_object:<id>, journey:<persona-id> or stage:<id>; context takes use_case: or screen:, validation_plan use_case:<id>[#<variant>][/branch:<id>] or journey:").optional(),
+      checks: z.array(z.string()).describe("findings: check id prefixes, e.g. lifecycle").optional(),
+      include: z.array(z.enum(["acknowledged", "metrics"])).describe("findings").optional(),
+      proposal: z.record(z.string(), z.unknown()).describe("impact: same shape as set_use_cases, without acknowledgements and validations").optional(),
+      rename: z.object({ ref: z.string().describe("data_object:<id>, state:<subject>.<property> or screen:<name>"), to: z.string().describe("new id, property or screen name") }).describe("impact: instead of proposal").optional(),
+      cursor: z.string().optional(),
+      limit: z.number().int().positive().max(100).describe("findings default 25; validation_plan counts steps, default 30").optional(),
+    },
+    (store, input) => analyze(store, input as never),
   ),
 
   // Writes ----------------------------------------------------------------

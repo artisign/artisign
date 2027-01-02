@@ -9,6 +9,8 @@ const check = "journey.state_missing_on_path";
 /** Something a visit needs: `fact` is how produced things are matched against it. */
 type Item = {
   fact: string;
+  /** What is taken as there after it was required: the fact, or per subject when the subject has no data object. */
+  held: string;
   ref: string;
   object?: string;
   subject?: string;
@@ -49,9 +51,10 @@ function required(
     const object = objects.get(subject);
     const fact = stateFact(object ?? "*", key(property));
     const ref = stateRef(object ?? subject, property);
-    const known = items.get(fact);
+    const held = object === undefined ? `subject:${subject}.${key(property)}` : fact;
+    const known = items.get(held);
     if (!known || ref < known.ref) {
-      items.set(fact, { fact, ref, subject: object === undefined ? subject : undefined });
+      items.set(held, { fact, held, ref, subject: object === undefined ? subject : undefined });
     }
   }
 
@@ -71,7 +74,7 @@ function required(
     const fact = objectFact(object);
     // The first need counts: an input is needed before any step runs.
     if (items.has(fact)) return;
-    items.set(fact, { fact, ref: `data_object:${object}`, object, earlier: [...earlier] });
+    items.set(fact, { fact, held: fact, ref: `data_object:${object}`, object, earlier: [...earlier] });
   }
   for (const { object } of useCase.inputs) if (!waived.has(object)) need(object);
   for (const { step } of path.steps) {
@@ -178,13 +181,13 @@ function incoming(node: VisitNode, out: Map<VisitNode, Reached>): Reached {
 }
 
 /** The first predecessor without the item: the journey's own visits first, each in list order. */
-function lacking(node: VisitNode, out: Map<VisitNode, Reached>, fact: string): string | undefined {
+function lacking(node: VisitNode, out: Map<VisitNode, Reached>, { fact, held }: Item): string | undefined {
   const foreign = (other: VisitNode): number => Number(other.persona !== node.persona);
   return node.before
     .map(({ from }) => from)
     .filter((from) => {
       const { available, assumed } = out.get(from)!;
-      return !available.has(fact) && !(from.persona === node.persona && assumed.has(fact));
+      return !available.has(fact) && !(from.persona === node.persona && assumed.has(held));
     })
     .sort(
       (a, b) =>
@@ -214,7 +217,7 @@ function run(model: Model): CheckResult {
     const reached = incoming(node, out);
     const needed = node.case ? required(model, node, objects, key, unknownAt) : [];
     for (const item of needed) {
-      if (reached.available.has(item.fact) || reached.assumed.has(item.fact)) continue;
+      if (reached.available.has(item.fact) || reached.assumed.has(item.held)) continue;
       // Whoever starts here alone brings the state they are in; the data they work with is still required.
       if (node.visit.start === "self" && item.fact.startsWith("state:")) continue;
       if (item.subject !== undefined && !anyProducer.has(item.fact.slice("state:*.".length))) {
@@ -231,7 +234,7 @@ function run(model: Model): CheckResult {
         }
         continue;
       }
-      const predecessor = lacking(node, out, item.fact);
+      const predecessor = lacking(node, out, item);
       result.findings.push({
         check,
         severity: "hint",
@@ -246,7 +249,7 @@ function run(model: Model): CheckResult {
     }
     const available = new Set(reached.available);
     for (const fact of produced(model, node, key)) available.add(fact);
-    const assumed = new Set([...reached.assumed, ...needed.map((item) => item.fact)]);
+    const assumed = new Set([...reached.assumed, ...needed.map((item) => item.held)]);
     const unknown = new Map(reached.unknown);
     for (const { step } of node.path?.steps ?? []) {
       for (const entry of unknownAt(node, step)) unknown.set(JSON.stringify(entry), entry);

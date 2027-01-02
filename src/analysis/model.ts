@@ -222,15 +222,22 @@ function startsFromNothing({ before }: StepData): boolean {
   return before === undefined || Object.keys(before).length === 0 || before.exists === false;
 }
 
-/** Objects that something in the plan creates beyond doubt. Read over the whole plan before any step is judged. */
-function clearlyCreatedObjects(cases: CaseModel[]): Set<string> {
+/** The same values on both sides change nothing. */
+function changesNothing({ before, after }: StepData): boolean {
+  return before !== undefined && isDeepStrictEqual(before, after);
+}
+
+/** Objects that exist beyond doubt: a world entity names them, or something in the plan creates them. Read before any step is judged. */
+function clearlyCreatedObjects({ entities }: Snapshot, cases: CaseModel[]): Set<string> {
   const created = new Set<string>();
+  for (const { object } of entities) if (object !== undefined) created.add(object);
   for (const { useCase } of cases) {
     const inputs = new Set(useCase.inputs.map(({ object }) => object));
     for (const { object } of useCase.outputs) if (!inputs.has(object)) created.add(object);
     for (const step of allSteps(useCase)) {
       for (const data of step.data ?? []) {
-        if (data.after && Object.keys(data.after).length > 0 && startsFromNothing(data)) created.add(data.object);
+        const has = data.after !== undefined && Object.keys(data.after).length > 0;
+        if (has && startsFromNothing(data) && !changesNothing(data)) created.add(data.object);
       }
     }
   }
@@ -242,10 +249,10 @@ export function operationOf(data: StepData, clearlyCreated: ReadonlySet<string> 
   const { object, before, after } = data;
   const had = before !== undefined && Object.keys(before).length > 0;
   const has = after !== undefined && Object.keys(after).length > 0;
+  if (changesNothing(data)) return "read";
   if (has && startsFromNothing(data)) return "create";
   if (!had) return "read";
   if (!has) return "delete";
-  if (isDeepStrictEqual(before, after)) return "read";
   const firstValue = Object.values(before).every((value) => value === null);
   return firstValue && !clearlyCreated.has(object) ? "create" : "update";
 }
@@ -549,7 +556,7 @@ export function buildModel(snapshot: Snapshot): Model {
     edges: snapshot.edges.filter((edge) => edge.from_screen !== edge.to_screen),
     crud: new Map(),
     requirements: [],
-    clearlyCreated: clearlyCreatedObjects(cases),
+    clearlyCreated: clearlyCreatedObjects(snapshot, cases),
     producers: new Map(),
     journeys: journeyGraph(snapshot, cases),
   };

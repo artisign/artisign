@@ -846,8 +846,9 @@ step_op remove_branch: op branch_id |
 variant state entry. `inputs`/`outputs` need at least one entry; a case's `status` defaults to `draft`.)
 
 A case's optional `frequency` (`daily`, `weekly`, `monthly`, `seasonal`, `once`; absent
-means unknown) says how often it runs; the weighted step cost derived from it is an
-estimate, not a measurement.
+means unknown) says how often it runs. The weighted step cost is user steps times a
+factor per year (`daily` 365, `weekly` 52, `monthly` 12, `seasonal` 4, `once` 1), so its unit
+is user steps per year: an estimate for comparing use cases, not a measurement.
 
 Writing: `set_use_cases` takes `{dimensions?, personas?, entities?,
 relationship_types?, constellations?, data_objects?, use_cases?, stages?, journeys?}`, each a list of entities with an `id` (lowercase kebab-case,
@@ -969,7 +970,9 @@ there; the same response already warns with `mapping_stale`.
 it instead of bending the plan:
 `set_use_cases {acknowledgements: [{id: "<finding id>", reason: "..."}]}`. The
 reason is required (at most 500 characters); writing the same id again replaces
-it. Accepted findings are hidden (`include: ["acknowledged"]` lists them with
+it. An `unknown_finding` warning says the id does not occur; without it the
+id may still be unchecked, because accepting a finding never runs the analysis.
+Accepted findings are hidden (`include: ["acknowledged"]` lists them with
 their reason) and are never reported as introduced.
 `stale_acknowledgements` names those whose finding is gone: remove them with
 `delete_entity {kind: "acknowledgement", name: "<finding id>"}`, which also

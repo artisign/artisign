@@ -213,10 +213,10 @@ describe("avatars on the open screen", () => {
     expect(element.getAttribute("aria-label")).toBe("ux is writing btn-a on a"); // still at its old node
     $("#screen-frame").contentDocument.body.innerHTML = '<div id="root"><p id="btn-a">A</p><p id="new-node">N</p></div>';
     $("#screen-frame").dispatchEvent(new Event("load"));
-    await flush();
-    expect(canvasGroups()).toEqual([element]);
-    expect(element.getAttribute("aria-label")).toBe("ux is writing new-node on a");
+    // Not flush(): its 30 timer rounds take longer than the glide (370 ms) where a timer needs 15 ms, as on Windows.
+    await vi.waitFor(() => expect(element.getAttribute("aria-label")).toBe("ux is writing new-node on a"), { interval: 1 });
     expect(element.dataset.glide).toBe("on");
+    expect(canvasGroups()).toEqual([element]);
     expect(element.dataset.fade).toBeUndefined();
   });
 

@@ -213,10 +213,13 @@ describe("accessible names", () => {
   it("the descriptions go with the avatars", async () => {
     await boot();
     call(BUILDER, "get_design_system", "read", null);
+    // By id: on a slow machine the app of the test before may still draw a description with the same text.
+    const id = tab("design-system").getAttribute("aria-describedby");
+    expect(document.getElementById(id).textContent).toBe("builder is reading the design system");
     screenCall(BUILDER, "a");
     expect($$(".agent-entry")).toHaveLength(0);
     expect(tab("design-system").hasAttribute("aria-describedby")).toBe(false);
-    expect($$('[id^="agent-entry-"][id$="-desc"]').filter((d) => d.textContent.startsWith("builder is reading the design"))).toHaveLength(0);
+    expect(document.getElementById(id)).toBeNull();
   });
 });
 

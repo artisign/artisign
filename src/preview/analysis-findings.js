@@ -7,7 +7,7 @@ import { relativeTime } from "./comment-canvas.js";
 import { copyWithFeedback } from "./clipboard.js";
 import { createRowList } from "./analysis-list.js";
 import { openAcknowledgeDialog, severityTag } from "./analysis-dialog.js";
-import { EMPTY_FILTERS, SEVERITIES, checkEntries, checkLabel, filterFindings, placeTarget, placesOf, sections, summary, titleOf } from "./analysis-findings-data.js";
+import { EMPTY_FILTERS, SEVERITIES, checkEntries, checkLabel, filterFindings, placeLabel, placeTarget, placesOf, sections, summary } from "./analysis-findings-data.js";
 
 const SEARCH_MS = 150;
 const UNDO_MS = 8000;
@@ -42,27 +42,10 @@ const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const joinNames = (names) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 
-/** What a place is called on its chip. */
-function placeLabel(titles, ref) {
-  const colon = ref.indexOf(":");
-  if (colon === -1) return ref;
-  const kind = ref.slice(0, colon);
-  const rest = ref.slice(colon + 1);
-  const [head, tail] = rest.split("/");
-  if (kind === "use_case") {
-    const variant = head.split("#")[1];
-    const name = titleOf(titles, ref) ?? head.split("#")[0];
-    return [variant ? `${name} (${variant})` : name, tail].filter(Boolean).join(", ");
-  }
-  if (kind === "journey") return [titles?.[`persona:${head}`] ?? head, tail].filter(Boolean).join(", ");
-  if (kind === "dimension") return [head, titles?.[ref] ?? tail].filter(Boolean).join(", ");
-  return titles?.[ref] ?? rest;
-}
-
 /**
  * @param {{ project: () => string | null, api: Record<string, Function>, onGo: Function, canGo: Function, now: () => number, hasScreens: () => boolean, onFilters: (filters: Record<string, any>) => void, refresh: () => Promise<void> }} options
  */
-export function createFindingsView({ project, api, onGo, canGo, now, hasScreens, onFilters, refresh }) {
+export function createFindingsView({ project, api, onGo, canGo, now, hasScreens, onFilters, refresh, projectName = () => "" }) {
   let filters = { ...EMPTY_FILTERS };
   let state = { data: null, error: null, slow: false };
   const expanded = new Map(); // section key → shown in full, for the session
@@ -110,7 +93,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
 
   function change(next) {
     clearTimeout(searchTimer);
-    filters = { ...filters, ...next };
+    filters = { ...filters, q: search.value, ...next }; // a search typed and not applied yet goes along
     delete filters.finding; // one finding stands alone: any change made here drops it
     if (!filters.useCase) delete filters.useCase;
     wanted = null;
@@ -384,7 +367,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   }
 
   function noUseCases() {
-    const name = (project() ?? "").split("/").filter(Boolean).at(-1) ?? "this project";
+    const name = projectName() || (project() ?? "").split("/").filter(Boolean).at(-1) || "this project";
     const prompt = hasScreens() ? `Write use cases for the screens in ${name}` : `Write use cases for ${name}`;
     const label = h("span", { class: "icon", "aria-hidden": "true" }, "content_copy");
     const code = h("code", null, prompt);
@@ -485,6 +468,7 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     }
     setRoving(roving);
     for (const list of lists) list.update();
+    padScroll();
     column.scrollTop = scroll;
     if (mark) el.querySelector(mark)?.focus({ preventScroll: true });
     if (wanted && data) queueMicrotask(focusWanted); // the shell may still be showing the view
@@ -500,6 +484,23 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   }
 
   // --- Keyboard and scrolling ------------------------------------------------------------------------------------------
+
+  /** What lies on the list (a pinned section head above, the status pill below) is no room for a focused row. */
+  function padScroll() {
+    const head = Math.max(0, ...[...content.querySelectorAll(".an-section-head")].map((el) => el.offsetHeight));
+    const pill = statusEl.childElementCount > 0 ? column.getBoundingClientRect().bottom - statusEl.getBoundingClientRect().top : 0;
+    column.style.scrollPaddingTop = head > 0 ? `${head + 4}px` : "";
+    column.style.scrollPaddingBottom = pill > 0 ? `${pill + 4}px` : "";
+  }
+
+  const focusedRow = () => (content.contains(document.activeElement) ? document.activeElement.closest("[data-finding]") : null);
+
+  // A head may get taller at another width.
+  if (typeof ResizeObserver === "function") new ResizeObserver(padScroll).observe(content);
+  // The browser leaves a row that Tab reaches where it is, as long as a part of it shows.
+  column.addEventListener("keyup", (event) => {
+    if (event.key === "Tab") focusedRow()?.scrollIntoView({ block: "nearest" });
+  });
 
   function focusRow(id) {
     if (id === null || id === undefined) return false;
@@ -545,7 +546,10 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   function announce(text, undo) {
     clearTimeout(undoTimer);
     fill(statusEl, text ? h("span", null, text) : null, undo ? h("button", { type: "button", class: "dialog-btn", dataset: { action: "undo" }, onClick: undo }, "Undo") : null);
-    if (text) undoTimer = setTimeout(() => announce(""), UNDO_MS);
+    padScroll();
+    if (!text) return;
+    focusedRow()?.scrollIntoView({ block: "nearest" });
+    undoTimer = setTimeout(() => announce(""), UNDO_MS);
   }
 
   function acknowledge(id) {
@@ -601,10 +605,19 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
   return {
     part: "findings",
     el,
-    card: { cardEl: card, gripEl: grip, liveEl: live },
+    card: { cardEl: card, gripEl: grip, liveEl: live, label: "Findings card" },
     count: (data) => (!data || data.skipped.some((s) => s.reason === "no_use_cases") ? null : data.findings.filter((f) => !f.acknowledged).length),
     failed: () => state.error !== null,
     filters: copyFilters,
+    /** `/`: focus the search field. Returns whether there is one. */
+    focusSearch() {
+      if (!card.isConnected) return false;
+      // Below 900 px the card is folded and shows the button that unfolds it.
+      if (card.dataset.open !== "true" && getComputedStyle(fold).display !== "none") fold.click();
+      search.focus();
+      search.select();
+      return true;
+    },
     setFilters(next) {
       clearTimeout(searchTimer);
       filters = { ...EMPTY_FILTERS, ...next, severity: [...(next.severity ?? [])], check: [...(next.check ?? [])] };

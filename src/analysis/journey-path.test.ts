@@ -21,6 +21,11 @@ const add = {
 };
 const plan = { id: "plan", reads: ["opening-day"] };
 const unknown = { id: "save", steps: [analysisStep("save-opening-days")] };
+const needsDayData = {
+  check: CHECK,
+  ref: "use_case:save/save-opening-days",
+  data_needed: 'data (before/after) for "opening-day"',
+};
 const gaps = (snapshot: Snapshot) => {
   const result = analyzeSnapshot(snapshot);
   expect(notCheckableOf(result, CHECK)).toEqual([]);
@@ -91,6 +96,40 @@ describe(`${CHECK}: paths within a journey`, () => {
         message: '"next" needs "data_object:opening-day", which no earlier visit provides',
       },
     ]);
+  });
+
+  it.each(["sequence", "alternative", "wait"] as const)(
+    "starts empty even when an unknown step leads to the start by %s",
+    (kind) => {
+      const snapshot = readerJourney(
+        [unknown, plan, add],
+        [
+          { id: "save", stage: "save", start: "self", next: [{ to: "next", kind }] },
+          { id: "next", stage: "plan", start: "self", end: true },
+        ],
+      );
+      expect(gaps(snapshot)).toEqual([
+        {
+          ...missingDay,
+          message:
+            '"next" needs "data_object:opening-day", which is not there when coming from "save"',
+        },
+      ]);
+    },
+  );
+
+  it("carries an unknown step into a start through a merge", () => {
+    const snapshot = readerJourney(
+      [unknown, { id: "welcome" }, plan, add],
+      [
+        { id: "save", stage: "save", start: "self", next: [{ to: "next", kind: "merge" }] },
+        { id: "open", stage: "welcome", start: "self" },
+        { id: "next", stage: "plan", start: "self", end: true },
+      ],
+    );
+    const result = analyzeSnapshot(snapshot);
+    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(notCheckableOf(result, CHECK)).toEqual([needsDayData]);
   });
 
   it.each([
@@ -172,6 +211,24 @@ describe(`${CHECK}: paths within a journey`, () => {
     ]);
   });
 
+  it.each(["sequence", "empty"])("carries an unknown step to a non-start with next %s", (kind) => {
+    const snapshot = readerJourney(
+      [unknown, plan, add],
+      [
+        {
+          id: "save",
+          stage: "save",
+          start: "self",
+          next: kind === "empty" ? [] : [{ to: "next", kind: "sequence" }],
+        },
+        { id: "next", stage: "plan", end: true },
+      ],
+    );
+    const result = analyzeSnapshot(snapshot);
+    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(notCheckableOf(result, CHECK)).toEqual([needsDayData]);
+  });
+
   it.each([
     ["on the first alternative", () => onboarding("alternative", add, unknown)],
     ["on the second alternative", () => onboarding("alternative", unknown)],
@@ -179,13 +236,7 @@ describe(`${CHECK}: paths within a journey`, () => {
   ] as const)("needs data for an unknown step %s", (_where, build) => {
     const result = analyzeSnapshot(build());
     expect(findingsOf(result, CHECK)).toEqual([]);
-    expect(notCheckableOf(result, CHECK)).toEqual([
-      {
-        check: CHECK,
-        ref: "use_case:save/save-opening-days",
-        data_needed: 'data (before/after) for "opening-day"',
-      },
-    ]);
+    expect(notCheckableOf(result, CHECK)).toEqual([needsDayData]);
   });
 
   it("does not let an unknown step on a disconnected strand hide a gap", () => {
@@ -204,6 +255,31 @@ describe(`${CHECK}: paths within a journey`, () => {
 
 describe(`${CHECK}: meetings`, () => {
   const analyze = (spec: SnapshotSpec) => analyzeSnapshot(analysisSnapshot(spec));
+
+  it("carries an unknown step into a handoff start through an invitation", () => {
+    const result = analyze({
+      useCases: [unknown, plan, add],
+      stages: ["save", "plan"].map((id) => ({ id, use_case: id })),
+      personas: [{ id: "host" }, { id: "reader" }],
+      journeys: [
+        {
+          id: "host",
+          visits: [
+            {
+              id: "save",
+              stage: "save",
+              start: "self",
+              end: true,
+              meets: [{ journey: "reader", visit: "next", kind: "invitation" }],
+            },
+          ],
+        },
+        { id: "reader", visits: [{ id: "next", stage: "plan", start: "handoff", end: true }] },
+      ],
+    });
+    expect(findingsOf(result, CHECK)).toEqual([]);
+    expect(notCheckableOf(result, CHECK)).toEqual([needsDayData]);
+  });
 
   it("unions invitations, requests and answers with the receiving persona's own path", () => {
     const senders = [

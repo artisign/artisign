@@ -83,6 +83,36 @@ describe("filterFindings", () => {
     expect(filterFindings(data, filters(changes))).toEqual(matches);
   });
 
+  it.each([
+    ["use case", "ReSeRvE", flow],
+    ["variant", "GuEsT", flow],
+    ["step", "ChOoSe", flow],
+    ["visit", "LaTe-YeS", stage],
+    ["persona", "VoLuNtEeR", stage],
+  ])("finds a raw %s name in related even when the title differs", (_, q, finding) => {
+    const data = findingsData([flow, stage]);
+    expect(filterFindings(data, filters({ q }))).toEqual([finding]);
+  });
+
+  it.each([
+    ["persona of a visit", "olive", "journey:volunteer/late-yes"],
+    ["whole label of a visit", "Olive, late-yes", "journey:volunteer/late-yes"],
+    ["whole label of a variant's step", "Enter a reading circle (guest), select", "use_case:join#guest/select"],
+    ["whole label of a dimension value", "membership, child", "dimension:membership/child"],
+  ])("finds the %s as the chip shows it", (_, q, ref) => {
+    const shown = { ...note, refs: [ref], related: [], message: "see the place" };
+    const other = { ...note, id: "other", refs: ["data_object:loan"], related: [], message: "see the place" };
+    expect(filterFindings(findingsData([other, shown]), filters({ q }))).toEqual([shown]);
+  });
+
+  it("finds screen names in both refs and related, leaving an unrelated search empty", () => {
+    const catalog = { ...unused("catalog"), related: ["screen:catalog", "screen:catalog-empty"] };
+    const shelf = unused("shelf-empty");
+    const data = findingsData([catalog, shelf, unused("index")]);
+    expect(filterFindings(data, filters({ q: "desk-empty" }))).toEqual([]);
+    expect(filterFindings(data, filters({ q: "EMPTY" }))).toEqual([catalog, shelf]);
+  });
+
   it("matches exact persona and visit owners without an actor index", () => {
     const data = findingsData([flow, visit, stage, visitor]);
     expect(filterFindings(data, filters({ persona: "reader" }))).toEqual([visit]);

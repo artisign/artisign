@@ -53,6 +53,23 @@ export function titleOf(titles, ref) {
   return titles?.[ref] ?? (owner === null ? undefined : titles?.[`use_case:${owner}`]);
 }
 
+/** What a place is called on its chip. */
+export function placeLabel(titles, ref) {
+  const colon = ref.indexOf(":");
+  if (colon === -1) return ref;
+  const kind = ref.slice(0, colon);
+  const rest = ref.slice(colon + 1);
+  const [head, tail] = rest.split("/");
+  if (kind === "use_case") {
+    const variant = head.split("#")[1];
+    const name = titleOf(titles, ref) ?? head.split("#")[0];
+    return [variant ? `${name} (${variant})` : name, tail].filter(Boolean).join(", ");
+  }
+  if (kind === "journey") return [titles?.[`persona:${head}`] ?? head, tail].filter(Boolean).join(", ");
+  if (kind === "dimension") return [head, titles?.[ref] ?? tail].filter(Boolean).join(", ");
+  return titles?.[ref] ?? rest;
+}
+
 function matchesPersona(data, finding, persona) {
   return allRefs(finding).some((ref) => {
     const useCase = useCaseOf(ref);
@@ -74,7 +91,9 @@ export function filterFindings(data, filters) {
     if (filters.group !== null && !allRefs(finding).some((ref) => data.groups?.[useCaseOf(ref) ?? ""] === filters.group)) return false;
     if (filters.persona !== null && !matchesPersona(data, finding, filters.persona)) return false;
     if (needle === "") return true;
-    return [finding.message, finding.id, ...allRefs(finding).map((ref) => titleOf(data.titles, ref) ?? "")].some((text) => text.toLowerCase().includes(needle));
+    // Found by what the chip shows, by the stored title and by the raw name.
+    const places = allRefs(finding).flatMap((ref) => [placeLabel(data.titles, ref), titleOf(data.titles, ref) ?? "", ref.slice(ref.indexOf(":") + 1)]);
+    return [finding.message, finding.id, ...places].some((text) => text.toLowerCase().includes(needle));
   });
 }
 

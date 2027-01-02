@@ -75,9 +75,6 @@
       "data": [
         {
           "object": "main-entity",
-          "before": {
-            "id": "leo"
-          },
           "after": {
             "id": "leo",
             "name": "Leo",

@@ -12,6 +12,8 @@
     <link rel="stylesheet" href="/usecases-view-switch.css" />
     <link rel="stylesheet" href="/workspace.css" />
     <link rel="stylesheet" href="/analysis.css" />
+    <link rel="stylesheet" href="/analysis-map.css" />
+    <link rel="stylesheet" href="/analysis-views.css" />
     <!-- CHR-910: resolve the chrome theme before first paint so a dark hard reload never flashes light. Mirrors theme.js (same key, same values, "system" = OS preference); app.js re-applies it with the full module afterwards. -->
     <script>
       (function () {
@@ -182,6 +184,7 @@
             <button type="button" id="coverage-tool-toggle" class="tool-btn" aria-pressed="false" aria-label="Coverage" data-tool-hint="Coverage"><span class="icon" aria-hidden="true">grid_on</span></button>
           </div>
         </div>
+        <div id="analysis-key" popover="auto" role="dialog" aria-label="Key to the marks"></div>
         <!-- CHR-1292: a short, non-blocking hint beside the tool bar (e.g. "No resolved comments on this screen"). -->
         <div id="tool-toast" role="status" aria-live="polite" hidden></div>
         <main id="main">

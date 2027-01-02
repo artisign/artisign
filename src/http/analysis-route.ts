@@ -26,12 +26,15 @@ function titles({
   personas,
   dataObjects,
   dimensions,
+  constellations,
   stages,
 }: Snapshot): Record<string, string> {
   return Object.fromEntries([
     ...useCases.map((c) => [`use_case:${c.id}`, c.title]),
     ...personas.map((p) => [`persona:${p.id}`, p.name]),
     ...dataObjects.map((o) => [`data_object:${o.id}`, o.name]),
+    ...constellations.map((c) => [`constellation:${c.id}`, c.name]),
+    ...dimensions.map((d) => [`dimension:${d.id}`, d.name]),
     ...dimensions.flatMap((d) => d.values.map((v) => [`dimension:${d.id}/${v.id}`, v.label])),
     ...stages.map((s) => [`stage:${s.id}`, s.title]),
   ]);
@@ -49,7 +52,11 @@ function openByUseCase(findings: Finding[]): Record<string, number> {
   return Object.fromEntries(counts);
 }
 
-function findings({ snapshot, result, acknowledgements: { entries } }: Reviewed): Record<string, unknown> {
+function findings({
+  snapshot,
+  result,
+  acknowledgements: { entries },
+}: Reviewed): Record<string, unknown> {
   return {
     findings: result.findings.map((finding) => {
       const accepted = entries.get(finding.id);
@@ -148,11 +155,13 @@ export async function handleAnalysisRoute(
   }
   const analysis = await analyzeReviewed(store, isJourneys || present === findings);
   const { revision, snapshot, etag } = analysis;
-  res.setHeader("etag", etag);
-  if (req.headers["if-none-match"] === etag) {
-    res.writeHead(304);
-    res.end();
-    return;
+  if (etag !== undefined) {
+    res.setHeader("etag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
   }
   // Only the journeys show validation results, so only they read them and report the files that are not loaded.
   const validations = isJourneys ? await store.readAllValidations() : { results: [], invalid: [] };

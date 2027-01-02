@@ -4,7 +4,7 @@ import { buildModel } from "../analysis/model.ts";
 import { lifecycle } from "../http/analysis-parts.ts";
 import { analysisSnapshot, analysisStep } from "../tools/test-fixtures.ts";
 import { objectRows, uncheckedSteps } from "./analysis-objects-data.js";
-import { accepted, findingsData, note } from "./analysis.test-helper.js";
+import { accepted, findingsData } from "./analysis.test-helper.js";
 
 const snapshot = analysisSnapshot({
   dataObjects: [
@@ -51,13 +51,14 @@ describe("objectRows", () => {
   it("orders gaps before hints before other objects, breaking each tie by title", () => {
     const rows = objectRows(data, findings);
     expect(rows.map((r) => [r.id, r.title, r.finding?.severity ?? null])).toEqual([
-      ["note", "Borrowing slip", "gap"],
       ["card", "Reader card", "gap"],
       ["hold", "Account hold", "hint"],
-      ["edition", "Edition", "hint"],
+      ["note", "Borrowing slip", "hint"],
       ["tag", "Book tag", null],
       ["shelf", "Bookshelf", null],
       ["stamp", "Date stamp", null],
+      // The input of one single case is no finding (ADR-019 C38.4).
+      ["edition", "Edition", null],
       ["tag-list", "Index", null],
       ["loan", "Loan", null],
     ]);
@@ -77,16 +78,20 @@ describe("objectRows", () => {
     expect(rows.filter((r) => r.title === "Record").map((r) => r.id).sort()).toEqual(["edition", "hold"]);
   });
 
-  it("keeps the engine's never-read gap over a never-deleted hint for the same object", () => {
+  it("gives an object with a never-read and a never-deleted hint one of them, as the engine wrote it", () => {
     const slip = objectRows(data, findings).find((r) => r.id === "note");
-    expect(slip).toMatchObject({
-      create: ["borrow"], read: [], update: [], delete: [], unknown: [], finding: note,
-    });
+    expect(slip).toMatchObject({ create: ["borrow"], read: [], update: [], delete: [], unknown: [] });
+    const hints = result.findings.filter((f) => f.refs[0] === "data_object:note" && f.check.startsWith("lifecycle."));
+    expect(hints.map((f) => [f.check, f.severity]).sort()).toEqual([
+      ["lifecycle.data_object.never_deleted", "hint"],
+      ["lifecycle.data_object.never_read", "hint"],
+    ]);
+    expect(hints).toContainEqual(slip.finding);
   });
 
   it.each([
     [["never_read"], "never_deleted", "hint"],
-    [["never_deleted"], "never_read", "gap"],
+    [["never_deleted"], "never_read", "hint"],
     [["never_read", "never_deleted"], null, null],
   ])("selects the worst remaining open finding after acknowledging %j", (checks, check, severity) => {
     const ids = checks.map((name) => `lifecycle.data_object.${name}|data_object:note`);
@@ -95,7 +100,7 @@ describe("objectRows", () => {
     const slip = rows.find((r) => r.id === "note");
     if (check === null) {
       expect(slip.finding).toBeNull();
-      expect(rows.findIndex((r) => r.id === "note")).toBeGreaterThan(rows.findIndex((r) => r.id === "edition"));
+      expect(rows.findIndex((r) => r.id === "note")).toBeGreaterThan(rows.findIndex((r) => r.id === "hold"));
     } else {
       const id = `lifecycle.data_object.${check}|data_object:note`;
       expect(slip.finding).toMatchObject({ id, severity, refs: ["data_object:note"] });

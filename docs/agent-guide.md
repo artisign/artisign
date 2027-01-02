@@ -7,7 +7,8 @@ methodology.
 
 A short version of this guide ships as an agent skill (`artisign setup` installs it into your AI tool's
 skills folder; `artisign skill` prints it). It holds the rules to follow on every task and points back here for
-the details.
+the details. Two task skills are installed with it: `artisign-use-cases` (write use cases and journeys with
+the plan analysis) and `artisign-validate-app` (check a running app against the plan).
 
 ## Core principle
 
@@ -940,7 +941,30 @@ Narrow with `scope` (`use_case:<id>`, `screen:<name>`, covering its variants,
 `checks` (id prefixes such as `lifecycle`). Pages hold 25 findings (`limit`, at
 most 100; follow `next_cursor`); the summaries come with the first page.
 `include: ["metrics"]` adds step counts per use case and the screen families.
-The modes `context` and `impact` are not available yet.
+
+`mode: "context"` answers what surrounds one thing, before you change it. With
+`scope: "use_case:<id>"`: the cases that share screens or data objects, the ones
+upstream (they provide what it needs) and downstream (they use what it writes;
+a state links two cases only when its subject is an entity with an `object`),
+its screens and nodes, who creates, reads, updates and deletes its data objects,
+and its open findings. With `scope: "screen:<name>"`, answered for the screen
+and its variants: the cases and steps on it, incoming and outgoing flows with
+their trigger nodes, transitions without a flow, which case needs which variant,
+and the open findings. Lists are capped; a cut list carries its full length as
+`<name in singular>_count`.
+
+`mode: "impact"` asks before a change what it touches and breaks, and writes
+nothing. Give exactly one of `proposal` (the input of `set_use_cases`, without
+`acknowledgements` and `validations`; refused the same way a write would be) or
+`rename` (`{ref: "data_object:<id>" | "state:<object>.<property>" |
+"screen:<name>", to: "<new bare name>"}`). The answer lists the `affected` use
+cases, screens, data objects and journeys, the findings the change would
+introduce and resolve, and the direct `upstream` and `downstream` use cases.
+Each `affected` list holds at most 50 entries. A cut list carries its full
+count, and `next_cursor` is there while any of the four lists goes on. Call
+again with the same `proposal` or `rename` and that `cursor`. A page holds
+`affected`, `next_cursor` and `warnings`; findings, upstream and downstream
+are in the first answer. Each page is computed from the current plan.
 
 ### Checking a running app (`validation_plan`)
 

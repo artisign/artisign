@@ -12,6 +12,7 @@
   --jm-top: 122px;
   --jm-left: 84px;
   --jm-panel-width: 452px;
+  --jm-reserve: var(--reserve-right);
   position: absolute;
   inset: 0;
   color: var(--chrome-text);
@@ -27,6 +28,21 @@
 
 .jm > * {
   pointer-events: auto;
+}
+
+/* Beside an open panel header, strip and zoom end before it: it covers no control (point 30). */
+.jm[data-panel="open"] {
+  --jm-reserve: max(var(--reserve-right), calc(var(--jm-panel-width) + 2 * var(--space-xl)));
+}
+
+.jm[data-panel="open"] .jm-strip,
+.jm[data-panel="open"] .jm-strip-cross {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.jm > .an-page-notice {
+  bottom: 136px;
 }
 
 .jm [hidden] {
@@ -71,7 +87,7 @@
   position: absolute;
   z-index: 20;
   top: var(--jm-top);
-  right: var(--reserve-right);
+  right: var(--jm-reserve);
   left: var(--jm-left);
 }
 
@@ -500,7 +516,7 @@ button.jm-label {
 .jm-strip {
   position: absolute;
   z-index: 20;
-  right: var(--reserve-right);
+  right: var(--jm-reserve);
   bottom: 74px;
   left: var(--jm-left);
   display: flex;
@@ -533,7 +549,7 @@ button.jm-label {
   position: absolute;
   z-index: 20;
   bottom: var(--space-xl);
-  left: calc(50% - var(--reserve-right) / 2 + var(--jm-left) / 2);
+  left: calc(50% - var(--jm-reserve) / 2 + var(--jm-left) / 2);
   translate: -50% 0;
 }
 

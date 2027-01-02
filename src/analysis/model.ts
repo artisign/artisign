@@ -5,10 +5,10 @@ import {
   type EffectiveStep,
   type EffectiveUseCase,
 } from "../usecases/resolve.js";
-import { SYSTEM_ACTOR, type UseCaseStep } from "../usecases/schema.js";
-import { compareText, useCaseRef } from "./refs.js";
+import { SYSTEM_ACTOR, type UseCase, type UseCaseStep } from "../usecases/schema.js";
+import { compareText, stateRef, useCaseRef } from "./refs.js";
 import { stateObjects } from "./snapshot.js";
-import { singular, singularCandidates, tokens } from "./tokens.js";
+import { normalizedNames, singular, singularCandidates, tokens } from "./tokens.js";
 import type {
   CaseModel,
   CasePath,
@@ -20,7 +20,6 @@ import type {
   Operation,
   ScreenInfo,
   Snapshot,
-  StateRequirement,
   VisitNode,
 } from "./types.js";
 
@@ -30,6 +29,16 @@ function nonOperatorsOf(snapshot: Snapshot): Set<string> {
     if (persona.kind === "agent" || persona.kind === "service") nonOperators.add(persona.id);
   }
   return nonOperators;
+}
+
+/** The subjects that are somebody rather than something: every persona and `system`. */
+export function actorIds({ personas }: Snapshot): Set<string> {
+  return new Set([SYSTEM_ACTOR, ...personas.map(({ id }) => id)]);
+}
+
+/** Whether the condition is met by nothing being there: equal to `false`, `0`, `null` or an empty string. */
+export function asksForAbsence({ op, value }: { op?: string; value: unknown }): boolean {
+  return (op === undefined || op === "eq") && (value === false || value === 0 || value === null || value === "");
 }
 
 export function groupBy<T>(items: Iterable<T>, keyOf: (item: T) => string): Map<string, T[]> {
@@ -84,18 +93,22 @@ function caseModel(
 
 export function* viewerTransitions(
   path: CasePath,
-): Generator<{ from: string; to: string; step: string }> {
-  const lastByViewer = new Map<string, { screen: string; tapped: boolean }>();
+): Generator<{ from: string; to: string; step: string; untargeted: string[] }> {
+  /** `untargeted`: the viewer's own steps since that screen that name no target. */
+  const lastByViewer = new Map<string, { screen: string; tapped: boolean; untargeted: string[] }>();
   for (const { step, viewer, operator } of path.steps) {
     if (viewer === undefined) continue;
     const previous = lastByViewer.get(viewer);
     if (previous && operator) previous.tapped = true;
-    if (!step.target) continue;
+    if (!step.target) {
+      if (previous && operator) previous.untargeted.push(step.id);
+      continue;
+    }
     const to = step.target.screen;
     if (previous?.tapped && previous.screen !== to) {
-      yield { from: previous.screen, to, step: step.id };
+      yield { from: previous.screen, to, step: step.id, untargeted: previous.untargeted };
     }
-    lastByViewer.set(viewer, { screen: to, tapped: operator });
+    lastByViewer.set(viewer, { screen: to, tapped: operator, untargeted: [] });
   }
 }
 
@@ -202,15 +215,46 @@ export function caseEntries(model: Model): Map<CaseModel, Entry> {
   return entries;
 }
 
-export function operationOf({
-  before,
-  after,
-}: NonNullable<UseCaseStep["data"]>[number]): Operation {
+type StepData = NonNullable<UseCaseStep["data"]>[number];
+
+/** No earlier state at all, or one that says the object did not exist. */
+function startsFromNothing({ before }: StepData): boolean {
+  return before === undefined || Object.keys(before).length === 0 || before.exists === false;
+}
+
+/** The same values on both sides change nothing. */
+function changesNothing({ before, after }: StepData): boolean {
+  return before !== undefined && isDeepStrictEqual(before, after);
+}
+
+/** Objects that exist beyond doubt: a world entity names them, or something in the plan creates them. Read before any step is judged. */
+function clearlyCreatedObjects({ entities }: Snapshot, cases: CaseModel[]): Set<string> {
+  const created = new Set<string>();
+  for (const { object } of entities) if (object !== undefined) created.add(object);
+  for (const { useCase } of cases) {
+    const inputs = new Set(useCase.inputs.map(({ object }) => object));
+    for (const { object } of useCase.outputs) if (!inputs.has(object)) created.add(object);
+    for (const step of allSteps(useCase)) {
+      for (const data of step.data ?? []) {
+        const has = data.after !== undefined && Object.keys(data.after).length > 0;
+        if (has && startsFromNothing(data) && !changesNothing(data)) created.add(data.object);
+      }
+    }
+  }
+  return created;
+}
+
+/** `clearlyCreated`: a first value (every `before` is `null`) only creates an object that nothing else creates. */
+export function operationOf(data: StepData, clearlyCreated: ReadonlySet<string> = new Set()): Operation {
+  const { object, before, after } = data;
   const had = before !== undefined && Object.keys(before).length > 0;
   const has = after !== undefined && Object.keys(after).length > 0;
-  if (!had) return has ? "create" : "read";
+  if (changesNothing(data)) return "read";
+  if (has && startsFromNothing(data)) return "create";
+  if (!had) return "read";
   if (!has) return "delete";
-  return isDeepStrictEqual(before, after) ? "read" : "update";
+  const firstValue = Object.values(before).every((value) => value === null);
+  return firstValue && !clearlyCreated.has(object) ? "create" : "update";
 }
 
 function indexUnknownSteps(model: Model): void {
@@ -295,11 +339,10 @@ function indexCases(model: Model): void {
 
   for (const { useCase } of model.cases) {
     const { id, inputs, outputs } = useCase;
-    const requireState = ({
-      subject,
-      property,
-    }: Pick<StateRequirement, "subject" | "property">): void => {
-      requirements.push({ subject, property, object: objects.get(subject), caseId: id });
+    const requireState = (state: NonNullable<UseCase["state"]>[number]): void => {
+      const { subject, property } = state;
+      const absent = asksForAbsence(state) ? ({ absent: true } as const) : {};
+      requirements.push({ subject, property, object: objects.get(subject), caseId: id, ...absent });
     };
     useCase.state?.forEach(requireState);
     useCase.trigger?.state?.forEach(requireState);
@@ -314,12 +357,80 @@ function indexCases(model: Model): void {
       const root = step.target && model.familyOf.get(step.target.screen);
       if (root !== undefined) model.families.get(root)!.useCases.add(id);
       for (const data of step.data ?? []) {
-        row(data.object)[operationOf(data)].add(id);
+        row(data.object)[operationOf(data, model.clearlyCreated)].add(id);
         if (data.after) produce(data.object, data.after);
       }
     }
   }
   indexUnknownSteps(model);
+}
+
+/**
+ * The direct dependencies of a case, each with what it provides or uses (data object ids and state refs): upstream cases
+ * create or update what it reads, changes or deletes, or produce a state it requires; downstream is the reverse.
+ */
+export function dependencyIndex(
+  model: Model,
+): (id: string) => { upstream: Map<string, Set<string>>; downstream: Map<string, Set<string>> } {
+  type Index = Map<string, Set<string>>;
+  const add = (index: Index, key: string, value: string): void => {
+    const known = index.get(key);
+    if (known) known.add(value);
+    else index.set(key, new Set([value]));
+  };
+  const providers: Index = new Map();
+  const consumers: Index = new Map();
+  const needs: Index = new Map();
+  const provides: Index = new Map();
+  const need = (id: string, item: string): void => {
+    add(needs, id, item);
+    add(consumers, item, id);
+  };
+  const provide = (id: string, item: string): void => {
+    add(provides, id, item);
+    add(providers, item, id);
+  };
+  for (const [object, row] of model.crud) {
+    for (const id of [...row.read, ...row.update, ...row.delete]) need(id, object);
+    for (const id of [...row.create, ...row.update]) provide(id, object);
+  }
+
+  const produced: { object: string; property: string; id: string }[] = [];
+  for (const { useCase } of model.cases) {
+    const examples = [
+      ...useCase.outputs,
+      ...allSteps(useCase).flatMap((step) =>
+        (step.data ?? []).map(({ object, after }) => ({ object, example: after ?? {} })),
+      ),
+    ];
+    for (const { object, example } of examples) {
+      for (const property of Object.keys(example)) produced.push({ object, property, id: useCase.id });
+    }
+  }
+  const required = model.requirements.filter((r) => r.object !== undefined);
+  const names = normalizedNames([...produced, ...required].map((entry) => entry.property));
+  const key = (object: string, property: string): string => JSON.stringify([object, names.get(property)]);
+  // A state is listed under the smallest authored spelling among those that require it.
+  const needed = new Map<string, string>();
+  for (const { object, property } of required) {
+    const ref = stateRef(object!, property);
+    const known = needed.get(key(object!, property));
+    if (known === undefined || ref < known) needed.set(key(object!, property), ref);
+  }
+  for (const { object, property, caseId } of required) need(caseId, needed.get(key(object!, property))!);
+  for (const { object, property, id } of produced) {
+    const ref = needed.get(key(object, property));
+    if (ref !== undefined) provide(id, ref);
+  }
+
+  const linked = (id: string, own: Index, other: Index): Index => {
+    const result: Index = new Map();
+    for (const item of own.get(id) ?? []) {
+      for (const peer of other.get(item) ?? []) if (peer !== id) add(result, peer, item);
+    }
+    return result;
+  };
+  return (id) => ({ upstream: linked(id, needs, providers), downstream: linked(id, provides, consumers) });
 }
 
 type OrderedNode<T> = { before: { from: T }[] };
@@ -448,6 +559,7 @@ export function buildModel(snapshot: Snapshot): Model {
     edges: snapshot.edges.filter((edge) => edge.from_screen !== edge.to_screen),
     crud: new Map(),
     requirements: [],
+    clearlyCreated: clearlyCreatedObjects(snapshot, cases),
     producers: new Map(),
     unknownObjects: new Map(),
     journeys: journeyGraph(snapshot, cases),

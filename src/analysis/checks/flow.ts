@@ -1,10 +1,31 @@
-import { allSteps, caseEntries, familyGraph, screenRoots, viewerTransitions } from "../model.js";
+import { allSteps, caseEntries, familyDistances, familyGraph, screenRoots, viewerTransitions } from "../model.js";
 import { useCaseRef } from "../refs.js";
 import type { Check, CheckResult, Model } from "../types.js";
 
 const missingEdge = "flow.missing_edge";
 const unreachable = "flow.unreachable";
 const deadEnd = "flow.dead_end";
+
+/** Whether any chain of flows leads from one screen to another; each source screen is walked once. */
+function routes(edges: Model["edges"], nodeOf: (screen: string) => string): (from: string, to: string) => boolean {
+  const next = new Map<string, Set<string>>();
+  for (const edge of edges) {
+    const from = nodeOf(edge.from_screen);
+    const targets = next.get(from) ?? new Set<string>();
+    targets.add(nodeOf(edge.to_screen));
+    next.set(from, targets);
+  }
+  const walked = new Map<string, Map<string, number>>();
+  return (from, to) => {
+    const source = nodeOf(from);
+    let reached = walked.get(source);
+    if (!reached) {
+      reached = familyDistances(next, [source]);
+      walked.set(source, reached);
+    }
+    return reached.has(nodeOf(to));
+  };
+}
 
 function checkEdges(model: Model): CheckResult {
   const graph = familyGraph(model);
@@ -15,21 +36,34 @@ function checkEdges(model: Model): CheckResult {
     states.has(s.name) ? s.variant_of : undefined,
   );
   const pair = (from: string, to: string): string => JSON.stringify([from, to]);
-  const edgePair = (from: string, to: string): string =>
-    model.familyOf.get(from) === model.familyOf.get(to)
-      ? pair(from, to)
-      : pair(roots.get(from) ?? from, roots.get(to) ?? to);
+  const edgePair = (from: string, to: string): string => pair(roots.get(from) ?? from, roots.get(to) ?? to);
   const direct = new Set(model.edges.map((e) => edgePair(e.from_screen, e.to_screen)));
   const missing = new Map<
     string,
     { from: string; to: string; cases: Set<string>; steps: Set<string> }
   >();
+  const reachable = routes(model.edges, (screen) => roots.get(screen) ?? screen);
+  const notCheckable = new Map<string, CheckResult["not_checkable"][number]>();
+  const baseSkipped = new Set<string>();
   const basePairs = new Set<string>();
   for (const { useCase, variant, main, branches } of model.cases) {
-    if (variant === undefined) basePairs.clear();
+    if (variant === undefined) {
+      basePairs.clear();
+      baseSkipped.clear();
+    }
     for (const path of [main, ...branches]) {
-      for (const { from, to, step } of viewerTransitions(path)) {
+      for (const { from, to, step, untargeted } of viewerTransitions(path)) {
         if (direct.has(edgePair(from, to))) continue;
+        // A step without a target may be the way there, but only when there is a way at all.
+        const skipped = untargeted[0];
+        const within = model.familyOf.get(from) === model.familyOf.get(to) && (states.has(from) || states.has(to));
+        if (skipped !== undefined && !within && reachable(from, to)) {
+          if (variant !== undefined && baseSkipped.has(skipped)) continue;
+          if (variant === undefined) baseSkipped.add(skipped);
+          const ref = `${useCaseRef(useCase.id, variant)}/${skipped}`;
+          notCheckable.set(ref, { check: missingEdge, ref, data_needed: "target on the step" });
+          continue;
+        }
         const key = pair(from, to);
         if (variant !== undefined && basePairs.has(key)) continue;
         if (variant === undefined) basePairs.add(key);
@@ -66,7 +100,7 @@ function checkEdges(model: Model): CheckResult {
           : `no flow from "${from}" to "${to}", needed by ${cases.size} use case(s)`,
     });
   }
-  return { findings, not_checkable: [] };
+  return { findings, not_checkable: [...notCheckable.values()] };
 }
 
 function checkReachability(model: Model): CheckResult {

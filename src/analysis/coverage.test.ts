@@ -26,12 +26,12 @@ describe("coverage.persona", () => {
     expect(found!.message).toContain("night-reader");
   });
 
-  it("is only a hint for a generated persona", () => {
+  it("is no finding for a generated persona (C38.3)", () => {
     const found = run({
       personas: [{ id: "night-reader", generated: true }],
       useCases: [{ id: "borrow" }],
     });
-    expect(found.map((f) => f.severity)).toEqual(["hint"]);
+    expect(found).toEqual([]);
   });
 
   const branch = {

@@ -125,7 +125,7 @@ describe("analyze", () => {
       {
         mode: "impact",
         valid: { proposal },
-        forbidden: ["scope", "checks", "include", "cursor", "limit"],
+        forbidden: ["scope", "checks", "include", "limit"],
       },
       {
         mode: "validation_plan",
@@ -151,18 +151,6 @@ describe("analyze", () => {
       await expect(run({ checks: ["coverage", prefix] })).rejects.toMatchObject({
         code: "validation_failed",
         message: expect.stringContaining(prefix),
-      });
-    });
-
-    // C16.10: remove each row when its mode ships.
-    it.each([
-      { mode: "context", scope },
-      { mode: "impact", proposal },
-    ])("reports that $mode is not available yet", async (input) => {
-      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow" }] });
-      await expect(run(input)).rejects.toMatchObject({
-        code: "validation_failed",
-        message: `mode "${input.mode}" is not available yet`,
       });
     });
 
@@ -253,7 +241,7 @@ describe("analyze", () => {
   });
 
   it.each(["unreadable", "missing"])(
-    "keeps the never_read gap with %s tokens.json and warns only for an unreadable file",
+    "keeps the never_read finding with %s tokens.json and warns only for an unreadable file",
     async (state) => {
       await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", creates: ["note"] }] });
       const before = await run();
@@ -261,7 +249,7 @@ describe("analyze", () => {
         {
           id: note,
           check: READ,
-          severity: "gap",
+          severity: "hint",
           refs: ["data_object:note"],
           related: ["use_case:borrow"],
           message: expect.stringContaining("note"),
@@ -300,8 +288,8 @@ describe("analyze", () => {
     { checks: [CREATED], ids: [loan], counts: { [CREATED]: 1 } },
     {
       checks: [PERSONA, READ],
-      ids: [personaId("guest"), note, personaId("assistant")],
-      counts: { [PERSONA]: 2, [READ]: 1 },
+      ids: [personaId("guest"), note],
+      counts: { [PERSONA]: 1, [READ]: 1 },
     },
   ])(
     "matches whole check prefixes in engine order for $checks",
@@ -521,9 +509,9 @@ describe("analyze", () => {
     const input = { checks: [PERSONA, READ], include: ["metrics"] };
     const first = await run(input);
     expect(first).toMatchObject({
-      total: 28,
+      total: 27,
       next_cursor: "25",
-      counts: { [PERSONA]: 27, [READ]: 1 },
+      counts: { [PERSONA]: 26, [READ]: 1 },
       skipped: [
         { level: "screens", reason: "no_screens" },
         { level: "flows", reason: "no_screens" },
@@ -536,11 +524,10 @@ describe("analyze", () => {
     ]);
     expect(await run({ mode: "findings", ...input })).toEqual(first);
     const last = await run({ ...input, cursor: first.next_cursor });
-    expect(last.total).toBe(28);
+    expect(last.total).toBe(27);
     expect([...first.findings, ...last.findings].map((f) => f.id)).toEqual([
       ...readers.map(personaId),
       note,
-      personaId("guest"),
     ]);
     for (const key of [
       "next_cursor",
@@ -613,15 +600,17 @@ describe("analyze", () => {
     const readers = numberedIds("reader", 10);
     const flags = numberedIds("flag", 6);
     await writeAnalysisPlan(fx.store, {
-      personas: readers.map((id) => ({ id })),
+      // Subjects that could name a data object; a persona or `system` is not listed (C38.11).
+      entities: ["hall", ...readers].map((id) => ({ id })),
       useCases: [
+        { id: "return", reads: ["loan"] },
         {
           id: "borrow",
           reads: ["loan"],
           steps: [analysisStep("save-loan")],
           state: [
             ...readers.map((subject) => ({ subject, property: "ready", value: true })),
-            ...flags.map((property) => ({ subject: "system", property, value: true })),
+            ...flags.map((property) => ({ subject: "hall", property, value: true })),
           ],
         },
       ],
@@ -631,9 +620,9 @@ describe("analyze", () => {
     expect(page.not_checkable).toMatchObject([
       {
         check: STATE,
-        data_needed: 'an entity with "object" for "system"',
+        data_needed: 'an entity with "object" for "hall"',
         count: 6,
-        refs: flags.slice(0, 5).map((flag) => `state:system.${flag}`),
+        refs: flags.slice(0, 5).map((flag) => `state:hall.${flag}`),
       },
       {
         check: CREATED,
@@ -652,14 +641,15 @@ describe("analyze", () => {
 
   it("keeps all refs in a small group and omits the unneeded group count", async () => {
     await writeAnalysisPlan(fx.store, {
-      useCases: [{ id: "borrow", state: [{ subject: "system", property: "online", value: true }] }],
+      entities: [{ id: "hall" }],
+      useCases: [{ id: "borrow", state: [{ subject: "hall", property: "online", value: true }] }],
     });
     const page = await run({ checks: [STATE] });
     expect(page.not_checkable).toEqual([
       {
         check: STATE,
-        data_needed: 'an entity with "object" for "system"',
-        refs: ["state:system.online"],
+        data_needed: 'an entity with "object" for "hall"',
+        refs: ["state:hall.online"],
         count: 1,
       },
     ]);

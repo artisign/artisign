@@ -161,11 +161,18 @@ export function splitMeetingPath(a, b, index) {
   };
 }
 
+const stageMaps = new WeakMap();
+
 /** Every visit ref and the stage it is on. */
 export function stagesOfVisits(data) {
-  return Object.fromEntries(
-    data.journeys.flatMap((j) => j.visits.map((v) => [visitRef(j.id, v.id), v.stage])),
-  );
+  let stages = stageMaps.get(data.journeys);
+  if (!stages) {
+    stages = Object.fromEntries(
+      data.journeys.flatMap((j) => j.visits.map((v) => [visitRef(j.id, v.id), v.stage])),
+    );
+    stageMaps.set(data.journeys, stages);
+  }
+  return stages;
 }
 
 /** CSS `cubic-bezier(0.2, 0, 0, 1)` (motion.ease-glide) at `t` between 0 and 1. */

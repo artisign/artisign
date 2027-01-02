@@ -21,6 +21,11 @@ export const VALIDATION_APP_VERSION_MAX = 200;
 export const SPEC_PART_LENGTH = 12;
 
 // Findings on write and in analyze responses
+/**
+ * Checks that neither a write nor impact reports as introduced, resolved or open (C3, C38.2): a missing screen needs the
+ * screens loaded, which `mapping_stale` covers, and a screen only used off any journey repeats the finding of its use case.
+ */
+export const QUIET_CHECKS: ReadonlySet<string> = new Set(["mapping.missing_screen", "journey.off_journey.screen"]);
 export const WRITE_FINDINGS_LIMIT = 10;
 export const FINDINGS_DEFAULT_LIMIT = 25;
 export const VALIDATION_PLAN_DEFAULT_LIMIT = 30;
@@ -33,15 +38,16 @@ export const STALE_ACKNOWLEDGEMENTS_LIMIT = 20;
 export const METRICS_LIMIT = 20;
 export const INVALID_FILE_WARNINGS_LIMIT = 10;
 
-export const CONTEXT_RELATED_LIMIT = 10;
-export const CONTEXT_SCREENS_LIMIT = 20;
-export const CONTEXT_DATA_OBJECTS_LIMIT = 20;
-export const CONTEXT_CASES_PER_OPERATION_LIMIT = 5;
-export const CONTEXT_FINDINGS_LIMIT = 10;
-export const CONTEXT_USE_CASES_LIMIT = 20;
-export const CONTEXT_FLOWS_LIMIT = 20;
-export const CONTEXT_MISSING_EDGES_LIMIT = 10;
-export const CONTEXT_VARIANTS_LIMIT = 20;
+export const CONTEXT_RELATED_LIMIT = 5;
+export const CONTEXT_SCREENS_LIMIT = 10;
+export const CONTEXT_DATA_OBJECTS_LIMIT = 5;
+export const CONTEXT_USE_CASES_LIMIT = 5;
+export const CONTEXT_FLOWS_LIMIT = 5;
+export const CONTEXT_VARIANTS_LIMIT = 5;
+export const CONTEXT_MISSING_EDGES_LIMIT = 5;
+export const CONTEXT_FINDINGS_LIMIT = 5;
+/** Every list inside an entry of a `context` response, also the `related` of a finding (C44.1). */
+export const CONTEXT_ENTRY_LIMIT = 2;
 
 export const IMPACT_AFFECTED_LIMIT = 50;
 export const IMPACT_DEPENDENCIES_LIMIT = 20;

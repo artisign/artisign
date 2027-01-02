@@ -14,7 +14,8 @@ function lost(target: string, step: UseCaseStep, was: NonNullable<UseCaseStep["t
 
 /**
  * `mapping_removed` warnings of one rewritten case: a stored base or branch step with a `target` written back with the same id and no
- * `target`, and a variant `replace` op whose `step` has no `target` while the base step it replaces had one. Never blocking; a removed
+ * `target`, and a variant `replace` op whose `step` has no `target` while the base step it replaces has one, where this write causes
+ * that. Never blocking; a removed
  * step or a different target does not warn. A new case (`stored` undefined) has nothing to lose.
  */
 export function mappingRemovedWarnings(stored: UseCase | undefined, written: UseCase): Warning[] {
@@ -27,9 +28,13 @@ export function mappingRemovedWarnings(stored: UseCase | undefined, written: Use
     if (was && !step.target) warnings.push(lost(`use_case:${written.id}/${id}`, step, was));
   }
   for (const variant of written.variants ?? []) {
+    const storedOps = stored.variants?.find(({ id }) => id === variant.id)?.steps ?? [];
     for (const op of variant.steps ?? []) {
       if (op.op !== "replace" || op.step.target) continue;
-      const was = after.get(op.step_id)?.target;
+      const previous = storedOps.flatMap((o) => (o.op === "replace" && o.step_id === op.step_id ? [o.step] : []))[0];
+      // Only what this write causes (C45.2): the replacement is new or had a target, or the base step gains its target now.
+      const caused = !previous || !before.get(op.step_id)?.target;
+      const was = previous?.target ?? (caused ? after.get(op.step_id)?.target : undefined);
       if (was) warnings.push(lost(`use_case:${written.id}#${variant.id}/${op.step.id}`, op.step, was));
     }
   }

@@ -115,8 +115,18 @@ export function splitPositions(data) {
   return { visits, rows };
 }
 
+/** One answer of the daemon never changes: what follows from its journeys alone is worked out once per answer. */
+const allMeetings = new WeakMap();
+const joinedMeetings = new WeakMap();
+
 /** Every stored meeting whose two visits exist and whose personas are both visible. */
 function meetingsOf(data, hidden) {
+  let all = allMeetings.get(data.journeys);
+  if (!all) allMeetings.set(data.journeys, (all = storedMeetings(data)));
+  return all.filter(({ personas }) => !personas.some((persona) => hidden.has(persona)));
+}
+
+function storedMeetings(data) {
   const stageOf = new Map(
     data.journeys.flatMap(({ id, visits }) =>
       visits.map((visit) => [visitRef(id, visit.id), visit.stage]),
@@ -124,12 +134,12 @@ function meetingsOf(data, hidden) {
   );
   const found = [];
   for (const { id: persona, visits } of data.journeys) {
-    if (hidden.has(persona)) continue;
     for (const visit of visits) {
       for (const { journey, visit: other, kind, label } of visit.meets ?? []) {
         const to = visitRef(journey, other);
-        if (hidden.has(journey) || !stageOf.has(to)) continue;
+        if (!stageOf.has(to)) continue;
         found.push({
+          personas: [persona, journey],
           from: visitRef(persona, visit.id),
           to,
           fromStage: visit.stage,
@@ -177,6 +187,15 @@ export function visibleData(data, hidden = new Set()) {
  * @returns {{ links: { from: string, to: string, kind: string, count: number, label?: string }[], joint: string[] }}
  */
 export function mergedMeetings(data, hidden = new Set()) {
+  let byFilter = joinedMeetings.get(data.journeys);
+  if (!byFilter) joinedMeetings.set(data.journeys, (byFilter = new Map()));
+  const filter = JSON.stringify([...hidden].sort());
+  let found = byFilter.get(filter);
+  if (!found) byFilter.set(filter, (found = joinMeetings(data, hidden)));
+  return found;
+}
+
+function joinMeetings(data, hidden) {
   const links = new Map();
   const joint = new Set();
   for (const { fromStage: from, toStage: to, kind, label } of meetingsOf(data, hidden)) {
@@ -232,4 +251,43 @@ export function interpolate(from, to, progress) {
 export function fadeAt(ms) {
   const fromEdge = Math.min(ms, TRANSITION_MS - ms);
   return Math.max(0, Math.min(1, 1 - fromEdge / FADE_MS));
+}
+
+/**
+ * Where Fit puts the map: as large as `bounds` fit into the free area, between `min` and `max`, with their left and top
+ * edge at the area's. The map point p is drawn at `p * zoom + pan`.
+ * @param {{ bounds: Box, viewport: { width: number, height: number }, insets: Box, min: number, max: number }} args
+ * `bounds` in map units; `insets`, the room taken at each edge of the window, in screen px
+ * @returns {{ zoom: number, panX: number, panY: number }}
+ * @typedef {{ left: number, top: number, right: number, bottom: number }} Box
+ */
+export function fitView({ bounds, viewport, insets, min, max }) {
+  const wanted = Math.min(
+    (viewport.width - insets.left - insets.right) / (bounds.right - bounds.left),
+    (viewport.height - insets.top - insets.bottom) / (bounds.bottom - bounds.top),
+  );
+  const zoom = Math.max(min, Math.min(max, wanted));
+  return {
+    zoom,
+    panX: insets.left - bounds.left * zoom,
+    panY: insets.top - bounds.top * zoom,
+  };
+}
+
+/**
+ * The smallest move that brings `box` into the free area; of a box too large for it, left and top edge are shown.
+ * @param {{ box: Box, pan: { x?: number, y?: number, panX?: number, panY?: number }, zoom: number,
+ *   viewport: { width: number, height: number }, insets: Box, margin?: number }} args
+ * @returns {{ panX: number, panY: number }}
+ */
+export function revealPan({ box, pan, zoom, viewport, insets, margin = 0 }) {
+  const move = (was, start, end, size, before, after) => {
+    const low = before + margin - start * zoom;
+    const high = size - after - margin - end * zoom;
+    return low > high ? low : Math.min(high, Math.max(low, was));
+  };
+  return {
+    panX: move(pan.x ?? pan.panX, box.left, box.right, viewport.width, insets.left, insets.right),
+    panY: move(pan.y ?? pan.panY, box.top, box.bottom, viewport.height, insets.top, insets.bottom),
+  };
 }

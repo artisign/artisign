@@ -206,11 +206,12 @@ describe("coverage", () => {
     expect(document.activeElement).toBe(cell("persona:child", columnsOf([]).at(-1)));
   });
 
-  it("keeps the Coverage popover on the same case link as the cases change", () => {
+  it("keeps scroll and the focused case in the Coverage popover as the cases change", () => {
     const view = mount(createCoverageView, data, findings);
     action("open-cell", cell("persona:reader", "group:Circulation")).click();
     const link = () => $('[data-place="use_case:reserve"]', popover());
     link().focus();
+    popover().scrollTop = 42;
     const next = coverageFixture({
       ...library,
       useCases: [
@@ -223,6 +224,7 @@ describe("coverage", () => {
     expect(places(popover()).sort()).toEqual(["use_case:renew", "use_case:reserve"]);
     expect(text(link())).toContain("Reserve a copy");
     expect(document.activeElement).toBe(link());
+    expect.soft(popover().scrollTop).toBe(42);
     key(link(), "Escape");
     expect(popover()).toBeNull();
   });
@@ -275,12 +277,28 @@ describe("coverage", () => {
     expect(text(cell("dimension:format/audio", groupColumn("Circulation")))).toContain("any");
   });
 
-  it("says Nobody on a gap row and shows the hint of a generated persona", () => {
+  it("says Nobody on a gap row, and without the colour of a gap for a generated persona", () => {
     mount(createCoverageView, data, findings);
     expect(text(row("persona:child"))).toContain("Nobody");
-    expect(text(row("persona:host"))).not.toContain("Nobody");
-    expect(row("persona:host").outerHTML).toMatch(/hint/i);
+    const host = row("persona:host");
+    expect(text(host)).toContain("Nobody");
+    expect(host.classList.contains("is-gap")).toBe(false);
+    expect(host.querySelector('.an-link, [data-focus^="finding|"]')).toBeNull();
+    expect(host.outerHTML).not.toMatch(/hint|an-link--gap/i);
     expect(text(row("persona:reader"))).not.toContain("Nobody");
+    // The generated persona still counts: nobody has a use case for it.
+    expect(text(el)).toContain("2 personas have no use case");
+  });
+
+  it("keeps an open popover from pulling the focus back during an update", () => {
+    const view = mount(createCoverageView, data, findings);
+    action("open-cell", cell("persona:reader", groupColumn("Circulation"))).click();
+    const outside = document.body.appendChild(document.createElement("input"));
+    outside.focus();
+    view.render(structuredClone(data), structuredClone(findings));
+    expect(popover()).not.toBeNull();
+    expect(document.activeElement).toBe(outside);
+    outside.remove();
   });
 
   it("leads from a gap to its finding", () => {
@@ -331,7 +349,6 @@ describe("coverage", () => {
       "dimension:membership/child",
       "dimension:size/large",
       "persona:child",
-      "persona:host",
     ]);
     expect($$("[data-section]")).toHaveLength(5);
     action("only-gaps").click();
@@ -501,11 +518,12 @@ describe("data objects", () => {
     expect(document.activeElement.closest("[data-row]")?.dataset.row).toBeUndefined();
   });
 
-  it("updates the open list of readers without moving focus to the same link in the table", () => {
+  it("updates the list behind more without losing scroll or moving focus to the table", () => {
     const view = mount(createObjectsView, data, findings);
     action("show-more", cell("loan", "read")).click();
     const link = () => $('[data-place="use_case:list"]', popover());
     link().focus();
+    popover().scrollTop = 48;
     const next = objectsFixture({
       ...slips,
       useCases: [...slips.useCases, { id: "archive", title: "Archive loans", reads: ["loan"] }],
@@ -520,6 +538,7 @@ describe("data objects", () => {
     ]);
     expect(text(popover())).toContain("Archive loans");
     expect(document.activeElement).toBe(link());
+    expect(popover().scrollTop).toBe(48);
   });
 
   it("closes the popover and focuses Data objects when its row disappears", () => {

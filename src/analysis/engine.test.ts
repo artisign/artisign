@@ -195,10 +195,12 @@ describe("analyzeSnapshot: ids, order and determinism", () => {
   });
 
   it("puts a gap before a hint regardless of the check name", () => {
-    const checks = analyze(rich).findings.map((f) => `${f.severity} ${f.check}`);
-    expect(checks.indexOf("gap lifecycle.data_object.never_read")).toBeLessThan(
-      checks.indexOf("hint coverage.persona"),
-    );
+    const look = analysisStep("look", { data: [{ object: "street-map" }] });
+    const useCases = [...rich.useCases!, { id: "x", steps: [look] }, { id: "y", steps: [look] }];
+    const checks = analyze({ ...rich, useCases }).findings.map((f) => `${f.severity} ${f.check}`);
+    const gap = checks.indexOf("gap lifecycle.data_object.never_created");
+    expect(gap).toBeGreaterThanOrEqual(0);
+    expect(gap).toBeLessThan(checks.indexOf("hint coverage.dimension"));
   });
 });
 

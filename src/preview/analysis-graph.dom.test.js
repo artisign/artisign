@@ -10,7 +10,7 @@ import { analysisEdge, analysisSnapshot, numberedIds, screenStep } from "../tool
 import { focusGraph, overviewGraph } from "./analysis-graph-data.js";
 import { analysisFromRoute } from "./analysis-route.js";
 import { createAnalysisView } from "./analysis.js";
-import { accepted, findingsData, project } from "./analysis.test-helper.js";
+import { accepted, findingsData, project, resetScrollOnMove } from "./analysis.test-helper.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -22,10 +22,12 @@ const focusRef = () => byRole("focus")[0];
 const popover = () => $("[data-popover]:not([hidden])");
 const more = (group) => $(`[data-graph-more="${group}"]`);
 const toggle = (kind) => $(`[data-graph-kind="${kind}"]`);
-const edges = () =>
-  $$("[data-graph-edge]")
-    .map((el) => `${el.dataset.from}>${el.dataset.to} ${el.dataset.kind}`)
-    .sort();
+const edgeKey = ({ from, to, kind }) => `${from}>${to} ${kind}`;
+const edgeKeys = (els) => els.map((el) => edgeKey(el.dataset)).sort();
+const edges = () => edgeKeys($$("[data-graph-edge]"));
+const visibleEdges = () => $$("[data-graph-edge]:not([hidden])");
+const dataLabel = (from, to) =>
+  $(`[data-graph-edge][data-kind="provides"][data-from="${from}"][data-to="${to}"]:not([hidden])`);
 const flush = () => vi.advanceTimersByTimeAsync(0);
 const key = (el, name) => {
   const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
@@ -135,6 +137,132 @@ const gapOf = (id) => ({
 });
 const borrow = "use_case:borrow";
 
+function labelText(el, leaveOut = '[aria-hidden="true"], [hidden], .visually-hidden') {
+  const copy = el.cloneNode(true);
+  for (const part of $$(leaveOut, copy)) part.remove();
+  return text(copy);
+}
+
+// With the words that only a screen reader gets.
+const spokenText = (el) => labelText(el, '[aria-hidden="true"], [hidden]');
+
+function pairs(items) {
+  return items.flatMap((a, i) => items.slice(i + 1).map((b) => [a, b]));
+}
+
+// jsdom has no layout. The drawing supplies box corners and label centres in stage coordinates.
+function rectangle(el) {
+  const { left, top, width, height, minHeight } = el.style;
+  const label = el.hasAttribute("data-graph-edge");
+  const w = label ? Math.min(parseFloat(width) || 170, 170) : parseFloat(width);
+  const h = label ? Math.min(parseFloat(height) || 22, 22) : parseFloat(height || minHeight);
+  const x = parseFloat(left) - (label ? w / 2 : 0);
+  const y = parseFloat(top) - (label ? h / 2 : 0);
+  const name = label ? edgeKey(el.dataset) : el.dataset.graphNode;
+  expect([x, y, w, h].every(Number.isFinite), name).toBe(true);
+  return { name, left: x, right: x + w, top: y, bottom: y + h };
+}
+
+function expectClearLabels({ avoidBoxes = false } = {}) {
+  const labels = visibleEdges()
+    .filter((el) => text(el))
+    .map(rectangle);
+  const checks = pairs(labels);
+  if (avoidBoxes) {
+    const boxes = $$("[data-graph-node]").map(rectangle);
+    for (const label of labels) for (const box of boxes) checks.push([label, box]);
+  }
+  const overlaps = checks.filter(
+    ([a, b]) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+  );
+  const names = overlaps.map(([a, b]) => [a.name, b.name]);
+  expect.soft(names, "overlaps").toEqual([]);
+}
+
+// Read the ends of SVG segments, including the implicit coordinate in H and V.
+function pathGeometry(d) {
+  const tokens = d.match(/[a-z]|[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?/gi);
+  const arity = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
+  const vertical = [];
+  let command, start;
+  let end = { x: 0, y: 0 };
+  for (let i = 0; i < tokens.length;) {
+    if (/[a-z]/i.test(tokens[i][0])) command = tokens[i++];
+    const kind = command.toUpperCase();
+    const size = arity[kind];
+    if (!size) throw new Error(`Unexpected SVG command in ${d}`);
+    const args = tokens.slice(i, i + size).map(Number);
+    i += size;
+    const relative = kind !== command;
+    const x = kind === "V" ? end.x : args.at(kind === "H" ? -1 : -2) + (relative ? end.x : 0);
+    const y = kind === "H" ? end.y : args.at(-1) + (relative ? end.y : 0);
+    if (["L", "V"].includes(kind) && x === end.x && y !== end.y) {
+      vertical.push({ x, top: Math.min(end.y, y), bottom: Math.max(end.y, y) });
+    }
+    end = { x, y };
+    start ??= end;
+    if (kind === "M") command = relative ? "l" : "L";
+  }
+  return { start, end, vertical };
+}
+
+// Distance clockwise from the top left, so two ports near a corner also count as neighbours.
+function port(ref, { x, y }) {
+  const { left, right, top, bottom } = rectangle(node(ref));
+  const w = right - left;
+  const h = bottom - top;
+  const perimeter = 2 * (w + h);
+  expect(x >= left && x <= right && y >= top && y <= bottom, ref).toBe(true);
+  let offset;
+  if (y === top) offset = x - left;
+  else if (x === right) offset = w + y - top;
+  else if (y === bottom) offset = w + h + right - x;
+  else if (x === left) offset = perimeter - (y - top);
+  else throw new Error(`(${x}, ${y}) is not on the edge of ${ref}`);
+  return { ref, offset, perimeter, x, y };
+}
+
+function readLines() {
+  const paths = $$("path[data-graph-line]");
+  expect(edgeKeys(paths), "lines for the visible edges").toEqual(edgeKeys(visibleEdges()));
+  return paths.map((path) => {
+    const { from, to, kind } = path.dataset;
+    expect(path.hasAttribute("marker-start"), edgeKey(path.dataset)).toBe(false);
+    if (kind !== "uses") expect(path.getAttribute("marker-end")).toMatch(/^url\(.+\)$/);
+    const d = path.getAttribute("d");
+    const { start, end, vertical } = pathGeometry(d);
+    return { d, from: port(from, start), to: port(to, end), vertical };
+  });
+}
+
+function circles(links, shared = []) {
+  const ids = [...new Set(links.flatMap(([from, to]) => [from, to]))];
+  const nodes = ids.map((id) => ({ ref: `use_case:${id}`, title: id }));
+  const edges = links.map(([from, to, ...objects]) => ({
+    from: `use_case:${from}`,
+    to: `use_case:${to}`,
+    kind: "provides",
+    objects,
+  }));
+  if (shared.length) {
+    nodes.push({ ref: "screen:calendar", title: "calendar" });
+    for (const id of shared) {
+      edges.push({ from: `use_case:${id}`, to: "screen:calendar", kind: "uses", count: 1 });
+    }
+  }
+  return {
+    ...plan,
+    nodes,
+    edges,
+    groups: Object.fromEntries(ids.map((id) => [id, id])),
+    titles: {
+      ...Object.fromEntries(nodes.map((n) => [n.ref, n.title])),
+      "data_object:event": "Session",
+      "data_object:invite": "Invitation",
+    },
+  };
+}
+
 function withProviders() {
   const extra = numberedIds("issue", 8).map((id) => ({ ref: `use_case:${id}`, title: id }));
   return {
@@ -237,6 +365,71 @@ const click = async (el) => {
   await flush();
 };
 
+describe("what the focused case needs and provides", () => {
+  const focus = "use_case:join";
+  const bothWays = (id) => [
+    [id, "join", "invite"],
+    ["join", id, "event"],
+  ];
+
+  it.each([
+    ["one two-way neighbour", ["host"], []],
+    // Two-way neighbours stand upstream once. Fill the other side with outgoing links.
+    ["six neighbours on each side", numberedIds("host", 6), numberedIds("reader", 6)],
+    ["twelve two-way neighbours before the caps", numberedIds("host", 12), []],
+  ])("separates the lines and labels for %s", async (_name, hosts, readers) => {
+    data = circles([...hosts.flatMap(bothWays), ...readers.map((id) => ["join", id, "event"])]);
+    await open(focus);
+    const shown = focusGraph(data, focus).edges;
+    expect(edgeKeys(visibleEdges())).toEqual(shown.map(edgeKey).sort());
+    const labels = shown.map(({ from, to }) => labelText(dataLabel(from, to)));
+    const expected = shown.map(({ to }) =>
+      to === focus ? "Needs Invitation" : "Provides Session",
+    );
+    expect.soft(labels).toEqual(expected);
+    expectClearLabels();
+    const lines = readLines();
+    for (const incoming of lines.filter((line) => line.to.ref === focus)) {
+      const ref = incoming.from.ref;
+      const outgoing = lines.find((line) => line.to.ref === ref);
+      expect(outgoing, ref).toBeDefined();
+      expect(incoming.d).not.toBe(outgoing.d);
+      const a = incoming.from;
+      const b = outgoing.to;
+      expect(Math.hypot(a.x - b.x, a.y - b.y), ref).toBeGreaterThanOrEqual(12);
+    }
+  });
+
+  it("counts incoming objects and lists their titles alphabetically in the tooltip", async () => {
+    data = circles([["host", "join", "event", "invite"]]);
+    await open(focus);
+    const label = dataLabel("use_case:host", focus);
+    expect.soft(labelText(label)).toBe("Needs 2 objects");
+    expect(label.title).toBe("Invitation, Session");
+  });
+
+  it.each([
+    ["upstream", "host", ["Needs Invitation, Session", "Provides Session"]],
+    ["upstream", "library", ["Needs Invitation"]],
+    ["downstream", "reader", ["Provides Invitation, Session"]],
+  ])("names the data for %s neighbour %s in the list", async (side, id, directions) => {
+    data = circles([
+      ["host", "join", "invite", "event"],
+      ["join", "host", "event"],
+      ["library", "join", "invite"],
+      ["join", "reader", "invite", "event"],
+    ]);
+    await open(focus);
+    const entry = $$(`[data-graph-list="${side}"] li`).find((li) => text(li).includes(id));
+    expect(entry).toBeDefined();
+    const words = text(entry);
+    for (const direction of directions) expect(words).toContain(direction);
+    if (directions.length === 2)
+      expect(words.indexOf("Needs")).toBeLessThan(words.indexOf("Provides"));
+    else expect(words).not.toContain(side === "upstream" ? "Provides" : "Needs");
+  });
+});
+
 describe("around a use case", () => {
   it("starts with the case that has the most open findings", async () => {
     await open();
@@ -312,6 +505,36 @@ describe("around a use case", () => {
     expect($(`[data-finding="${missing.id}"]`)).not.toBeNull();
   });
 
+  it("keeps No flow clear of the lower screen and other labels with a screen in focus", async () => {
+    // Both screens lead to home. The desk stands above loans in the same column.
+    const home = "screen:home";
+    const loans = "screen:loans";
+    const sources = [home, "screen:desk"];
+    data = {
+      ...plan,
+      edges: ["screen:desk", loans].map((from) => ({ kind: "flow", from, to: home, count: 1 })),
+    };
+    findings = findingsData(
+      sources.map((from) => ({
+        ...missing,
+        id: `flow.missing_edge|${from}|${loans}`,
+        refs: [from, loans],
+        related: ["use_case:borrow/open-loans"],
+        message: `no flow from "${from.slice(7)}" to "loans", needed by 1 use case(s)`,
+      })),
+      { titles, groups },
+    );
+    await open(home);
+    for (const from of sources) {
+      const label = $(
+        `[data-graph-edge][data-kind="missing"][data-from="${from}"][data-to="${loans}"]:not([hidden])`,
+      );
+      expect(labelText(label)).toBe("No flow");
+    }
+    expectClearLabels({ avoidBoxes: true });
+    readLines();
+  });
+
   it.each([
     ["desk-help", "catalog"],
     ["desk", "catalog-list"],
@@ -375,15 +598,19 @@ describe("around a use case", () => {
     },
   );
 
-  it("counts the objects on an edge that carries several", async () => {
+  it("counts the objects the focus provides and names them in title order", async () => {
     data = {
       ...plan,
       edges: plan.edges.map((e) =>
-        e.kind === "provides" && e.to === "use_case:renew" ? { ...e, objects: ["a", "b", "c"] } : e,
+        e.kind === "provides" && e.to === "use_case:renew"
+          ? { ...e, objects: ["card", "loan", "return-slip"] }
+          : e,
       ),
     };
     await open(borrow);
-    expect(text(root)).toContain("3 objects");
+    const label = dataLabel(borrow, "use_case:renew");
+    expect.soft(labelText(label)).toBe("Provides 3 objects");
+    expect(label.title).toBe("The card, The loan, The return-slip");
   });
 
   it("makes a clicked node the focus as a new history entry, and Back returns", async () => {
@@ -440,6 +667,32 @@ describe("around a use case", () => {
     await click($('[data-search-result="use_case:join"]'));
     expect(focusRef()).toBe("use_case:join");
     expect(routed().searchParams.get("focus")).toBe("use_case:join");
+  });
+
+  it.each([
+    ["the same result when it still matches", "Circle membership", true],
+    ["the search field when the result stops matching", "Join the library", false],
+  ])("returns focus to %s on a live update", async (_where, title, matches) => {
+    await open(borrow);
+    const search = () => $("[data-graph-search]");
+    const result = () => $('[data-search-result="use_case:join"]');
+    search().value = "circle";
+    search().dispatchEvent(new Event("input", { bubbles: true }));
+    await flush();
+    result().focus();
+    expect(document.activeElement).toBe(result());
+
+    data = {
+      ...plan,
+      titles: { ...titles, "use_case:join": title },
+      nodes: plan.nodes.map((n) => (n.ref === "use_case:join" ? { ...n, title } : n)),
+    };
+    await shell.refresh();
+    expect($('[data-search-result="use_case:archive"]')).not.toBeNull();
+    if (matches) expect(text(result())).toContain(title);
+    else expect(result()).toBeNull();
+    expect(document.activeElement.tagName).not.toBe("BODY");
+    expect(document.activeElement).toBe(matches ? result() : search());
   });
 
   it("caps a group and lists the rest in a popover", async () => {
@@ -534,12 +787,13 @@ describe("graph popovers across a live update", () => {
   ];
 
   it.each(anchors)(
-    "keeps $label open with fresh content and the same focused link",
+    "keeps $label open with fresh content, the same focused link and its scroll position",
     async ({ setup, show, anchor, ref }) => {
       data = setup();
       await show();
       await click(anchor());
       place(ref).focus();
+      popover().scrollTop = 52;
       const title = `${data.titles[ref]} (revised)`;
       data = {
         ...data,
@@ -550,6 +804,22 @@ describe("graph popovers across a live update", () => {
       expect(popover()).not.toBeNull();
       expect(text(place(ref))).toContain(title);
       expect(document.activeElement).toBe(place(ref));
+      expect(popover().scrollTop).toBe(52);
+    },
+  );
+
+  it.each(anchors)(
+    "keeps $label open without pulling the focus back when it was outside",
+    async ({ setup, show, anchor }) => {
+      data = setup();
+      await show();
+      await click(anchor());
+      const outside = document.body.appendChild(document.createElement("input"));
+      outside.focus();
+      data = { ...data, revision: "r2" };
+      await shell.refresh();
+      expect(popover()).not.toBeNull();
+      expect(document.activeElement).toBe(outside);
     },
   );
 
@@ -674,9 +944,77 @@ describe("all groups", () => {
     expect(text(node("Circulation"))).toMatch(/\d+ links? inside/);
     expect(text(root)).toContain("Computed from data, screens and flows.");
     expect(toggle("flow").getAttribute("aria-pressed")).toBe("false");
-    const edge = $('[data-graph-edge][data-from="Membership"][data-to="Circulation"]');
-    expect(text(edge)).toContain("The card");
-    expect(text(edge)).toContain("1");
+    const label = dataLabel("Membership", "Circulation");
+    expect.soft(labelText(label)).toBe("The card, 1");
+    expect(spokenText(label)).toBe("Membership to Circulation: The card, 1");
+  });
+
+  it("names the direction, object and number of links between groups", async () => {
+    const hosts = numberedIds("host", 8);
+    data = circles(hosts.map((id) => [id, "sessions", "event"]));
+    for (const id of hosts) data.groups[id] = "circles";
+    await overview();
+    const label = dataLabel("circles", "sessions");
+    expect.soft(labelText(label)).toBe("Session, 8");
+    expect.soft(label.title).toBe("circles to sessions: Session, 8");
+    expect(spokenText(label)).toBe("circles to sessions: Session, 8");
+  });
+
+  const groups = ["circles", "meetings", "sessions"];
+  it.each([
+    [
+      "opposite links skipping a group",
+      [
+        ["circles", "meetings", "invite"],
+        ["meetings", "sessions", "event"],
+        ["circles", "sessions", "event"],
+        ["sessions", "circles", "invite"],
+      ],
+      [],
+    ],
+    [
+      "three groups linked both ways and sharing a screen",
+      pairs(groups).flatMap(([a, b]) => [
+        [a, b, "event"],
+        [b, a, "invite"],
+      ]),
+      groups,
+    ],
+    [
+      "one group linked to twelve others",
+      numberedIds("branch", 12).map((id) => ["circles", id, "event"]),
+      [],
+    ],
+  ])("separates ports, vertical segments and labels for %s", async (_name, links, shared) => {
+    data = circles(links, shared);
+    await overview();
+    const labels = visibleEdges();
+    const provides = labels.filter((el) => el.dataset.kind === "provides");
+    expect(edgeKeys(provides)).toEqual(links.map(([from, to]) => `${from}>${to} provides`).sort());
+    const words = links.map(([from, to]) => spokenText(dataLabel(from, to)));
+    const expected = links.map(
+      ([from, to, id]) => `${from} to ${to}: ${data.titles[`data_object:${id}`]}, 1`,
+    );
+    expect.soft(words).toEqual(expected);
+    const screens = labels.filter((el) => el.dataset.kind === "uses");
+    expect(screens.map((el) => [el.dataset.from, el.dataset.to].sort()).sort()).toEqual(
+      pairs(shared).sort(),
+    );
+    for (const label of screens) expect(labelText(label)).toBe("1 shared screen");
+    expectClearLabels({ avoidBoxes: true });
+    const lines = readLines();
+    const ports = lines.flatMap(({ from, to }) => [from, to]);
+    for (const [a, b] of pairs(ports)) {
+      if (a.ref !== b.ref) continue;
+      const gap = Math.abs(a.offset - b.offset);
+      expect(Math.min(gap, a.perimeter - gap), a.ref).toBeGreaterThanOrEqual(8);
+    }
+    for (const [a, b] of pairs(lines.flatMap((line) => line.vertical))) {
+      if (a.x === b.x)
+        expect(Math.max(a.top, b.top), `x = ${a.x}`).toBeGreaterThanOrEqual(
+          Math.min(a.bottom, b.bottom),
+        );
+    }
   });
 
   it("lists the cases of a group, each leading to its graph", async () => {
@@ -712,5 +1050,52 @@ describe("all groups", () => {
     await overview();
     expect(drawn()).toHaveLength(20);
     expect(text(more("groups"))).toContain("5 more groups");
+  });
+});
+
+describe("long data object names between groups", () => {
+  const long = "Invitation to the yearly meeting of all reading circles";
+
+  it("cuts only the name: the number stands outside it, and title and hidden text hold everything", async () => {
+    data = { ...plan, titles: { ...titles, "data_object:card": long } };
+    await overview();
+    const label = $$('[data-graph-edge][data-kind="provides"]').find((el) => text(el).includes(long));
+    expect(label).toBeDefined();
+    expect(text($(".an-edge-name", label))).toBe(long);
+    expect(labelText(label)).toMatch(new RegExp(`^${long}, \\d+$`));
+    const { from, to } = label.dataset;
+    for (const said of [label.title, spokenText(label)]) {
+      expect(said).toContain(`${from || "No group"} to ${to || "No group"}`);
+      expect(said).toContain(long);
+      expect(said).toMatch(/, \d+$/);
+    }
+  });
+});
+
+describe("the search results across a live update", () => {
+  let restore;
+  beforeEach(() => {
+    restore = resetScrollOnMove();
+  });
+  afterEach(() => restore());
+
+  it.each([
+    ["by keyboard, on a result far down", () => $$("[data-search-result]")[3]],
+    ["by mouse, with the focus in the search field", () => $("[data-graph-search]")],
+  ])("keeps the scroll position of the list %s", async (_, focused) => {
+    await open(borrow);
+    const search = $("[data-graph-search]");
+    search.focus();
+    search.value = "a";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect($$("[data-search-result]").length).toBeGreaterThan(3);
+    focused().focus();
+    const here = focused().dataset.searchResult;
+    $(".an-search-results").scrollTop = 189;
+    data = { ...data, revision: "r2" };
+    await shell.refresh();
+    expect.soft($(".an-search-results").scrollTop).toBe(189);
+    expect(document.activeElement).toBe(focused());
+    expect(focused().dataset.searchResult).toBe(here);
   });
 });

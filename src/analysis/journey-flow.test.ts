@@ -270,7 +270,7 @@ describe("on_journey across checks", () => {
     ]);
   });
 
-  it("sorts a related case's object gap before off-journey gaps, even across checks", () => {
+  it("sorts by severity first, then a related case's object hint before one off the journey", () => {
     const result = run(undefined, [
       { ...browse, creates: ["visitor-pass"] },
       borrow,
@@ -279,11 +279,11 @@ describe("on_journey across checks", () => {
     const checks = ["coverage.persona", "lifecycle.data_object.never_read"];
     const found = result.findings.filter((f) => checks.includes(f.check));
     expect(found.map((f) => [f.id, f.on_journey])).toEqual([
-      ["lifecycle.data_object.never_read|data_object:visitor-pass", true],
       ["coverage.persona|persona:clerk", undefined],
+      ["lifecycle.data_object.never_read|data_object:visitor-pass", true],
       ["lifecycle.data_object.never_read|data_object:audit-note", undefined],
     ]);
-    expect(found[0]!.related).toEqual(["use_case:browse"]);
+    expect(found[1]!.related).toEqual(["use_case:browse"]);
     expect(found[2]).not.toHaveProperty("on_journey");
   });
 

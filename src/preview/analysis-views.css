@@ -734,6 +734,28 @@ th .an-basis {
   white-space: nowrap;
 }
 
+/* A long object name is cut; the full words are in the tooltip. */
+.an-link-label--provides {
+  max-width: 170px;
+}
+
+/* Between groups only the name is cut: the number behind it stays. */
+.an-link-label > .an-edge-words {
+  display: flex;
+}
+
+.an-edge-name,
+.an-link-label > span:not(.icon) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.an-list-links {
+  color: var(--chrome-text-tertiary);
+  font-size: var(--ui-xs);
+}
+
 .an-link-label[hidden] {
   display: none;
 }

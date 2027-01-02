@@ -33,6 +33,7 @@ type Findings = {
   titles: Record<string, string>;
   groups: Record<string, string>;
   open_by_use_case: Record<string, number>;
+  actors: Record<string, string[]>;
 };
 
 describe("GET /api/analysis", () => {
@@ -161,6 +162,39 @@ describe("GET /api/analysis", () => {
     expect(await response.json()).toMatchObject({
       personas: [{ id: "sample-reader", generated: true, use_cases: [] }],
     });
+  });
+
+  it("sends the personas of each case by the rule of the coverage rows", async () => {
+    await writeAnalysisPlan(fx.store, {
+      dimensions: [{ id: "age", name: "Age", values: [{ id: "child", label: "Child" }] }],
+      personas: ["volunteer", "reader", "junior", "host", "bystander"].map((id) => ({ id })),
+      useCases: [
+        {
+          id: "borrow",
+          personas: ["reader"],
+          steps: [analysisStep("hand-over", { actor: "volunteer" }), analysisStep("record")],
+          variants: [
+            { id: "kid", title: "Kid", when: { age: ["child"] }, actors: { reader: "junior" } },
+          ],
+        },
+        { id: "reserve", trigger: { text: "A circle meets", actor: "host" } },
+        { id: "renew", steps: [analysisStep("extend")] },
+      ],
+    });
+    const body = await findings();
+    expect(body.actors).toStrictEqual({
+      borrow: ["junior", "reader", "volunteer"],
+      reserve: ["host"],
+    });
+    const response = await get("?part=coverage");
+    expect(response.status).toBe(200);
+    const { personas } = (await response.json()) as {
+      personas: { id: string; use_cases: string[] }[];
+    };
+    for (const { id, use_cases } of personas) {
+      const acting = Object.keys(body.actors).filter((caseId) => body.actors[caseId]!.includes(id));
+      expect(acting.sort(), id).toEqual(use_cases);
+    }
   });
 
   it("marks the accepted finding, counts only the other one for both cases and returns stale entries", async () => {

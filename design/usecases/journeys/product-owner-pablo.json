@@ -1,0 +1,283 @@
+{
+  "id": "product-owner-pablo",
+  "description": "Owns the spec: builds the world, writes use cases, judges the plan and has the app validated.",
+  "visits": [
+    {
+      "id": "personas",
+      "stage": "define-personas",
+      "start": "self",
+      "next": [
+        {
+          "to": "world",
+          "kind": "alternative",
+          "label": "flows depend on who is related"
+        },
+        {
+          "to": "write",
+          "kind": "alternative",
+          "label": "personas are enough"
+        }
+      ]
+    },
+    {
+      "id": "world",
+      "stage": "build-world"
+    },
+    {
+      "id": "kinds",
+      "stage": "set-persona-kind-and-dimension-scope"
+    },
+    {
+      "id": "constellations",
+      "stage": "generate-constellations"
+    },
+    {
+      "id": "write",
+      "stage": "write-use-case",
+      "meets": [
+        {
+          "journey": "use-case-agent-uma",
+          "visit": "check",
+          "kind": "request",
+          "label": "write the next case"
+        }
+      ]
+    },
+    {
+      "id": "trigger",
+      "stage": "write-trigger-and-state"
+    },
+    {
+      "id": "branch",
+      "stage": "add-branch",
+      "next": [
+        {
+          "to": "own-world",
+          "kind": "alternative",
+          "label": "a variant plays in another world"
+        },
+        {
+          "to": "filter",
+          "kind": "alternative",
+          "label": "a constellation changed"
+        },
+        {
+          "to": "gap-variant",
+          "kind": "alternative",
+          "label": "one world"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "design-agent-dex",
+          "visit": "map",
+          "kind": "request",
+          "label": "map the steps"
+        }
+      ]
+    },
+    {
+      "id": "own-world",
+      "stage": "give-variant-own-world",
+      "next": [
+        {
+          "to": "filter",
+          "kind": "alternative",
+          "label": "a constellation changed"
+        },
+        {
+          "to": "gap-variant",
+          "kind": "alternative",
+          "label": "no constellation changed"
+        }
+      ]
+    },
+    {
+      "id": "filter",
+      "stage": "filter-by-constellation"
+    },
+    {
+      "id": "gap-variant",
+      "stage": "add-variant-from-gap",
+      "next": [
+        {
+          "to": "warnings",
+          "kind": "alternative",
+          "label": "world warnings appear"
+        },
+        {
+          "to": "analyse",
+          "kind": "alternative",
+          "label": "no warnings"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "use-case-agent-uma",
+          "visit": "analyse",
+          "kind": "request",
+          "label": "find the gaps"
+        }
+      ]
+    },
+    {
+      "id": "warnings",
+      "stage": "fix-world-warnings"
+    },
+    {
+      "id": "analyse",
+      "stage": "analyse-plan-together",
+      "next": [
+        {
+          "to": "acknowledge",
+          "kind": "alternative",
+          "label": "a finding is intended"
+        },
+        {
+          "to": "journeys",
+          "kind": "alternative",
+          "label": "nothing to accept"
+        }
+      ]
+    },
+    {
+      "id": "acknowledge",
+      "stage": "acknowledge-finding"
+    },
+    {
+      "id": "journeys",
+      "stage": "follow-journeys",
+      "meets": [
+        {
+          "journey": "use-case-agent-uma",
+          "visit": "journeys",
+          "kind": "joint",
+          "label": "walk the journeys"
+        }
+      ]
+    },
+    {
+      "id": "judge",
+      "stage": "judge-plan-in-preview",
+      "next": [
+        {
+          "to": "write",
+          "kind": "loop",
+          "label": "the plan has gaps"
+        },
+        {
+          "to": "specify",
+          "kind": "alternative",
+          "label": "a feature is missing"
+        },
+        {
+          "to": "validate",
+          "kind": "alternative",
+          "label": "the app is built"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "pm-agent-pia",
+          "visit": "specify",
+          "kind": "request",
+          "label": "specify the feature"
+        }
+      ]
+    },
+    {
+      "id": "specify",
+      "stage": "specify-feature-with-impact",
+      "next": [
+        {
+          "to": "validate",
+          "kind": "wait",
+          "label": "designed and built"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "pm-agent-pia",
+          "visit": "specify",
+          "kind": "joint",
+          "label": "decide on the impact"
+        }
+      ]
+    },
+    {
+      "id": "validate",
+      "stage": "validate-running-app",
+      "next": [
+        {
+          "to": "review",
+          "kind": "wait",
+          "label": "Vic reports"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "validation-agent-vic",
+          "visit": "validate",
+          "kind": "request",
+          "label": "check the built app"
+        }
+      ]
+    },
+    {
+      "id": "review",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "write",
+          "kind": "loop",
+          "label": "the spec is wrong"
+        },
+        {
+          "to": "revalidate",
+          "kind": "alternative",
+          "label": "the app is wrong"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "coding-agent-coda",
+          "visit": "failed-step",
+          "kind": "request",
+          "label": "a step fails"
+        }
+      ]
+    },
+    {
+      "id": "revalidate",
+      "stage": "validate-running-app",
+      "next": [
+        {
+          "to": "review-fix",
+          "kind": "wait",
+          "label": "Vic reports again"
+        }
+      ],
+      "meets": [
+        {
+          "journey": "validation-agent-vic",
+          "visit": "revalidate",
+          "kind": "request",
+          "label": "check the fix"
+        }
+      ]
+    },
+    {
+      "id": "review-fix",
+      "stage": "validate-running-app",
+      "end": true,
+      "next": [
+        {
+          "to": "revalidate",
+          "kind": "loop",
+          "label": "a step still fails"
+        }
+      ]
+    }
+  ]
+}

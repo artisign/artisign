@@ -269,7 +269,7 @@ describe("floating top groups (CHR-1267)", () => {
     expect([$("#topbar-brand"), $("#view-tabs"), $("#topbar-end")].every((el) => el.classList.contains("float-pill"))).toBe(true);
     expect($("#topbar-brand").contains($("#project-button"))).toBe(true);
     expect($("#topbar-end").contains($("#settings-trigger"))).toBe(true);
-    expect([...document.querySelectorAll("#view-tabs .view-tab")].map((t) => t.dataset.view)).toEqual(["screens", "board", "design-system", "usecases"]);
+    expect([...document.querySelectorAll("#view-tabs .view-tab")].map((t) => t.dataset.view)).toEqual(["screens", "board", "design-system", "usecases", "analysis"]);
   });
 
   it("keeps the interim mode tools and the zoom pill out of the top bar, and the Context and Elements panels are gone", async () => {
@@ -343,6 +343,7 @@ describe("Use Cases tab beta badge (CHR-1165)", () => {
     expect(tab.textContent).toBe("Use Cases, Beta");
     expect(tab.hasAttribute("aria-label")).toBe(false);
     expect(tab.querySelector("button, a, [tabindex]")).toBeNull();
-    expect(document.querySelectorAll("#view-tabs .chrome-badge")).toHaveLength(1);
+    // Analysis carries its own badge (CHR-1226); no other tab does.
+    expect([...document.querySelectorAll("#view-tabs .chrome-badge")].map((b) => b.parentElement.dataset.view)).toEqual(["usecases", "analysis"]);
   });
 });

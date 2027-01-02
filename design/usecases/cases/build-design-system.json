@@ -49,6 +49,15 @@
       "id": "set-tokens",
       "actor": "design-agent-dex",
       "action": "Sets color, spacing, radius and type tokens with set_tokens",
+      "data": [
+        {
+          "object": "token",
+          "after": {
+            "path": "color.primary",
+            "value": "#3F6BFF"
+          }
+        }
+      ],
       "via": "MCP"
     },
     {

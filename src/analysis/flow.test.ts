@@ -511,3 +511,85 @@ describe("determinism", () => {
     expect(analyzeSnapshot(shuffled)).toEqual(analyzeSnapshot(snapshot));
   });
 });
+
+describe("flow rules across cases, variants and viewers", () => {
+  const list = [start("home"), ...screens("catalog", "detail", "loans")];
+  const run = (useCases: CaseSpec[], links: string[] = ["home>home", "loans>home"]) =>
+    analyze({ screens: list, edges: edges(...links), useCases });
+  const found = (useCases: CaseSpec[], check = MISSING) =>
+    findingsOf(run(useCases), check).map((f) => [...f.refs, ...f.related]);
+  const walk = (id: string, ...targets: string[]): CaseSpec => ({
+    id,
+    steps: targets.map((t, i) => user(`s${i}`, t)),
+  });
+  const insert = (id: string) => ({
+    ...kid([{ op: "insert_after", step_id: "s0", step: user("x", "loans") }]),
+    id,
+  });
+
+  it("lists a variant's step although another case has the same pair in its base", () => {
+    const useCases = [
+      walk("a", "catalog", "loans"),
+      { ...walk("b", "catalog"), variants: [insert("kid")] },
+    ];
+    expect(found(useCases)).toEqual([
+      ["screen:catalog", "screen:loans", "use_case:a/s1", "use_case:b#kid/x"],
+    ]);
+  });
+
+  it("counts two variants of one case as one use case", () => {
+    const useCase = { ...walk("a", "catalog"), variants: [insert("kid"), insert("old")] };
+    const [finding] = findingsOf(run([useCase]), MISSING);
+    expect(finding!.related).toEqual(["use_case:a#kid/x", "use_case:a#old/x"]);
+    expect(finding!.message).toContain("needed by 1 use case(s)");
+  });
+
+  it("walks a branch without from before the main flow", () => {
+    const useCase = {
+      ...walk("a", "catalog", "detail"),
+      branches: [late({ rejoin: "s1", steps: [user("b", "loans")] })],
+    };
+    expect(found([useCase]).map((f) => f.slice(0, 2))).toEqual([
+      ["screen:catalog", "screen:detail"],
+      ["screen:loans", "screen:detail"],
+    ]);
+  });
+
+  it("reports a system screen followed by the viewer's own tap", () => {
+    const steps = [system("a", "catalog"), user("b", "detail")];
+    expect(found([{ id: "a", steps }])).toEqual([
+      ["screen:catalog", "screen:detail", "use_case:a/b"],
+    ]);
+  });
+
+  it("takes the trigger actor before the first operator as viewer of a leading system step", () => {
+    const steps = [system("a", "catalog"), by("librarian", "b", "detail")];
+    const trigger = { text: "Opens the app", actor: "reader" };
+    expect(found([{ id: "a", steps }])).toHaveLength(1);
+    expect(found([{ id: "a", trigger, steps }])).toEqual([]);
+  });
+
+  it("takes the entry of a variant's main path", () => {
+    const variants = [kid([{ op: "insert_after", step_id: "s0", step: user("x", "detail") }])];
+    const useCase = { id: "a", steps: [user("s0"), user("s1", "home")], variants };
+    expect(found([useCase], UNREACHABLE)).toEqual([["screen:detail", "use_case:a"]]);
+  });
+
+  it("has no entry on a path without an operator", () => {
+    const steps = [by("robot", "a", "detail")];
+    expect(found([{ id: "a", steps }], UNREACHABLE)).toEqual([]);
+  });
+
+  it("takes the shortest way from the nearest start", () => {
+    const entry = (links: string[], starts: string[]) =>
+      analyze({
+        screens: ["home", "catalog", "detail", "loans"].map((name) =>
+          screen(name, starts.includes(name) ? { flow_role: "start" } : {}),
+        ),
+        edges: edges(...links),
+        useCases: [walk("a", "detail")],
+      }).metrics.use_cases[0]!.entry_depth;
+    expect(entry(["home>catalog", "catalog>detail", "home>detail"], ["home"])).toBe(1);
+    expect(entry(["home>catalog", "catalog>detail", "loans>detail"], ["home", "loans"])).toBe(1);
+  });
+});

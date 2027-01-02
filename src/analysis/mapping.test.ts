@@ -194,3 +194,29 @@ describe("level screens", () => {
     expect(findingsOf(result, UNUSED)).toHaveLength(1);
   });
 });
+
+describe("mapping.missing_screen across cases and variants", () => {
+  const refs = (useCases: CaseSpec[]) =>
+    findingsOf(analyze({ useCases, screens: [screen("catalog")] }), MISSING).map((f) => f.refs);
+
+  it("reports the same missing target in two cases twice", () => {
+    const steps = [at("pay", "checkout")];
+    expect(
+      refs([
+        { id: "a", steps },
+        { id: "b", steps },
+      ]),
+    ).toEqual([
+      ["use_case:a/pay", "screen:checkout"],
+      ["use_case:b/pay", "screen:checkout"],
+    ]);
+  });
+
+  it("reports a step a variant points somewhere else that is also missing", () => {
+    const variants = [kid([{ op: "replace", step_id: "pay", step: at("pay", "till") }])];
+    expect(refs([{ id: "a", steps: [at("pay", "checkout")], variants }])).toEqual([
+      ["use_case:a#kid/pay", "screen:till"],
+      ["use_case:a/pay", "screen:checkout"],
+    ]);
+  });
+});

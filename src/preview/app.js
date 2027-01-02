@@ -1639,7 +1639,7 @@ async function handleChangeEvent(event) {
     if (currentView === "design-system") await loadDesignSystem();
   } else if (event.kind === "usecases") {
     useCases.onChange(event); // personas, data-objects, cases/<id>: the tab reloads what it shows (nothing happens while it is closed)
-    if (currentView === "usecases") await loadUseCaseComments(); // a thread is detached when its card's id is gone: the flag comes from the server
+    if (currentView === "usecases" && !/^validations(\/|$)/.test(event.name ?? "")) await loadUseCaseComments(); // a thread is detached when its card's id is gone: the flag comes from the server
   } else if (event.kind === "design_system_meta") {
     if (currentView === "design-system") await loadDesignSystem();
   } else if (event.kind === "mockup") {

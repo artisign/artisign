@@ -48,38 +48,58 @@ export function clear(el) {
   return el;
 }
 
+// What another module puts on a node that was drawn here (agent-entries.js: the avatar on a list row): left alone.
+const FOREIGN_CLASS = "agent-entry";
+const FOREIGN_ATTRIBUTES = ["data-agent-entry", "aria-describedby"];
+
 /**
  * Brings the children of `parent` to what `next` shows, on the nodes that are there: focus, an open menu's button and a
- * press that has not been released yet survive, and what did not change is not written. Nodes pair up by `keyOf` (by
- * position without one), so a kept node keeps its listeners: they must not close over anything its key does not fix.
+ * press that has not been released yet survive, and what did not change is not written. Nodes pair up by `keyOf`, else by
+ * tag and class, so a kept node keeps its listeners: they must not close over anything that pairing does not fix.
  * @param {Node} parent
  * @param {Node[]} next
  * @param {(node: any) => string | undefined} [keyOf]
  */
 export function patchChildren(parent, next, keyOf = () => undefined) {
-  const idOf = (node, i) => `${node.nodeName} ${keyOf(node) ?? i}`;
-  const wanted = next.map(idOf);
+  const ids = (nodes) => {
+    const seen = new Map();
+    return nodes.map((node) => {
+      const kind = `${node.nodeName} ${keyOf(node) ?? node.dataset?.severity ?? node.getAttribute?.("class") ?? ""}`;
+      seen.set(kind, (seen.get(kind) ?? 0) + 1);
+      return `${kind} ${seen.get(kind)}`;
+    });
+  };
+  const own = () => [...parent.childNodes].filter((node) => !(/** @type {Element} */ (node).classList?.contains(FOREIGN_CLASS)));
+  const wanted = ids(next);
   const kept = new Map();
-  [...parent.childNodes].forEach((node, i) => {
-    const id = idOf(node, i);
-    if (wanted.includes(id)) kept.set(id, node);
-    else node.remove(); // first, so that what stays does not have to move
+  const old = own();
+  ids(old).forEach((id, i) => {
+    if (wanted.includes(id)) kept.set(id, old[i]);
+    else old[i].remove(); // first, so that what stays does not have to move
   });
   next.forEach((node, i) => {
-    const old = kept.get(wanted[i]);
-    if (old) patchNode(old, node);
-    const child = old ?? node;
-    if (parent.childNodes[i] !== child) parent.insertBefore(child, parent.childNodes[i] ?? null);
+    const same = kept.get(wanted[i]);
+    if (same) patchNode(same, node);
+    const child = same ?? node;
+    const there = own()[i];
+    if (there !== child) parent.insertBefore(child, there ?? null);
   });
 }
 
-function patchNode(old, next) {
+/** `patchChildren` for one node that stays: its attributes and everything in it come to show what `next` shows. */
+export function patchNode(old, next) {
   if (old.nodeType !== 1) {
     if (old.nodeValue !== next.nodeValue) old.nodeValue = next.nodeValue;
     return;
   }
   const opens = old.hasAttribute("aria-haspopup"); // whether its menu is open is the menu's to say
-  for (const { name, value } of [...next.attributes]) if (!(opens && name === "aria-expanded") && old.getAttribute(name) !== value) old.setAttribute(name, value);
-  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name)) old.removeAttribute(name);
+  for (const { name, value } of [...next.attributes]) {
+    if (opens && name === "aria-expanded") continue;
+    if (name === "style") {
+      // Property by property: a custom property another module set on the node stays.
+      for (const property of Array.from(next.style)) if (old.style.getPropertyValue(property) !== next.style.getPropertyValue(property)) old.style.setProperty(property, next.style.getPropertyValue(property));
+    } else if (old.getAttribute(name) !== value) old.setAttribute(name, value);
+  }
+  for (const { name } of [...old.attributes]) if (!next.hasAttribute(name) && name !== "style" && !FOREIGN_ATTRIBUTES.includes(name)) old.removeAttribute(name);
   patchChildren(old, [...next.childNodes]);
 }

@@ -9,7 +9,7 @@
 // step, a branch without `from` comes first); the rows are placed explicitly. Later forks take the upper rows, so the dashed
 // connector from a fork card never crosses the lanes of another fork.
 
-import { h, icon, fill } from "./usecases-dom.js";
+import { h, icon, fill, patchNode } from "./usecases-dom.js";
 import { targetChip } from "./usecases-parts.js";
 import { branchEndChip, warnLine, mappingNote, conditionList } from "./usecases-world-parts.js";
 import { actorMissing, orphansOf, hiddenNote } from "./usecases-orphans.js";
@@ -340,9 +340,11 @@ function markSentence(board, sentence) {
   const meta = board.querySelector(".sb-flow-meta");
   if (!meta) return;
   const counts = meta.textContent.replace(/\.$/, "");
-  meta.textContent = sentence ? `${counts}.` : counts;
-  board.querySelector("[data-validation-summary]")?.remove();
-  if (sentence) meta.after(sentenceEl(sentence));
+  patchNode(meta.firstChild, document.createTextNode(sentence ? `${counts}.` : counts));
+  const shown = board.querySelector("[data-validation-summary]");
+  if (!sentence) shown?.remove();
+  else if (shown) patchNode(shown, sentenceEl(sentence));
+  else meta.after(sentenceEl(sentence));
 }
 
 const sentenceEl = (sentence) => h("span", { class: "sb-flow-meta", dataset: { validationSummary: "" } }, sentence);
@@ -351,11 +353,12 @@ const sentenceEl = (sentence) => h("span", { class: "sb-flow-meta", dataset: { v
 function markCard(card, state) {
   const old = card.querySelector(".an-validation");
   const name = card.getAttribute("aria-label");
-  const tail = `${stateWords(old?.dataset.validation)}: ${card.title}`;
-  card.setAttribute("aria-label", `${name.slice(0, -tail.length)}${stateWords(state)}: ${card.title}`);
+  const tail = `${stateWords(old?.dataset.validation)}: ${card.dataset.tooltip}`;
+  const named = `${name.slice(0, -tail.length)}${stateWords(state)}: ${card.dataset.tooltip}`;
+  if (named !== name) card.setAttribute("aria-label", named);
   const chip = state ? validationChip(state) : null;
   if (!chip) return old?.remove();
-  if (old) return old.replaceWith(chip);
+  if (old) return patchNode(old, chip);
   const foot = card.querySelector(".sb-foot");
   if (foot) return foot.prepend(chip);
   const home = card.querySelector(".sb-lane-step-text") ?? card;

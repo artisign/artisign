@@ -7,7 +7,7 @@
 //
 // The render carries the element marker (CHR-1306): the ring of an element target, in the design's `large` size here.
 
-import { h, icon, fill } from "./usecases-dom.js";
+import { h, icon, fill, patchNode } from "./usecases-dom.js";
 import { targetChip } from "./usecases-parts.js";
 import { changeBadge, badgeKind } from "./usecases-storyboard-diff.js";
 import { participantAvatar } from "./usecases-world-view.js";
@@ -194,7 +194,7 @@ export function createStepDrawer({ host, fetchRender, handlers }) {
     const old = dialog.querySelector('[data-section="validation"]');
     const next = checked(ctx, item.step);
     if (!next) old?.remove();
-    else if (old) old.replaceWith(next);
+    else if (old) patchNode(old, next); // the note that did not change stays, with what is selected in it
     else dialog.querySelector(".sd-body")?.prepend(next);
   }
 

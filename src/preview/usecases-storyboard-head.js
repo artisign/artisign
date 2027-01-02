@@ -2,7 +2,7 @@
 // usecases-storyboard / -more / -world): crumb, title, status, tags and the actions, the brief band (Who, When, Goal, World),
 // and the world panel the World cell toggles. Read only: Edit, Copy id, Delete and Open in World are handlers of the controller.
 
-import { h, icon } from "./usecases-dom.js";
+import { h, icon, patchChildren, patchNode } from "./usecases-dom.js";
 import { menuButton } from "./usecases-menu-button.js";
 import { variantMenu } from "./usecases-variant-menu.js";
 import { changeBadge } from "./usecases-storyboard-diff.js";
@@ -65,11 +65,11 @@ export function markHeader(root, { marks, handlers }) {
   const old = chips.querySelector(".an-validation");
   const chip = marks?.status ? validationChip(marks.status) : null;
   if (!chip) old?.remove();
-  else if (old) old.replaceWith(chip);
+  else if (old) patchNode(old, chip);
   else chips.firstElementChild.after(chip); // after the status badge
   const button = chips.querySelector("#sb-findings");
   if (!marks?.findings) button?.remove();
-  else if (button) button.replaceChildren(...severityMarks(marks.findings, { words: true }));
+  else if (button) patchChildren(button, severityMarks(marks.findings, { words: true }));
   else (chips.querySelector(".an-validation") ?? chips.firstElementChild).after(findingsButton(marks.findings, handlers.onOpenFindings));
 }
 

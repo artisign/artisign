@@ -11,7 +11,7 @@ import { pageHeader } from "./analysis-view-parts.js";
  * @param {{ part: string, title: string, create: Function, count?: (data: any) => number | null }} view
  * @param {Record<string, any>} shell the options the shell gives every view
  */
-function adapt({ part, title, create, count = () => null }, { project, onGo, canGo, onFilter, onRoute, refresh, id }) {
+function adapt({ part, title, create, count = () => null }, { project, projectName = () => "", onGo, canGo, onFilter, onRoute, refresh, id }) {
   const host = h("div", { class: "an-view" });
   const waiting = h("div", { class: "an-page an-page--waiting" });
   const notice = h("p", { class: "an-page-notice", role: "alert", hidden: true });
@@ -30,7 +30,7 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
       onFilter,
       labels: {
         get project() {
-          return project()?.split("/").pop();
+          return projectName() || (project() ?? "").split("/").filter(Boolean).at(-1);
         },
       },
       onNavigate: (filters, { replace = false } = {}) => {
@@ -61,6 +61,12 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
     count: (data) => (data ? count(data) : null),
     failed: () => failed,
     filters: () => view?.state?.() ?? route,
+    /** `/`: the graph's search; the tables have none. */
+    focusSearch() {
+      const search = host.querySelector("[data-graph-search]");
+      search?.focus();
+      return Boolean(search);
+    },
     pending: () => place !== null,
     /** The answers asked for are in: a place that is not there by now does not exist. */
     settle() {

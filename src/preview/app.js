@@ -853,6 +853,7 @@ const analysis = createAnalysisView({
   },
   canGo: (target) => target.section !== "journey", // the journey map is not built yet (CHR-1246): its places are named, not linked
   hasScreens: () => screens.length > 0,
+  projectName: () => projectButtonName.textContent ?? "",
 });
 
 /** One click from a finding to its place. It is a step of its own in the history, so Back returns to the filtered findings. */
@@ -1551,7 +1552,7 @@ async function loadScreensSelectingFirst() {
 
 async function handleChangeEvent(event) {
   branchUi.changed(); // the open project's files changed: the comparison with the default branch is read again (CHR-1526)
-  if (event.kind === "usecases" || event.kind === "flows" || event.kind === "screen") scheduleAnalysisRefresh();
+  if (["usecases", "flows", "screen", "component", "tokens"].includes(event.kind)) scheduleAnalysisRefresh();
   if (event.kind === "screen") {
     const previousScreens = screens;
     await loadScreensSelectingFirst();
@@ -4358,6 +4359,7 @@ function runShortcut(id) {
       if (workspaceView.isShown()) return workspaceView.focusSearch(); // the same key finds a branch
       if (topbarEl.classList.contains("is-empty")) return false;
       if (currentView === "usecases") return useCases.focusSearch(); // the same key searches the use cases
+      if (currentView === "analysis") return analysis.focusSearch(); // and the findings; a view without a search takes no key
       if (navTab === "changed") pickNavTab("screens"); // the find field is with the screens
       if (sidebarScreensEl.dataset.collapsed === "true") pressControl(sidebarScreensCollapseBtn);
       screenFilterInput.focus();

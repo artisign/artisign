@@ -281,7 +281,7 @@ export async function loadAcknowledgements(store: Store, sources: Sources): Prom
   const signature = sources.signatures.get(ACKNOWLEDGEMENTS_FILE) ?? "";
   if (state.acknowledgements?.signature !== signature) {
     const { acknowledgements, invalid, unreadable } = await store.readAcknowledgementsLenient();
-    const value = { entries: new Map(acknowledgements.map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
+    const value = { entries: new Map(byId(acknowledgements).map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
     state.acknowledgements = { signature, value };
   }
   return state.acknowledgements.value;
@@ -293,6 +293,8 @@ export function unreadableFiles({ invalid }: Snapshot, { invalidTokens }: Source
 }
 
 /** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
+const byId = <T extends { id: string }>(entries: T[]): T[] => [...entries].sort((a, b) => compareText(a.id, b.id));
+
 export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
@@ -311,15 +313,16 @@ export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes
   for (const { file } of [...personas.invalid, ...world.invalid, ...objects.invalid, ...stages.invalid]) invalid.add(file);
   if (stages.unreadable !== undefined) invalid.add("usecases/stages.json");
   const screens = await loadScreens(store, current, cases.useCases, parseNodes, invalid, unread);
+  // By id, as after a write (applyChanges): one revision means one order (C44.3).
   const snapshot: Snapshot = {
-    useCases: cases.useCases,
-    dimensions: personas.pool.dimensions,
-    personas: personas.pool.personas,
-    entities: world.world.entities,
-    constellations: world.world.constellations,
-    dataObjects: objects.objects,
-    stages: stages.stages,
-    journeys: journeys.journeys,
+    useCases: byId(cases.useCases),
+    dimensions: byId(personas.pool.dimensions),
+    personas: byId(personas.pool.personas),
+    entities: byId(world.world.entities),
+    constellations: byId(world.world.constellations),
+    dataObjects: byId(objects.objects),
+    stages: byId(stages.stages),
+    journeys: byId(journeys.journeys),
     screens,
     edges,
     invalid: [...invalid].sort(compareText),

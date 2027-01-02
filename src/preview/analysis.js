@@ -28,7 +28,7 @@ const SLOW_MS = 300;
  *   [extra: string]: any,
  * }} options `canGo`: a place that cannot be opened yet is named, not linked. Further options reach every view's factory as they are.
  */
-export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = Date.now, canGo = () => true, hasScreens = () => true, ...extra }) {
+export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = Date.now, canGo = () => true, hasScreens = () => true, onView = () => {}, ...extra }) {
   let current = ANALYSIS_VIEWS[0].id;
   let shown = false;
   let loadedFor = null;
@@ -90,6 +90,7 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   function draw() {
     const view = views[current];
     if (view.el.parentNode !== body) body.replaceChildren(view.el);
+    onView(current);
     for (const v of ANALYSIS_VIEWS) {
       const selected = v.id === current;
       const count = views[v.id].count(cache.get(views[v.id].part)?.data ?? null);

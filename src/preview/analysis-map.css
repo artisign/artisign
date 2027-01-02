@@ -1,10 +1,14 @@
 /* CHR-1246 — the journey map (design `analysis-journey-map*`, components `jm-*`). It covers the window; only its parts take the
    pointer. Uses only --chrome-* members, so the theme switches the root. */
 
-.jm {
+.jm,
+#analysis-key {
   --jm-warning-text: #92520a;
   --jm-ok-subtle: #dcfce7;
   --jm-error-subtle: #fde8e8;
+}
+
+.jm {
   --jm-top: 122px;
   --jm-left: 84px;
   --jm-panel-width: 452px;
@@ -14,7 +18,8 @@
   font-size: var(--ui-base);
 }
 
-:root[data-theme="dark"] .jm {
+:root[data-theme="dark"] .jm,
+:root[data-theme="dark"] #analysis-key {
   --jm-warning-text: #fbbf24;
   --jm-ok-subtle: #14321f;
   --jm-error-subtle: #3b1a1a;
@@ -459,63 +464,92 @@ button.jm-label {
   font-variant-numeric: tabular-nums;
 }
 
-.jm-key {
-  position: absolute;
-  z-index: 35;
-  top: 370px;
-  left: 80px;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, max-content));
-  gap: var(--space-xl) var(--space-2xl);
-  max-width: calc(100% - 96px);
-  max-height: calc(100% - 390px);
+/* ---- Key to the marks and the persona list ---- */
+
+#analysis-key,
+.jm-persona-list {
+  position: fixed;
+  inset: auto;
+  margin: 0;
   overflow: auto;
-  padding: var(--space-xl) var(--space-3xl);
+  border: 0;
   border-radius: var(--radius-card);
   background: var(--chrome-raised);
+  color: var(--chrome-text);
   box-shadow: var(--chrome-shadow-card);
   font-size: var(--ui-sm);
 }
 
-.jm-key ul {
+#analysis-key:popover-open {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-xl) var(--space-2xl);
+  max-height: calc(100vh - 16px);
+  padding: var(--space-xl) var(--space-3xl);
+}
+
+#analysis-key [hidden] {
+  display: none;
+}
+
+.jm-persona-list:popover-open {
+  padding: var(--space-lg);
+}
+
+.jm-persona-list .jm-personas {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.jm-persona-chip[hidden] {
+  display: none;
+}
+
+#analysis-key ul {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.jm-key li {
+#analysis-key li {
   display: flex;
   align-items: center;
   gap: var(--space-md);
   min-height: 26px;
 }
 
-.jm-key-line {
+.an-key-line {
   width: 36px;
   border-top: 3px solid var(--chrome-text-secondary);
 }
 
-.jm-key-line.is-wait {
+.an-key-line.is-wait {
   border-top-style: dotted;
 }
 
-.jm-key-line.is-back {
+.an-key-line.is-back {
   border-top-style: dashed;
 }
 
-.jm-key-line.is-meet {
+.an-key-line.is-meet {
   border-top: 1.5px dashed var(--chrome-text-secondary);
 }
 
-.jm-key-dot {
+.an-key-dot {
   width: 16px;
   height: 16px;
   border: 2px solid var(--chrome-text);
   border-radius: 50%;
 }
 
-.jm-key-dot.is-gap {
+.an-key-dot.is-gap {
   border: 2px dashed var(--chrome-warning);
+}
+
+#analysis-key .jm-validation-chip[data-status="pass"],
+#analysis-key .jm-validation-chip[data-status="partial"] {
+  color: var(--chrome-ok);
 }
 
 /* ---- Panels ---- */

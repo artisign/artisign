@@ -99,6 +99,7 @@ import { createBoardComments } from "./board-comments.js";
 import { createUseCaseComments, itemOf } from "./usecases-comments.js";
 import { createUseCasesView } from "./usecases.js";
 import { createAnalysisView } from "./analysis.js";
+import { createAnalysisKey } from "./analysis-key.js";
 import { analysisFromRoute, analysisRouteFor } from "./analysis-route.js";
 import * as analysisApi from "./analysis-api.js";
 import { routeFor, sectionFromRoute } from "./usecases-view-switch.js";
@@ -841,6 +842,9 @@ async function openScreenPlace(screen, node) {
   if (node) handleInspectSelect(node, node); // an element-mapped frame opens the screen with that element selected (canvas outline)
 }
 
+// CHR-1246 — the key to the marks of all Analysis views.
+const analysisKey = createAnalysisKey({ popoverEl: document.getElementById("analysis-key"), barEl: document.getElementById("tool-bar") });
+
 // Analysis tab (CHR-1226): nothing is fetched until the tab is shown.
 const analysis = createAnalysisView({
   rootEl: analysisViewEl,
@@ -851,6 +855,7 @@ const analysis = createAnalysisView({
     if (currentView !== "analysis" || location.hash === hash) return;
     history[replace ? "replaceState" : "pushState"](null, "", location.pathname + location.search + hash);
   },
+  onView: (id) => analysisKey.setView(id),
   onFold: (fold) => agentBar.setAutoFolded(fold), // CHR-1246: beside the journey map's panel and split view
   prefs: prefsStorage,
   hasScreens: () => screens.length > 0,
@@ -3299,6 +3304,7 @@ function syncToolStates() {
     toolBar.setState(boardClustersToggleBtn, { ...states.clusters, pressed: boardClustersOn });
     toolBar.setState(boardCollapseAllBtn, { ...states.collapseAll });
   }
+  analysisKey.setOpenTab(currentView === "analysis", toolBar);
   toolBar.syncRoving();
   for (const id of ["notes", "comments", "coverage"]) if (states[id].disabled && toolPanels.isOpen(id)) toolPanels.closeOne(id, false);
   renderAgentBar();

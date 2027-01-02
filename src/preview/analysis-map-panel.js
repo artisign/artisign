@@ -260,7 +260,7 @@ export function findingsSection(findings, acknowledge) {
   );
 }
 
-export function agentSection(note) {
+export function agentSection(note, openThread) {
   return section(
     "agent",
     "What the agent makes of it",
@@ -270,6 +270,7 @@ export function agentSection(note) {
       h("p", null, note.text),
       h("p", { class: "jm-muted" }, `Comment by ${note.by}, its interpretation, not computed.`),
     ),
+    button("jm-text-btn", "open-thread", openThread, "Open the thread"),
   );
 }
 

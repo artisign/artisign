@@ -1,6 +1,7 @@
 // CHR-1246 — the journey map, the first view of the Analysis tab (design `analysis-journey-map*`). It owns the DOM and the
 // state; positions, counts and paths come from the pure modules beside it. The server computes the graph and the findings.
 
+import { isPopoverOpen } from "./analysis-key.js";
 import { h, icon, fill } from "./usecases-dom.js";
 import { avatar } from "./usecases-parts.js";
 import { avatarOf } from "./usecases-data.js";
@@ -27,6 +28,7 @@ import {
   onlyPersona,
   stageName,
   STATUS_LABELS,
+  STAGE_MARKS,
 } from "./analysis-map-data.js";
 import {
   mergedStations,
@@ -186,6 +188,43 @@ export function createJourneyMap({
     dataset: { action: "show-all-personas" },
     onClick: () => setHidden(new Set()),
   });
+  // Below 720 px the persona toggles are one chip that opens them as a list (design).
+  const personaList = h("div", {
+    class: "jm-persona-list",
+    id: "analysis-persona-list",
+    popover: "auto",
+    "aria-label": "Personas",
+  });
+  const chipText = h("span");
+  const chip = h(
+    "button",
+    {
+      type: "button",
+      class: "jm-toggle jm-persona-chip",
+      popovertarget: "analysis-persona-list",
+      "aria-expanded": "false",
+      hidden: true,
+      dataset: { action: "personas" },
+    },
+    icon("group"),
+    chipText,
+  );
+  personaList.addEventListener("toggle", () => {
+    const open = isPopoverOpen(personaList);
+    chip.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+    const at = chip.getBoundingClientRect();
+    personaList.style.left = `${at.left}px`;
+    personaList.style.top = `${at.bottom + 4}px`;
+  });
+  function layoutPersonas() {
+    const narrow = (rootEl.clientWidth || Infinity) < 720;
+    if (narrow === !chip.hidden) return;
+    chip.hidden = !narrow;
+    if (narrow) return personaList.append(toggles);
+    if (isPopoverOpen(personaList)) personaList.hidePopover();
+    showAll.before(toggles);
+  }
   const header = h(
     "header",
     { class: "an-header jm-header" },
@@ -199,7 +238,7 @@ export function createJourneyMap({
         modeButtons,
       ),
     ),
-    h("div", { class: "jm-filter" }, toggles, showAll),
+    h("div", { class: "jm-filter" }, chip, personaList, toggles, showAll),
   );
 
   const linesLayer = svg("svg", { class: "jm-lines", "aria-hidden": "true", width: 1, height: 1 });
@@ -247,12 +286,6 @@ export function createJourneyMap({
     hidden: true,
     "aria-label": "On no journey",
   });
-  const keyPanel = h("div", {
-    class: "jm-key",
-    role: "dialog",
-    "aria-label": "Key to the marks",
-    hidden: true,
-  });
   const lists = h("div", { class: "visually-hidden" });
   const empty = h("div", { class: "jm-empty", hidden: true });
   const el = h(
@@ -264,7 +297,6 @@ export function createJourneyMap({
     zoomPill,
     stagePanel,
     offPanel,
-    keyPanel,
     lists,
     empty,
   );
@@ -535,6 +567,10 @@ export function createJourneyMap({
     for (const button of modeButtons)
       button.setAttribute("aria-pressed", String(button.dataset.mapMode === mode));
 
+    layoutPersonas();
+    const onCount = order.filter((id) => !off.has(id)).length;
+    chipText.textContent = `Personas, ${onCount < order.length ? `${onCount} of ` : ""}${order.length}`;
+
     for (const [id, node] of toggleNodes) {
       if (!order.includes(id)) {
         node.remove();
@@ -611,7 +647,7 @@ export function createJourneyMap({
           marks.findings[severity] > 0 &&
           mark(severity, SEVERITY_ICONS[severity], `${marks.findings[severity]} ${severity}`),
       ),
-      marks.firstValue && mark("first-value", "flag", "First value"),
+      marks.firstValue && mark("first-value", STAGE_MARKS.firstValue.icon, STAGE_MARKS.firstValue.label),
       joint &&
         faded(
           h(
@@ -620,9 +656,9 @@ export function createJourneyMap({
               class: "jm-mark is-joint",
               "data-map-joint": "",
               role: "img",
-              "aria-label": "Personas are here together",
+              "aria-label": STAGE_MARKS.joint.label,
             },
-            icon("handshake"),
+            icon(STAGE_MARKS.joint.icon),
           ),
         ),
       noUseCaseText &&
@@ -1157,45 +1193,6 @@ export function createJourneyMap({
     );
   }
 
-  function toggleKey() {
-    keyPanel.hidden = !keyPanel.hidden;
-    if (keyPanel.hidden) return false;
-    const row = (sample, text) => h("li", null, sample, h("span", null, text));
-    const line = (kind) => h("span", { class: `jm-key-line is-${kind}`, "aria-hidden": "true" });
-    const group = (title, ...items) =>
-      h("div", null, h("h3", { class: "jm-section-title" }, title), h("ul", null, items));
-    fill(
-      keyPanel,
-      group(
-        "Lines",
-        row(line("solid"), "Goes on"),
-        row(line("wait"), "Waits for something outside"),
-        row(line("back"), "Goes back"),
-        row(line("meet"), "Two personas meet"),
-      ),
-      group(
-        "Stages",
-        row(h("span", { class: "jm-key-dot" }), "Has a use case"),
-        row(h("span", { class: "jm-key-dot is-gap" }), "Has no use case"),
-        row(icon("flag"), "First value for the persona"),
-        row(icon("handshake"), "Personas are here together"),
-      ),
-      group(
-        "Open findings",
-        row(icon("error"), "Inconsistency"),
-        row(icon("warning"), "Gap"),
-        row(icon("lightbulb"), "Hint"),
-      ),
-      group(
-        "Checked in the running app",
-        Object.entries(STATUS_LABELS).map(([status, text]) =>
-          row(icon(VALIDATION_ICONS[status]), text),
-        ),
-      ),
-    );
-    return true;
-  }
-
   // ---- panels ----
 
   function closePanel({ focus = true } = {}) {
@@ -1349,7 +1346,9 @@ export function createJourneyMap({
       void agentNote?.(stage.use_case).then(
         (note) => {
           if (note && token === panelToken)
-            stagePanel.querySelector(".jm-panel-body").append(agentSection(note));
+            stagePanel
+              .querySelector(".jm-panel-body")
+              .append(agentSection(note, () => go({ view: "usecases", useCase: stage.use_case })));
         },
         () => {},
       );
@@ -1666,8 +1665,10 @@ export function createJourneyMap({
   rootEl.addEventListener("keydown", (event) => {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === "Escape") {
-      if (stagePanel.querySelector('[role="menu"]:not([hidden])')) closeMenu();
-      else if (!keyPanel.hidden) keyPanel.hidden = true;
+      if (isPopoverOpen(personaList)) {
+        personaList.hidePopover();
+        chip.focus();
+      } else if (stagePanel.querySelector('[role="menu"]:not([hidden])')) closeMenu();
       else if (panelKind) closePanel();
       else return;
       event.preventDefault();
@@ -1691,7 +1692,11 @@ export function createJourneyMap({
   });
 
   if (typeof ResizeObserver === "function")
-    new ResizeObserver(() => shown && fold()).observe(rootEl);
+    new ResizeObserver(() => {
+      if (!shown) return;
+      layoutPersonas();
+      fold();
+    }).observe(rootEl);
 
   // ---- the change between merged and split ----
 
@@ -1965,7 +1970,7 @@ export function createJourneyMap({
       shown = false;
       transition = null;
       pointers.clear();
-      keyPanel.hidden = true;
+      if (isPopoverOpen(personaList)) personaList.hidePopover();
       fold();
     },
     refresh,
@@ -1979,7 +1984,6 @@ export function createJourneyMap({
     mode: () => (loadedFor === project() ? mode : readMode()),
     setMode,
     /** The tool bar's "Key to the marks". */
-    toggleKey,
     finding: (id) => findings.find((f) => f.id === id),
     /** What the view's tab counts. */
     count: () => data?.journeys.length ?? null,

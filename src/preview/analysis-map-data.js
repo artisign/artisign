@@ -12,6 +12,11 @@ import { personaOrder, visibleData, visitRef } from "./analysis-map-layout.js";
  */
 
 const VISIT_REF = /^journey:[^/]+\/[^/]+$/;
+/** The marks of a stage that are not a finding or a check; the key to the marks names them too. */
+export const STAGE_MARKS = {
+  firstValue: { icon: "flag", label: "First value" },
+  joint: { icon: "handshake", label: "Personas are here together" },
+};
 export const STATUS_LABELS = {
   pass: "Passed",
   partial: "Partly passed",

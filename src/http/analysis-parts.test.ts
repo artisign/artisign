@@ -87,6 +87,7 @@ describe("GET /api/analysis parts", () => {
         },
         {
           id: "branch-size",
+          name: "Size of the branch",
           scope: "constellations",
           values: ["large", "small"].map((id) => ({ id, label: id })),
         },
@@ -97,7 +98,7 @@ describe("GET /api/analysis parts", () => {
         { id: "gen-senior", traits: { age: "senior" }, generated: true },
         { id: "plain-pat" },
       ],
-      constellations: [{ id: "small-branch", traits: { "branch-size": "small" } }],
+      constellations: [{ id: "small-branch", name: "Village library", traits: { "branch-size": "small" } }],
       useCases: [
         {
           id: "borrow",
@@ -144,6 +145,8 @@ describe("GET /api/analysis parts", () => {
       "use_case:borrow": "borrow",
       "persona:adult-ana": "Ana",
       "dimension:age/adult": "ADULT",
+      "dimension:branch-size": "Size of the branch",
+      "constellation:small-branch": "Village library",
     });
   });
 
@@ -259,6 +262,28 @@ describe("GET /api/analysis parts", () => {
       { ref: "use_case:request-loan", title: "Request a loan" },
     ]);
     expect(body.groups).toEqual({ "request-loan": "Lending" });
+  });
+
+  it("counts every flow between two families, also from one node by event or into another variant", async () => {
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
+    for (const name of ["home", "catalog", "catalog-list"]) {
+      await fx.store.writeScreen(name, `<div id="go">${name}</div>`);
+    }
+    await fx.store.writeScreenMeta("catalog-list", {
+      notes: "",
+      tags: [],
+      variant_of: "catalog",
+      variant_kind: "overlay",
+    });
+    await fx.store.writeFlows([
+      { from: "home.go", event: "tap", to: "catalog" },
+      { from: "home.go", event: "longpress", to: "catalog" },
+      { from: "home.go", event: "longpress", to: "catalog-list" },
+    ]);
+    const { edges } = await read<Graph>("graph");
+    expect(edges).toEqual([
+      { from: "screen:home", to: "screen:catalog", kind: "flow", count: 3 },
+    ]);
   });
 
   it.each(PARTS)("carries the revision and the warnings on %s (C22.5)", async (part) => {

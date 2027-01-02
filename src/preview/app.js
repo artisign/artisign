@@ -860,7 +860,7 @@ async function openAnalysisTarget(target) {
   pauseFollow();
   if (target.view === "analysis") {
     if (target.section !== "coverage" && target.section !== "objects") return; // the journey map is not built yet (CHR-1246)
-    analysis.setView(target.section);
+    analysis.setView(target.section, target); // the view opens the very place: a persona, a dimension value, a data object
     history.pushState(null, "", location.pathname + location.search + analysisRouteFor(target.section));
     return analysis.refresh();
   }

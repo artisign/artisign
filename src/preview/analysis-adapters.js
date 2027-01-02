@@ -18,6 +18,8 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
   let view = null;
   let failed = false;
   let route = {};
+  /** A place still to be shown (a finding's persona, dimension value or data object). */
+  let place = null;
 
   function mount() {
     if (view) return view;
@@ -59,7 +61,16 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
     count: (data) => (data ? count(data) : null),
     failed: () => failed,
     filters: () => view?.state?.() ?? route,
+    pending: () => place !== null,
+    /** The answers asked for are in: a place that is not there by now does not exist. */
+    settle() {
+      place = null;
+    },
     setFilters(filters) {
+      if (filters.view === "analysis") {
+        place = filters;
+        return;
+      }
       route = filters;
       view?.setState?.(filters);
     },
@@ -74,7 +85,7 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
         return;
       }
       waiting.remove();
-      mount().render(state.data, state.findings);
+      if (mount().render(state.data, state.findings, place ?? undefined)) place = null;
       notice.textContent = state.error ?? "";
       notice.hidden = !notice.textContent;
       host.append(notice);
@@ -84,6 +95,7 @@ function adapt({ part, title, create, count = () => null }, { project, onGo, can
       view?.destroy();
       view = null;
       route = {};
+      place = null;
       failed = false;
       host.replaceChildren();
     },

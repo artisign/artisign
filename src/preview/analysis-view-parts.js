@@ -44,11 +44,11 @@ export function onlyGapsButton(pressed, onClick) {
   );
 }
 
-/** A chip that leads to a place. */
-export function placeChip(ref, label, onClick, iconName = "list_alt") {
+/** A chip that leads to a place. `where` tells apart chips to the same place, so that a redraw focuses the same one. */
+export function placeChip(ref, label, onClick, iconName = "list_alt", where = "") {
   return h(
     "button",
-    { type: "button", class: "an-ref", dataset: { place: ref, focus: `place|${ref}` }, onClick },
+    { type: "button", class: "an-ref", dataset: { place: ref, focus: where ? `place|${where}|${ref}` : `place|${ref}` }, onClick },
     icon(iconName),
     h("span", { class: "an-ref-label" }, label),
   );
@@ -182,6 +182,12 @@ export function createRowWindow(scroller, estimate) {
   const body = () => scroller.querySelector("tbody[data-long]");
   return {
     height: () => height,
+    /** Scrolls so that the row at `index` of a long table lies in the drawn window. */
+    reveal(index) {
+      const tbody = body();
+      const offset = tbody ? tbody.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop : 0;
+      scroller.scrollTop = Math.max(0, offset + index * height - scroller.clientHeight / 2);
+    },
     /** @param {number} count */
     slice(count) {
       if (count <= VIRTUAL_ABOVE) return { start: 0, end: count, before: 0, after: 0 };

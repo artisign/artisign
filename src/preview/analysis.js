@@ -74,6 +74,18 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
   const body = h("div", { class: "an-body" });
   rootEl.append(switchEl, body);
 
+  // As the Use Cases switch: arrows and Home/End move between the tabs and open them; the arrows wrap.
+  switchEl.addEventListener("keydown", (event) => {
+    const ids = ANALYSIS_VIEWS.map((v) => v.id);
+    const at = ids.indexOf(event.target.closest("[data-analysis-view]")?.dataset.analysisView);
+    const next = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: ids.length - 1 }[event.key];
+    if (at === -1 || next === undefined) return;
+    event.preventDefault();
+    const id = ids[(next + ids.length) % ids.length];
+    select(id);
+    tabs[id].el.focus();
+  });
+
   function select(id) {
     if (id === current) return;
     setView(id);
@@ -88,9 +100,23 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     if (shown) void refresh();
   }
 
+  /** Where each view was scrolled to when it was taken out: an element that leaves the page loses its position. */
+  const scrolled = new Map();
+
+  function attach(el) {
+    const old = body.firstElementChild;
+    if (old) scrolled.set(old, [...old.querySelectorAll("*")].filter((e) => e.scrollTop || e.scrollLeft).map((e) => [e, e.scrollTop, e.scrollLeft]));
+    body.replaceChildren(el);
+    for (const [e, top, left] of scrolled.get(el) ?? []) {
+      e.scrollTop = top;
+      e.scrollLeft = left;
+      e.dispatchEvent(new Event("scroll")); // a long table draws what is visible there
+    }
+  }
+
   function draw() {
     const view = views[current];
-    if (view.el.parentNode !== body) body.replaceChildren(view.el);
+    if (view.el.parentNode !== body) attach(view.el);
     for (const v of ANALYSIS_VIEWS) {
       const selected = v.id === current;
       const count = views[v.id].count(cache.get(views[v.id].part)?.data ?? null);
@@ -135,16 +161,22 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     if (!complete) {
       draw();
       view.render(state());
-      slowTimer = setTimeout(() => view.render(state({ slow: true })), SLOW_MS);
-    } else if (parts.some((part, i) => drawn.get(view)?.[i] !== cache.get(part))) {
+      slowTimer = setTimeout(() => {
+        if (view === views[current]) view.render(state({ slow: true }));
+      }, SLOW_MS);
+    } else if (view.pending?.() || parts.some((part, i) => drawn.get(view)?.[i] !== cache.get(part))) {
       draw();
       paint(view);
     }
     const answers = await Promise.all(parts.map((part) => api.fetchAnalysis(root, part, cache.get(part)?.etag)));
     if (mine !== request || project() !== root) return;
     clearTimeout(slowTimer);
+    // An answer belongs to the view that asked: one that was left keeps it for when it is opened again.
+    const left = view !== views[current];
     if (answers.every((res) => res.ok && res.notModified)) {
+      if (left) return;
       if (view.failed()) view.render(state()); // the daemon answers again: only the notice goes
+      view.settle?.();
       return;
     }
     let error = null;
@@ -153,10 +185,13 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
       else if (!res.notModified) cache.set(parts[i], { data: res.data, etag: res.etag });
     });
     draw();
+    if (left) return;
     paint(view, { error });
+    view.settle?.();
   }
 
   function setView(id, filters) {
+    if (id !== current) views[current].settle?.();
     current = views[id] ? id : ANALYSIS_VIEWS[0].id;
     if (filters) views[current].setFilters(filters);
     draw();

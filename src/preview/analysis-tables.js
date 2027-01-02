@@ -63,6 +63,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
   let roving = null; // [row ref or "head", column key]
   let rows = []; // the refs of the rows that can be reached, top to bottom
   let columnKeys = [];
+  let keys = []; // every line of the table, by row ref or section key
   let drawn = { start: 0, end: 0 };
   let total = 0;
   const rowWindow = createRowWindow(scroller, COVERAGE_ROW);
@@ -90,7 +91,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
   function summary(table) {
     if (nobodyNamed(data)) return "Not checkable: no use case names a persona.";
     const personas = table.sections[0].rows.filter((r) => r.coveredBy === 0).length;
-    const values = table.sections.slice(1).flatMap((s) => s.rows).filter((r) => r.coveredBy === 0);
+    const values = table.sections.slice(1).filter((s) => !s.notCheckable).flatMap((s) => s.rows).filter((r) => r.coveredBy === 0);
     const unnamed = values.filter((r) => Object.values(r.cells).some((c) => c.any > 0)).length;
     const none = values.length - unnamed;
     const parts = [
@@ -114,7 +115,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
           page.popover.open(
             event.currentTarget,
             `${label}, ${column.label}`,
-            cell.use_cases.map((id) => placeChip(`use_case:${id}`, title(id), () => onGo(caseTarget(`use_case:${id}`)))),
+            cell.use_cases.map((id) => placeChip(`use_case:${id}`, title(id), () => onGo(caseTarget(`use_case:${id}`)), undefined, "popover")),
           );
         },
       },
@@ -122,7 +123,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
     );
   }
 
-  function coveredCell(row) {
+  function coveredCell(row, unchecked) {
     const any = Object.entries(row.cells).reduce((sum, [key, c]) => sum + (key.startsWith("group:") ? c.any : 0), 0);
     const finding = row.state ? findingOf(row.ref) : null;
     const toFinding = (content) =>
@@ -132,13 +133,13 @@ export function createCoverageView({ el, onGo, onFilter }) {
         content,
       );
     if (row.state === "gap" && finding) return toFinding([severityIcon("gap"), row.coveredBy ? String(row.coveredBy) : "Nobody"]);
-    const count = row.coveredBy > 0 ? String(row.coveredBy) : any > 0 ? `${any} any` : "Nobody";
+    const count = row.coveredBy > 0 ? String(row.coveredBy) : any > 0 ? `${any} any` : unchecked ? "Not checkable" : "Nobody";
     if (row.state !== "hint" || !finding) return count;
     // A generated persona without a case is a hint, not a gap: no "Nobody" beside it.
     return count === "Nobody" && row.generated ? toFinding(severityTag("hint")) : [toFinding(severityTag("hint")), " ", count];
   }
 
-  function rowEl(row, columns) {
+  function rowEl(row, columns, unchecked) {
     return h(
       "tr",
       { class: row.state === "gap" ? "an-matrix-row is-gap" : "an-matrix-row", dataset: { row: row.ref } },
@@ -152,7 +153,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
             : h("span", { class: "an-cell an-cell--none" }, h("span", { class: "visually-hidden" }, "none"));
         return h("td", { class: "an-matrix-cell", tabindex: "-1", dataset: { cell: column.key, focus: `cell|${row.ref}|${column.key}` } }, content);
       }),
-      h("td", { class: "an-matrix-cell an-covered", tabindex: "-1", dataset: { covered: "", focus: `cell|${row.ref}|covered` } }, coveredCell(row)),
+      h("td", { class: "an-matrix-cell an-covered", tabindex: "-1", dataset: { covered: "", focus: `cell|${row.ref}|covered` } }, coveredCell(row, unchecked)),
     );
   }
 
@@ -199,7 +200,9 @@ export function createCoverageView({ el, onGo, onFilter }) {
     const covered = section.covered === section.total ? `${section.total}, all covered` : `${section.covered} of ${section.total} covered`;
     const meta = !section.scope
       ? covered
-      : `${section.scope}, ${section.covered === section.total ? "all covered" : `${section.covered} of ${section.total} covered`}`;
+      : section.notCheckable
+        ? `${section.scope}, Not checkable: ${section.notCheckable}`
+        : `${section.scope}, ${section.covered === section.total ? "all covered" : `${section.covered} of ${section.total} covered`}`;
     const label = [h("strong", null, section.label), " ", h("span", { class: "an-section-meta" }, meta)];
     return h(
       "tr",
@@ -238,9 +241,10 @@ export function createCoverageView({ el, onGo, onFilter }) {
       const collapsible = many && section.key !== "personas";
       const isOpen = !collapsible || (opened.get(section.key) ?? false);
       lines.push({ section, isOpen, collapsible });
-      if (isOpen) for (const row of section.rows) lines.push({ row });
+      if (isOpen) for (const row of section.rows) lines.push({ row, unchecked: Boolean(section.notCheckable) });
     }
     rows = lines.filter((l) => l.row).map((l) => l.row.ref);
+    keys = lines.map((l) => (l.row ? l.row.ref : l.section.key));
     const span = table.columns.length + 2;
     total = lines.length;
     const slice = rowWindow.slice(lines.length);
@@ -255,7 +259,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
           "tbody",
           { dataset: { long: "" } },
           spacerRow(slice.before, span),
-          lines.slice(slice.start, slice.end).map((line) => (line.row ? rowEl(line.row, table.columns) : sectionHead(line.section, span, line.isOpen, line.collapsible))),
+          lines.slice(slice.start, slice.end).map((line) => (line.row ? rowEl(line.row, table.columns, line.unchecked) : sectionHead(line.section, span, line.isOpen, line.collapsible))),
           spacerRow(slice.after, span),
         ),
       ),
@@ -289,12 +293,16 @@ export function createCoverageView({ el, onGo, onFilter }) {
     return [row, column];
   }
 
+  /** The cell that holds the focus: itself, or the one around a button in it. */
+  const cellOf = (target) => target.closest?.('[data-focus^="cell|"]') ?? null;
+
   scroller.addEventListener("keydown", (event) => {
-    const key = event.target.dataset?.focus ?? "";
-    if (!key.startsWith("cell|")) return;
-    const from = key.split("|").slice(1);
+    const current = cellOf(event.target);
+    if (!current) return;
+    const from = current.dataset.focus.split("|").slice(1);
     const at = [from[0], from.slice(1).join("|")];
     if (event.key === "Enter" && at[0] !== "head") {
+      if (event.target !== current) return;
       const button = event.target.querySelector("button");
       if (!button) return;
       event.preventDefault();
@@ -312,18 +320,18 @@ export function createCoverageView({ el, onGo, onFilter }) {
       target = gridCell(next);
     }
     if (!target) return;
-    event.target.tabIndex = -1;
+    for (const other of scroller.querySelectorAll('[tabindex="0"]')) other.tabIndex = -1;
     target.tabIndex = 0;
     roving = next;
     target.focus();
     target.scrollIntoView?.({ block: "nearest", inline: "nearest" });
   });
   scroller.addEventListener("focusin", (event) => {
-    const key = event.target.dataset?.focus ?? "";
-    if (!key.startsWith("cell|")) return;
+    const current = cellOf(event.target);
+    if (!current) return;
     for (const other of scroller.querySelectorAll('[tabindex="0"]')) other.tabIndex = -1;
-    event.target.tabIndex = 0;
-    const [, row, ...column] = key.split("|");
+    current.tabIndex = 0;
+    const [, row, ...column] = current.dataset.focus.split("|");
     roving = [row, column.join("|")];
   });
 
@@ -345,12 +353,41 @@ export function createCoverageView({ el, onGo, onFilter }) {
     drawTable();
   }
 
+  /** Opens and scrolls to a persona, a dimension or one of its values, and focuses it. False when there is no such place. */
+  function reveal({ persona, dimension, value }) {
+    const section = persona ? "personas" : `dimension:${dimension}`;
+    const ref = persona ? `persona:${persona}` : value ? `${section}/${value}` : null;
+    const found = coverageTable(data, findings).sections.find((s) => s.key === section);
+    if (!found || (ref && !found.rows.some((r) => r.ref === ref))) return false;
+    if (gapsOnly && ref && !found.rows.some((r) => r.ref === ref && r.state)) gapsOnly = false;
+    opened.set(section, true);
+    draw();
+    const index = keys.indexOf(ref ?? section);
+    if (total > VIRTUAL_ABOVE) {
+      rowWindow.reveal(index);
+      drawTable();
+    }
+    let target;
+    if (ref) {
+      roving = [ref, columnKeys[0]];
+      target = gridCell(roving);
+    } else {
+      const line = [...scroller.querySelectorAll("[data-section]")].find((e) => e.dataset.section === section);
+      target = line?.querySelector("button, .an-section-label");
+      if (target && target.tagName !== "BUTTON") target.tabIndex = -1;
+    }
+    if (!target) return false;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView?.({ block: "center", inline: "nearest" });
+    return true;
+  }
+
   return {
-    render(nextData, nextFindings) {
+    render(nextData, nextFindings, target) {
       data = nextData;
       findings = nextFindings;
-      page.popover.close(false);
-      keepFocus(page.root, draw);
+      page.popover.survive(() => keepFocus(page.root, draw));
+      return target ? reveal(target) : false;
     },
     destroy: page.destroy,
   };
@@ -383,7 +420,7 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
   });
 
   const caseTitle = (id) => data.titles[`use_case:${id}`] ?? id;
-  const caseChip = (id) => placeChip(`use_case:${id}`, caseTitle(id), () => onGo(caseTarget(`use_case:${id}`)));
+  const caseChip = (id, where) => placeChip(`use_case:${id}`, caseTitle(id), () => onGo(caseTarget(`use_case:${id}`)), undefined, where);
 
   function cell(row, name, label) {
     const ids = row[name];
@@ -396,7 +433,7 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
         : h(
             "span",
             { class: "an-refs" },
-            ids.slice(0, CELL_CASES).map(caseChip),
+            ids.slice(0, CELL_CASES).map((id) => caseChip(id, `${row.id}|${name}`)),
             rest > 0 &&
               h(
                 "button",
@@ -404,7 +441,7 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
                   type: "button",
                   class: "an-more",
                   dataset: { action: "show-more", focus: `more|${row.id}|${name}` },
-                  onClick: (event) => page.popover.open(event.currentTarget, `${row.title}, ${label.toLowerCase()}`, ids.map(caseChip)),
+                  onClick: (event) => page.popover.open(event.currentTarget, `${row.title}, ${label.toLowerCase()}`, ids.map((id) => caseChip(id, "popover"))),
                 },
                 `${rest} more`,
               ),
@@ -458,7 +495,7 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
         refs.map(({ object, ref }) => {
           const target = caseTarget(ref);
           const label = `${caseTitle(target.useCase)}, ${target.step}: ${data.titles[`data_object:${object}`] ?? object}`;
-          return placeChip(ref, label, () => onGo(target));
+          return placeChip(ref, label, () => onGo(target), undefined, `unchecked|${object}`);
         }),
       ),
     );
@@ -516,12 +553,32 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
     if (rows.length > VIRTUAL_ABOVE && rowWindow.measure()) page.later(() => keepFocus(page.root, draw));
   }
 
+  /** Scrolls to a data object and focuses it. False when there is none. */
+  function reveal({ object }) {
+    const row = objectRows(data, findings).find((r) => r.id === object);
+    if (!row) return false;
+    if (gapsOnly && !row.finding) {
+      gapsOnly = false;
+      draw();
+    }
+    const shown = objectRows(data, findings).filter((r) => !gapsOnly || r.finding);
+    if (shown.length > VIRTUAL_ABOVE) {
+      rowWindow.reveal(shown.findIndex((r) => r.id === object));
+      draw();
+    }
+    const name = [...scroller.querySelectorAll("[data-focus]")].find((e) => e.dataset.focus === `name|${object}`);
+    if (!name) return false;
+    name.focus({ preventScroll: true });
+    name.scrollIntoView?.({ block: "center", inline: "nearest" });
+    return true;
+  }
+
   return {
-    render(nextData, nextFindings) {
+    render(nextData, nextFindings, target) {
       data = nextData;
       findings = nextFindings;
-      page.popover.close(false);
-      keepFocus(page.root, draw);
+      page.popover.survive(() => keepFocus(page.root, draw));
+      return target ? reveal(target) : false;
     },
     destroy: page.destroy,
   };
@@ -550,7 +607,7 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
   });
 
   function sortedRows() {
-    const { rows, hasFrequency } = costRows(data);
+    const { rows, hasFrequency } = costRows(data, findings);
     const active = sort && (hasFrequency || sort.column !== "weighted_cost") ? sort : { column: hasFrequency ? "weighted_cost" : "user_steps", direction: "descending" };
     // How often sorts by what it counts, not by its name.
     const ranked = rows.map((row) => ({ ...row, rank: row.frequency === null ? null : (data.factors[row.frequency] ?? null) }));
@@ -583,17 +640,17 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
     );
   }
 
-  function depthCell(row, noStart) {
+  function depthCell(row) {
     const td = h("td", { dataset: { cell: "entry_depth", label: "Screens away" } });
     if (row.entry_depth !== null) td.textContent = String(row.entry_depth);
     else {
       td.textContent = "Unknown";
-      td.setAttribute("title", noStart ? "No start screen is marked" : "Cannot be reached");
+      td.setAttribute("title", row.entry_depth_reason);
     }
     return td;
   }
 
-  function rowEl(row, hasFrequency, noStart) {
+  function rowEl(row, hasFrequency) {
     const finding = row.over ? openFinding(findings, (f) => f.check === "cost.frequent_long_path" && f.refs[0] === `use_case:${row.id}`) : null;
     const over = `Over ${data.limits.frequent_steps}`;
     return h(
@@ -615,7 +672,7 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
               )
             : h("span", { class: "an-over" }, over)),
       ),
-      depthCell(row, noStart),
+      depthCell(row),
       hasFrequency &&
         h(
           "td",
@@ -629,7 +686,6 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
 
   function casesSection() {
     const { rows, hasFrequency, active } = sortedRows();
-    const noStart = rows.every((r) => r.entry_depth === null);
     const shown = all || rows.length <= FIRST_ROWS ? rows : rows.slice(0, FIRST_ROWS);
     const slice = rowWindow.slice(shown.length);
     const order = !sort && hasFrequency ? "most steps per year first" : `sorted by ${SORT_NAMES[active.column]}`;
@@ -657,7 +713,7 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
               hasFrequency && sortHead("weighted_cost", "User steps per year", active, "Estimate"),
             ),
           ),
-          h("tbody", { dataset: { long: "" } }, spacerRow(slice.before, span), shown.slice(slice.start, slice.end).map((r) => rowEl(r, hasFrequency, noStart)), spacerRow(slice.after, span)),
+          h("tbody", { dataset: { long: "" } }, spacerRow(slice.before, span), shown.slice(slice.start, slice.end).map((r) => rowEl(r, hasFrequency)), spacerRow(slice.after, span)),
         ),
         shown.length < rows.length &&
           h(

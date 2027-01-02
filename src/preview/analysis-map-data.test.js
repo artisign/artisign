@@ -22,11 +22,8 @@ const finding = (check, refs, { severity = "gap", related = [], ...rest } = {}) 
   ...rest,
 });
 
-/** Open as a `Map` and as a plain object: the contract does not say which `findingsById` is. */
-function byId(findings) {
-  const entries = findings.map((f) => [f.id, f]);
-  return Object.assign(new Map(entries), Object.fromEntries(entries));
-}
+/** `findingsById`: open findings only. */
+const byId = (findings) => new Map(findings.map((f) => [f.id, f]));
 
 const counts = (inconsistency, gap, hint) => ({ inconsistency, gap, hint });
 
@@ -94,11 +91,9 @@ describe("stageMarks", () => {
     expect(marks(findings, "register").findings).toEqual(counts(0, 0, 0));
   });
 
-  it("counts open findings only", () => {
-    const accepted = finding("state.producer", ["use_case:register"], {
-      acknowledged: { reason: "On paper", by: "human", at: "2027-01-02T00:00:00Z" },
-    });
-    expect(marks([accepted], "register").findings).toEqual(counts(0, 0, 0));
+  it("does not count a listed id that is not among the open findings", () => {
+    const data = circles({ findings: { "stage:register": ["state.producer|state:member.known"] } });
+    expect(stageMarks(data, byId([]), "register").findings).toEqual(counts(0, 0, 0));
   });
 
   it("does not take a finding that names only a visit of the stage", () => {
@@ -144,6 +139,36 @@ describe("visitMarks", () => {
     );
   });
 
+  it.each([
+    ["the use case", { related: ["use_case:read-answer"] }],
+    ["the stage", { related: ["stage:read-answer"] }],
+  ])(
+    "keeps a finding that names a visit on that visit only, although it names %s",
+    (_name, extra) => {
+      const both = finding("journey.state_missing_on_path", ["journey:organiser/answer"], extra);
+      const ids = [both.id];
+      const listed = circles({
+        findings: { "journey:organiser/answer": ids, "stage:read-answer": ids },
+      });
+      const marks = (visit) =>
+        visitMarks(listed, byId([both]), `journey:organiser/${visit}`).findings;
+      expect(marks("answer")).toEqual(counts(0, 1, 0));
+      expect(marks("late-answer")).toEqual(counts(0, 0, 0));
+    },
+  );
+
+  it("puts a finding that names two visits on both", () => {
+    const pair = finding("journey.unmatched_meeting_point", [
+      "journey:organiser/answer",
+      "journey:volunteer/yes",
+    ]);
+    const listed = circles({
+      findings: Object.fromEntries(pair.refs.map((ref) => [ref, [pair.id]])),
+    });
+    for (const ref of pair.refs)
+      expect(visitMarks(listed, byId([pair]), ref).findings).toEqual(counts(0, 1, 0));
+  });
+
   it("takes the validation of the visit, not of the stage", () => {
     const entry = { status: "fail", counts: { passed: 0, total: 2 } };
     const validation = {
@@ -161,6 +186,11 @@ describe("showValidation", () => {
 
   it("is false without validation entries", () => {
     expect(showValidation(circles())).toBe(false);
+  });
+
+  it("is false when every entry is open", () => {
+    const validation = { "stage:install": entry("open"), "stage:register": entry("open") };
+    expect(showValidation(circles({ validation }))).toBe(false);
   });
 
   it.each(["pass", "partial", "fail", "blocked", "stale"])(
@@ -191,15 +221,25 @@ describe("offJourneyOf and summary", () => {
     });
   });
 
-  it("counts all journeys and the visible ones", () => {
+  it.each([
+    [[], { visibleJourneys: 4, stages: 13 }],
+    [["late-volunteer"], { visibleJourneys: 3, stages: 11 }],
+    [["co-organiser", "late-volunteer", "volunteer"], { visibleJourneys: 1, stages: 9 }],
+  ])("counts with %j hidden: %j", (hidden, visible) => {
+    const off = [
+      finding("journey.off_journey.use_case", ["use_case:export-history"]),
+      finding("journey.off_journey.screen", ["screen:help"]),
+      finding("screen.unused", ["screen:old"]),
+    ];
     const data = {
-      ...circles({ cross_cutting: ["reset-password"] }),
-      offJourney: offJourneyOf([]),
+      ...circles({ cross_cutting: ["delete-history", "reset-password"] }),
+      offJourney: offJourneyOf(off),
     };
-    expect(summary(data)).toMatchObject({ journeys: 4, visibleJourneys: 4, stages: 13 });
-    expect(summary(data, new Set(["volunteer", "late-volunteer"]))).toMatchObject({
+    expect(summary(data, new Set(hidden))).toEqual({
       journeys: 4,
-      visibleJourneys: 2,
+      offJourney: 3,
+      crossCutting: 2,
+      ...visible,
     });
   });
 });
@@ -219,6 +259,10 @@ describe("neighbours", () => {
     });
     expect(of("install").previous).toEqual([]);
     expect(of("leave").next).toEqual([]);
+  });
+
+  it("leaves loops out of the previous visits", () => {
+    expect(of("ask").previous).toEqual(["journey:organiser/plan"]);
   });
 
   it("lists every branch of a fork, the loop included, with its label", () => {

@@ -81,23 +81,24 @@ describe("mergedPositions", () => {
     expect(stations["plan-sessions"].personas).toEqual(["organiser", "co-organiser"]);
   });
 
-  it("widens the step to use a wide map, and never goes below the minimum", () => {
-    const data = circles();
-    const step = (width) => {
-      const { stations } = mergedPositions(data, { width });
-      const value = stations["register"].x - stations["install"].x;
+  it.each([
+    [3000, 337.5],
+    [1200, 112.5],
+    [1036, 92],
+    [300, 92],
+  ])(
+    "keeps the last station firstX from the right edge: width %i gives the step %f",
+    (width, step) => {
+      const { stations } = mergedPositions(circles(), { width });
       for (const { x, column } of Object.values(stations))
-        expect(x).toBeCloseTo(150 + column * value);
-      return value;
-    };
-    const wide = step(3000);
-    expect(wide).toBeGreaterThan(118);
-    expect(150 + 8 * wide).toBeLessThanOrEqual(3000);
-    expect(step(300)).toBe(92);
-    const between = step(1200);
-    expect(between).toBeGreaterThanOrEqual(92);
-    expect(between).toBeLessThan(wide);
-    expect(150 + 8 * between).toBeLessThanOrEqual(1200);
+        expect(x).toBeCloseTo(150 + column * step);
+    },
+  );
+
+  it("places a map of one column at firstX, whatever the width", () => {
+    const data = journeysResponse({ stages: [{ id: "a" }], journeys: [line("ana", ["a"])] });
+    for (const options of [undefined, { width: 100 }, { width: 3000 }])
+      expect(mergedPositions(data, options).stations["a"].x).toBe(150);
   });
 
   it("puts 20 stages and 6 personas on cells of their own", () => {
@@ -202,6 +203,19 @@ describe("visibleData", () => {
     const expected = data.layout.merged_edges.filter((e) => e.personas.some((p) => !hidden.has(p)));
     expect(expected.length).toBeLessThan(data.layout.merged_edges.length);
     expect(edgeKeys(visibleData(data, hidden).edges)).toEqual(edgeKeys(expected));
+  });
+
+  it("lists the visible personas in persona order, their visits and their meetings", () => {
+    const data = circles();
+    const hidden = new Set(["co-organiser", "volunteer"]);
+    const result = visibleData(data, hidden);
+    expect(result.personas).toEqual(["organiser", "late-volunteer"]);
+    const refs = data.journeys
+      .filter((j) => !hidden.has(j.id))
+      .flatMap((j) => j.visits.map((v) => `journey:${j.id}/${v.id}`));
+    expect(sorted(result.visits)).toEqual(sorted(refs));
+    expect(result.meetings).toEqual(splitMeetings(data, hidden));
+    expect(result.meetings).toHaveLength(2);
   });
 
   it("keeps the loop as a return edge", () => {

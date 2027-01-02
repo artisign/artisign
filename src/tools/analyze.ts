@@ -167,7 +167,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const offset = offsetOf(input.cursor);
   const limit = Math.min(input.limit ?? FINDINGS_DEFAULT_LIMIT, ANALYZE_MAX_LIMIT);
   const wanted = checkFilter(input.checks);
-  const { snapshot, result, acknowledgements } = await analyzeReviewed(store);
+  const { snapshot, result, unreadable, acknowledgements } = await analyzeReviewed(store);
   const inScope = scopeFilter(input.scope, snapshot);
   const matching = result.findings.filter(({ check, refs, related }) => wanted(check) && (refs.some(inScope) || related.some(inScope)));
   const open = matching.filter((finding) => !acknowledgements.entries.has(finding.id));
@@ -184,7 +184,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const counts: Record<string, number> = {};
   for (const { check } of open) counts[check] = (counts[check] ?? 0) + 1;
   const groups = groupNotCheckable(result.not_checkable.filter(({ check, ref }) => ref === "project" || (wanted(check) && inScope(ref))));
-  const warnings = [...invalidFileWarnings(snapshot.invalid), ...acknowledgementWarnings(acknowledgements)];
+  const warnings = [...invalidFileWarnings(unreadable), ...acknowledgementWarnings(acknowledgements)];
   const stale = staleIds(result, acknowledgements.entries.keys()).filter((id) => wanted(id.split("|", 1)[0]!));
   return {
     ...page,
@@ -239,7 +239,7 @@ function checkRename({ ref, to }: { ref: string; to: string }, snapshot: Snapsho
 
 async function compareImpact(
   store: Store,
-  { snapshot, result }: Analysis,
+  { snapshot, result, unreadable }: Analysis,
   after: Snapshot,
   change: ImpactChange,
   warnings: Warning[],
@@ -249,7 +249,7 @@ async function compareImpact(
     previous: result.findings,
     acknowledged: new Set(stored.acknowledgements.map(({ id }) => id)),
   });
-  const files = [...snapshot.invalid, ...(stored.unreadable !== undefined || stored.invalid.length ? ["usecases/acknowledgements.json"] : [])];
+  const files = [...unreadable, ...(stored.unreadable !== undefined || stored.invalid.length ? ["usecases/acknowledgements.json"] : [])];
   return {
     affected: {
       ...capped("use_cases", "use_case", affected.use_cases, IMPACT_AFFECTED_LIMIT),

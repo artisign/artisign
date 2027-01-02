@@ -56,6 +56,11 @@ describe("GET /api/validation", () => {
     return response.json();
   }
 
+  /** The index without `use_case`: the ids sit under their own key (C30). */
+  async function index(query = ""): Promise<unknown> {
+    return ((await body(query)) as { use_cases: unknown }).use_cases;
+  }
+
   async function seed(results: ValidationResult[]) {
     const dir = join(fx.dir, "usecases/validations");
     await mkdir(dir, { recursive: true });
@@ -63,12 +68,12 @@ describe("GET /api/validation", () => {
   }
 
   it("returns an empty index for an empty project", async () => {
-    expect(await body()).toEqual({});
+    expect(await index()).toEqual({});
   });
 
   it("uses the requested project and the existing unknown_project response", async () => {
     await fx.store.writeUseCase(analysisCase(circleCase()));
-    expect(await body(`?project=${encodeURIComponent(fx.dir)}`)).toEqual({
+    expect(await index(`?project=${encodeURIComponent(fx.dir)}`)).toEqual({
       "view-session": { status: "open", counts: expect.any(Object) },
     });
     const response = await get(`?project=${encodeURIComponent(join(fx.dir, "unopened"))}`);
@@ -81,7 +86,7 @@ describe("GET /api/validation", () => {
     const steps = ids.map((id) => ({ id, actor: "system", action: "Shows the session" }));
     await fx.store.writeUseCase(analysisCase({ ...circleCase(), steps }));
     await seed([{ ...saved, result: "fail" }]);
-    expect(await body()).toMatchObject({ "view-session": { status: "open" } });
+    expect(await index()).toMatchObject({ "view-session": { status: "open" } });
     const page = await body(detail);
     expect(stepRefs(page)).toEqual(ids.map((id) => `use_case:view-session/${id}`));
     expect(JSON.stringify(page)).not.toContain('"fail"');
@@ -112,7 +117,7 @@ describe("GET /api/validation", () => {
     expect(JSON.stringify(page)).toContain(steps[0]!.last!.at);
     expect(JSON.stringify(page)).toContain('"blocked"');
     expect(JSON.stringify(page)).toContain('"open"');
-    expect(await body()).toMatchObject({ "view-session": { status: "blocked" } });
+    expect(await index()).toMatchObject({ "view-session": { status: "blocked" } });
   });
 
   it("includes the last result even when the step is now stale", async () => {
@@ -122,7 +127,7 @@ describe("GET /api/validation", () => {
     expect(stepRefs(page)).toEqual([saved.id]);
     for (const value of ["stale", "fail", at])
       expect(JSON.stringify(page)).toContain(JSON.stringify(value));
-    expect(await body()).toMatchObject({ "view-session": { status: "stale" } });
+    expect(await index()).toMatchObject({ "view-session": { status: "stale" } });
   });
 
   it.each(["", detail])(
@@ -156,9 +161,87 @@ describe("GET /api/validation", () => {
       entry.steps[0]!.action = "Shows the next session";
       await fx.store.writeUseCase(entry);
       await fresh(third);
-      expect(await body()).toMatchObject({ "view-session": { status: "stale" } });
+      expect(await index()).toMatchObject({ "view-session": { status: "stale" } });
     },
   );
+
+  const broken = {
+    kind: "invalid_file",
+    target: "usecases/validations/view-session.json",
+    message: expect.stringContaining("is not loaded"),
+  };
+  /** Two cases with a passed step each; the file of `view-session` is then cut off. */
+  async function breakOneFile(): Promise<void> {
+    await fx.store.writeUseCase(analysisCase(circleCase()));
+    await fx.store.writeUseCase(analysisCase({ ...circleCase(), id: "renew" }));
+    await seed([saved]);
+    const dir = join(fx.dir, "usecases/validations");
+    const results = [{ ...saved, id: "use_case:renew/show" }];
+    await writeFile(join(dir, "renew.json"), JSON.stringify({ results }));
+    await writeFile(join(dir, "view-session.json"), "{");
+  }
+
+  /** One stage and visit on `view-session`, so the journeys have a validation entry for it. */
+  async function visitViewSession(): Promise<void> {
+    await fx.store.writePersonaPool({
+      dimensions: [],
+      personas: [{ id: "reader", name: "Reader", traits: {} }],
+    });
+    await fx.store.writeStages([{ id: "schedule", title: "Schedule", use_case: "view-session" }]);
+    await fx.store.writeJourney({
+      id: "reader",
+      visits: [{ id: "check", stage: "schedule", start: "self", end: true }],
+    });
+  }
+  const untouched = { status: "open", counts: { passed: 0, total: 1 } };
+  async function journeysBody(): Promise<unknown> {
+    const response = await fetch(`${base()}/journeys`);
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  it("counts the steps of an unreadable file as open and keeps the other results (C27.2)", async () => {
+    await breakOneFile();
+    await visitViewSession();
+    expect(await index()).toMatchObject({
+      renew: { status: "pass", counts: { passed: 1, total: 1 } },
+      "view-session": untouched,
+    });
+    expect(await body(detail)).toMatchObject({
+      ...untouched,
+      steps: { "use_case:view-session/show": { status: "open" } },
+    });
+    expect(await journeysBody()).toMatchObject({
+      validation: { "stage:schedule": untouched, "journey:reader/check": untouched },
+    });
+  });
+
+  it("keeps a use case with the id warnings apart from the warnings (C30)", async () => {
+    await fx.store.writeUseCase(analysisCase(circleCase()));
+    await fx.store.writeUseCase(analysisCase({ ...circleCase(), id: "warnings" }));
+    await seed([saved]);
+    const passed = { status: "pass", counts: { passed: 1, total: 1 } };
+    const dir = join(fx.dir, "usecases/validations");
+    const results = [{ ...saved, id: "use_case:warnings/show" }];
+    await writeFile(join(dir, "warnings.json"), JSON.stringify({ results }));
+    expect(await index()).toEqual({ "view-session": passed, warnings: passed });
+
+    await writeFile(join(dir, "view-session.json"), "{");
+    expect(await body()).toEqual({
+      use_cases: { "view-session": untouched, warnings: passed },
+      warnings: [broken],
+    });
+  });
+
+  it.each([
+    ["the index", () => body()],
+    ["its use case", () => body(detail)],
+    ["the journeys", journeysBody],
+  ])("names an unreadable validation file with %s (C27.2)", async (_name, read) => {
+    await breakOneFile();
+    await visitViewSession();
+    expect(await read()).toMatchObject({ warnings: [broken] });
+  });
 
   it("records preview results as human and clears them through delete_entity", async () => {
     await fx.store.writeUseCase(analysisCase(circleCase()));
@@ -176,9 +259,9 @@ describe("GET /api/validation", () => {
     expect(JSON.parse(await readFile(file, "utf8"))).toEqual({
       results: [{ ...sessionPass, by: "human", at: expect.stringMatching(/Z$/) }],
     });
-    expect(await body()).toMatchObject({ "view-session": { status: "pass" } });
+    expect(await index()).toMatchObject({ "view-session": { status: "pass" } });
     await post("delete_entity", { kind: "validation", name: "view-session" });
-    expect(await body()).toMatchObject({ "view-session": { status: "open" } });
+    expect(await index()).toMatchObject({ "view-session": { status: "open" } });
   });
 
   const wait = {
@@ -227,7 +310,7 @@ describe("GET /api/validation", () => {
       ...record(saved, first),
       ...record(wait, branch),
     ]);
-    expect(await body()).toEqual({ "view-session": { status, counts: expect.any(Object) } });
+    expect(await index()).toEqual({ "view-session": { status, counts: expect.any(Object) } });
   });
 
   // C11 exposes stage and visit status only here. No assertions about the journey map.

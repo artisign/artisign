@@ -38,7 +38,11 @@ describe("validation tool inputs", () => {
         required: expect.arrayContaining(required!),
       },
     });
-    expect(advertised).toHaveProperty("items.properties", properties);
+    // The shape of a spec is checked on write, not advertised (tool-texts §2).
+    expect(advertised).toHaveProperty("items.properties", {
+      ...properties,
+      spec: { type: "string" },
+    });
     expect(advertised).toHaveProperty("items.required.length", 3);
     const invalid = { validations: [{ id: sessionPass.id, by: "reader" }] };
     expect(input.parse(invalid)).toEqual(invalid);

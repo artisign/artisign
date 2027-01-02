@@ -37,11 +37,13 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
     return;
   }
   const { revision, snapshot, result, unreadable, etag } = await analyzeStoreTagged(store);
-  res.setHeader("etag", etag);
-  if (req.headers["if-none-match"] === etag) {
-    res.writeHead(304);
-    res.end();
-    return;
+  if (etag !== undefined) {
+    res.setHeader("etag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
   }
   sendJson(res, 200, {
     revision,

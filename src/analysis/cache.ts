@@ -37,8 +37,13 @@ export async function analyzeStore(store: Store): Promise<Analysis> {
   return current(store, await readSources(store));
 }
 
-/** `analyzeStore` plus an entity tag that also changes with acknowledgements, validation results and the artisign version. */
-export async function analyzeStoreTagged(store: Store): Promise<Analysis & { etag: string }> {
+/**
+ * `analyzeStore` plus an entity tag that also changes with acknowledgements, validation results and the artisign version.
+ * No tag for a result that rests on a read error: nobody may keep it (C37).
+ */
+export async function analyzeStoreTagged(store: Store): Promise<Analysis & { etag?: string }> {
   const sources = await readSources(store);
-  return { ...(await current(store, sources)), etag: `"${sha256(`${sources.revision} ${sources.reviewHash} ${readVersion()}`)}"` };
+  const analysis = await current(store, sources);
+  if (hasReadError(analysis.snapshot)) return analysis;
+  return { ...analysis, etag: `"${sha256(`${sources.revision} ${sources.reviewHash} ${readVersion()}`)}"` };
 }

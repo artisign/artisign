@@ -87,7 +87,7 @@ export async function readSources(store: Store): Promise<Sources> {
     try {
       value = await loadRegistry(store, components);
     } catch (err) {
-      unreadTokens = isReadError(err);
+      unreadTokens = signatures.has(TOKENS_FILE) && isReadError(err);
       // A missing file is a project without tokens; only one that is there is worth a warning (C25.2).
       invalidTokens = signatures.has(TOKENS_FILE);
       value = { componentNames: new Set(components), tokenPaths: new Set(), tokenFlatNames: new Set() };

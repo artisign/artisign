@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { FsStore } from "../store/fs-store.js";
 import type { Store, TokensDocument, FlowRecord, ProjectChangeEvent, ScreenMeta, TagMeta, MockupMeta, DesignSystemMeta, CommitResult, HeadCommitResult } from "../store/index.js";
 import { initProject } from "../init/init-project.js";
-import type { Acknowledgement, Journey, Stage } from "../usecases/journey-schema.js";
+import type { Acknowledgement, Journey, Stage, ValidationResult } from "../usecases/journey-schema.js";
 import type { DataObject, PersonaPool, UseCase, World } from "../usecases/schema.js";
 import { watchAndReindex } from "./live-index.js";
 import type { ProjectIndex } from "./index-builder.js";
@@ -106,6 +106,16 @@ class FakeStore implements Store {
     return { acknowledgements: [], invalid: [] };
   }
   async writeAcknowledgements() {}
+  async readValidations(): Promise<ValidationResult[]> {
+    return [];
+  }
+  async readAllValidations() {
+    return { results: [], invalid: [] };
+  }
+  async writeValidations() {}
+  async deleteValidations() {
+    return false;
+  }
   async listTagMetas(): Promise<string[]> {
     return [];
   }

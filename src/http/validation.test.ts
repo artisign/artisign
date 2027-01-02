@@ -160,6 +160,67 @@ describe("GET /api/validation", () => {
     },
   );
 
+  const broken = {
+    kind: "invalid_file",
+    target: "usecases/validations/view-session.json",
+    message: expect.stringContaining("is not loaded"),
+  };
+  /** Two cases with a passed step each; the file of `view-session` is then cut off. */
+  async function breakOneFile(): Promise<void> {
+    await fx.store.writeUseCase(analysisCase(circleCase()));
+    await fx.store.writeUseCase(analysisCase({ ...circleCase(), id: "renew" }));
+    await seed([saved]);
+    const dir = join(fx.dir, "usecases/validations");
+    const results = [{ ...saved, id: "use_case:renew/show" }];
+    await writeFile(join(dir, "renew.json"), JSON.stringify({ results }));
+    await writeFile(join(dir, "view-session.json"), "{");
+  }
+
+  /** One stage and visit on `view-session`, so the journeys have a validation entry for it. */
+  async function visitViewSession(): Promise<void> {
+    await fx.store.writePersonaPool({
+      dimensions: [],
+      personas: [{ id: "reader", name: "Reader", traits: {} }],
+    });
+    await fx.store.writeStages([{ id: "schedule", title: "Schedule", use_case: "view-session" }]);
+    await fx.store.writeJourney({
+      id: "reader",
+      visits: [{ id: "check", stage: "schedule", start: "self", end: true }],
+    });
+  }
+  const untouched = { status: "open", counts: { passed: 0, total: 1 } };
+  async function journeysBody(): Promise<unknown> {
+    const response = await fetch(`${base()}/journeys`);
+    expect(response.status).toBe(200);
+    return response.json();
+  }
+
+  it("counts the steps of an unreadable file as open and keeps the other results (C27.2)", async () => {
+    await breakOneFile();
+    await visitViewSession();
+    expect(await body()).toMatchObject({
+      renew: { status: "pass", counts: { passed: 1, total: 1 } },
+      "view-session": untouched,
+    });
+    expect(await body(detail)).toMatchObject({
+      ...untouched,
+      steps: { "use_case:view-session/show": { status: "open" } },
+    });
+    expect(await journeysBody()).toMatchObject({
+      validation: { "stage:schedule": untouched, "journey:reader/check": untouched },
+    });
+  });
+
+  it.each([
+    ["the index", () => body()],
+    ["its use case", () => body(detail)],
+    ["the journeys", journeysBody],
+  ])("names an unreadable validation file with %s (C27.2)", async (_name, read) => {
+    await breakOneFile();
+    await visitViewSession();
+    expect(await read()).toMatchObject({ warnings: [broken] });
+  });
+
   it("records preview results as human and clears them through delete_entity", async () => {
     await fx.store.writeUseCase(analysisCase(circleCase()));
     async function post(tool: string, input: unknown) {

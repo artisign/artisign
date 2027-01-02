@@ -223,6 +223,28 @@ describe(NEVER_CREATED, () => {
     });
 
     it.each([
+      ["caches", "cache", "Clears the caches"],
+      ["a singular", "movies", "Rates one movie"],
+      ["movies", "movie", "Lists movies"],
+      ["statuses", "status", "Shows statuses"],
+      ["uses", "use", "Counts uses"],
+    ])("matches %s in the step text against the object %s", (_how, id, action) => {
+      const { found, open } = check({ id, name: "x y" }, analysisStep("save", { action }));
+      expect(found).toEqual([]);
+      expect(open).toEqual([needs("save", id)]);
+    });
+
+    it.each([
+      ["part", "Plans the party"],
+      ["part", "Lists parties"],
+      ["plan", "Boards the plane"],
+    ])("does not match the object %s in: %s", (id, action) => {
+      const { found, open } = check({ id, name: "x y" }, analysisStep("save", { action }));
+      expect(found).toHaveLength(1);
+      expect(open).toEqual([]);
+    });
+
+    it.each([
       [
         "tokens that are not contiguous",
         { id: "loan-request", name: "x y" },

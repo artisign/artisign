@@ -85,7 +85,8 @@ stage/journey/acknowledgement.
 
 USE CASES (optional): personas, data objects, use cases (steps mapped to
 screens/nodes); get_use_case reads, set_use_cases writes; shapes: get_guide.
-analyze reports gaps and contradictions.
+analyze reports gaps and contradictions; set_use_cases returns the findings a
+write introduced or resolved: fix them or acknowledge them with a reason.
 
 MOCKUPS: several options of one screen, or early directions before a design
 system exists — raw HTML, outside the ref model, no drift warnings.

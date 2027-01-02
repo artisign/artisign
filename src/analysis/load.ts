@@ -132,7 +132,7 @@ function mappedScreens(useCases: Snapshot["useCases"]): { mapped: Set<string>; b
   return { mapped, byNode };
 }
 
-async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"]): Promise<ScreenInfo[]> {
+async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["useCases"], parseNodes: boolean): Promise<ScreenInfo[]> {
   const state = stateOf(store);
   const { signatures, registry, registryKey } = sources;
   const names = [...signatures.keys()]
@@ -161,7 +161,7 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
     if (!mapped.has(name)) return;
     const signature = signatures.get(`screens/${name}.html`)!;
     const hasNodes = (): boolean => cached.nodes?.signature === signature && cached.nodes.registryKey === registryKey;
-    const needsNodes = byNode.has(name) && !hasNodes();
+    const needsNodes = parseNodes && byNode.has(name) && !hasNodes();
     if (needsNodes || cached.hash?.signature !== signature) {
       const html = await ignoreMissing(store.readScreen(name));
       if (html === undefined) return;
@@ -216,6 +216,12 @@ async function lenient<T>(file: string, read: Promise<T>, empty: T, invalid: Set
   }
 }
 
+/** Whether the snapshot has everything a read needs about the screens steps map; without it a result is partial (C4). */
+export function isComplete({ screens, useCases }: Snapshot): boolean {
+  const { mapped, byNode } = mappedScreens(useCases);
+  return screens.every(({ name, html_hash, nodes }) => (!mapped.has(name) || html_hash !== undefined) && (!byNode.has(name) || nodes !== undefined));
+}
+
 export async function loadAcknowledgements(store: Store, sources: Sources): Promise<Acknowledgements> {
   const state = stateOf(store);
   const signature = sources.signatures.get("usecases/acknowledgements.json") ?? "";
@@ -227,7 +233,8 @@ export async function loadAcknowledgements(store: Store, sources: Sources): Prom
   return state.acknowledgements.value;
 }
 
-export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {
+/** `parseNodes: false` is the write path, which never parses a screen (C8): node sets not already known are left out. */
+export async function loadSnapshot(store: Store, sources?: Sources, { parseNodes = true }: { parseNodes?: boolean } = {}): Promise<Snapshot> {
   const current = sources ?? (await readSources(store));
   const invalid = new Set<string>();
   const [cases, personas, world, objects, stages, journeys, edges] = await Promise.all([
@@ -252,7 +259,7 @@ export async function loadSnapshot(store: Store, sources?: Sources): Promise<Sna
     dataObjects: objects.objects,
     stages: stages.stages,
     journeys: journeys.journeys,
-    screens: await loadScreens(store, current, cases.useCases),
+    screens: await loadScreens(store, current, cases.useCases, parseNodes),
     edges,
     invalid: [...invalid].sort(compareText),
   };

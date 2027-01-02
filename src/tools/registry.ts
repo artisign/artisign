@@ -346,7 +346,7 @@ export const TOOLS: ToolDefinition[] = [
   ),
   tool(
     "set_use_cases",
-    "Bulk upsert by id of dimensions, personas, entities, relationship_types, constellations, data_objects, use_cases, stages, journeys and acknowledgements (accept a finding); shapes: get_guide. Entries merge at top level (given keys replace, arrays whole; null removes a key); acknowledgements replace. Validated before writing; unknown references warn, but block in stages and journeys.",
+    "Bulk upsert by id of dimensions, personas, entities, relationship_types, constellations, data_objects, use_cases, stages, journeys and acknowledgements (accept a finding); shapes: get_guide. Entries merge at top level (given keys replace, arrays whole; null removes a key); acknowledgements replace. Validated before writing; unknown references warn, but block in stages and journeys. Returns introduced/resolved findings.",
     {
       dimensions: advertisedPool("dimension", dimensionSchema),
       personas: advertisedPool("persona", personaSchema),

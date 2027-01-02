@@ -1,8 +1,9 @@
 /** The last analysis per store, in memory and rebuildable from the project files (ADR-019 §12). */
 import type { Store } from "../store/index.js";
 import { analyzeSnapshot } from "./engine.js";
-import { loadAcknowledgements, loadSnapshot, readSources, sha256, type Acknowledgements, type Sources } from "./load.js";
-import type { AnalysisResult, Snapshot } from "./types.js";
+import { isComplete, loadAcknowledgements, loadSnapshot, readSources, sha256, type Acknowledgements, type Sources } from "./load.js";
+import { applyChanges } from "./snapshot.js";
+import type { AnalysisResult, Snapshot, SnapshotChanges } from "./types.js";
 
 export type Analysis = { revision: string; snapshot: Snapshot; result: AnalysisResult };
 
@@ -41,4 +42,37 @@ export async function analyzeReviewed(store: Store): Promise<Analysis & { acknow
   const sources = await readSources(store);
   const [analysis, acknowledgements] = await Promise.all([current(store, sources), loadAcknowledgements(store, sources)]);
   return { ...analysis, acknowledgements, etag: `"${sha256(`${sources.revision} ${sources.reviewHash}`)}"` };
+}
+
+/** The project as it is before a write. */
+export type Baseline = { sources: Sources; analysis: Analysis };
+
+/** The last result, or one computed without parsing screens: the cold start never happens inside a write. */
+export async function analyzeBeforeWrite(store: Store): Promise<Baseline> {
+  const sources = await readSources(store);
+  const cached = entries.get(store);
+  if (cached?.analysis.revision === sources.revision) return { sources, analysis: cached.analysis };
+  const snapshot = await loadSnapshot(store, sources, { parseNodes: false });
+  return { sources, analysis: { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot) } };
+}
+
+/** Whether nothing but `written` differs, so the snapshot with the changes applied is the project as it is now. */
+function onlyWritten(before: Sources, after: Sources, written: ReadonlySet<string>): boolean {
+  if (before.registryKey !== after.registryKey) return false;
+  const paths = new Set([...before.signatures.keys(), ...after.signatures.keys()]);
+  return [...paths].every((path) => written.has(path) || path === "design-system/tokens.json" || before.signatures.get(path) === after.signatures.get(path));
+}
+
+/**
+ * The result after a write, from the changes applied to the baseline, never a second read (ADR-019 §12). It is kept for
+ * the next call, unless something else changed the project meanwhile.
+ */
+export async function analyzeAfterWrite(store: Store, before: Baseline, changes: SnapshotChanges, written: string[]): Promise<AnalysisResult> {
+  const snapshot = applyChanges(before.analysis.snapshot, changes);
+  const result = analyzeSnapshot(snapshot);
+  const sources = await readSources(store);
+  if (onlyWritten(before.sources, sources, new Set(written))) {
+    entries.set(store, { analysis: { revision: sources.revision, snapshot, result }, complete: isComplete(snapshot) });
+  }
+  return result;
 }

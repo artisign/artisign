@@ -5,9 +5,9 @@
 
 import type { ZodError } from "zod";
 import type { PoolEntryIssue, Store, UseCaseFileIssue } from "../store/index.js";
-import { compareText } from "../analysis/index.js";
-import { analyzeStore } from "../analysis/cache.js";
+import { compareText, type SnapshotChanges } from "../analysis/index.js";
 import { acknowledgementSchema, type Acknowledgement } from "../usecases/journey-schema.js";
+import { finishFindings, startFindings } from "./write-findings.js";
 import {
   ScreenLookup,
   SORT_KEYS,
@@ -740,6 +740,20 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
 
   const stages = accepted(journeyCall?.stages ?? []);
   const journeys = accepted(journeyCall?.journeys ?? []);
+  const changes: SnapshotChanges = {
+    dimensions: dimensions.map((c) => c.value),
+    personas: personas.map((c) => c.value),
+    entities: entities.map((c) => c.value),
+    constellations: constellations.map((c) => c.value),
+    dataObjects: dataObjects.map((c) => c.value),
+    useCases: useCases.map((c) => c.value),
+    stages: stages.map((c) => c.value),
+    journeys: journeys.map((c) => c.value),
+  };
+  // A call that only accepts findings changes none, so it returns no `findings`.
+  const changesPlan = SET_KEYS.some((key) => key !== "acknowledgements" && input[key]?.length);
+  const review = await startFindings(store);
+
   const files: string[] = [];
   if (dimensions.length > 0 || personas.length > 0) {
     await store.writePersonaPool({ dimensions: nextDimensions, personas: nextPersonas });
@@ -776,15 +790,11 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     files.push(ACKNOWLEDGEMENTS_FILE);
   }
 
-  if (acknowledgements.length > 0) {
-    // Advisory only: a failing analysis must not fail the write.
-    const current = await analyzeStore(store).then(({ result }) => new Set(result.findings.map((f) => f.id)), () => undefined);
-    warnings.push(
-      ...acknowledgements
-        .filter(({ id }) => current !== undefined && !current.has(id))
-        .map(({ id }): Warning => ({ kind: "unknown_finding", target: id, message: `"${id}" does not occur at the moment; the acknowledgement is stored` })),
-    );
-  }
+  const { findings, unknown, failure } = await finishFindings(store, review, changes, files, changesPlan, acknowledgements.map((a) => a.id));
+  warnings.push(
+    ...unknown.map((id): Warning => ({ kind: "unknown_finding", target: id, message: `"${id}" does not occur at the moment; the acknowledgement is stored` })),
+  );
+  if (failure !== undefined) warnings.push({ kind: "analysis_failed", message: `the write succeeded, but its findings could not be computed: ${failure}` });
 
   const counts: Record<string, unknown> = {};
   const summary: string[] = [];
@@ -799,7 +809,7 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
     summary.push(`${changes.length} ${changes.length === 1 ? KIND_LABELS[kind][0] : KIND_LABELS[kind][1]}`);
   }
   const commitResult = await commitUseCaseWrite(store, ctx, "set_use_cases", summary.join(", "), files);
-  return { ...counts, ...commitFields(commitResult), ...reportWarnings(warnings) };
+  return { ...counts, ...commitFields(commitResult), ...(findings ? { findings } : {}), ...reportWarnings(warnings) };
 }
 
 // ---------------------------------------------------------------------------

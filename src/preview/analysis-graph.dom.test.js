@@ -809,6 +809,21 @@ describe("graph popovers across a live update", () => {
   );
 
   it.each(anchors)(
+    "keeps $label open without pulling the focus back when it was outside",
+    async ({ setup, show, anchor }) => {
+      data = setup();
+      await show();
+      await click(anchor());
+      const outside = document.body.appendChild(document.createElement("input"));
+      outside.focus();
+      data = { ...data, revision: "r2" };
+      await shell.refresh();
+      expect(popover()).not.toBeNull();
+      expect(document.activeElement).toBe(outside);
+    },
+  );
+
+  it.each(anchors)(
     "closes $label and focuses the graph heading or container when its anchor disappears",
     async ({ setup, show, anchor, ref, moved }) => {
       data = setup();

@@ -1116,22 +1116,31 @@ A matching property name alone is too weak to establish a dependency.
 Every list of a context answer holds at most 5 entries, only `screens` holds
 10. Every list inside an entry holds 2, also the `related` of a finding. A cut
 list carries its full count, such as `use_case_count`. Read `warnings` first:
-an unreadable file is missing from the answer. The rest of a cut list is one
-call away. A family is the screen and its variants, so repeat a screen call
-for each of them.
+an unreadable file is missing from the answer. Most cut lists can be read in
+full with other calls, a few cannot. A family is the screen and its variants,
+so repeat a screen call for each of them.
 
-| Cut list | Where the full one is |
+| Cut list | Where to read on |
 |---|---|
-| `findings`, their `related` | `analyze {scope: "use_case:<id>"}` or `scope: "screen:<name>"`, paged with `cursor` |
-| `missing_edges` | `analyze {scope: "screen:<name>", checks: ["flow.missing_edge"]}` |
-| `screens` and `data_objects` of a case, their `nodes` | `get_use_case {id}` |
-| `use_cases` of a screen or of an entry in `screens`, `shares_screens` | `list_use_cases {screen: "<name>"}` |
-| `steps` of a use case on a screen | `get_use_case {id}` |
+| `findings` | `analyze {scope: "use_case:<id>"}` or `scope: "screen:<name>"`, paged with `cursor` |
+| `missing_edges` | `analyze {scope: "screen:<name>", checks: ["flow.missing_edge"]}`, paged with `cursor`; the steps of each edge are its `related` |
+| `screens` of a case, their `nodes` | `get_use_case {id}`, which includes the screens of branches and variants |
+| `data_objects` of a case | `get_use_case {id}`, only the objects in the data model and without the operations |
+| `use_cases` of a screen or of an entry in `screens`, `shares_screens` | `list_use_cases {screen: "<name>"}`, 50 per page, then `next_cursor` |
+| `steps` of a use case on a screen | `get_use_case {id}`, and `get_use_case {id, variant}` for the steps of a variant |
 | `flows.out` and its triggers | `get_screen {screen, view: "full", fields: ["flows"]}` |
-| `flows.in` | `get_screen {screen, view: "full", fields: ["reached_from"]}` |
-| `variants` | `get_screen {screen, view: "full", fields: ["variants"]}` on the root screen |
-| `upstream`, `downstream` | `analyze {mode: "impact", proposal: {use_cases: [{id: "<id>"}]}}`, which changes nothing; up to 20 each |
-| `shares_objects`, the cases behind an operation | `analyze {mode: "impact", rename: {ref: "data_object:<id>", to: "<unused id>"}}`: `affected.use_cases` lists the cases that use the object, up to 50, without the operation |
+| `flows.in` | `get_screen {screen, view: "full", fields: ["reached_from"]}` names the screens; their own flows hold the triggers |
+| `variants` | `get_project {view: "tree"}`: follow `variant_of` down from the root screen, variants of variants included |
+
+These have no full list:
+
+- `related` of a finding. `analyze` returns up to 5 entries and `related_count`
+  gives the total. No tool call returns the others.
+- `upstream` and `downstream`. `analyze {mode: "impact", proposal: {use_cases:
+  [{id: "<id>"}]}}`, which changes nothing, returns up to 20 ids each.
+- `shares_objects` and the cases behind an operation. `analyze {mode: "impact",
+  rename: {ref: "data_object:<id>", to: "<unused id>"}}` lists up to 50 cases
+  that use one object in `affected.use_cases`, without the operation.
 
 These calls use the [reading circles example](./design-workflow-tutorial.md#reading-circles)
 after the acknowledgement. Answers show selected fields.

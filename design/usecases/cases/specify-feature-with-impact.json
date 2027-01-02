@@ -294,13 +294,13 @@
         {
           "id": "ask-blind-spots",
           "actor": "pm-agent-pia",
-          "action": "Asks for the findings analysis of the refund, because the impact report does not say which checks could not run",
+          "action": "Asks for the findings of cancel-order, because the impact report does not say which checks could not run",
           "via": "MCP"
         },
         {
           "id": "list-blind-spots",
           "actor": "system",
-          "action": "Lists the checks that cannot run for cancel-order, because one of its steps names no data",
+          "action": "Lists the checks that could not run for cancel-order, because one of its steps names no data",
           "data": [
             {
               "object": "not-checkable",

@@ -3,7 +3,8 @@
 // CHR-1246 — the journey map in the Analysis tab: both views, marks, persona filter, the change between the views, the stage
 // and off-journey panels, keyboard, hidden lists, refetch and route. The api, the storage, the clock and the frames are
 // injected. Hooks are the ones of the map's contract.
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { makeNativePopover } from "./dialog-stub.test-helper.js";
 import { createJourneyMap } from "./analysis-map.js";
 import { circles, journeysResponse, large, line } from "./analysis-map.test-helper.js";
 import { fadeAt, mergedPositions, splitPositions } from "./analysis-map-layout.js";
@@ -13,6 +14,11 @@ const PROJECT = "/projects/library";
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const text = (el) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
+const controlText = (el) => {
+  const copy = el.cloneNode(true);
+  for (const icon of $$(".icon", copy)) icon.remove();
+  return text(copy);
+};
 const shown = (sel) => $$(sel).filter((el) => !el.closest("[hidden]"));
 const flush = async () => {
   for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0));
@@ -36,6 +42,7 @@ const key = (el, name) => {
   el.dispatchEvent(event);
   // A browser clicks a focused button on Enter.
   if (name === "Enter" && !event.defaultPrevented && el.tagName === "BUTTON") el.click();
+  return event;
 };
 const zoomIn = () =>
   viewport().dispatchEvent(
@@ -170,7 +177,7 @@ function create() {
   });
 }
 
-async function open({ data = library(), found = openFindings } = {}) {
+function prepare({ data = library(), found = openFindings } = {}) {
   journeys = data;
   findings = {
     findings: found,
@@ -180,7 +187,11 @@ async function open({ data = library(), found = openFindings } = {}) {
     open_by_use_case: {},
     titles,
   };
-  const map = create();
+  return create();
+}
+
+async function open(options) {
+  const map = prepare(options);
   await map.show();
   await flush();
   settle();
@@ -511,6 +522,126 @@ describe("persona filter", () => {
     await flush();
     settle();
     expect(toggle("volunteer").getAttribute("aria-pressed")).toBe("true");
+  });
+});
+
+describe("persona filter at the 720 px breakpoint", () => {
+  const chip = () => shown('[data-action="personas"]')[0];
+  const personas = ["co-organiser", "late-volunteer", "organiser", "volunteer"];
+  const visibleToggles = () =>
+    shown("[data-map-persona]").filter((el) => {
+      const list = el.closest("[popover]");
+      return !list || list.matches(":popover-open");
+    });
+  const ids = (buttons) => buttons.map((el) => el.dataset.mapPersona).sort();
+  const listed = (id) => visibleToggles().find((el) => el.dataset.mapPersona === id);
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function showAt(width) {
+    const observers = new Set();
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback) { this.callback = callback; }
+      observe(target) { if (target === root) observers.add(this); }
+      disconnect() { observers.delete(this); }
+    });
+    const map = prepare();
+    Object.defineProperty(root, "clientWidth", { get: () => width });
+    await map.show();
+    const resize = (next) => {
+      width = next;
+      for (const observer of [...observers]) {
+        observer.callback([{ target: root, contentRect: { width } }], observer);
+      }
+      settle();
+      for (const list of $$("[popover]", root)) {
+        if (!list.showPopover) makeNativePopover(list);
+      }
+    };
+    resize(width);
+    return resize;
+  }
+
+  function expectChip(label) {
+    expect(shown('[data-action="personas"]'), label).toHaveLength(1);
+    expect(controlText(chip())).toBe(label);
+  }
+
+  function openList() {
+    expect(chip(), "Personas chip at 719 px").toBeDefined();
+    if (chip().getAttribute("aria-expanded") !== "true") chip().click();
+    settle();
+    expect(chip().getAttribute("aria-expanded")).toBe("true");
+    expect(ids(visibleToggles())).toEqual(personas);
+  }
+
+  it.each(["merged", "split"])("replaces the header toggles at 719 px in %s and restores them at 720 px", async (mode) => {
+    const resize = await showAt(719);
+    if (mode === "split") toSplit();
+    expectChip("Personas, 4");
+    expect(chip().getAttribute("aria-expanded")).toBe("false");
+    expect(visibleToggles()).toHaveLength(0);
+    resize(720);
+    expect(shown('[data-action="personas"]')).toHaveLength(0);
+    expect(ids(visibleToggles().filter((el) => el.closest("header")))).toEqual(personas);
+  });
+
+  it("opens the list with Enter and returns focus to the chip on Escape from a toggle", async () => {
+    await showAt(719);
+    expectChip("Personas, 4");
+    chip().focus();
+    key(document.activeElement, "Enter");
+    settle();
+    expect(chip().getAttribute("aria-expanded")).toBe("true");
+    expect(ids(visibleToggles())).toEqual(personas);
+    for (const toggle of visibleToggles()) expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    const button = visibleToggles()[0];
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    const escape = key(button, "Escape");
+    const list = button.closest('[popover]:not([popover="manual"])');
+    if (!escape.defaultPrevented && list?.matches(":popover-open")) list.hidePopover();
+    settle();
+    expect(visibleToggles()).toHaveLength(0);
+    expect(chip().getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(chip());
+  });
+
+  it("keeps the filtered lines and pressed states from header to list and back", async () => {
+    const resize = await showAt(720);
+    toggle("volunteer").click();
+    settle();
+    resize(719);
+    expectChip("Personas, 3 of 4");
+    openList();
+    expect(listed("volunteer").getAttribute("aria-pressed")).toBe("false");
+    const button = listed("late-volunteer");
+    button.focus();
+    key(button, "Enter");
+    settle();
+    expectChip("Personas, 2 of 4");
+    const remaining = mergedEdges(journeys, ["volunteer", "late-volunteer"]);
+    expect(drawnEdges()).toEqual(remaining);
+    resize(720);
+    expect(ids(visibleToggles().filter((el) => el.getAttribute("aria-pressed") === "true")))
+      .toEqual(["co-organiser", "organiser"]);
+    expect(drawnEdges()).toEqual(remaining);
+  });
+
+  it("honours Alt + click in the list and keeps the last visible persona on", async () => {
+    await showAt(719);
+    openList();
+    listed("volunteer").dispatchEvent(new MouseEvent("click", { altKey: true, bubbles: true }));
+    settle();
+    expectChip("Personas, 1 of 4");
+    openList();
+    expect(listed("volunteer").getAttribute("aria-disabled")).toBe("true");
+    expect(listed("volunteer").title).toBe("At least one persona stays visible");
+    expect(listed("organiser").getAttribute("aria-disabled")).not.toBe("true");
+    listed("volunteer").click();
+    settle();
+    expectChip("Personas, 1 of 4");
+    expect(drawnEdges()).toEqual(mergedEdges(journeys, personas.filter((id) => id !== "volunteer")));
   });
 });
 
@@ -929,6 +1060,25 @@ describe("the agent's note", () => {
     by: "planner",
     at: "2027-01-01T10:00:00Z",
   };
+
+  it("opens the thread for the stage's use case and drops the link on a stage without a comment", async () => {
+    calls.agentNote = vi.fn(async (id) => id === "view-session" ? note : null);
+    const map = prepare();
+    await map.show();
+    // The stage and case have different ids. Follow each note request to its answer.
+    stage("session-covered").click();
+    await calls.agentNote.mock.results.at(-1).value;
+    const link = action("open-thread", section("agent", panel()));
+    expect(link, "Open the thread in the agent section").not.toBeNull();
+    expect(controlText(link)).toBe("Open the thread");
+    link.click();
+    expect(calls.onGo.mock.calls).toEqual([[{ view: "usecases", useCase: "view-session" }]]);
+
+    stage("register").click();
+    await calls.agentNote.mock.results.at(-1).value;
+    expect(panel().dataset.stage).toBe("register");
+    expect(action("open-thread", panel())).toBeNull();
+  });
 
   it("is shown as the agent's, as text", async () => {
     calls.agentNote = vi.fn(async () => note);

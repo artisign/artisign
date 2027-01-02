@@ -3,13 +3,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { analyzeModel } from "../analysis/engine.ts";
 import { buildModel } from "../analysis/model.ts";
-import { cost, coverage, graph } from "../http/analysis-parts.ts";
+import { cost, coverage, graph, lifecycle } from "../http/analysis-parts.ts";
 import { analysisSnapshot, screenStep } from "../tools/test-fixtures.ts";
 import html from "./index.html?raw";
 import { placeTarget } from "./analysis-findings-data.js";
 import { circles, journeysResponse } from "./analysis-map.test-helper.js";
 import { findingsData, flow, mapping, note, project, stage } from "./analysis.test-helper.js";
-import { installDialogStubs } from "./dialog-stub.test-helper.js";
+import { installDialogStubs, makeNativePopover } from "./dialog-stub.test-helper.js";
 import { baseBundle } from "./usecases.test-helper.js";
 
 const body = html.slice(html.indexOf("<body>") + 6, html.lastIndexOf('<script type="module"'));
@@ -396,6 +396,187 @@ describe("journey map navigation in Analysis", () => {
     expect($("#analysis-map-panel:not([hidden])")?.dataset.stage).toBe(id);
     expect($("#analysis-map-panel [data-panel-heading]").textContent).toBe(titles[`stage:${id}`]);
   }
+
+  describe("Key to the marks", () => {
+    const tool = () => $("#tool-bar-tools button.tool-btn#analysis-key-toggle:not([hidden])");
+    const tools = () => [...document.querySelectorAll("#tool-bar-tools .tool-btn:not([hidden])")];
+    const key = () => $("#analysis-key");
+    const commonGroups = ["findings", "validation"];
+    const mapGroups = [...commonGroups, "lines", "stages"];
+    const press = (name) => document.activeElement.dispatchEvent(
+      new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }),
+    );
+
+    // Install before boot for shell markup, or on first use for a dynamically mounted key.
+    let initial, native;
+    beforeEach(() => {
+      initial = key();
+      if (initial) native = makeNativePopover(initial);
+    });
+
+    async function openKey() {
+      expect(tool(), "Key to the marks tool on " + location.hash).not.toBeNull();
+      expect(document.querySelectorAll("#analysis-key")).toHaveLength(1);
+      expect(key().hasAttribute("popover")).toBe(true);
+      const popover = initial === key() ? native : makeNativePopover(key());
+      expect(popover.isOpen()).toBe(false);
+      expect(tool().getAttribute("aria-expanded")).toBe("false");
+      await click("#analysis-key-toggle");
+      expect(popover.isOpen()).toBe(true);
+      expect(tool().getAttribute("aria-expanded")).toBe("true");
+      return popover;
+    }
+
+    function expectGroups(expected) {
+      expect(key().matches(":popover-open")).toBe(true);
+      const groups = [...key().querySelectorAll("[data-key-group]")].filter((el) => !el.closest("[hidden]"));
+      expect(groups.map((el) => el.dataset.keyGroup).sort()).toEqual([...expected].sort());
+    }
+
+    it("adds the last tool only on Analysis, greys every other tool and includes the key in roving focus", async () => {
+      await boot();
+      expect(tool()).toBeNull();
+      await select("analysis");
+      const button = tool();
+      expect(button, "Key to the marks button").not.toBeNull();
+      expect(tools().at(-1)).toBe(button);
+      expect(button.getAttribute("aria-label")).toBe("Key to the marks");
+      expect(button.dataset.tooltip).toBe("Key to the marks");
+      expect(button.getAttribute("aria-controls")).toBe("analysis-key");
+      expect(button.disabled).toBe(false);
+      expect(button.getAttribute("aria-disabled")).not.toBe("true");
+      const others = tools().slice(0, -1);
+      expect(others.map((el) => el.id)).toEqual(expect.arrayContaining([
+        "comment-mode-toggle", "inspect-mode-toggle", "flow-mode-toggle",
+        "notes-tool-toggle", "comments-tool-toggle", "coverage-tool-toggle",
+      ]));
+      for (const other of others) expect(other.getAttribute("aria-disabled"), other.id).toBe("true");
+      others[0].focus();
+      press("End");
+      expect(document.activeElement).toBe(button);
+      expect(tools().filter((el) => el.tabIndex === 0)).toEqual([button]);
+      for (const view of ["screens", "board", "design-system", "usecases"]) {
+        await select(view);
+        expect(tool(), view).toBeNull();
+      }
+    });
+
+    it.each(["Escape", "outside click", "button"])("closes the native key by %s and restores focus to its tool", async (how) => {
+      await boot("#/analysis");
+      const popover = await openKey();
+      // Start away from the trigger so a missing focus return cannot pass.
+      tab("analysis").focus();
+      expect(popover.isOpen()).toBe(true);
+      if (how === "button") tool().click();
+      if (how === "Escape" && press("Escape") && key().getAttribute("popover") !== "manual") {
+        popover.lightDismiss();
+      }
+      if (how === "outside click") {
+        document.body.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+        document.body.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+        if (key().getAttribute("popover") !== "manual") popover.lightDismiss();
+        document.body.click();
+      }
+      await tick();
+      expect(popover.isOpen()).toBe(false);
+      expect(tool().getAttribute("aria-expanded")).toBe("false");
+      expect(document.activeElement).toBe(tool());
+    });
+
+    it.each([
+      ["journey", "", mapGroups],
+      ["journey", "?view=split", mapGroups],
+      ["findings", "/findings", commonGroups],
+      ["coverage", "/coverage", commonGroups],
+      ["objects", "/data-objects", commonGroups],
+      ["cost", "/cost", commonGroups],
+      ["graph", "/graph", commonGroups],
+    ])("opens with the groups for %s at #/analysis%s", async (view, suffix, groups) => {
+      parts.lifecycle = { ...common, ...lifecycle({ snapshot, model }) };
+      await boot("#/analysis" + suffix);
+      expectView(view);
+      await openKey();
+      expectGroups(groups);
+    });
+
+    it("updates the open key in both directions when the Analysis view changes", async () => {
+      // History changes the view without an outside pointer press dismissing the popover.
+      history.replaceState(null, "", route);
+      history.pushState(null, "", "#/analysis");
+      await boot(location.hash);
+      const popover = await openKey();
+      expectGroups(mapGroups);
+      await traverse("back");
+      expectView("findings");
+      expectGroups(commonGroups);
+      await traverse("forward");
+      expectView("journey");
+      expectGroups(mapGroups);
+      expect(popover.isOpen()).toBe(true);
+    });
+
+    it("closes the key when leaving Analysis and returns with it closed", async () => {
+      await boot("#/analysis");
+      const popover = await openKey();
+      await select("screens");
+      expect(popover.isOpen()).toBe(false);
+      expect(tool()).toBeNull();
+      await select("analysis");
+      expect(tool().getAttribute("aria-expanded")).toBe("false");
+    });
+
+    function readMark(selector, station = "[data-map-stage]") {
+      const mark = $(`${station} ${selector}`);
+      expect(mark, selector).not.toBeNull();
+      const word = mark.getAttribute("aria-label").replace(/^\d+\s+/, "");
+      const icon = mark.querySelector('[aria-hidden="true"]').textContent;
+      return { word, icon };
+    }
+
+    function expectMarks(group, marks) {
+      const legend = key().querySelector(`[data-key-group="${group}"]`);
+      const icons = [...legend.querySelectorAll('[aria-hidden="true"]')];
+      for (const { word, icon } of marks) {
+        // Match the word beside this icon, so swapping two captions cannot pass.
+        const sample = icons.find((el) => el.textContent === icon);
+        expect(sample, `${group}: ${icon}`).toBeDefined();
+        let entry = sample.parentElement;
+        while (entry !== legend && !entry.textContent.replace(icon, "").trim()) entry = entry.parentElement;
+        const caption = entry.textContent.replace(icon, "").trim().toLowerCase();
+        if (group === "stages") expect(caption, icon).toContain(word.toLowerCase());
+        else expect(caption, icon).toBe(word.toLowerCase());
+      }
+    }
+
+    it("uses the words and icons of all three finding marks", async () => {
+      changes = findingsData([...result.findings, { ...note, severity: "hint" }], common);
+      await boot("#/analysis");
+      const marks = ["inconsistency", "gap", "hint"].map((severity) => readMark(`[data-map-mark="${severity}"]`));
+      await openKey();
+      expectMarks("findings", marks);
+    });
+
+    it("uses the stage and validation marks' own words and icons", async () => {
+      const checked = (status, passed = 0) => ({ status, counts: { passed, total: 2 } });
+      parts.journeys = circles({ validation: {
+        "stage:install": checked("pass", 2),
+        "stage:register": checked("partial", 1),
+        "stage:create-circle": checked("fail"),
+        "stage:plan-sessions": checked("blocked"),
+        "stage:ask-volunteers": checked("stale"),
+        "stage:session-covered": checked("open"),
+      } });
+      await boot("#/analysis");
+      const stages = [readMark('[data-map-mark="first-value"]'), readMark("[data-map-joint]")];
+      const validation = Object.keys(parts.journeys.validation).map((ref) =>
+        readMark('[data-map-mark="validation"]', `[data-map-stage="${ref.slice("stage:".length)}"]`),
+      );
+      expect(validation.map((mark) => mark.word)).toEqual(expect.arrayContaining(["Outdated", "Not validated"]));
+      await openKey();
+      expectMarks("stages", stages);
+      expectMarks("validation", validation);
+    });
+  });
 
   const links = [
     { name: "stage finding", view: "findings", link: `[data-finding="${stage.id}"] [data-place="stage:answer-late"]`, id: "answer-late" },

@@ -5,8 +5,9 @@
 import { createHash } from "node:crypto";
 import { collectFills, loadRegistry, type DesignSystemRegistry } from "../model/index.js";
 import { parseScreen } from "../model/parser.js";
-import type { FlowRecord, ScreenMeta, Store } from "../store/index.js";
+import type { FlowRecord, PoolEntryIssue, ScreenMeta, Store } from "../store/index.js";
 import { variantFields, variantLinks } from "../tools/variants.js";
+import type { Acknowledgement } from "../usecases/journey-schema.js";
 import { InvalidFileError } from "../usecases/schema.js";
 import { SCREEN_READ_CONCURRENCY } from "./constants.js";
 import { compareText } from "./refs.js";
@@ -22,10 +23,14 @@ type CachedScreen = {
 type State = {
   screens: Map<string, CachedScreen>;
   edges?: { signature: string; value: Edge[] };
+  acknowledgements?: { signature: string; value: Acknowledgements };
   registry?: { input: string; value: DesignSystemRegistry; key: string };
   /** Serialises parsing, which is synchronous, so the event loop gets a turn after every screen. */
   parsing: Promise<unknown>;
 };
+
+/** What `usecases/acknowledgements.json` holds, and what of it could not be read. */
+export type Acknowledgements = { entries: Map<string, Acknowledgement>; invalid: PoolEntryIssue[]; unreadable?: string };
 
 export type Sources = {
   signatures: Map<string, string>;
@@ -155,7 +160,8 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
     }
     if (!mapped.has(name)) return;
     const signature = signatures.get(`screens/${name}.html`)!;
-    const needsNodes = byNode.has(name) && (cached.nodes?.signature !== signature || cached.nodes.registryKey !== registryKey);
+    const hasNodes = (): boolean => cached.nodes?.signature === signature && cached.nodes.registryKey === registryKey;
+    const needsNodes = byNode.has(name) && !hasNodes();
     if (needsNodes || cached.hash?.signature !== signature) {
       const html = await ignoreMissing(store.readScreen(name));
       if (html === undefined) return;
@@ -170,7 +176,7 @@ async function loadScreens(store: Store, sources: Sources, useCases: Snapshot["u
         cached.nodes = { signature, registryKey, value: await parsed };
       }
     }
-    infos.set(name, { html_hash: cached.hash.value, ...(byNode.has(name) ? { nodes: cached.nodes!.value } : {}) });
+    infos.set(name, { html_hash: cached.hash.value, ...(byNode.has(name) && hasNodes() ? { nodes: cached.nodes!.value } : {}) });
   });
 
   const noMeta: ScreenMeta = { notes: "", tags: [] };
@@ -208,6 +214,17 @@ async function lenient<T>(file: string, read: Promise<T>, empty: T, invalid: Set
     invalid.add(file);
     return empty;
   }
+}
+
+export async function loadAcknowledgements(store: Store, sources: Sources): Promise<Acknowledgements> {
+  const state = stateOf(store);
+  const signature = sources.signatures.get("usecases/acknowledgements.json") ?? "";
+  if (state.acknowledgements?.signature !== signature) {
+    const { acknowledgements, invalid, unreadable } = await store.readAcknowledgementsLenient();
+    const value = { entries: new Map(acknowledgements.map((entry) => [entry.id, entry])), invalid, ...(unreadable === undefined ? {} : { unreadable }) };
+    state.acknowledgements = { signature, value };
+  }
+  return state.acknowledgements.value;
 }
 
 export async function loadSnapshot(store: Store, sources?: Sources): Promise<Snapshot> {

@@ -937,6 +937,16 @@ most 100; follow `next_cursor`); the summaries come with the first page.
 `include: ["metrics"]` adds step counts per use case and the screen families.
 The modes `context`, `impact` and `validation_plan` are not available yet.
 
+**Accepting a finding.** When a finding is intended, and the user agrees, record
+it instead of bending the plan:
+`set_use_cases {acknowledgements: [{id: "<finding id>", reason: "..."}]}`. The
+reason is required (at most 500 characters); writing the same id again replaces
+it. Accepted findings are hidden (`include: ["acknowledged"]` lists them with
+their reason).
+`stale_acknowledgements` names those whose finding is gone: remove them with
+`delete_entity {kind: "acknowledgement", name: "<finding id>"}`, which also
+takes an acceptance back.
+
 ## Anti-pattern checklist
 
 Before calling a screen done, verify none of these apply:

@@ -1,8 +1,9 @@
 /** `GET /api/analysis`: the findings for the preview, uncapped, with the titles their refs need (ADR-019 §14, C11). */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { ownerOf, type Finding, type Snapshot } from "../analysis/index.js";
-import { analyzeStoreTagged } from "../analysis/cache.js";
+import { ownerOf, staleIds, type Finding, type Snapshot } from "../analysis/index.js";
+import { analyzeReviewed } from "../analysis/cache.js";
 import type { Store } from "../store/index.js";
+import { poolEntryWarnings } from "../tools/usecases.js";
 import { sendJson } from "./json.js";
 
 const LATER_PARTS = ["coverage", "lifecycle", "cost", "graph"];
@@ -36,23 +37,32 @@ export async function handleAnalysisRoute(req: IncomingMessage, res: ServerRespo
     sendJson(res, 400, { code: "validation_failed", message });
     return;
   }
-  const { revision, snapshot, result, etag } = await analyzeStoreTagged(store);
+  const { revision, snapshot, result, acknowledgements, etag } = await analyzeReviewed(store);
   res.setHeader("etag", etag);
   if (req.headers["if-none-match"] === etag) {
     res.writeHead(304);
     res.end();
     return;
   }
+  const { entries, invalid, unreadable } = acknowledgements;
+  const findings = result.findings.map((finding) => {
+    const accepted = entries.get(finding.id);
+    return accepted ? { ...finding, acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at } } : finding;
+  });
+  const file = "usecases/acknowledgements.json";
   sendJson(res, 200, {
     revision,
-    findings: result.findings,
+    findings,
     not_checkable: result.not_checkable,
     skipped: result.skipped,
-    // Nothing can be acknowledged yet (CHR-1218).
-    stale_acknowledgements: [],
-    warnings: snapshot.invalid.map((file) => ({ kind: "invalid_file", target: file, message: `${file} is not loaded` })),
+    stale_acknowledgements: staleIds(result, entries.keys()).map((id) => entries.get(id)),
+    warnings: [
+      ...snapshot.invalid.map((path) => ({ kind: "invalid_file", target: path, message: `${path} is not loaded` })),
+      ...(unreadable === undefined ? [] : [{ kind: "invalid_file", target: file, message: `${file} is not loaded: ${unreadable}` }]),
+      ...poolEntryWarnings(invalid),
+    ],
     titles: titles(snapshot),
     groups: Object.fromEntries(snapshot.useCases.flatMap((c) => (c.group === undefined ? [] : [[c.id, c.group]]))),
-    open_by_use_case: openByUseCase(result.findings),
+    open_by_use_case: openByUseCase(result.findings.filter((finding) => !entries.has(finding.id))),
   });
 }

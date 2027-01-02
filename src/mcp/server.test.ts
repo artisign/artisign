@@ -320,9 +320,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1524 (ADR-017): get_branch_diff gains pushed: 47,374 to 47,467 (+93 chars, ~+23 tokens).
   // CHR-1536 (ADR-018): list_repos says "known" project instead of "recent": 47,467 to 47,466 (-1 char).
   // CHR-1538 (ADR-018): open_branch describes external repositories: 47,466 to 47,586 (+120 chars, ~+30 tokens).
+  // CHR-1216 (ADR-019): frequency and cross_cutting on a use case: 47,586 to 47,761 (+175 chars, ~+44 tokens).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (47,586 chars, ~11,897 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(47_586);
+  it("pins the measured tools/list size as information, not a limit (47,761 chars, ~11,940 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(47_761);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own
@@ -331,7 +332,7 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
     for (const tool of tools.filter((t) => t.name !== "set_use_cases")) {
       expect(JSON.stringify(tool).length, tool.name).toBeLessThanOrEqual(2_000);
     }
-    expect(JSON.stringify(tools.find((t) => t.name === "set_use_cases")).length).toBe(18_164);
+    expect(JSON.stringify(tools.find((t) => t.name === "set_use_cases")).length).toBe(18_339);
   });
 
   it("keeps every description within 500 chars", () => {

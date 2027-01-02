@@ -1,0 +1,92 @@
+import type { Journey, Stage } from "../usecases/journey-schema.js";
+import type { Constellation, DataObject, Dimension, Entity, Persona, UseCase } from "../usecases/schema.js";
+
+export type Severity = "inconsistency" | "gap" | "hint";
+export type Level = "plan" | "screens" | "flows" | "journeys";
+
+export type Finding = {
+  id: string;
+  check: string;
+  severity: Severity;
+  /** Together with the check name, these refs in check-defined order determine the id. */
+  refs: string[];
+  /** Sorted, unique context refs, uncapped in the engine. */
+  related: string[];
+  message: string;
+  on_journey?: true;
+};
+
+export type NotCheckable = { check: string; ref: string; data_needed: string };
+export type Skipped = { level: Level; reason: "no_use_cases" | "no_screens" | "no_flows" | "no_journeys" };
+
+export type ScreenInfo = {
+  name: string;
+  variant_of?: string;
+  variant_kind?: "state" | "overlay" | "step";
+  flow_role?: "start" | "terminal";
+  /** Absent when the node set has not been loaded. */
+  nodes?: ReadonlySet<string>;
+  html_hash?: string;
+};
+
+export type Edge = { from_screen: string; from_node: string; event: string; to_screen: string };
+
+export type Snapshot = {
+  useCases: UseCase[];
+  dimensions: Dimension[];
+  personas: Persona[];
+  entities: Entity[];
+  constellations: Constellation[];
+  dataObjects: DataObject[];
+  stages: Stage[];
+  journeys: Journey[];
+  screens: ScreenInfo[];
+  edges: Edge[];
+  /** Sorted project-relative paths of files that could not be loaded. */
+  invalid: string[];
+};
+
+/** Each supplied list contains complete entries to upsert by id. */
+export type SnapshotChanges = Partial<
+  Pick<Snapshot, "dimensions" | "personas" | "entities" | "constellations" | "dataObjects" | "useCases" | "stages" | "journeys">
+>;
+
+export type Metrics = {
+  use_cases: {
+    id: string;
+    user_steps: number;
+    steps: number;
+    branches: number;
+    entry_depth: number | null;
+    basis: "proxy";
+    weighted_cost?: { value: number; basis: "estimate" };
+  }[];
+  families: { screen: string; variants: number; use_cases: string[] }[];
+  journeys: {
+    persona: string;
+    steps_to_first_value: number | null;
+    loops: { from: string; to: string; user_steps: number }[];
+    stages: string[];
+    basis: "proxy";
+  }[];
+};
+
+export type AnalysisResult = {
+  findings: Finding[];
+  not_checkable: NotCheckable[];
+  skipped: Skipped[];
+  metrics: Metrics;
+};
+
+/** Placeholder for the derived model passed to Check.run until buildModel is implemented. */
+export type Model = unknown;
+
+export type Check = {
+  id: string;
+  level: Level;
+  absence: boolean;
+  run: (model: Model) => {
+    findings: Omit<Finding, "id" | "on_journey">[];
+    not_checkable: NotCheckable[];
+  };
+};

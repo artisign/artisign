@@ -195,8 +195,8 @@ describe("analyze in context mode", () => {
         message: 'data object "loan" is read by 6 use case(s) but never created',
       },
     ]);
-    // C40.1: three in context, not the five of the findings mode.
-    expect(page.findings[0]!.related).toEqual(cases.slice(0, 3).map((id) => `use_case:${id}`));
+    // C44.1: two in context, not the five of the findings mode.
+    expect(page.findings[0]!.related).toEqual(cases.slice(0, 2).map((id) => `use_case:${id}`));
   });
 
   it("omits counts throughout both responses when no list is cut", async () => {
@@ -258,17 +258,17 @@ describe("analyze in context mode", () => {
       expect(related[key].map((row) => row.id)).toEqual(peers.slice(0, 5));
     }
     for (const row of related.shares_screens)
-      checkCap(row, "screens", "screen_count", screens.length, 3);
+      checkCap(row, "screens", "screen_count", screens.length, 2);
     for (const row of related.shares_objects)
-      checkCap(row, "objects", "object_count", inputs.length + outputs.length, 3);
+      checkCap(row, "objects", "object_count", inputs.length + outputs.length, 2);
     for (const row of related.upstream)
-      checkCap(row, "provides", "provide_count", inputs.length, 3);
-    for (const row of related.downstream) checkCap(row, "uses", "use_count", outputs.length, 3);
+      checkCap(row, "provides", "provide_count", inputs.length, 2);
+    for (const row of related.downstream) checkCap(row, "uses", "use_count", outputs.length, 2);
     checkCap(page, "screens", "screen_count", screens.length, 10);
     checkCap(page, "data_objects", "data_object_count", inputs.length + outputs.length, 5);
     for (const screen of page.screens) {
-      checkCap(screen, "nodes", "node_count", nodes.length, 3);
-      checkCap(screen, "use_cases", "use_case_count", peers.length, 3);
+      checkCap(screen, "nodes", "node_count", nodes.length, 2);
+      checkCap(screen, "use_cases", "use_case_count", peers.length, 2);
       expect(screen.use_cases).not.toContain("borrow");
     }
   });
@@ -328,8 +328,8 @@ describe("analyze in context mode", () => {
     expect(page.screen.family).toBe("catalog");
     checkCap(page, "use_cases", "use_case_count", n, 5);
     checkCap(page, "variants", "variant_count", n, 5);
-    for (const row of page.use_cases) checkCap(row, "steps", "step_count", n, 3);
-    for (const row of page.variants) checkCap(row, "use_cases", "use_case_count", n, 3);
+    for (const row of page.use_cases) checkCap(row, "steps", "step_count", n, 2);
+    for (const row of page.variants) checkCap(row, "use_cases", "use_case_count", n, 2);
     for (const direction of ["in", "out"] as const) {
       checkCap(page.flows, direction, `${direction}_count`, n, 5);
       for (const row of page.flows[direction])
@@ -364,7 +364,7 @@ describe("analyze in context mode", () => {
     for (const pair of page.missing_edges) {
       expect(pair.from).toBe("catalog");
       expect(rooms).toContain(pair.to);
-      checkCap(pair, "use_cases", "use_case_count", 4, 3);
+      checkCap(pair, "use_cases", "use_case_count", 4, 2);
       for (const id of pair.use_cases) expect(numberedIds(`visit-${pair.to}`, 4)).toContain(id);
     }
     expect(page.findings.map((f) => f.id)).toEqual(
@@ -384,11 +384,11 @@ describe("analyze in context mode", () => {
     checkCap(await forScreen("catalog"), "use_cases", "use_case_count", n, 5);
   });
 
-  it.each([3, 4])("names three related refs of a finding with %i (C40.1)", async (n) => {
+  it.each([2, 3])("names two related refs of a finding with %i (C44.1)", async (n) => {
     const cases = numberedIds("renew", n);
     await writeAnalysisPlan(fx.store, { useCases: cases.map((id) => ({ id, reads: ["loan"] })) });
     const [finding] = (await forCase("renew-000")).findings;
-    checkCap(finding as Finding & { related_count?: number }, "related", "related_count", n, 3);
+    checkCap(finding as Finding & { related_count?: number }, "related", "related_count", n, 2);
   });
 
   /** Every list of both contexts runs into its cap, and every id has 20 to 30 characters. */
@@ -447,7 +447,7 @@ describe("analyze in context mode", () => {
     return { useCase: "borrow-from-the-shelf-000", screen: catalog };
   }
 
-  it("fits a screen in the context budget with descriptive ids and full lists (C41)", async () => {
+  it("fits each scope in the context budget with descriptive ids and full lists (C44.1)", async () => {
     const ids = await writeDescriptiveProject();
     const byCase = await forCase(ids.useCase);
     const byScreen = await forScreen(ids.screen);
@@ -458,7 +458,9 @@ describe("analyze in context mode", () => {
     expect(byScreen).toHaveProperty("variant_count", 12);
     expect(byScreen).toHaveProperty("missing_edge_count");
     for (const page of [byCase, byScreen]) expect(page).toHaveProperty("finding_count");
-    expect(estimateTokens(byScreen)).toBeLessThanOrEqual(TOKEN_BUDGETS.context);
+    for (const page of [byCase, byScreen]) {
+      expect(estimateTokens(page)).toBeLessThanOrEqual(TOKEN_BUDGETS.context);
+    }
   });
 
   it("fits each scope in the context budget on a project with 1,000 use cases", async () => {

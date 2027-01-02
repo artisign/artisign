@@ -41,12 +41,8 @@ export const CONTEXT_FLOWS_LIMIT = 5;
 export const CONTEXT_VARIANTS_LIMIT = 5;
 export const CONTEXT_MISSING_EDGES_LIMIT = 5;
 export const CONTEXT_FINDINGS_LIMIT = 5;
-/** The `related` refs of a finding in context; `findings` mode holds RELATED_LIMIT (C40.1). */
-export const CONTEXT_FINDING_RELATED_LIMIT = 3;
-/** Every array inside an entry of a context list. */
-export const CONTEXT_ENTRY_LIMIT = 3;
-/** The operation lists of a data object and the triggers of a flow are shorter, so the budget holds (C41). */
-export const CONTEXT_NARROW_ENTRY_LIMIT = 2;
+/** Every list inside an entry of a `context` response, also the `related` of a finding (C44.1). */
+export const CONTEXT_ENTRY_LIMIT = 2;
 
 export const IMPACT_AFFECTED_LIMIT = 50;
 export const IMPACT_DEPENDENCIES_LIMIT = 20;

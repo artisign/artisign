@@ -5,11 +5,9 @@ import {
   buildModel,
   CHECK_IDS,
   CONTEXT_DATA_OBJECTS_LIMIT,
-  CONTEXT_FINDING_RELATED_LIMIT,
   CONTEXT_ENTRY_LIMIT,
   CONTEXT_FINDINGS_LIMIT,
   CONTEXT_FLOWS_LIMIT,
-  CONTEXT_NARROW_ENTRY_LIMIT,
   CONTEXT_MISSING_EDGES_LIMIT,
   CONTEXT_RELATED_LIMIT,
   CONTEXT_SCREENS_LIMIT,
@@ -299,11 +297,11 @@ async function impact(store: Store, { proposal, rename }: AnalyzeInput): Promise
 }
 
 /** Cuts the list `name` and every array inside its entries (C13). */
-function cutList(name: string, entries: unknown, limit: number, entryLimit: number): Record<string, unknown> {
+function cutList(name: string, entries: unknown, limit: number): Record<string, unknown> {
   const rows = (entries as object[]).map((row) =>
     Object.fromEntries(
       Object.entries(row).flatMap(([key, value]) =>
-        Array.isArray(value) ? Object.entries(capped(key, key.replace(/s$/, ""), value, entryLimit)) : [[key, value]],
+        Array.isArray(value) ? Object.entries(capped(key, key.replace(/s$/, ""), value, CONTEXT_ENTRY_LIMIT)) : [[key, value]],
       ),
     ),
   );
@@ -311,9 +309,9 @@ function cutList(name: string, entries: unknown, limit: number, entryLimit: numb
 }
 
 /** Every list of `source` named in `limits`, cut; the other entries as they are. */
-function cutLists(source: Record<string, unknown>, limits: Record<string, number>, entryLimit = CONTEXT_ENTRY_LIMIT): Record<string, unknown> {
+function cutLists(source: Record<string, unknown>, limits: Record<string, number>): Record<string, unknown> {
   return Object.fromEntries(
-    Object.entries(source).flatMap(([name, value]) => (name in limits ? Object.entries(cutList(name, value, limits[name]!, name === "data_objects" ? CONTEXT_NARROW_ENTRY_LIMIT : entryLimit)) : [[name, value]])),
+    Object.entries(source).flatMap(([name, value]) => (name in limits ? Object.entries(cutList(name, value, limits[name]!)) : [[name, value]])),
   );
 }
 
@@ -335,8 +333,8 @@ async function context(store: Store, { scope }: AnalyzeInput): Promise<Record<st
       missing_edges: CONTEXT_MISSING_EDGES_LIMIT,
     }),
     ...(related ? { related: cutLists(related as Record<string, unknown>, Object.fromEntries(lists.map((name) => [name, CONTEXT_RELATED_LIMIT]))) } : {}),
-    ...(flows ? { flows: cutLists(flows as Record<string, unknown>, { in: CONTEXT_FLOWS_LIMIT, out: CONTEXT_FLOWS_LIMIT }, CONTEXT_NARROW_ENTRY_LIMIT) } : {}),
-    ...capped("findings", "finding", (findings as Finding[]).map((finding) => presentFinding(finding, { entries: new Map(), invalid: [] }, CONTEXT_FINDING_RELATED_LIMIT)), CONTEXT_FINDINGS_LIMIT),
+    ...(flows ? { flows: cutLists(flows as Record<string, unknown>, { in: CONTEXT_FLOWS_LIMIT, out: CONTEXT_FLOWS_LIMIT }) } : {}),
+    ...capped("findings", "finding", (findings as Finding[]).map((finding) => presentFinding(finding, { entries: new Map(), invalid: [] }, CONTEXT_ENTRY_LIMIT)), CONTEXT_FINDINGS_LIMIT),
     ...(warnings.length ? capped("warnings", "warning", warnings, INVALID_FILE_WARNINGS_LIMIT) : {}),
   };
 }

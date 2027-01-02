@@ -1,4 +1,5 @@
 import { NEVER_CREATED_GAP_MIN_READERS } from "../constants.js";
+import { allSteps } from "../model.js";
 import { useCaseRef } from "../refs.js";
 import type { Check, CheckResult, CrudRow, Finding, Model } from "../types.js";
 
@@ -25,11 +26,24 @@ function report(
   }
 }
 
-function checkCreated({ snapshot, crud }: Model): CheckResult {
+/** Objects that a step creates, reads, changes or removes. */
+function usedBySteps({ cases }: Model): Set<string> {
+  const used = new Set<string>();
+  for (const { useCase } of cases) {
+    for (const step of allSteps(useCase)) for (const { object } of step.data ?? []) used.add(object);
+  }
+  return used;
+}
+
+function checkCreated(model: Model): CheckResult {
+  const { snapshot, crud } = model;
   const result: CheckResult = { findings: [], not_checkable: [] };
   const instances = new Set(snapshot.entities.map((entity) => entity.object));
+  const inSteps = usedBySteps(model);
   for (const [object, row] of crud) {
     if (row.create.size || instances.has(object)) continue;
+    // What one case only takes as input is typed there once: nobody else could have created it.
+    if (row.read.size === 1 && !row.update.size && !row.delete.size && !inSteps.has(object)) continue;
     const readers = new Set([...row.read, ...row.update, ...row.delete]);
     if (!readers.size) continue;
     report(result, object, row, {

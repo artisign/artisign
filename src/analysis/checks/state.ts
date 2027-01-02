@@ -12,7 +12,8 @@ function run({ snapshot, requirements, producers }: Model): CheckResult {
     string,
     { subject: string; property: string; resolved: boolean; cases: Set<string> }
   >();
-  for (const [prefix, needs] of groupBy(requirements, (r) => r.object ?? "*")) {
+  const present = requirements.filter((r) => !r.absent);
+  for (const [prefix, needs] of groupBy(present, (r) => r.object ?? "*")) {
     const produced = [...(producers.get(prefix) ?? [])];
     const names = normalizedNames([...produced, ...needs.map((r) => r.property)]);
     const key = (property: string): string => names.get(property)!.join(" ");

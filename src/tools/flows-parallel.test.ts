@@ -1,8 +1,12 @@
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { FlowRecord } from "../store/index.js";
 import { deleteEntity } from "./lifecycle.js";
+import { getNode } from "./reads.js";
 import { setupProject, type ProjectFixture } from "./test-fixtures.js";
+import { ToolError } from "./types.js";
 import { patchHtml, setFlow, writeHtml } from "./writes.js";
 
 type Store = ProjectFixture["store"];
@@ -129,6 +133,58 @@ describe("parallel updates to flows.json (CHR-1620)", () => {
       () => createScreen(fx.store, "maps"),
     ]);
     await expectFlows(fx.store, [edge("music"), edge("films"), edge("maps")]);
+  });
+
+  it.each([false, true])("delete_entity preserves screen files until flows.json is repaired (cascade=%s)", async (cascade) => {
+    const screens = cascade ? ["books", "details", "preview"] : ["books"];
+    for (const [index, screen] of screens.entries()) {
+      await createScreen(fx.store, screen);
+      await fx.store.writeScreenMeta(screen, {
+        notes: screen, tags: [],
+        ...(index > 0 ? { variant_of: screens[index - 1], variant_kind: "state" } : {}),
+      });
+    }
+    const files = screens.flatMap((screen) => ["html", "meta.json"].map((ext) => join(fx.dir, "screens", `${screen}.${ext}`)));
+    const before = await Promise.all(files.map((file) => readFile(file, "utf8")));
+    const flows = join(fx.dir, "flows.json");
+    const valid = await readFile(flows, "utf8");
+    const conflict = `<<<<<<< HEAD\n${valid}=======\n[]\n>>>>>>> other\n`;
+    await writeFile(flows, conflict);
+
+    const remove = () => deleteEntity(fx.store, { kind: "screen", name: "books", cascade });
+    await expect(remove()).rejects.toThrow();
+    expect(await readFile(flows, "utf8")).toBe(conflict);
+    for (const [index, file] of files.entries()) {
+      await expect(readFile(file, "utf8")).resolves.toBe(before[index]);
+    }
+
+    await writeFile(flows, valid);
+    await expect(remove()).resolves.toMatchObject({ removed_flow_count: screens.length });
+    for (const file of files) await expect(readFile(file)).rejects.toMatchObject({ code: "ENOENT" });
+    await expectFlows(fx.store, []);
+  });
+
+  it("set_flow rejects a text node and points to its parent without changing HTML or flows.json", async () => {
+    await createScreen(fx.store, "a", `<p id="p">hi</p>`);
+    const parent = await getNode(fx.store, { node: "a.p", view: "tree" });
+    const [text] = parent.children as string[];
+    const html = await fx.store.readScreen("a");
+    const flows = join(fx.dir, "flows.json");
+    const before = await readFile(flows, "utf8");
+    const flow = { from: "", event: "tap", to: "library", to_kind: "screen" } as const;
+
+    const attempt = setFlow(fx.store, { node: text!, flow });
+    await expect(attempt).rejects.toBeInstanceOf(ToolError);
+    await expect(attempt).rejects.toMatchObject({
+      code: "validation_failed",
+      message: expect.stringMatching(/\ba\.p\b/),
+    });
+    expect(await readFile(flows, "utf8")).toBe(before);
+    expect(await fx.store.readScreen("a")).toBe(html);
+
+    await setFlow(fx.store, { node: "a.p", flow });
+    await expectFlows(fx.store, [edge("a", "p")]);
+    expect(await fx.store.readScreen("a")).toContain('data-flow-target="library"');
   });
 
   it("rejects only the unknown-node patch between successful writes", async () => {

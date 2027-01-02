@@ -47,10 +47,10 @@ const op = (variant: Json, name: string): Json => {
 };
 
 describe("set_use_cases advertised input schema", () => {
-  it("lists all nine pools as typed arrays", async () => {
+  it("lists all ten pools as typed arrays", async () => {
     const props = await advertised();
     expect(Object.keys(props).sort()).toEqual([
-      "constellations", "data_objects", "dimensions", "entities", "journeys",
+      "acknowledgements", "constellations", "data_objects", "dimensions", "entities", "journeys",
       "personas", "relationship_types", "stages", "use_cases",
     ]);
     for (const [name, pool] of Object.entries(props)) {

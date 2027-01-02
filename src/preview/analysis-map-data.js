@@ -12,7 +12,7 @@ import { personaOrder, visibleData, visitRef } from "./analysis-map-layout.js";
  */
 
 const VISIT_REF = /^journey:[^/]+\/[^/]+$/;
-const STATUS_LABELS = {
+export const STATUS_LABELS = {
   pass: "Passed",
   partial: "Partly passed",
   fail: "Failed",
@@ -106,6 +106,17 @@ export function stageMarks(data, findingsById, stageId) {
   const stage = data.stages.find(({ id }) => id === stageId);
   const key = `stage:${stageId}`;
   return marks(data, stage, key, findingsOf(data, findingsById, [key], stage?.use_case));
+}
+
+/**
+ * The open findings a stage's panel lists: what `stageMarks` counts.
+ * @param {JourneysData} data
+ * @param {Map<string, Finding>} findingsById
+ * @param {string} stageId
+ */
+export function stageFindings(data, findingsById, stageId) {
+  const stage = data.stages.find(({ id }) => id === stageId);
+  return findingsOf(data, findingsById, [`stage:${stageId}`], stage?.use_case);
 }
 
 /** The journey and the visit a visit ref names. */

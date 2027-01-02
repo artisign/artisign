@@ -240,6 +240,8 @@ function indexUnknownSteps(model: Model): void {
       for (const { id, words } of byLastWord.get(word) ?? []) {
         const start = end + 1 - words.length;
         if (start < 0 || !words.every((part, i) => normalize(part) === run[start + i])) continue;
+        const named = model.unknownObjects.get(ref) ?? new Set<string>();
+        model.unknownObjects.set(ref, named.add(id));
         const { unknown } = model.crud.get(id)!;
         if (!unknown.has(baseRef)) unknown.add(ref);
       }
@@ -384,11 +386,12 @@ function journeyGraph(snapshot: Snapshot, cases: CaseModel[]): JourneyGraph {
   for (const { persona, visits } of journeys) {
     for (const node of visits) {
       const following = visits[node.index + 1];
-      const transitions =
-        node.visit.next ??
-        (node.visit.end || !following
+      // An empty `next` means the same as none (Journeys spec, amendment 1.0.2.4).
+      const transitions = node.visit.next?.length
+        ? node.visit.next
+        : node.visit.end || !following
           ? []
-          : [{ to: following.visit.id, kind: "sequence" as const }]);
+          : [{ to: following.visit.id, kind: "sequence" as const }];
       for (const { to, kind } of transitions) {
         const target = nodes.get(`journey:${persona}/${to}`);
         if (!target) continue;
@@ -441,6 +444,7 @@ export function buildModel(snapshot: Snapshot): Model {
     crud: new Map(),
     requirements: [],
     producers: new Map(),
+    unknownObjects: new Map(),
     journeys: journeyGraph(snapshot, cases),
   };
   indexCases(model);

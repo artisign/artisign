@@ -44,40 +44,66 @@ function checkOffScreens(model: Model): CheckResult {
   return { findings, not_checkable: [] };
 }
 
+/** Collects what cannot be judged because a file is unreadable, each entry once. */
+function unreadable(check: string, result: CheckResult): (ref: string, file: string) => void {
+  const seen = new Set<string>();
+  return (ref, file) => {
+    const id = JSON.stringify([ref, file]);
+    if (seen.has(id)) return;
+    seen.add(id);
+    result.not_checkable.push({ check, ref, data_needed: `readable file: ${file}` });
+  };
+}
+
 /** What is wrong with the use case a visited stage names, as the end of the finding's message. */
-function stageProblem(model: Model, { stage }: VisitNode): string | undefined {
-  if (!stage) return "does not exist";
-  if (stage.use_case === undefined) return "has no use case";
+type Problem = { message: string; file?: string };
+
+/** Decided per visit, on the visit's own effective case. */
+function stageProblem(model: Model, { stage, visit }: VisitNode): Problem | undefined {
+  if (!stage) return { message: "does not exist", file: "usecases/stages.json" };
+  if (stage.use_case === undefined) return { message: "has no use case" };
   const { use_case: id, branch } = stage;
   const cases = model.cases.filter(({ useCase }) => useCase.id === id);
-  if (!cases.length) return `names "${id}", which does not exist`;
+  const base = cases.find(({ variant }) => variant === undefined);
+  if (!base) {
+    return { message: `names "${id}", which does not exist`, file: `usecases/cases/${id}.json` };
+  }
   if (branch === undefined) return undefined;
-  if (cases.some(({ branches }) => branches.some((p) => p.branch!.id === branch))) return undefined;
-  return `names branch "${branch}" of "${id}", which does not exist`;
+  const effective = cases.find(({ variant }) => variant === visit.variant) ?? base;
+  const has = ({ branches }: typeof base): boolean => branches.some((p) => p.branch!.id === branch);
+  if (has(effective)) return undefined;
+  const removed = effective.variant !== undefined && has(base);
+  const inVariant = removed ? ` in variant "${effective.variant}"` : "";
+  return { message: `names branch "${branch}" of "${id}", which does not exist${inVariant}` };
 }
 
 function checkStages(model: Model): CheckResult {
-  const visited = new Map<string, VisitNode[]>();
+  const result: CheckResult = { findings: [], not_checkable: [] };
+  const report = unreadable(emptyStage, result);
+  const broken = new Map<string, { problem: Problem; nodes: VisitNode[] }>();
   for (const { visits } of model.journeys.journeys) {
     for (const node of visits) {
-      const nodes = visited.get(node.visit.stage);
-      if (nodes) nodes.push(node);
-      else visited.set(node.visit.stage, [node]);
+      const problem = stageProblem(model, node);
+      if (!problem) continue;
+      const known = broken.get(node.visit.stage);
+      if (known) known.nodes.push(node);
+      else broken.set(node.visit.stage, { problem, nodes: [node] });
     }
   }
-  const findings: CheckResult["findings"] = [];
-  for (const [id, nodes] of visited) {
-    const problem = stageProblem(model, nodes[0]!);
-    if (problem === undefined) continue;
-    findings.push({
+  for (const [id, { problem, nodes }] of broken) {
+    if (problem.file !== undefined && model.snapshot.invalid.includes(problem.file)) {
+      report(`stage:${id}`, problem.file);
+      continue;
+    }
+    result.findings.push({
       check: emptyStage,
       severity: "gap",
       refs: [`stage:${id}`],
       related: nodes.flatMap(({ ref, persona }) => [ref, `persona:${persona}`]),
-      message: `stage "${id}" ${problem}`,
+      message: `stage "${id}" ${problem.message}`,
     });
   }
-  return { findings, not_checkable: [] };
+  return result;
 }
 
 function checkTransitions(model: Model): CheckResult {
@@ -197,12 +223,20 @@ function checkStarts({ journeys }: Model): CheckResult {
   return { findings, not_checkable: [] };
 }
 
-function checkMeetings({ journeys }: Model): CheckResult {
-  const findings: CheckResult["findings"] = [];
+function checkMeetings({ journeys, snapshot }: Model): CheckResult {
+  const result: CheckResult = { findings: [], not_checkable: [] };
+  const { findings } = result;
+  const report = unreadable(meetingPoint, result);
+  const lost = snapshot.invalid.filter((file) => /^usecases\/journeys\/[^/]+\.json$/.test(file));
   const handedOver = new Set<VisitNode>();
   for (const { from, to, meeting, conflict } of journeys.meetings) {
     if (to && meeting.kind !== "joint") handedOver.add(to);
     if (!conflict) continue;
+    const file = `usecases/journeys/${meeting.journey}.json`;
+    if (conflict === "missing" && lost.includes(file)) {
+      report(from.ref, file);
+      continue;
+    }
     const problem = conflict === "missing" ? "which does not exist" : "which comes earlier";
     findings.push({
       check: meetingPoint,
@@ -215,6 +249,11 @@ function checkMeetings({ journeys }: Model): CheckResult {
   for (const { visits } of journeys.journeys) {
     for (const node of visits) {
       if (node.visit.start !== "handoff" || handedOver.has(node)) continue;
+      // Whoever hands over may be in a journey that cannot be read.
+      if (lost.length) {
+        for (const file of lost) report(node.ref, file);
+        continue;
+      }
       findings.push({
         check: meetingPoint,
         severity: "inconsistency",
@@ -224,7 +263,7 @@ function checkMeetings({ journeys }: Model): CheckResult {
       });
     }
   }
-  return { findings, not_checkable: [] };
+  return result;
 }
 
 export const checks: Check[] = [

@@ -36,7 +36,7 @@ const schema = z.object({
     .optional(),
   rename: z
     .object({
-      ref: z.string().describe("data_object:<id>, state:<subject>.<property> or screen:<name>"),
+      ref: z.string().describe("data_object:<id>, state:<object>.<property> or screen:<name>"),
       to: z.string().describe("new id, property or screen name"),
     })
     .describe("impact: instead of proposal")

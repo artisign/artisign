@@ -178,6 +178,13 @@ export function planOf(snapshot: Snapshot, scope: PlanScope): Plan | undefined {
   for (const visit of journey.visits) {
     const { item, path } = resolveStage(snapshot, model, visit.stage, visit.variant);
     if (!item || !path) {
+      // What an unreadable file would say is unknown, so it is no gap (C32).
+      const useCase = snapshot.stages.find((s) => s.id === visit.stage)?.use_case;
+      if (
+        snapshot.invalid.includes("usecases/stages.json") ||
+        snapshot.invalid.includes(`usecases/cases/${useCase}.json`)
+      )
+        continue;
       const gap = `stage:${visit.stage}`;
       if (!plan.gaps.includes(gap)) plan.gaps.push(gap);
       continue;

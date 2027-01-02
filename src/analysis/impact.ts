@@ -96,7 +96,8 @@ function touchedByRename(before: Snapshot, after: Snapshot, ref: string, touched
     // A state on an entity of the object is a use of it, though the case itself keeps its text.
     for (const { object, caseId } of buildModel(before).requirements) if (object === name) touched.use_cases.add(caseId);
   } else {
-    const objects = new Set(before.dataObjects.map((object) => object.id));
+    // Every object the plan uses, declared or not: the keys of the life-cycle index.
+    const objects = buildModel(before).crud;
     for (const prefix of stateSpellings(before, ref).keys()) if (objects.has(prefix)) touched.data_objects.add(prefix);
   }
 }

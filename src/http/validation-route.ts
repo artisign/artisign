@@ -5,6 +5,7 @@ import { screenHashes, validationSpecs } from "../analysis/plan.js";
 import { statusOf } from "../analysis/validation-status.js";
 import type { Store } from "../store/index.js";
 import type { Warning } from "../tools/types.js";
+import { invalidFileWarnings, unreadableOwnFile } from "../tools/validation-plan.js";
 import type { UseCaseFileIssue } from "../store/types.js";
 import { sendJson } from "./json.js";
 
@@ -22,14 +23,18 @@ export async function handleValidationRoute(
   store: Store,
   url: URL,
 ): Promise<void> {
-  const [{ snapshot, model, etag }, { results, invalid }] = await Promise.all([
-    analyzeReviewed(store),
-    store.readAllValidations(),
-  ]);
+  // The tag first, the results after it: a body may be newer than its tag, never older (ADR-019 C32).
+  const { snapshot, model, etag, unreadable } = await analyzeReviewed(store);
+  const { results, invalid } = await store.readAllValidations();
   const id = url.searchParams.get("use_case");
   const { cases } = model;
   const own = id === null ? cases : cases.filter((item) => item.useCase.id === id);
   if (id !== null && !own.length) {
+    const broken = await unreadableOwnFile(store, unreadable, "cases", id);
+    if (broken) {
+      sendJson(res, 409, { code: "invalid_state", message: broken });
+      return;
+    }
     sendJson(res, 404, { code: "not_found", message: `use case "${id}" was not found` });
     return;
   }
@@ -40,7 +45,7 @@ export async function handleValidationRoute(
     return;
   }
 
-  const warnings = validationWarnings(invalid);
+  const warnings = [...invalidFileWarnings(unreadable), ...validationWarnings(invalid)];
   const hashes = screenHashes(snapshot);
   const recorded = new Map(results.map((result) => [result.id, result]));
   const summaries = own

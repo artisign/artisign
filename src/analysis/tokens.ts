@@ -1,12 +1,16 @@
-import { PLURAL_IES_MIN_LENGTH, PLURAL_S_MIN_LENGTH } from "./constants.js";
+import { PLURAL_S_MIN_LENGTH } from "./constants.js";
 
-function singular(word: string): string {
-  if (word.length >= PLURAL_IES_MIN_LENGTH && word.endsWith("ies")) return word.slice(0, -3) + "y";
-  if (/(sses|xes|ches|shes)$/.test(word) || (word.endsWith("uses") && !/(auses|ouses)$/.test(word)))
-    return word.slice(0, -2);
-  if (word.length >= PLURAL_S_MIN_LENGTH && word.endsWith("s") && !/(ss|us|is)$/.test(word))
-    return word.slice(0, -1);
-  return word;
+export function singularCandidates(word: string): string[] {
+  if (word.length < PLURAL_S_MIN_LENGTH || !word.endsWith("s") || /(ss|us|is)$/.test(word))
+    return [];
+  const forms = [word.slice(0, -1)];
+  if (word.endsWith("es")) forms.push(word.slice(0, -2));
+  if (word.endsWith("ies")) forms.push(word.slice(0, -3) + "y");
+  return forms;
+}
+
+export function singular(word: string, vocabulary: Set<string>, text?: Set<string>): string {
+  return singularCandidates(word).find((form) => vocabulary.has(form) || text?.has(form)) ?? word;
 }
 
 export function tokens(text: string): string[] {
@@ -14,10 +18,23 @@ export function tokens(text: string): string[] {
     .replace(/(\p{Ll})(\p{Lu})/gu, "$1 $2")
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter(Boolean)
-    .map(singular);
+    .filter(Boolean);
 }
 
-export function propertyKey(property: string): string {
-  return tokens(property).join(" ");
+export function normalizedNames(names: Iterable<string>): Map<string, string[]> {
+  const words = new Map<string, string[]>();
+  const vocabulary = new Set<string>();
+  for (const name of names) {
+    if (words.has(name)) continue;
+    const parts = tokens(name);
+    words.set(name, parts);
+    for (const word of parts) vocabulary.add(word);
+  }
+  for (const [name, parts] of words) {
+    words.set(
+      name,
+      parts.map((word) => singular(word, vocabulary)),
+    );
+  }
+  return words;
 }

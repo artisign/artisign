@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Bugfixes
+
+- Screens, components and deletes written in parallel no longer lose each other's flow edges.
+
 ## [2.5.0] - 2026-12-30
 
 A workspace for all your repositories and branches: open a branch, see what changed in its design, commit and push, for you and for your agents.

@@ -190,7 +190,7 @@ describe("vocabulary.near_duplicate", () => {
     ["loan", "loan-entry"],
     ["loan", "loan-record"],
     ["loan", "loan-info"],
-    ["loan", "loan-details"],
+    ["loan", "loan-detail"],
     ["loan", "loan-list-data"],
     ["data", "data-list"],
     ["category", "categories"],
@@ -199,6 +199,9 @@ describe("vocabulary.near_duplicate", () => {
     ["dish", "dishes"],
     ["bus", "buses"],
     ["tie", "ties"],
+    ["cache", "caches"],
+    ["movie", "movies"],
+    ["use", "uses"],
     ["release", "releases"],
     ["status", "statuses"],
     ["warehouse", "warehouses"],
@@ -221,6 +224,8 @@ describe("vocabulary.near_duplicate", () => {
     ["analysis", "analysi"],
     ["gas", "ga"],
     ["data", "list"],
+    ["part", "party"],
+    ["plan", "plane"],
   ])("keeps %s and %s apart", (a, b) => {
     expect(pairs([a, b])).toEqual([]);
   });
@@ -245,6 +250,20 @@ describe("vocabulary.near_duplicate", () => {
         severity: "hint",
         refs: ["state:copy.hold", "state:copy.holds"],
       },
+    ]);
+  });
+
+  it("compares the properties of two entities of one object", () => {
+    const entities = [
+      { id: "copy-dune", object: "copy" },
+      { id: "copy-emma", object: "copy" },
+    ];
+    const state = [
+      { subject: "copy-dune", property: "hold", value: 1 },
+      { subject: "copy-emma", property: "holds", value: 1 },
+    ];
+    expect(findingsOf(analyze([{ id: "a", state }], { entities }), CHECK)).toMatchObject([
+      { refs: ["state:copy.hold", "state:copy.holds"] },
     ]);
   });
 

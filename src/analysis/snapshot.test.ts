@@ -195,3 +195,93 @@ describe("applyRename of a state key", () => {
     ]);
   });
 });
+
+describe("applyRename of a produced state", () => {
+  const need = { subject: "copy-dune", property: "reserved", value: true };
+  const example = { reserved: true };
+  const write = (id: string) =>
+    analysisStep(id, {
+      data: [
+        { object: "copy", before: { reserved: false }, after: example },
+        { object: "loan", after: example },
+      ],
+    });
+  const items = [
+    { object: "copy", example },
+    { object: "loan", example },
+  ];
+  const build = () =>
+    analysisSnapshot({
+      entities: [{ id: "copy-dune", object: "copy" }],
+      useCases: [
+        {
+          id: "a",
+          state: [need],
+          inputs: items,
+          outputs: items,
+          steps: [write("main")],
+          branches: [{ id: "taken", title: "Taken", when: [need], steps: [write("branch")] }],
+          variants: [
+            {
+              id: "kid",
+              title: "Kid",
+              when: { age: ["child"] },
+              inputs: items,
+              outputs: items,
+              steps: [{ op: "append", step: write("added") }],
+            },
+          ],
+        },
+      ],
+    });
+
+  /** The property keys of every example, before and after that belongs to the object. */
+  function keysOf(value: unknown, object: string): string[] {
+    if (typeof value !== "object" || value === null) return [];
+    const entry = value as Record<string, unknown>;
+    const own =
+      entry["object"] === object
+        ? [entry["example"], entry["before"], entry["after"]].flatMap((v) => Object.keys(v ?? {}))
+        : [];
+    return [...own, ...Object.values(entry).flatMap((v) => keysOf(v, object))];
+  }
+
+  it("renames the keys in step data and examples of that object only", () => {
+    const renamed = applyRename(build(), { ref: "state:copy.reserved", to: "held" });
+    expect(new Set(keysOf(renamed.useCases, "copy"))).toEqual(new Set(["held"]));
+    expect(new Set(keysOf(renamed.useCases, "loan"))).toEqual(new Set(["reserved"]));
+  });
+
+  it("introduces no finding", () => {
+    const before = analyzeSnapshot(build());
+    const after = analyzeSnapshot(applyRename(build(), { ref: "state:copy.reserved", to: "held" }));
+    expect(findingsOf(before, "state.producer")).toEqual([]);
+    expect(diffFindings(before.findings, after.findings).introduced).toEqual([]);
+  });
+});
+
+describe("applyRename of a state whose names contain dots", () => {
+  const build = () =>
+    analysisSnapshot({
+      entities: [{ id: "prefs", object: "app.settings" }],
+      useCases: [
+        {
+          id: "a",
+          state: [
+            { subject: "prefs", property: "theme", value: true },
+            { subject: "mail.server", property: "online", value: true },
+          ],
+        },
+      ],
+    });
+  const properties = (ref: string, to: string) =>
+    applyRename(build(), { ref, to }).useCases[0]!.state?.map((s) => s.property);
+
+  it("matches an object with a dot", () => {
+    expect(properties("state:app.settings.theme", "skin")).toEqual(["skin", "online"]);
+  });
+
+  it("matches a subject with a dot", () => {
+    expect(properties("state:mail.server.online", "up")).toEqual(["theme", "up"]);
+  });
+});

@@ -1,6 +1,7 @@
 import { caseDimensionCoverage, type Covering } from "../../usecases/generate.js";
-import { constellationsOf, personasOf } from "../../usecases/query.js";
+import { personasOf } from "../../usecases/query.js";
 import { ownValue } from "../../usecases/schema.js";
+import { groupBy } from "../model.js";
 import type { Check, CheckResult, Model } from "../types.js";
 
 const personaCheck = "coverage.persona";
@@ -25,19 +26,17 @@ function checkPersonas({ snapshot }: Model): CheckResult {
   return { findings, not_checkable: [] };
 }
 
-function checkDimensions({ snapshot }: Model): CheckResult {
+function checkDimensions({ snapshot, cases }: Model): CheckResult {
   const result: CheckResult = { findings: [], not_checkable: [] };
+  const effective = groupBy(cases, ({ useCase }) => useCase.id);
   for (const scope of ["personas", "constellations"] as const) {
     const dimensions = snapshot.dimensions.filter((d) => (d.scope ?? "personas") === scope);
     if (!dimensions.length) continue;
     const pool = snapshot[scope];
     const byId = new Map(pool.map((entry) => [entry.id, entry]));
     let named = false;
-    const cases = snapshot.useCases.map((base) => {
-      const ids =
-        scope === "constellations"
-          ? constellationsOf(base)
-          : new Set([...base.personas, ...(base.variants ?? []).flatMap((v) => v.personas ?? [])]);
+    const participantsByCase = snapshot.useCases.map((base) => {
+      const ids = new Set(effective.get(base.id)!.flatMap(({ useCase }) => useCase[scope]));
       if (ids.size) named = true;
       const participants: Covering[] = [];
       for (const id of ids) {
@@ -57,7 +56,7 @@ function checkDimensions({ snapshot }: Model): CheckResult {
       }
       const covered = new Set<string>();
       let anyValue = false;
-      for (const { base, participants } of cases) {
+      for (const { base, participants } of participantsByCase) {
         const coverage = caseDimensionCoverage(base, id, participants);
         for (const value of coverage.explicit) covered.add(value);
         anyValue ||= coverage.anyValue;

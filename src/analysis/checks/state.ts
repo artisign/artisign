@@ -1,5 +1,6 @@
+import { groupBy } from "../model.js";
 import { stateRef, useCaseRef } from "../refs.js";
-import { propertyKey } from "../tokens.js";
+import { normalizedNames } from "../tokens.js";
 import type { Check, CheckResult, Model } from "../types.js";
 
 const check = "state.producer";
@@ -10,20 +11,26 @@ function run({ requirements, producers }: Model): CheckResult {
     string,
     { subject: string; property: string; resolved: boolean; cases: Set<string> }
   >();
-  for (const { subject, object, property, caseId } of requirements) {
-    const key = propertyKey(property);
-    if (producers.has(`${object ?? "*"}.${key}`)) continue;
-    const name = object ?? subject;
-    const group = object === undefined ? `subject:${name}.${key}` : `object:${name}.${key}`;
-    const need = missing.get(group) ?? {
-      subject: name,
-      property,
-      resolved: object !== undefined,
-      cases: new Set<string>(),
-    };
-    if (property < need.property) need.property = property;
-    need.cases.add(useCaseRef(caseId));
-    missing.set(group, need);
+  for (const [prefix, needs] of groupBy(requirements, (r) => r.object ?? "*")) {
+    const produced = [...(producers.get(prefix) ?? [])];
+    const names = normalizedNames([...produced, ...needs.map((r) => r.property)]);
+    const key = (property: string): string => names.get(property)!.join(" ");
+    const available = new Set(produced.map(key));
+    for (const { subject, object, property, caseId } of needs) {
+      const name = object ?? subject;
+      const normalized = key(property);
+      if (available.has(normalized)) continue;
+      const group = `${object === undefined ? "subject" : "object"}:${name}.${normalized}`;
+      const need = missing.get(group) ?? {
+        subject: name,
+        property,
+        resolved: object !== undefined,
+        cases: new Set<string>(),
+      };
+      if (property < need.property) need.property = property;
+      need.cases.add(useCaseRef(caseId));
+      missing.set(group, need);
+    }
   }
   for (const { subject, property, resolved, cases } of missing.values()) {
     const ref = stateRef(subject, property);

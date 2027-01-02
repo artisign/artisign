@@ -1,0 +1,10 @@
+{
+  "notes": "**Split view: one row per journey, sorted by id.** Here Cem, Lena, Olive, Vito.\n\n- x = `rank`, 92 px apart, first centre at 250. Every directed meeting points to the right.\n- Visits with the same rank inside one journey, and parallel strands, stack inside the row by `index`; the row grows by 100 px per strand.\n- A station is one **visit**, not a stage: the same stage appears once per visit. Validation from `validation[\"journey:<p>/<visit>\"]`. Findings that name a visit sit only on this visit; findings of the stage or its use case sit on every visit of it.\n- Row head: avatar, name, how the journey starts (\"Starts alone\" for `self`, \"Starts by invitation\" for `handoff`). It stays in place while the map pans sideways.\n- Persona toggles, strip, Key, stage panel, zoom and keyboard as in the merged view. Up and down go to the next row's nearest visit.\n- The Agent bar is folded by default here, because the rows need the width. The user can unfold it.\n- The way here from the merged view and back is animated (400 ms): tag note `chr-1244`, \"Change between Merged and Split\".",
+  "tags": [
+    "chr-1244",
+    "chr-1621",
+    "analysis"
+  ],
+  "variant_of": "analysis-journey-map",
+  "variant_kind": "state"
+}

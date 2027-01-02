@@ -1,0 +1,9 @@
+{
+  "notes": "**A step whose check is outdated, drawer open.** Same page as `usecases-storyboard-step-fail`, another step.\n\n- \"Outdated\" replaces the old result on the card, in the list and on the map. An old pass is never shown as a pass.\n- **What changed** comes from `stale`: `[\"step\"]` = \"The step was changed after this check.\", `[\"screen\"]` = \"The screen ask-volunteers was changed after this check.\", both = \"The step and the screen ask-volunteers were changed after this check.\"\n- The line below gives the last result in words (\"It had passed.\", \"It had failed.\", \"It was blocked.\"), then `by`, time, app version. The old note stays, it may still help.\n- It turns current again only when an agent records a new result.",
+  "tags": [
+    "chr-1621",
+    "chr-1223"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "overlay"
+}

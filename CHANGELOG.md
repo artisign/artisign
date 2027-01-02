@@ -16,7 +16,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Accepting findings:** a finding that is intended can be acknowledged with a reason, in the project files, and stops coming back.
 - **App validation:** agents get a step-by-step plan of a use case or journey with `analyze` (mode `validation_plan`), record pass, fail or blocked per step with `set_use_cases` (`validations`), and see which results are stale because the spec changed.
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
-- **Journeys:** agents can describe the order in which each persona passes the use cases, with stages, visits, transitions and meeting points, through `set_use_cases`; `list_use_cases` and `get_use_case` return them.
+- **Journeys** let agents put use cases in order for each persona and show where people meet.
+- In the new **Analysis** tab, filter **Findings** by severity, group or persona and acknowledge a finding with a reason.
+- The **Journeys** map lets you switch between shared stages and a separate path for each persona.
+- **Coverage** shows which personas and values in your world model the use cases leave out.
+- In **Data objects**, you can see which cases create, read, change or delete each object.
+- **Cost** lets you compare estimated steps per year and see how many steps lead to the first benefit on a journey.
+- **Graph** shows which cases share screens, which supply data to others and where a flow is missing.
+- In **Use Cases**, you can filter by open findings or validation status and read the agent's notes on a failed, blocked or outdated step.
+- **Frequency in Use Cases** lets you say how often people perform a task so you can weigh everyday work against occasional tasks.
 
 ### Changes
 

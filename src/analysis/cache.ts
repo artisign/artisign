@@ -1,7 +1,8 @@
 /** The last analysis per store, in memory and rebuildable from the project files (ADR-019 §12). */
 import type { Store } from "../store/index.js";
+import { readVersion } from "../version.js";
 import { analyzeSnapshot } from "./engine.js";
-import { isComplete, loadAcknowledgements, loadSnapshot, readSources, sha256, unreadableFiles, type Acknowledgements, type Sources } from "./load.js";
+import { hasReadError, isComplete, loadAcknowledgements, loadSnapshot, readSources, sha256, unreadableFiles, type Acknowledgements, type Sources } from "./load.js";
 import { applyChanges } from "./snapshot.js";
 import type { AnalysisResult, Snapshot, SnapshotChanges } from "./types.js";
 
@@ -16,7 +17,7 @@ const running = new WeakMap<Store, { revision: string; analysis: Promise<Analysi
 async function compute(store: Store, sources: Sources): Promise<Analysis> {
   const snapshot = await loadSnapshot(store, sources);
   const analysis = { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot), unreadable: unreadableFiles(snapshot, sources) };
-  entries.set(store, { analysis, complete: true });
+  if (!hasReadError(snapshot)) entries.set(store, { analysis, complete: true });
   return analysis;
 }
 
@@ -44,11 +45,11 @@ export async function cachedAnalysis(store: Store): Promise<Analysis | undefined
   return cached?.complete && cached.analysis.revision === revision ? cached.analysis : undefined;
 }
 
-/** `analyzeStore` plus what is accepted, and an entity tag that changes with findings, acknowledgements and validation results. */
+/** `analyzeStore` plus what is accepted, and an entity tag that changes with findings, acknowledgements, validation results and the artisign version. */
 export async function analyzeReviewed(store: Store): Promise<Analysis & { acknowledgements: Acknowledgements; etag: string }> {
   const sources = await readSources(store);
   const [analysis, acknowledgements] = await Promise.all([current(store, sources), loadAcknowledgements(store, sources)]);
-  return { ...analysis, acknowledgements, etag: `"${sha256(`${sources.revision} ${sources.reviewHash}`)}"` };
+  return { ...analysis, acknowledgements, etag: `"${sha256(`${sources.revision} ${sources.reviewHash} ${readVersion()}`)}"` };
 }
 
 /** The project as it is before a write. */
@@ -78,7 +79,8 @@ export async function analyzeAfterWrite(store: Store, before: Baseline, changes:
   const snapshot = applyChanges(before.analysis.snapshot, changes);
   const result = analyzeSnapshot(snapshot);
   const sources = await readSources(store);
-  if (onlyWritten(before.sources, sources, new Set(written))) {
+  // A baseline with a read error is not the project, so nothing derived from it is kept (C34.2).
+  if (!hasReadError(before.analysis.snapshot) && onlyWritten(before.sources, sources, new Set(written))) {
     const analysis = { revision: sources.revision, snapshot, result, unreadable: unreadableFiles(snapshot, sources) };
     entries.set(store, { analysis, complete: isComplete(snapshot) });
   }

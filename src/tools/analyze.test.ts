@@ -394,6 +394,125 @@ describe("analyze", () => {
     ]);
   });
 
+  describe("broken plan files (C29)", () => {
+    async function library(): Promise<void> {
+      await fx.store.writeScreen("catalog", '<button id="open">Open</button>');
+      await fx.store.writeScreenMeta("catalog", { notes: "", tags: [], flow_role: "start" });
+      await fx.store.writeScreen("detail", '<main id="root"></main>');
+      await fx.store.writeFlows([{ from: "catalog.open", event: "tap", to: "detail" }]);
+      const on = (id: string, screen: string) => analysisStep(id, { target: { screen } });
+      await writeAnalysisPlan(fx.store, {
+        personas: [{ id: "guest" }],
+        useCases: [
+          {
+            id: "browse",
+            reads: ["copy", "copies"],
+            steps: [on("look", "catalog"), on("read", "detail")],
+          },
+        ],
+      });
+    }
+    const warningFor = (target: string) => [{ kind: "invalid_file", target }];
+
+    it("keeps answering when flows.json has conflict markers, and names it", async () => {
+      await library();
+      const before = await run({ limit: 100 });
+      await writeFile(join(fx.dir, "flows.json"), "<<<<<<< HEAD\n[]\n=======\n[]\n>>>>>>> other\n");
+      const page = await run({ limit: 100 });
+      expect(page.warnings).toMatchObject(warningFor("flows.json"));
+      expect(page.warnings).toHaveLength(1);
+      expect(page.skipped!.map(({ level }) => level)).not.toContain("flows");
+      expect(page.findings.filter(({ check }) => check.startsWith("flow."))).toEqual([]);
+      for (const check of [
+        "flow.missing_edge",
+        "flow.unreachable",
+        "flow.dead_end",
+        "coverage.persona",
+      ]) {
+        expect(page.not_checkable, check).toContainEqual(
+          expect.objectContaining({ check, data_needed: "readable files: flows.json" }),
+        );
+      }
+      const vocabulary = (p: Page) =>
+        p.findings.filter(({ check }) => check === "vocabulary.near_duplicate");
+      expect(vocabulary(page)).toHaveLength(1);
+      expect(vocabulary(page)).toEqual(vocabulary(before));
+    });
+
+    it("reports no dead end for a terminal screen whose sidecar is broken", async () => {
+      await library();
+      await fx.store.writeScreenMeta("detail", { notes: "", tags: [], flow_role: "terminal" });
+      expect((await run({ checks: ["flow.dead_end"] })).findings).toEqual([]);
+      await writeFile(join(fx.dir, "screens/detail.meta.json"), "{");
+      const page = await run({ checks: ["flow.dead_end"] });
+      expect(page.findings).toEqual([]);
+      expect(page.warnings).toMatchObject(warningFor("screens/detail.meta.json"));
+    });
+
+    it("reports no unused screen for a variant whose sidecar is broken", async () => {
+      await library();
+      await fx.store.writeScreen("catalog-empty", '<main id="empty"></main>');
+      await fx.store.writeScreenMeta("catalog-empty", {
+        notes: "",
+        tags: [],
+        variant_of: "catalog",
+        variant_kind: "state",
+      });
+      expect((await run({ checks: ["screen.unused"] })).findings).toEqual([]);
+      await writeFile(join(fx.dir, "screens/catalog-empty.meta.json"), "{");
+      const page = await run({ checks: ["screen.unused"] });
+      expect(page.findings).toEqual([]);
+      expect(page.warnings).toMatchObject(warningFor("screens/catalog-empty.meta.json"));
+    });
+
+    it("checks no flow at all while a sidecar is broken, and reports no missing edge (C34)", async () => {
+      await library();
+      await fx.store.writeScreen("catalog-empty", '<main id="empty"></main>');
+      await fx.store.writeScreenMeta("catalog-empty", {
+        notes: "",
+        tags: [],
+        variant_of: "catalog",
+        variant_kind: "state",
+      });
+      const steps = [
+        analysisStep("look", { target: { screen: "catalog-empty" } }),
+        analysisStep("read", { target: { screen: "detail" } }),
+      ];
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse", steps }] });
+      // The state variant uses the edge of its main screen.
+      expect((await run({ checks: ["flow.missing_edge"] })).findings).toEqual([]);
+      await writeFile(join(fx.dir, "screens/catalog-empty.meta.json"), "<<<<<<< HEAD\n{}\n");
+      const page = await run({ limit: 100 });
+      expect(page.findings.filter(({ check }) => check.startsWith("flow."))).toEqual([]);
+      for (const check of ["flow.missing_edge", "flow.unreachable", "flow.dead_end"]) {
+        expect(page.not_checkable, check).toContainEqual(
+          expect.objectContaining({
+            check,
+            data_needed: "readable files: screens/catalog-empty.meta.json",
+          }),
+        );
+      }
+      expect(page.warnings).toMatchObject(warningFor("screens/catalog-empty.meta.json"));
+    });
+
+    it("treats a missing sidecar as a screen without metadata, without a warning", async () => {
+      await library();
+      const page = await run({ checks: ["flow.dead_end"] });
+      expect(page.findings.map(({ refs }) => refs)).toEqual([["screen:detail"]]);
+      expect(page.warnings ?? []).toEqual([]);
+    });
+  });
+
+  it("treats checks: [] as no filter (C29.4)", async () => {
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "guest" }],
+      useCases: [{ id: "borrow", creates: ["note"] }],
+    });
+    const all = await run();
+    expect(all.total).toBeGreaterThan(1);
+    expect(await run({ checks: [] })).toEqual(all);
+  });
+
   it("pages a stable severity and id order with numeric offsets and first-page counts", async () => {
     const readers = numberedIds("reader", 26);
     await writeAnalysisPlan(fx.store, {

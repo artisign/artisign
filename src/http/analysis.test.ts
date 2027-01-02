@@ -1,6 +1,6 @@
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Finding, NotCheckable, Skipped } from "../analysis/index.js";
 import { startDaemon, type DaemonHandle } from "../daemon/start.js";
 import {
@@ -16,6 +16,7 @@ import {
   type ArtisignHomeFixture,
   type ProjectFixture,
 } from "../tools/test-fixtures.js";
+import * as version from "../version.js";
 import type { Warning } from "../tools/types.js";
 
 type Findings = {
@@ -229,6 +230,38 @@ describe("GET /api/analysis", () => {
     for (const body of [broken, missing]) {
       expect(body.findings).toEqual(before.findings);
       expect(body.not_checkable).toEqual([]);
+    }
+  });
+
+  it("answers with a warning when flows.json has conflict markers (C29.1)", async () => {
+    await fx.store.writeScreen("catalog", '<main id="root"></main>');
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
+    await writeFile(join(fx.dir, "flows.json"), "<<<<<<< HEAD\n[]\n=======\n[]\n>>>>>>> other\n");
+    const body = await findings();
+    expect(body.warnings).toMatchObject([{ kind: "invalid_file", target: "flows.json" }]);
+    expect(body.warnings).toHaveLength(1);
+    expect(body.skipped.map(({ level }) => level)).not.toContain("flows");
+    expect(notCheckableOf(body, "flow.dead_end")).toMatchObject([
+      { ref: "project", data_needed: "readable files: flows.json" },
+    ]);
+  });
+
+  it("changes the ETag with the version of artisign, not the revision (C29.3)", async () => {
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse" }] });
+    // Seam: the tag reads `readVersion` per request.
+    const spy = vi.spyOn(version, "readVersion").mockReturnValue("1.0.0");
+    try {
+      const first = await get();
+      const tag = first.headers.get("etag")!;
+      const { revision } = (await first.json()) as Findings;
+      expect((await get(undefined, { "If-None-Match": tag })).status).toBe(304);
+      spy.mockReturnValue("1.0.1");
+      const updated = await get(undefined, { "If-None-Match": tag });
+      expect(updated.status).toBe(200);
+      expect(updated.headers.get("etag")).not.toBe(tag);
+      expect(((await updated.json()) as Findings).revision).toBe(revision);
+    } finally {
+      spy.mockRestore();
     }
   });
 

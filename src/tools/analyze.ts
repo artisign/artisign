@@ -55,7 +55,7 @@ function offsetOf(cursor: string | undefined): number {
 }
 
 function checkFilter(prefixes: string[] | undefined): (check: string) => boolean {
-  if (prefixes === undefined) return () => true;
+  if (!prefixes?.length) return () => true;
   const matches = (check: string, prefix: string): boolean => check === prefix || check.startsWith(`${prefix}.`);
   for (const prefix of prefixes) {
     if (!CHECK_IDS.some((check) => matches(check, prefix))) throw invalid(`checks: "${prefix}" matches no check`);

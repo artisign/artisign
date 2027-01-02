@@ -55,6 +55,7 @@ const gap = {
 describe(CHECK, () => {
   const transitions: [string, Visit[]][] = [
     ["implicit sequence", [start, end]],
+    ["implicit sequence with empty next", [{ ...start, next: [] }, end]],
     ["sequence", [{ ...start, next: [{ to: "take", kind: "sequence" }] }, end]],
     [
       "alternative",

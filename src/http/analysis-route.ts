@@ -130,11 +130,13 @@ export async function handleAnalysisRoute(
   }
   const analysis = await analyzeReviewed(store, present === findings || present === journeys);
   const { revision, snapshot, etag } = analysis;
-  res.setHeader("etag", etag);
-  if (req.headers["if-none-match"] === etag) {
-    res.writeHead(304);
-    res.end();
-    return;
+  if (etag !== undefined) {
+    res.setHeader("etag", etag);
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304);
+      res.end();
+      return;
+    }
   }
   sendJson(res, 200, {
     revision,

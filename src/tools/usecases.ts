@@ -669,7 +669,8 @@ async function prepareJourneys(store: Store, input: SetUseCasesInput, personaIds
   const caseMap = new Map<string, UseCase | null>(cases.useCases.map((u) => [u.id, u]));
   for (const file of cases.invalid) caseMap.set(file.id, null);
   for (const item of input.use_cases ?? []) {
-    if (typeof item.id === "string" && !caseMap.has(item.id)) caseMap.set(item.id, null);
+    // Rejected in this call: unknown, whatever is stored. The accepted ones are set below.
+    if (typeof item.id === "string") caseMap.set(item.id, null);
   }
   for (const { id, value } of useCases) caseMap.set(id, value);
 
@@ -677,7 +678,7 @@ async function prepareJourneys(store: Store, input: SetUseCasesInput, personaIds
     const map = new Map<string, T | null>(stored.map((item) => [item.id, item]));
     for (const file of unreadable) map.set(file.id, null);
     for (const entry of changes) {
-      if (entry.id !== undefined) map.set(entry.id, entry.value ?? map.get(entry.id) ?? null);
+      if (entry.id !== undefined) map.set(entry.id, entry.value ?? null);
     }
     return map;
   };
@@ -787,7 +788,7 @@ async function setUseCasesInner(store: Store, input: SetUseCasesInput, ctx: Tool
   };
   // A call that only accepts findings changes none, so it returns no `findings`.
   const changesPlan = SET_KEYS.some((key) => key !== "acknowledgements" && input[key]?.length);
-  const review = await startFindings(store);
+  const review = changesPlan ? await startFindings(store) : {};
 
   const files: string[] = [];
   if (dimensions.length > 0 || personas.length > 0) {

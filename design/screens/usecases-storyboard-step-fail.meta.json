@@ -1,0 +1,9 @@
+{
+  "notes": "**A step that failed in the app, drawer open.** Builds on `usecases-storyboard-drawer`; new are only the marks. Data: `/api/validation?use_case=<id>` (status and last result per step ref).\n\n- **Header chips:** status, validation of the case, open findings. The findings chip opens Analysis, Findings, filtered to this use case. The ticket tags follow if there is room.\n- **Flow line:** \"In the app: 4 passed, 1 failed, 1 outdated\" from `counts`; zeros are left out. Without any result the sentence is left out.\n- **Step card:** the chip stands in the foot, before the target chip. Cards without a result show no chip as long as the case has none at all, otherwise \"Not validated\". `compact` cards use the `*-mark` variants. Branch steps the same.\n- **Drawer, section \"Checked in the app\"**, always the first one: chip, `by`, time, `app_version` in one line, then the `note` as plain text, all of it, line breaks kept. `capture` is shown as text in code face (\"Capture cap_1f3a9c\") and is no link, artisign does not resolve it. Missing fields are left out.\n- **Blocked:** the same with the chip \"Blocked\"; the note says what was in the way.\n- **Not validated:** \"Not checked in the app yet.\"\n- **Opening from Analysis** (map panel, finding) selects the first failed step, otherwise the first blocked, outdated, then the named one.\n- Results come from agents. There is no button to set a result in the preview.\n- With a variant chosen, the results are the ones of that variant's steps.\n\n**Accessible name of a card:** \"Step 5, System, failed\". New results arrive by the `usecases` event without moving the focus.",
+  "tags": [
+    "chr-1621",
+    "chr-1223"
+  ],
+  "variant_of": "usecases-storyboard",
+  "variant_kind": "overlay"
+}

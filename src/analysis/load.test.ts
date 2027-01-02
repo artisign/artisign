@@ -24,6 +24,25 @@ describe("loadSnapshot", () => {
     await fx.cleanup();
   });
 
+  it("lists markup the parser fails on as invalid and reports none of its nodes (C29.2)", async () => {
+    const deep = "<div>".repeat(20_000);
+    const registry = {
+      componentNames: new Set<string>(),
+      tokenPaths: new Set<string>(),
+      tokenFlatNames: new Set<string>(),
+    };
+    // The precondition of the row: this markup is one the parser cannot read.
+    expect(() => parser.parseScreen(deep, "catalog", registry)).toThrow();
+    await fx.store.writeScreen("catalog", deep);
+    const steps = [analysisStep("open", { target: { screen: "catalog", node: "borrow" } })];
+    await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse", steps }] });
+    const snapshot = await loadSnapshot(fx.store);
+    expect(snapshot.invalid).toEqual(["screens/catalog.html"]);
+    expect(snapshot.screens.find((s) => s.name === "catalog")?.nodes).toBeUndefined();
+    const { findings } = analyzeSnapshot(snapshot);
+    expect(findings.filter((f) => f.check === "mapping.missing_screen")).toEqual([]);
+  });
+
   it("reads empty lists when the use case and screen directories are absent", async () => {
     await rmdir(join(fx.dir, "screens"));
     expect(await loadSnapshot(fx.store)).toEqual({

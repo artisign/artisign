@@ -135,10 +135,11 @@ function useCaseContext(
   };
 }
 
-/** The steps of one case on the family. A variant adds only the steps that differ from what is already listed. */
+/** The steps of one case on the family. A variant adds only the steps that differ from those of the base case. */
 function familySteps(cases: CaseModel[], inFamily: (screen: string) => boolean): ScreenStep[] {
   const steps: ScreenStep[] = [];
-  const seen = new Set<string>();
+  // The base case comes first. A variant leaves out only what the base has; two variants with one step are two entries.
+  const base = new Set<string>();
   for (const { useCase, variant } of cases) {
     const lists = [
       { branch: undefined, steps: useCase.steps },
@@ -148,8 +149,8 @@ function familySteps(cases: CaseModel[], inFamily: (screen: string) => boolean):
       for (const { id, target } of list.steps) {
         if (!target || !inFamily(target.screen)) continue;
         const key = JSON.stringify([id, target.screen, target.node, list.branch]);
-        if (seen.has(key)) continue;
-        seen.add(key);
+        if (base.has(key)) continue;
+        if (variant === undefined) base.add(key);
         steps.push({
           step: id,
           screen: target.screen,

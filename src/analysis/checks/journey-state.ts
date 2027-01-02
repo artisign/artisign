@@ -1,4 +1,4 @@
-import { operationOf } from "../model.js";
+import { actorIds, asksForAbsence, operationOf } from "../model.js";
 import { stateRef, useCaseRef } from "../refs.js";
 import { stateObjects } from "../snapshot.js";
 import { normalizedNames } from "../tokens.js";
@@ -9,6 +9,8 @@ const check = "journey.state_missing_on_path";
 /** Something a visit needs: `fact` is how produced things are matched against it. */
 type Item = {
   fact: string;
+  /** What is taken as there after it was required: the fact, or per subject when the subject has no data object. */
+  held: string;
   ref: string;
   object?: string;
   subject?: string;
@@ -18,6 +20,17 @@ type Item = {
 
 const objectFact = (object: string): string => `object:${object}`;
 const stateFact = (object: string, property: string): string => `state:${object}.${property}`;
+
+/** What writing `example` on `object` makes available as state, also for a subject without an object. */
+const stateFacts = (
+  object: string,
+  example: Record<string, unknown>,
+  key: (property: string) => string,
+): string[] =>
+  Object.keys(example).flatMap((property) => [
+    stateFact(object, key(property)),
+    stateFact("*", key(property)),
+  ]);
 
 function propertyKeys(model: Model): (property: string) => string {
   const names = normalizedNames([
@@ -43,29 +56,60 @@ function required(
     ...(useCase.trigger?.state ?? []),
     ...(path.branch?.when ?? []),
   ];
-  for (const { subject, property } of states) {
+  // A branch condition is needed where the branch leaves: the main steps up to there may meet it or be unknown for it.
+  const from = useCase.steps.findIndex((step) => step.id === path.branch?.from);
+  const mainSteps = path.steps.slice(0, from + 1);
+  const beforeBranch = mainSteps.flatMap(({ step }) => unknownAt(node, step));
+  const metOnTheWay = new Set(
+    mainSteps.flatMap(({ step }) =>
+      (step.data ?? []).flatMap(({ object, after }) => stateFacts(object, after ?? {}, key)),
+    ),
+  );
+  const firstCondition = states.length - (path.branch?.when.length ?? 0);
+  for (const [index, state] of states.entries()) {
+    if (asksForAbsence(state)) continue;
+    const { subject, property } = state;
     const object = objects.get(subject);
-    const fact = stateFact(object ?? "*", key(property));
+    const name = key(property);
+    const fact = stateFact(object ?? "*", name);
+    if (index >= firstCondition && metOnTheWay.has(fact)) continue;
     const ref = stateRef(object ?? subject, property);
-    const known = items.get(fact);
-    if (!known || ref < known.ref) {
-      items.set(fact, { fact, ref, subject: object === undefined ? subject : undefined });
-    }
+    // One item per `held` key; `*` only matches producers.
+    const held = object === undefined ? `subject:${subject}.${name}` : fact;
+    const known = items.get(held);
+    if (known && ref >= known.ref) continue;
+    items.set(held, {
+      fact,
+      held,
+      ref,
+      object,
+      subject: object === undefined ? subject : undefined,
+      earlier: known ? known.earlier : index < firstCondition ? [] : beforeBranch,
+    });
   }
 
   const created = new Set<string>();
+  // An input is not required when the path creates it before anything else happens to it.
+  const waived = new Set<string>();
+  const touched = new Set<string>();
+  for (const { step } of path.steps) {
+    for (const data of step.data ?? []) {
+      if (!touched.has(data.object) && operationOf(data, model.clearlyCreated) === "create") waived.add(data.object);
+      touched.add(data.object);
+    }
+  }
   const earlier: [string, string][] = [];
   function need(object: string): void {
     if (created.has(object) || !model.crud.get(object)?.create.size) return;
     const fact = objectFact(object);
     // The first need counts: an input is needed before any step runs.
     if (items.has(fact)) return;
-    items.set(fact, { fact, ref: `data_object:${object}`, object, earlier: [...earlier] });
+    items.set(fact, { fact, held: fact, ref: `data_object:${object}`, object, earlier: [...earlier] });
   }
-  for (const { object } of useCase.inputs) need(object);
+  for (const { object } of useCase.inputs) if (!waived.has(object)) need(object);
   for (const { step } of path.steps) {
     for (const data of step.data ?? []) {
-      if (operationOf(data) === "create") created.add(data.object);
+      if (operationOf(data, model.clearlyCreated) === "create") created.add(data.object);
       else need(data.object);
     }
     earlier.push(...unknownAt(node, step));
@@ -73,20 +117,15 @@ function required(
   return [...items.values()];
 }
 
-function produced(node: VisitNode, key: (property: string) => string): string[] {
+function produced(model: Model, node: VisitNode, key: (property: string) => string): string[] {
   if (!node.case) return [];
   const { useCase } = node.case;
   const { steps, branch } = node.path!;
   const facts: string[] = [];
-  function states(object: string, example: Record<string, unknown>): void {
-    for (const property of Object.keys(example)) {
-      facts.push(stateFact(object, key(property)), stateFact("*", key(property)));
-    }
-  }
   for (const { step } of steps) {
     for (const data of step.data ?? []) {
-      if (operationOf(data) === "create") facts.push(objectFact(data.object));
-      if (data.after) states(data.object, data.after);
+      if (operationOf(data, model.clearlyCreated) === "create") facts.push(objectFact(data.object));
+      if (data.after) facts.push(...stateFacts(data.object, data.after, key));
     }
   }
   // Outputs exist once the path has passed the last main step.
@@ -95,7 +134,7 @@ function produced(node: VisitNode, key: (property: string) => string): string[] 
     const inputs = new Set(useCase.inputs.map(({ object }) => object));
     for (const { object, example } of useCase.outputs) {
       if (!inputs.has(object)) facts.push(objectFact(object));
-      states(object, example);
+      facts.push(...stateFacts(object, example, key));
     }
   }
   return facts;
@@ -104,43 +143,50 @@ function produced(node: VisitNode, key: (property: string) => string): string[] 
 type UnknownAt = (node: VisitNode, step: CasePath["steps"][number]["step"]) => [string, string][];
 
 /** The objects a step of the visit's path names without carrying data: `[object, step ref]`. */
-function unknownSteps(model: Model): UnknownAt {
-  const byStep = new Map<string, string[]>();
-  for (const [object, { unknown }] of model.crud) {
-    for (const ref of unknown) {
-      const objects = byStep.get(ref);
-      if (objects) objects.push(object);
-      else byStep.set(ref, [object]);
-    }
-  }
+function unknownSteps({ unknownObjects }: Model): UnknownAt {
   return (node, step) => {
-    if (step.data !== undefined) return [];
     const { useCase, variant } = node.case!;
     const own = `${useCaseRef(useCase.id, variant)}/${step.id}`;
-    const ref = byStep.has(own) ? own : `${useCaseRef(useCase.id)}/${step.id}`;
-    return (byStep.get(ref) ?? []).map((object) => [object, ref]);
+    // A step the variant leaves as it is goes by its base ref.
+    const ref = step.change === undefined ? `${useCaseRef(useCase.id)}/${step.id}` : own;
+    return [...(unknownObjects.get(own) ?? [])].map((object) => [object, ref]);
   };
 }
 
 type Reached = {
   available: Set<string>;
+  /** What an earlier visit of the same journey required: reported there, so taken as there from then on. */
+  assumed: Set<string>;
   /** Unknown steps of this visit and of every visit that can lead here: `[object, step ref]`. */
   unknown: Map<string, [string, string]>;
 };
 
+function intersect(known: Set<string> | undefined, next: Set<string>): Set<string> {
+  return known ? new Set([...known].filter((fact) => next.has(fact))) : next;
+}
+
 /** What is there when the visit begins: sets flow through the precedence graph, no paths are enumerated. */
 function incoming(node: VisitNode, out: Map<VisitNode, Reached>): Reached {
   let shared: Set<string> | undefined;
+  let sharedOrAssumed: Set<string> | undefined;
   const added: Set<string>[] = [];
+  const addedAssumed: Set<string>[] = [];
   const unknown = new Map<string, [string, string]>();
   for (const { from, kind } of node.before) {
     const previous = out.get(from)!;
-    for (const [id, entry] of previous.unknown) unknown.set(id, entry);
-    if (kind === "merge" || kind === "meeting") added.push(previous.available);
-    else {
-      shared = shared
-        ? new Set([...shared].filter((fact) => previous.available.has(fact)))
-        : previous.available;
+    const joins = kind === "merge" || kind === "meeting";
+    // A start visit begins empty, so ordinary transitions bring it no unknown steps either.
+    if (joins || !node.visit.start) {
+      for (const [id, entry] of previous.unknown) unknown.set(id, entry);
+    }
+    // Nothing assumed is ever handed to another persona.
+    const own = from.persona === node.persona;
+    if (joins) {
+      added.push(previous.available);
+      if (own) addedAssumed.push(previous.assumed);
+    } else {
+      shared = intersect(shared, previous.available);
+      sharedOrAssumed = intersect(sharedOrAssumed, new Set([...previous.available, ...previous.assumed]));
     }
   }
   // A start visit begins empty; only merges and meetings bring something along.
@@ -148,15 +194,22 @@ function incoming(node: VisitNode, out: Map<VisitNode, Reached>): Reached {
   for (const facts of added) {
     for (const fact of facts) available.add(fact);
   }
-  return { available, unknown };
+  const assumed = new Set(node.visit.start ? [] : sharedOrAssumed);
+  for (const facts of addedAssumed) {
+    for (const fact of facts) assumed.add(fact);
+  }
+  return { available, assumed, unknown };
 }
 
 /** The first predecessor without the item: the journey's own visits first, each in list order. */
-function lacking(node: VisitNode, out: Map<VisitNode, Reached>, fact: string): string | undefined {
+function lacking(node: VisitNode, out: Map<VisitNode, Reached>, { fact, held }: Item): string | undefined {
   const foreign = (other: VisitNode): number => Number(other.persona !== node.persona);
   return node.before
     .map(({ from }) => from)
-    .filter((from) => !out.get(from)!.available.has(fact))
+    .filter((from) => {
+      const { available, assumed } = out.get(from)!;
+      return !available.has(fact) && !(from.persona === node.persona && assumed.has(held));
+    })
     .sort(
       (a, b) =>
         foreign(a) - foreign(b) ||
@@ -171,6 +224,7 @@ function run(model: Model): CheckResult {
   const objects = stateObjects(model.snapshot);
   const anyProducer = new Set([...(model.producers.get("*") ?? [])].map(key));
   const unknownAt = unknownSteps(model);
+  const actors = actorIds(model.snapshot);
   const reported = new Set<string>();
   function notCheckable(ref: string, data_needed: string): void {
     const id = JSON.stringify([ref, data_needed]);
@@ -182,10 +236,14 @@ function run(model: Model): CheckResult {
   const out = new Map<VisitNode, Reached>();
   for (const node of model.journeys.order) {
     const reached = incoming(node, out);
-    for (const item of node.case ? required(model, node, objects, key, unknownAt) : []) {
-      if (reached.available.has(item.fact)) continue;
+    const needed = node.case ? required(model, node, objects, key, unknownAt) : [];
+    for (const item of needed) {
+      if (reached.available.has(item.fact) || reached.assumed.has(item.held)) continue;
+      // Whoever starts here alone brings the state they are in; the data they work with is still required.
+      if (node.visit.start === "self" && item.fact.startsWith("state:")) continue;
       if (item.subject !== undefined && !anyProducer.has(item.fact.slice("state:*.".length))) {
-        notCheckable(node.ref, `an entity with "object" for "${item.subject}"`);
+        // Neither a persona nor the system can name a data object, so there is nothing to advise.
+        if (!actors.has(item.subject)) notCheckable(node.ref, `an entity with "object" for "${item.subject}"`);
         continue;
       }
       const unknown = [...reached.unknown.values(), ...(item.earlier ?? [])].filter(
@@ -197,10 +255,10 @@ function run(model: Model): CheckResult {
         }
         continue;
       }
-      const predecessor = lacking(node, out, item.fact);
+      const predecessor = lacking(node, out, item);
       result.findings.push({
         check,
-        severity: "gap",
+        severity: "hint",
         refs: [node.ref, item.ref],
         related: [useCaseRef(node.case!.useCase.id), `persona:${node.persona}`],
         message: `"${node.visit.id}" needs "${item.ref}", ${
@@ -211,12 +269,13 @@ function run(model: Model): CheckResult {
       });
     }
     const available = new Set(reached.available);
-    for (const fact of produced(node, key)) available.add(fact);
+    for (const fact of produced(model, node, key)) available.add(fact);
+    const assumed = new Set([...reached.assumed, ...needed.map((item) => item.held)]);
     const unknown = new Map(reached.unknown);
     for (const { step } of node.path?.steps ?? []) {
       for (const entry of unknownAt(node, step)) unknown.set(JSON.stringify(entry), entry);
     }
-    out.set(node, { available, unknown });
+    out.set(node, { available, assumed, unknown });
   }
   return result;
 }

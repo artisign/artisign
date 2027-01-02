@@ -121,6 +121,8 @@ export type StateRequirement = {
   property: string;
   object?: string;
   caseId: string;
+  /** It asks for something not to be there, which needs no producer. */
+  absent?: true;
 };
 
 export type VisitNode = {
@@ -163,10 +165,14 @@ export type Model = {
   edges: Edge[];
   crud: Map<string, CrudRow>;
   requirements: StateRequirement[];
+  /** Objects that an output or a step without an earlier state clearly creates. */
+  clearlyCreated: Set<string>;
   /** Authored property names per object and across all objects ("*"). */
   producers: Map<string, Set<string>>;
   journeyCases: Set<string>;
   journeys: JourneyGraph;
+  /** Objects a step without data names, by the step's ref in its own effective case. */
+  unknownObjects: Map<string, Set<string>>;
 };
 
 export type CheckResult = {

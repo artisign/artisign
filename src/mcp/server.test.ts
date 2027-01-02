@@ -335,9 +335,10 @@ describe("MCP server — advertised tool-definition overhead (CHR-884)", () => {
   // CHR-1217 (ADR-019): set_use_cases says it returns findings: 52,106 to 52,144 (+38 chars, ~+10 tokens).
   // CHR-1619 (ADR-019): validations on set_use_cases and delete_entity, reference fields of stages and journeys
   // advertised as plain strings: 52,144 to 52,359 (+215 chars, ~+54 tokens).
+  // CHR-1221 (ADR-019 C36.6): analyze rename.ref uses state:<object>.<property>: 52,359 to 52,358 (-1 char).
   // The pin is exact (CHR-1143): any change, up or down, shows here.
-  it("pins the measured tools/list size as information, not a limit (52,359 chars, ~13,090 tokens)", () => {
-    expect(JSON.stringify(tools).length).toBe(52_359);
+  it("pins the measured tools/list size as information, not a limit (52,358 chars, ~13,090 tokens)", () => {
+    expect(JSON.stringify(tools).length).toBe(52_358);
   });
 
   // CHR-1168: set_use_cases carries every entity shape on purpose, so it has an exact size pin of its own

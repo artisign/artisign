@@ -103,7 +103,7 @@ describe(NEVER_CREATED, () => {
   });
 
   it("is a hint with one reading case", () => {
-    expect(run([{ id: "a", reads: ["loan"] }])).toMatchObject([
+    expect(run([{ id: "a", steps: [dataStep("look", "loan")] }])).toMatchObject([
       { severity: "hint", related: ["use_case:a"] },
     ]);
   });
@@ -169,7 +169,7 @@ describe(NEVER_CREATED, () => {
     const found = run([
       {
         id: "a",
-        reads: ["loan"],
+        steps: [dataStep("look", "loan")],
         variants: [{ id: "kid", title: "Kid", when: { age: ["child"] } }],
       },
     ]);
@@ -178,9 +178,15 @@ describe(NEVER_CREATED, () => {
 
   describe("steps without a data block", () => {
     const check = (object: Record<string, unknown>, step: Record<string, unknown>) => {
-      const result = analyze([{ id: "a", reads: [object["id"] as string], steps: [step] }], {
-        dataObjects: [object],
-      });
+      // Two readers: one case that only takes the object as input is no finding at all (C38.4).
+      const reads = [object["id"] as string];
+      const result = analyze(
+        [
+          { id: "a", reads, steps: [step] },
+          { id: "b", reads },
+        ],
+        { dataObjects: [object] },
+      );
       return {
         found: findingsOf(result, NEVER_CREATED),
         open: notCheckableOf(result, NEVER_CREATED),
@@ -295,6 +301,7 @@ describe(NEVER_CREATED, () => {
             },
           ],
         },
+        { id: "b", reads: ["loan"] },
       ]);
       expect(findingsOf(result, NEVER_CREATED, "data_object:loan")).toEqual([]);
       expect(notCheckableOf(result, NEVER_CREATED).map((n) => n.ref)).toEqual([
@@ -315,7 +322,7 @@ describe(NEVER_READ, () => {
     expect(found).toMatchObject([
       {
         id: `${NEVER_READ}|data_object:audit-note`,
-        severity: "gap",
+        severity: "hint",
         refs: ["data_object:audit-note"],
         related: ["use_case:a", "use_case:b"],
       },

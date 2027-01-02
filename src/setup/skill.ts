@@ -39,17 +39,22 @@ async function readIfPresent(path: string): Promise<string | undefined> {
 /**
  * `installed` = the file equals `content` and the task skills equal the shipped ones; `outdated` = the main file exists but
  * one of them differs or is missing; `missing` = no main file; `unsupported` = the tool has no skills folder.
+ * `changed` names the existing or missing files an update writes (outdated), or the task skill files that a first install
+ * would replace (missing): the main one first, then the task skills by name.
  */
-export async function skillStatus(client: Client, env: ClientEnv, content: string): Promise<{ status: SkillStatus; path?: string }> {
+export async function skillStatus(client: Client, env: ClientEnv, content: string): Promise<{ status: SkillStatus; path?: string; changed?: string[] }> {
   const path = skillFile(client, env);
   if (path === undefined) return { status: "unsupported" };
   const main = await readIfPresent(path);
-  if (main === undefined) return { status: "missing", path };
-  if (main !== content) return { status: "outdated", path };
+  const changed = main === undefined || main === content ? [] : [path];
   for (const skill of await readCompanionSkills()) {
-    if ((await readIfPresent(join(client.skillsDir!(env), skill.name, "SKILL.md"))) !== skill.content) return { status: "outdated", path };
+    const file = join(client.skillsDir!(env), skill.name, "SKILL.md");
+    const current = await readIfPresent(file);
+    // A first install writes what is not there without asking about it by name; only a file of the user is named.
+    if (current !== skill.content && (main !== undefined || current !== undefined)) changed.push(file);
   }
-  return { status: "installed", path };
+  if (main === undefined) return { status: "missing", path, ...(changed.length ? { changed } : {}) };
+  return changed.length ? { status: "outdated", path, changed } : { status: "installed", path };
 }
 
 /** Writes `<skillsDir>/<name>/SKILL.md` atomically for the main and the task skills, nothing else. Returns the main path. */

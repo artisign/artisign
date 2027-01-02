@@ -1,7 +1,9 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startDaemon, type DaemonHandle } from "../daemon/start.js";
+import { FsStore } from "../store/fs-store.js";
+import { analyze } from "../tools/analyze.js";
 import {
   analysisCase,
   circleCase,
@@ -11,10 +13,12 @@ import {
   setupArtisignHome,
   setupProject,
   specPart,
+  writeInvalidCases,
   type ArtisignHomeFixture,
   type ProjectFixture,
   type ValidationWrite,
 } from "../tools/test-fixtures.js";
+import type { Warning } from "../tools/types.js";
 import { setUseCases } from "../tools/usecases.js";
 import type { ValidationResult } from "../usecases/journey-schema.js";
 
@@ -71,6 +75,31 @@ describe("GET /api/validation", () => {
     expect(await index()).toEqual({});
   });
 
+  it.each(["", detail])(
+    "returns an empty warnings list for an intact project at %j",
+    async (query) => {
+      await fx.store.writeUseCase(analysisCase(circleCase()));
+      expect(await body(query)).toHaveProperty("warnings", []);
+    },
+  );
+
+  it("reports the unreadable case file with 409 (C32)", async () => {
+    await writeInvalidCases(fx.dir, ["view-session"]);
+    const response = await get(detail);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: "invalid_state",
+      message: expect.stringContaining("usecases/cases/view-session.json"),
+    });
+  });
+
+  it("keeps 404 for an unknown case when another case is unreadable", async () => {
+    await writeInvalidCases(fx.dir, ["renew"]);
+    const response = await get(detail);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toMatchObject({ code: "not_found" });
+  });
+
   it("uses the requested project and the existing unknown_project response", async () => {
     await fx.store.writeUseCase(analysisCase(circleCase()));
     expect(await index(`?project=${encodeURIComponent(fx.dir)}`)).toEqual({
@@ -120,6 +149,20 @@ describe("GET /api/validation", () => {
     expect(await index()).toMatchObject({ "view-session": { status: "blocked" } });
   });
 
+  it("shows what was recorded about a step, with the app version when there is one (C33)", async () => {
+    await fx.store.writeUseCase(analysisCase(circleCase()));
+    const { id, spec, ...shown } = {
+      ...saved,
+      note: "Seats shown",
+      capture: "cap_1f3a9c",
+      app_version: "2.4.0",
+    };
+    await seed([{ ...shown, id, spec }]);
+    expect(await body(detail)).toMatchObject({ steps: { [id]: { last: shown } } });
+    await seed([saved]);
+    expect(JSON.stringify(await body(detail))).not.toContain("app_version");
+  });
+
   it("includes the last result even when the step is now stale", async () => {
     await fx.store.writeUseCase(analysisCase(circleCase()));
     await seed([{ ...saved, result: "fail", spec: "000000000000" }]);
@@ -162,6 +205,83 @@ describe("GET /api/validation", () => {
       await fx.store.writeUseCase(entry);
       await fresh(third);
       expect(await index()).toMatchObject({ "view-session": { status: "stale" } });
+    },
+  );
+
+  it.each(["", detail])(
+    "never tags an old result with a concurrent write's ETag at %j (C32)",
+    async (query) => {
+      await fx.store.writeUseCase(analysisCase(circleCase()));
+      const { store } = daemon!.registry.get(fx.dir)!;
+      const signatures = store.sourceSignatures.bind(store);
+      const read = store.readAllValidations.bind(store);
+      let pending: ReturnType<typeof read> | undefined;
+
+      // Write after capturing the old results, before returning them to the route.
+      vi.spyOn(store, "readAllValidations").mockImplementationOnce(() => {
+        pending = read().then(async (previous) => {
+          await store.writeValidations("view-session", [saved]);
+          return previous;
+        });
+        return pending;
+      });
+      // An overlapping signature scan must see the write. A scan that runs first
+      // finishes normally, so a serial reader never waits for itself.
+      vi.spyOn(store, "sourceSignatures").mockImplementationOnce(async () => {
+        const before = await signatures();
+        if (!pending) return before;
+        await pending;
+        return signatures();
+      });
+
+      const summary = (status: string) =>
+        query ? { status } : { use_cases: { "view-session": { status } } };
+      const first = await get(query);
+      expect(first.status).toBe(200);
+      expect(await first.json()).toMatchObject(summary("open"));
+      const tag = first.headers.get("etag");
+      expect(tag).toMatch(/^"[^"]+"$/);
+      const next = await get(query, tag!);
+      expect(next.status).toBe(200);
+      expect(await next.json()).toMatchObject(summary("pass"));
+    },
+  );
+
+  it.each(["", detail])(
+    "sends no ETag at %j while a file that is there cannot be read (C37)",
+    async (query) => {
+      await fx.store.writeScreen("catalog", '<main id="root"></main>');
+      const meta = { notes: "", tags: [], flow_role: "start" as const };
+      await fx.store.writeScreenMeta("catalog", meta);
+      await fx.store.writeUseCase(analysisCase(circleCase()));
+      await seed([saved]);
+      const healthy = await get(query);
+      const previous = healthy.headers.get("etag")!;
+      const good = (await healthy.json()) as Record<string, unknown>;
+
+      // Written again, so the sidecar is read again; nothing on disk changes after this.
+      await fx.store.writeScreenMeta("catalog", meta);
+      const failure = Object.assign(new Error("permission denied"), { code: "EACCES" });
+      const spy = vi.spyOn(FsStore.prototype, "readScreenMeta").mockRejectedValue(failure);
+      try {
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const response = await get(query, previous);
+          expect(response.status).toBe(200);
+          expect(response.headers.get("etag")).toBeNull();
+          expect(((await response.json()) as { warnings: unknown[] }).warnings).toMatchObject([
+            { kind: "invalid_file", target: "screens/catalog.meta.json" },
+          ]);
+        }
+      } finally {
+        spy.mockRestore();
+      }
+
+      const recovered = await get(query, previous);
+      expect(recovered.status).toBe(200);
+      const tag = recovered.headers.get("etag")!;
+      expect(tag).toMatch(/^"[^"]+"$/);
+      expect(await recovered.json()).toEqual(good);
+      expect((await get(query, tag)).status).toBe(304);
     },
   );
 
@@ -241,6 +361,37 @@ describe("GET /api/validation", () => {
     await breakOneFile();
     await visitViewSession();
     expect(await read()).toMatchObject({ warnings: [broken] });
+  });
+
+  it.each(["", detail])(
+    "includes every findings warning beside the broken result at %j (C32)",
+    async (query) => {
+      await breakOneFile();
+      await visitViewSession();
+      await writeInvalidCases(fx.dir, ["borrow"]);
+      await writeFile(join(fx.dir, "usecases/stages.json"), "{");
+      await writeFile(join(fx.dir, "usecases/journeys/reader.json"), "{");
+      const { warnings } = (await analyze(fx.store, { mode: "findings" })) as {
+        warnings: Warning[];
+      };
+      expect(warnings).toHaveLength(3);
+      expect(warnings.every((warning) => warning.kind === "invalid_file")).toBe(true);
+      const page = (await body(query)) as { warnings: Warning[] };
+      expect(page.warnings).toHaveLength(4);
+      expect(page.warnings).toEqual(expect.arrayContaining([...warnings, broken]));
+    },
+  );
+
+  it.each(["", detail])("keeps plan warnings beyond the tool limit at %j (C32)", async (query) => {
+    await fx.store.writeUseCase(analysisCase(circleCase()));
+    const ids = numberedIds("borrow", 11);
+    await writeInvalidCases(fx.dir, ids);
+    const { warnings } = (await body(query)) as { warnings: Warning[] };
+    expect(warnings).toHaveLength(11);
+    expect(warnings.map(({ target }) => target).sort()).toEqual(
+      ids.map((id) => `usecases/cases/${id}.json`),
+    );
+    expect(warnings.every((warning) => warning.kind === "invalid_file")).toBe(true);
   });
 
   it("records preview results as human and clears them through delete_entity", async () => {

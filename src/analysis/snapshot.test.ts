@@ -94,7 +94,12 @@ describe("applyRename", () => {
   });
 
   it("changes the id of a finding about the renamed object", () => {
-    const snapshot = analysisSnapshot({ useCases: [{ id: "a", reads: ["loan"] }] });
+    const snapshot = analysisSnapshot({
+      useCases: [
+        { id: "a", reads: ["loan"] },
+        { id: "b", reads: ["loan"] },
+      ],
+    });
     const renamed = applyRename(snapshot, { ref: "data_object:loan", to: "lending" });
     expect(
       findingsOf(analyzeSnapshot(renamed), "lifecycle.data_object.never_created").map((f) => f.id),

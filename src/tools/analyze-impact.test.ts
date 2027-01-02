@@ -160,6 +160,24 @@ describe("analyze in impact mode", () => {
       await expect(run({ rename: { ref, to } })).rejects.toMatchObject({ code: "not_found" });
     });
 
+    it.each(["reading room", "Bücher"])("accepts the new screen name %s (C36.5)", async (to) => {
+      await fx.store.writeScreen("catalog", '<main id="books"></main>');
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "browse", steps: [at("catalog")] }] });
+      const { affected } = await run({ rename: { ref: "screen:catalog", to } });
+      expect(affected.screens).toEqual(["catalog"]);
+      expect(affected.use_cases).toEqual(["browse"]);
+    });
+
+    it.each(["", "books:new", "books#new", "books.new"])(
+      "refuses the new screen name %j (C36.5)",
+      async (to) => {
+        await fx.store.writeScreen("catalog", '<main id="books"></main>');
+        await expect(run({ rename: { ref: "screen:catalog", to } })).rejects.toMatchObject({
+          code: "validation_failed",
+        });
+      },
+    );
+
     it("looks up the state by object, so the authored entity is not a second key", async () => {
       await writeAnalysisPlan(fx.store, {
         useCases: [
@@ -260,7 +278,13 @@ describe("analyze in impact mode", () => {
       const proposal = {
         personas: [named("reader")],
         data_objects: [objectWithCode("loan")],
-        use_cases: [analysisCase({ id: "view-session", personas: ["reader"], reads: ["loan"] })],
+        use_cases: [
+          analysisCase({
+            id: "view-session",
+            personas: ["reader"],
+            steps: [analysisStep("look", { data: [{ object: "loan" }] })],
+          }),
+        ],
         stages: [sessionStage],
         journeys: [circleJourney("reader")],
       };
@@ -301,7 +325,8 @@ describe("analyze in impact mode", () => {
             reads: ["hold"],
             creates: ["notice"],
             state: [{ subject: "main-shelf", property: "ready", value: true }],
-            steps: [at("old-screen")],
+            // A step that reads it: an object one case only takes as input is no finding (C38.4).
+            steps: [at("old-screen"), analysisStep("keep", { data: [{ object: "hold" }] })],
           },
         ],
       });
@@ -311,7 +336,7 @@ describe("analyze in impact mode", () => {
             id: "borrow",
             inputs: [item("shelf"), item("loan")],
             state: null,
-            steps: [at("new-screen")],
+            steps: [at("new-screen"), analysisStep("look", { data: [{ object: "loan" }] })],
           },
         ],
       };
@@ -350,7 +375,9 @@ describe("analyze in impact mode", () => {
     });
 
     it("does not reintroduce a finding when its id survives a severity change", async () => {
-      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew", reads: ["loan"] }] });
+      await writeAnalysisPlan(fx.store, {
+        useCases: [{ id: "renew", steps: [analysisStep("look", { data: [{ object: "loan" }] })] }],
+      });
       const proposal = { use_cases: [analysisCase({ id: "return", reads: ["loan"] })] };
       expect((await run({ proposal })).findings).toEqual({ introduced: [], resolved: [], open: 1 });
     });
@@ -365,7 +392,14 @@ describe("analyze in impact mode", () => {
           ],
         }),
       );
-      const proposal = { use_cases: [analysisCase({ id: "renew", reads: ["loan"] })] };
+      const proposal = {
+        use_cases: [
+          analysisCase({
+            id: "renew",
+            steps: [analysisStep("look", { data: [{ object: "loan" }] })],
+          }),
+        ],
+      };
       expect((await run({ proposal })).findings).toEqual({ introduced: [], resolved: [], open: 0 });
     });
 
@@ -384,7 +418,13 @@ describe("analyze in impact mode", () => {
         journeys: [circleJourney("reader")],
       });
       const proposal = {
-        use_cases: [{ id: "view-session", branches: null, inputs: [item("shelf"), item("loan")] }],
+        use_cases: [
+          {
+            id: "view-session",
+            branches: null,
+            steps: [analysisStep("look", { data: [{ object: "loan" }] })],
+          },
+        ],
         stages: [{ id: "schedule", branch: null }],
         journeys: [{ id: "reader", description: "Reading circle" }],
       };
@@ -446,6 +486,18 @@ describe("analyze in impact mode", () => {
         ["loan", "lending"].some((id) => lists(affected.data_objects, "data_object", id)),
       ).toBe(true);
       expect(findings).toEqual({ introduced: [], resolved: [], open: 0 });
+    });
+
+    it.each([
+      { ref: "state:loan.ready", to: "available" },
+      { ref: "data_object:loan", to: "lending" },
+    ])("recognises $ref used only in an output without a declaration (C36.3)", async (rename) => {
+      await fx.store.writeUseCase(
+        analysisCase({ id: "borrow", outputs: [{ object: "loan", example: { ready: true } }] }),
+      );
+      const { affected } = await run({ rename });
+      expect(affected.data_objects).toEqual(["loan"]);
+      expect(affected.use_cases).toEqual(["borrow"]);
     });
 
     it("resolves the old lifecycle id and introduces the new one", async () => {
@@ -602,6 +654,29 @@ describe("analyze in impact mode", () => {
   });
 
   describe("dependencies and caps", () => {
+    const collect = analysisCase({
+      id: "collect",
+      inputs: [item("card")],
+      outputs: [item("loan")],
+      state: [{ subject: "system", property: "ready", value: true }],
+    });
+    const prepare = analysisCase({
+      id: "prepare",
+      outputs: [{ object: "copy", example: { ready: true } }],
+    });
+    it.each([
+      { direction: "upstream", existing: prepare, proposed: collect },
+      { direction: "downstream", existing: collect, proposed: prepare },
+    ] as const)(
+      "omits $direction links through system state (C36.4)",
+      async ({ direction, existing, proposed }) => {
+        await writeAnalysisPlan(fx.store, { useCases: [existing] });
+        const impact = await run({ proposal: { use_cases: [proposed] } });
+        expect(impact.affected.use_cases).toEqual([proposed.id]);
+        expect(impact[direction]).toEqual([]);
+      },
+    );
+
     it.each([1, 20, 21])("finds direct suppliers and consumers (%i of each)", async (count) => {
       const suppliers = numberedIds("invite", count);
       const consumers = numberedIds("confirm", count);
@@ -775,6 +850,30 @@ describe("analyze in impact mode", () => {
       expect(impact.affected.journeys).toEqual(["organiser", "reader"]);
     });
 
+    it("counts every warning of the proposal, as the write does (C40.2)", async () => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew" }] });
+      const steps = numberedIds("room", 80).map((room) =>
+        analysisStep(`open-${room}`, { target: { screen: room } }),
+      );
+      const proposal = { use_cases: [analysisCase({ id: "browse", steps })] };
+      const impact = await unchanged(() => run({ proposal }));
+      const written = (await setUseCases(fx.store, proposal)) as {
+        warnings: Warning[];
+        warning_count?: number;
+      };
+      expect(written.warning_count).toBe(81);
+      expect(impact).toHaveProperty("warning_count", 81);
+      expect(impact.warnings).toEqual(written.warnings.slice(0, 10));
+    });
+
+    it("names the object of a proposed relationship type's field (C40.3)", async () => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "renew" }] });
+      const field = { object: "loan", name: "code" };
+      const proposal = { relationship_types: [{ id: "holds", label: "holds", field }] };
+      const impact = await unchanged(() => run({ proposal }));
+      expect(impact.affected.data_objects).toEqual(["loan"]);
+    });
+
     it.each([
       ["title", { title: "Pick a session" }, []],
       ["use case", { use_case: "renew" }, ["renew", "view-session"]],
@@ -837,7 +936,9 @@ describe("analyze in impact mode", () => {
       { proposal: { use_cases: [analysisCase({ id: "renew", reads: ["loan"] })] } },
       { rename: { ref: "data_object:loan", to: "lending" } },
     ])("answers with a warning when acknowledgements.json is unreadable", async (input) => {
-      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", reads: ["loan"] }] });
+      await writeAnalysisPlan(fx.store, {
+        useCases: [{ id: "borrow", steps: [analysisStep("look", { data: [{ object: "loan" }] })] }],
+      });
       await writeFile(join(fx.dir, "usecases", "acknowledgements.json"), "{");
       const impact = await unchanged(() => run(input));
       expect(impact.findings.open).toBe(1);

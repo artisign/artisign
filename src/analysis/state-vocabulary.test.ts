@@ -124,18 +124,13 @@ describe("state.producer", () => {
   });
 
   it.each(["system", "reader"])(
-    "is not checkable for a subject without an object: %s",
+    "lists no advice nobody can follow for the subject %s (C38.11)",
     (subject) => {
       const result = analyze([{ id: "a", state: [need(subject, "network_down")] }], {
         personas: [{ id: "reader" }],
       });
       expect(findingsOf(result, "state.producer")).toEqual([]);
-      expect(notCheckableOf(result, "state.producer")).toMatchObject([
-        {
-          ref: `state:${subject}.network_down`,
-          data_needed: `an entity with "object" for "${subject}"`,
-        },
-      ]);
+      expect(notCheckableOf(result, "state.producer")).toEqual([]);
     },
   );
 
@@ -288,6 +283,6 @@ describe("state subject shared by a persona and an entity", () => {
       entities: [{ id: "sam", object: "copy" }],
     });
     expect(findingsOf(result, "state.producer")).toEqual([]);
-    expect(notCheckableOf(result, "state.producer").map((n) => n.ref)).toEqual(["state:sam.away"]);
+    expect(notCheckableOf(result, "state.producer")).toEqual([]);
   });
 });

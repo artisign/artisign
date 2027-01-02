@@ -7,6 +7,7 @@ import {
   sessionStage,
 } from "../tools/test-fixtures.js";
 import { analyzeSnapshot, diffFindings } from "./engine.js";
+import { impactOf } from "./impact.js";
 import { applyChanges, applyRename } from "./snapshot.js";
 import type { Snapshot } from "./types.js";
 
@@ -22,7 +23,13 @@ describe("impact of complete snapshot changes", () => {
     });
     const original = structuredClone(before);
     const changes = {
-      useCases: [analysisCase({ id: "view-session", personas: ["reader"], reads: ["session"] })],
+      useCases: [
+        analysisCase({
+          id: "view-session",
+          personas: ["reader"],
+          steps: [analysisStep("look", { data: [{ object: "session" }] })],
+        }),
+      ],
       stages: [sessionStage],
       journeys: [circleJourney("reader")],
     };
@@ -51,7 +58,7 @@ describe("impact of complete snapshot changes", () => {
         {
           id: "lifecycle.data_object.never_read|data_object:notice",
           check: "lifecycle.data_object.never_read",
-          severity: "gap",
+          severity: "hint",
           refs: ["data_object:notice"],
           related: ["use_case:view-session"],
           message: 'data object "notice" is created but never read',
@@ -63,7 +70,8 @@ describe("impact of complete snapshot changes", () => {
   });
 
   it("keeps a finding with the same id when a second reader changes its severity", () => {
-    const before = analysisSnapshot({ useCases: [{ id: "renew", reads: ["loan"] }] });
+    const look = analysisStep("look", { data: [{ object: "loan" }] });
+    const before = analysisSnapshot({ useCases: [{ id: "renew", steps: [look] }] });
     const after = applyChanges(before, {
       useCases: [analysisCase({ id: "return", reads: ["loan"] })],
     });
@@ -83,6 +91,42 @@ describe("impact of complete snapshot changes", () => {
 });
 
 describe("impact of a rename", () => {
+  it.each([
+    { ref: "state:copy.is-reserved", to: "held" },
+    { ref: "data_object:copy", to: "volume" },
+  ])("includes the undeclared copy under its current name for $ref (C36.3)", (rename) => {
+    const before = analysisSnapshot({
+      entities: [{ id: "west-copy", object: "copy" }],
+      useCases: [
+        {
+          id: "collect",
+          reads: ["copy"],
+          state: [{ subject: "west-copy", property: "is-reserved", value: true }],
+        },
+        { id: "reserve", outputs: [{ object: "copy", example: { isReserved: true } }] },
+      ],
+    });
+    // analysisSnapshot declares every object used by a case.
+    before.dataObjects = before.dataObjects.filter(({ id }) => id !== "copy");
+    const after = applyRename(before, rename);
+    const impact = impactOf(
+      before,
+      after,
+      { rename },
+      {
+        previous: analyzeSnapshot(before).findings,
+        acknowledged: new Set(),
+      },
+    );
+    expect(impact.affected).toEqual({
+      use_cases: ["collect", "reserve"],
+      screens: [],
+      data_objects: ["copy"],
+      journeys: [],
+    });
+    expect(impact.findings).toEqual({ introduced: [], resolved: [], open: 0 });
+  });
+
   it("moves entity state and both kinds of field reference with the data object", () => {
     const before = analysisSnapshot({
       dataObjects: [

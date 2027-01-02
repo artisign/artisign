@@ -2,11 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   analysisSnapshot,
   analysisStep,
+  findingsOf,
+  notCheckableOf,
   setupProject,
   type ProjectFixture,
   type SnapshotSpec,
 } from "../tools/test-fixtures.js";
 import { analyzeSnapshot } from "./engine.js";
+import { buildModel } from "./model.js";
 import type { Edge, Finding, Snapshot } from "./types.js";
 
 // Override both fixture defaults so unrelated cases have no shared baseline object.
@@ -59,8 +62,7 @@ type ScreenContext = {
   findings: Finding[];
 };
 
-// §2 names context.ts but gives no callable signature. Feed the public dispatcher
-// in-memory engine results at the analyzeStore boundary.
+// Feed the dispatcher the same in-memory analysis with or without acknowledgements.
 let fx: ProjectFixture;
 beforeEach(async () => {
   fx = await setupProject();
@@ -73,11 +75,13 @@ afterEach(async () => {
 async function context(snapshot: Snapshot, scope: string) {
   const result = analyzeSnapshot(snapshot);
   const cache = await import("./cache.js");
-  vi.spyOn(cache, "analyzeStore").mockResolvedValue({
-    revision: "fixture",
-    snapshot,
-    result,
-    unreadable: [],
+  const analysis = { revision: "fixture", snapshot, result, unreadable: [] };
+  vi.spyOn(cache, "analyzeStore").mockResolvedValue(analysis);
+  vi.spyOn(cache, "analyzeReviewed").mockResolvedValue({
+    ...analysis,
+    model: buildModel(snapshot),
+    etag: '"fixture"',
+    acknowledgements: { entries: new Map(), invalid: [] },
   });
   const { analyze } = await import("../tools/analyze.js");
   return analyze(fx.store, { mode: "context", scope });
@@ -260,6 +264,23 @@ describe("use case context", () => {
     ]);
   });
 
+  it("accepts a producer for system state without linking the cases (C36.4)", async () => {
+    const spec: SnapshotSpec = {
+      useCases: [
+        {
+          ...exchange("collect", ["card"], ["loan"]),
+          state: [{ subject: "system", property: "ready", value: true }],
+        },
+        { id: "prepare", outputs: [{ object: "copy", example: { ready: true } }] },
+      ],
+    };
+    const result = analyzeSnapshot(analysisSnapshot(spec));
+    expect(findingsOf(result, "state.producer")).toEqual([]);
+    expect(notCheckableOf(result, "state.producer")).toEqual([]);
+    expect((await forCase(spec, "collect")).related.upstream).toEqual([]);
+    expect((await forCase(spec, "prepare")).related.downstream).toEqual([]);
+  });
+
   it("includes the inputs and outputs of variants and step data from branches", async () => {
     const page = await forCase(
       {
@@ -403,6 +424,61 @@ describe("screen family context", () => {
       );
     },
   );
+
+  const narrow = on("narrow", "filter", "age");
+  const extra = [{ op: "append", step: narrow }];
+  const variantOnly: SnapshotSpec = {
+    screens: [
+      { name: "catalog" },
+      { name: "filter", variant_of: "catalog", variant_kind: "overlay" },
+    ],
+    useCases: [
+      {
+        id: "choose",
+        variants: [
+          junior(extra),
+          { id: "senior", title: "Senior", when: { membership: ["adult"] }, steps: extra },
+        ],
+      },
+    ],
+  };
+
+  it("keeps both variants that add the same step absent from the base (C36.2)", async () => {
+    const page = await forScreen(variantOnly, "catalog");
+    expect(page.use_cases).toEqual([
+      {
+        id: "choose",
+        title: "choose",
+        steps: [
+          { step: "narrow", screen: "filter", node: "age", variant: "junior" },
+          { step: "narrow", screen: "filter", node: "age", variant: "senior" },
+        ],
+      },
+    ]);
+  });
+
+  it("attributes the overlay to both variants that add the same step (C36.2)", async () => {
+    const page = await forScreen(variantOnly, "filter");
+    expect(page.variants).toEqual([
+      {
+        screen: "filter",
+        kind: "overlay",
+        use_cases: [
+          { id: "choose", variant: "junior" },
+          { id: "choose", variant: "senior" },
+        ],
+      },
+    ]);
+  });
+
+  it("lists a step inherited from the base only once on the overlay (C36.2)", async () => {
+    const page = await forScreen(
+      { ...variantOnly, useCases: [{ id: "choose", steps: [narrow], variants: [junior([])] }] },
+      "filter",
+    );
+    expect(page.use_cases[0]?.steps).toEqual([{ step: "narrow", screen: "filter", node: "age" }]);
+    expect(page.variants[0]?.use_cases).toEqual([{ id: "choose" }]);
+  });
 
   it("inherits the flow role from another member of the family", async () => {
     const page = await forScreen(family, "sort");

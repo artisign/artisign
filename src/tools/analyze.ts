@@ -1,5 +1,5 @@
 /** The `analyze` tool: validate the input against the mode, filter, page and cap (ADR-019 §10, C13). The findings come from `analysis/`. */
-import { analyzeReviewed, analyzeStore } from "../analysis/cache.js";
+import { analyzeReviewed } from "../analysis/cache.js";
 import {
   ANALYZE_MAX_LIMIT,
   buildModel,
@@ -41,10 +41,11 @@ import {
 } from "../analysis/index.js";
 import type { Store } from "../store/index.js";
 import { isValidId } from "../usecases/schema.js";
+import { assertValidEntityName } from "./name-validation.js";
 import { ToolError, type Warning } from "./types.js";
-import { poolEntryWarnings, previewUseCases, SET_KEYS, type SetUseCasesInput } from "./usecases.js";
+import { poolEntryWarnings, previewUseCases, SET_KEYS, type SetUseCasesInput, type ReportedWarnings } from "./usecases.js";
 import type { Acknowledgements } from "../analysis/load.js";
-import { validationPlan } from "./validation-plan.js";
+import { invalidFileWarnings, validationPlan } from "./validation-plan.js";
 
 type Mode = "findings" | "context" | "impact" | "validation_plan";
 type Field = "scope" | "checks" | "include" | "proposal" | "rename" | "cursor" | "limit";
@@ -76,7 +77,7 @@ function offsetOf(cursor: string | undefined): number {
 }
 
 function checkFilter(prefixes: string[] | undefined): (check: string) => boolean {
-  if (prefixes === undefined) return () => true;
+  if (!prefixes?.length) return () => true;
   const matches = (check: string, prefix: string): boolean => check === prefix || check.startsWith(`${prefix}.`);
   for (const prefix of prefixes) {
     if (!CHECK_IDS.some((check) => matches(check, prefix))) throw invalid(`checks: "${prefix}" matches no check`);
@@ -117,11 +118,11 @@ function capped<T>(name: string, singular: string, value: T[], limit: number): R
   return { [name]: value.slice(0, limit), ...(value.length > limit ? { [`${singular}_count`]: value.length } : {}) };
 }
 
-function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements): Record<string, unknown> {
+function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgements, relatedLimit = RELATED_LIMIT): Record<string, unknown> {
   const accepted = entries.get(rest.id);
   return {
     ...rest,
-    ...capped("related", "related", related, RELATED_LIMIT),
+    ...capped("related", "related", related, relatedLimit),
     ...(accepted ? { acknowledged: { reason: accepted.reason, by: accepted.by, at: accepted.at } } : {}),
   };
 }
@@ -129,6 +130,11 @@ function presentFinding({ related, ...rest }: Finding, { entries }: Acknowledgem
 function acknowledgementWarnings({ invalid, unreadable }: Acknowledgements): Warning[] {
   const file = "usecases/acknowledgements.json";
   return [...(unreadable === undefined ? [] : [{ kind: "invalid_file", target: file, message: `${file} is not loaded: ${unreadable}` } satisfies Warning]), ...poolEntryWarnings(invalid)];
+}
+
+/** The warnings about files that are not loaded, the same in every mode that reads the plan (ADR-019 C36). */
+function planWarnings(unreadable: string[], acknowledgements: Acknowledgements): Warning[] {
+  return [...invalidFileWarnings(unreadable), ...acknowledgementWarnings(acknowledgements)];
 }
 
 function groupNotCheckable(items: NotCheckable[]): { check: string; data_needed: string; refs: string[]; count: number }[] {
@@ -159,10 +165,6 @@ function presentMetrics({ use_cases, families, journeys }: Metrics): Record<stri
   return { ...capped("use_cases", "use_case", cases, METRICS_LIMIT), ...cut, ...capped("journeys", "journey", journeys, METRICS_LIMIT) };
 }
 
-function invalidFileWarnings(files: string[]): Warning[] {
-  return files.map((file) => ({ kind: "invalid_file", target: file, message: `${file} is not loaded` }));
-}
-
 async function findings(store: Store, input: AnalyzeInput): Promise<Record<string, unknown>> {
   const offset = offsetOf(input.cursor);
   const limit = Math.min(input.limit ?? FINDINGS_DEFAULT_LIMIT, ANALYZE_MAX_LIMIT);
@@ -184,7 +186,7 @@ async function findings(store: Store, input: AnalyzeInput): Promise<Record<strin
   const counts: Record<string, number> = {};
   for (const { check } of open) counts[check] = (counts[check] ?? 0) + 1;
   const groups = groupNotCheckable(result.not_checkable.filter(({ check, ref }) => ref === "project" || (wanted(check) && inScope(ref))));
-  const warnings = [...invalidFileWarnings(unreadable), ...acknowledgementWarnings(acknowledgements)];
+  const warnings = planWarnings(unreadable, acknowledgements);
   const stale = staleIds(result, acknowledgements.entries.keys()).filter((id) => wanted(id.split("|", 1)[0]!));
   return {
     ...page,
@@ -233,23 +235,34 @@ function checkRename({ ref, to }: { ref: string; to: string }, snapshot: Snapsho
   const objects = kind === "data_object" ? buildModel(snapshot).crud : undefined;
   const exists = (id: string): boolean => (objects ? objects.has(id) : snapshot.screens.some((screen) => screen.name === id));
   if (!exists(name)) throw missing();
-  if (!(objects ? isValidId(to) : /^[\w-]+$/.test(to))) throw malformed();
+  if (objects) {
+    if (!isValidId(to)) throw malformed();
+  } else {
+    if (!to) throw malformed();
+    assertValidEntityName("screen", to);
+  }
   if (exists(to)) throw taken();
 }
 
-async function compareImpact(
-  store: Store,
-  { snapshot, result, unreadable }: Analysis,
+/** Plan files first, then those of the proposal; the count is the full one, though the proposal's list arrives cut (C40.2). */
+function impactWarnings(files: Warning[], { warnings, warning_count = warnings.length }: ReportedWarnings): Record<string, unknown> {
+  const total = files.length + warning_count;
+  return {
+    warnings: [...files, ...warnings].slice(0, INVALID_FILE_WARNINGS_LIMIT),
+    ...(total > INVALID_FILE_WARNINGS_LIMIT ? { warning_count: total } : {}),
+  };
+}
+
+function compareImpact(
+  { snapshot, result, unreadable, acknowledgements }: Analysis & { acknowledgements: Acknowledgements },
   after: Snapshot,
   change: ImpactChange,
-  warnings: Warning[],
-): Promise<Record<string, unknown>> {
-  const stored = await store.readAcknowledgementsLenient();
+  proposed: ReportedWarnings,
+): Record<string, unknown> {
   const { affected, findings, upstream, downstream } = impactOf(snapshot, after, change, {
     previous: result.findings,
-    acknowledged: new Set(stored.acknowledgements.map(({ id }) => id)),
+    acknowledged: new Set(acknowledgements.entries.keys()),
   });
-  const files = [...unreadable, ...(stored.unreadable !== undefined || stored.invalid.length ? ["usecases/acknowledgements.json"] : [])];
   return {
     affected: {
       ...capped("use_cases", "use_case", affected.use_cases, IMPACT_AFFECTED_LIMIT),
@@ -264,7 +277,7 @@ async function compareImpact(
     },
     ...capped("upstream", "upstream", upstream, IMPACT_DEPENDENCIES_LIMIT),
     ...capped("downstream", "downstream", downstream, IMPACT_DEPENDENCIES_LIMIT),
-    ...capped("warnings", "warning", [...invalidFileWarnings(files), ...warnings], INVALID_FILE_WARNINGS_LIMIT),
+    ...impactWarnings(planWarnings(unreadable, acknowledgements), proposed),
   };
 }
 
@@ -272,14 +285,14 @@ async function compareImpact(
 async function impact(store: Store, { proposal, rename }: AnalyzeInput): Promise<Record<string, unknown>> {
   if ((proposal === undefined) === (rename === undefined)) throw invalid('mode "impact" takes exactly one of proposal and rename');
   if (rename) {
-    const analysis = await analyzeStore(store);
+    const analysis = await analyzeReviewed(store);
     checkRename(rename, analysis.snapshot);
-    return compareImpact(store, analysis, applyRename(analysis.snapshot, rename), { rename }, []);
+    return compareImpact(analysis, applyRename(analysis.snapshot, rename), { rename }, { warnings: [] });
   }
   const input = parseProposal(proposal!);
   return previewUseCases(store, input, async (changes, warnings) => {
-    const analysis = await analyzeStore(store);
-    return compareImpact(store, analysis, applyChanges(analysis.snapshot, changes), { proposal: input }, warnings);
+    const analysis = await analyzeReviewed(store);
+    return compareImpact(analysis, applyChanges(analysis.snapshot, changes), { proposal: input }, warnings);
   });
 }
 
@@ -305,11 +318,11 @@ function cutLists(source: Record<string, unknown>, limits: Record<string, number
 async function context(store: Store, { scope }: AnalyzeInput): Promise<Record<string, unknown>> {
   if (scope === undefined) throw invalid(`mode "context" needs a scope`);
   if (!/^(use_case|screen):[^#/]+$/.test(scope)) throw invalid(`scope "${scope}" does not fit mode "context": use use_case: or screen:`);
-  const [{ snapshot, result }, stored] = await Promise.all([analyzeStore(store), store.readAcknowledgementsLenient()]);
-  const acknowledged = new Set(stored.acknowledgements.map(({ id }) => id));
+  const { snapshot, result, unreadable, acknowledgements } = await analyzeReviewed(store);
   const inScope = scopeFilter(scope, snapshot);
-  const open = result.findings.filter(({ id, refs, related }) => !acknowledged.has(id) && (refs.some(inScope) || related.some(inScope)));
+  const open = result.findings.filter(({ id, refs, related }) => !acknowledgements.entries.has(id) && (refs.some(inScope) || related.some(inScope)));
   const { findings, related, flows, ...rest } = contextOf(snapshot, { ...result, findings: open }, scope);
+  const warnings = planWarnings(unreadable, acknowledgements);
   const lists = ["shares_screens", "shares_objects", "upstream", "downstream"];
   return {
     ...cutLists(rest, {
@@ -321,7 +334,8 @@ async function context(store: Store, { scope }: AnalyzeInput): Promise<Record<st
     }),
     ...(related ? { related: cutLists(related as Record<string, unknown>, Object.fromEntries(lists.map((name) => [name, CONTEXT_RELATED_LIMIT]))) } : {}),
     ...(flows ? { flows: cutLists(flows as Record<string, unknown>, { in: CONTEXT_FLOWS_LIMIT, out: CONTEXT_FLOWS_LIMIT }) } : {}),
-    ...capped("findings", "finding", (findings as Finding[]).map((finding) => presentFinding(finding, { entries: new Map(), invalid: [] })), CONTEXT_FINDINGS_LIMIT),
+    ...capped("findings", "finding", (findings as Finding[]).map((finding) => presentFinding(finding, { entries: new Map(), invalid: [] }, CONTEXT_ENTRY_LIMIT)), CONTEXT_FINDINGS_LIMIT),
+    ...(warnings.length ? capped("warnings", "warning", warnings, INVALID_FILE_WARNINGS_LIMIT) : {}),
   };
 }
 

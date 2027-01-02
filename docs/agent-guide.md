@@ -1183,7 +1183,7 @@ set_use_cases {project: "reading-circles", acknowledgements: [{
 ```
 
 Writing the same id again replaces the previous entry. Check `unknown_finding` warnings
-for typos even though the entry was saved. Use `include: ["acknowledged"]`
+for typos even though the entry was saved. A missing warning does not prove the id exists, because accepting never runs the analysis. Use `include: ["acknowledged"]`
 in findings mode to see accepted findings with `acknowledged` metadata
 (`reason`, `by`, `at`). They stay out of open counts and introductions.
 

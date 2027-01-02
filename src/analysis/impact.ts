@@ -60,6 +60,10 @@ function touchedByProposal(before: Snapshot, after: Snapshot, proposal: SetUseCa
     for (const { object } of named(proposal.entities, snapshot.entities)) {
       if (object !== undefined) data_objects.add(object);
     }
+    // The snapshot holds no relationship types, so the proposal itself says which object it names.
+    for (const { field } of (proposal.relationship_types ?? []) as { field?: { object?: string } }[]) {
+      if (field?.object !== undefined) data_objects.add(field.object);
+    }
     for (const { use_case } of named(proposal.stages, snapshot.stages)) {
       if (use_case !== undefined) use_cases.add(use_case);
     }
@@ -96,7 +100,8 @@ function touchedByRename(before: Snapshot, after: Snapshot, ref: string, touched
     // A state on an entity of the object is a use of it, though the case itself keeps its text.
     for (const { object, caseId } of buildModel(before).requirements) if (object === name) touched.use_cases.add(caseId);
   } else {
-    const objects = new Set(before.dataObjects.map((object) => object.id));
+    // Every object the plan uses, declared or not: the keys of the life-cycle index.
+    const objects = buildModel(before).crud;
     for (const prefix of stateSpellings(before, ref).keys()) if (objects.has(prefix)) touched.data_objects.add(prefix);
   }
 }

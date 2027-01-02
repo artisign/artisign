@@ -11,6 +11,7 @@ import type { Store } from "../store/index.js";
 import { poolEntryWarnings } from "../tools/usecases.js";
 import type { Warning } from "../tools/types.js";
 import { sendJson } from "./json.js";
+import { validationWarnings } from "./validation-route.js";
 
 const parts = new Map([
   ["findings", findings],
@@ -158,11 +159,7 @@ export async function handleAnalysisRoute(
     revision,
     warnings: [
       ...warningsOf(snapshot, analysis.acknowledgements),
-      ...validations.invalid.map(({ id, error }) => ({
-        kind: "invalid_file" as const,
-        target: `use_case:${id}`,
-        message: error,
-      })),
+      ...validationWarnings(validations.invalid),
     ],
     titles: titles(snapshot),
     groups: Object.fromEntries(

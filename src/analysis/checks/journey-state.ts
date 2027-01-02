@@ -165,10 +165,23 @@ function intersect(known: Set<string> | undefined, next: Set<string>): Set<strin
   return known ? new Set([...known].filter((fact) => next.has(fact))) : next;
 }
 
+/**
+ * What each way here either produces or assumes. A subject without a data object is assumed as `subject:<subject>.<name>`
+ * and produced as `state:*.<name>`, so each way is asked for both.
+ */
+function onEveryWay(ways: Reached[]): Set<string> {
+  const keys = new Set(ways.flatMap(({ assumed }) => [...assumed]));
+  const covers = ({ available, assumed }: Reached, key: string): boolean =>
+    assumed.has(key) ||
+    available.has(key) ||
+    (key.startsWith("subject:") && available.has(stateFact("*", key.slice(key.lastIndexOf(".") + 1))));
+  return new Set([...keys].filter((key) => ways.every((way) => covers(way, key))));
+}
+
 /** What is there when the visit begins: sets flow through the precedence graph, no paths are enumerated. */
 function incoming(node: VisitNode, out: Map<VisitNode, Reached>): Reached {
   let shared: Set<string> | undefined;
-  let sharedOrAssumed: Set<string> | undefined;
+  const ways: Reached[] = [];
   const added: Set<string>[] = [];
   const addedAssumed: Set<string>[] = [];
   const unknown = new Map<string, [string, string]>();
@@ -186,7 +199,7 @@ function incoming(node: VisitNode, out: Map<VisitNode, Reached>): Reached {
       if (own) addedAssumed.push(previous.assumed);
     } else {
       shared = intersect(shared, previous.available);
-      sharedOrAssumed = intersect(sharedOrAssumed, new Set([...previous.available, ...previous.assumed]));
+      ways.push(previous);
     }
   }
   // A start visit begins empty; only merges and meetings bring something along.
@@ -194,7 +207,7 @@ function incoming(node: VisitNode, out: Map<VisitNode, Reached>): Reached {
   for (const facts of added) {
     for (const fact of facts) available.add(fact);
   }
-  const assumed = new Set(node.visit.start ? [] : sharedOrAssumed);
+  const assumed = new Set(node.visit.start ? [] : onEveryWay(ways));
   for (const facts of addedAssumed) {
     for (const fact of facts) assumed.add(fact);
   }

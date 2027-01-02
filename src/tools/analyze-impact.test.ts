@@ -374,6 +374,46 @@ describe("analyze in impact mode", () => {
       expect(impact.warnings).toContainEqual(expect.objectContaining({ kind: "mapping_stale" }));
     });
 
+    it.each(["adds", "takes away"])(
+      "names the same findings as the write when a proposal %s the quiet ones (C3, C38.2)",
+      async (direction) => {
+        await fx.store.writeScreen("desk", '<main id="root"></main>');
+        await writeAnalysisPlan(fx.store, {
+          personas: [{ id: "reader" }],
+          useCases: [{ id: "browse", personas: ["reader"] }],
+        });
+        await setUseCases(fx.store, {
+          stages: [{ id: "choose", title: "Choose a book", use_case: "browse" }],
+          journeys: [
+            { id: "reader", visits: [{ id: "open", stage: "choose", start: "self", end: true }] },
+          ],
+        });
+        // One screen only used off the journey, one that does not exist.
+        const steps = ["desk", "attic"].map((screen) =>
+          analysisStep(`show-${screen}`, { actor: "reader", target: { screen } }),
+        );
+        const edit = analysisCase({ id: "edit", personas: ["reader"], steps });
+        let proposal: SetUseCasesInput = { use_cases: [edit] };
+        if (direction === "takes away") {
+          await setUseCases(fx.store, proposal);
+          proposal = { use_cases: [{ ...edit, steps: [], cross_cutting: true }] };
+        }
+
+        const impact = await run({ proposal });
+        const written = (await setUseCases(fx.store, proposal)).findings as Impact["findings"];
+        const ids = (list: { id: string }[]) => list.map((f) => f.id).sort();
+        expect(ids(impact.findings.introduced)).toEqual(ids(written.introduced));
+        expect([...impact.findings.resolved].sort()).toEqual([...written.resolved].sort());
+        expect(impact.findings.open).toBe(written.open);
+        const changed =
+          direction === "adds" ? ids(written.introduced) : [...written.resolved].sort();
+        expect(changed).toContain("journey.off_journey.use_case|use_case:edit");
+        for (const check of ["journey.off_journey.screen", "mapping.missing_screen"]) {
+          expect(changed.filter((id) => id.startsWith(`${check}|`))).toEqual([]);
+        }
+      },
+    );
+
     it("does not reintroduce a finding when its id survives a severity change", async () => {
       await writeAnalysisPlan(fx.store, {
         useCases: [{ id: "renew", steps: [analysisStep("look", { data: [{ object: "loan" }] })] }],

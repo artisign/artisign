@@ -7,15 +7,13 @@ import {
   diffFindings,
   WRITE_FINDINGS_LIMIT,
   compareText,
+  QUIET_CHECKS,
   type Finding,
   type SnapshotChanges,
 } from "../analysis/index.js";
 import type { Store } from "../store/index.js";
 
-/** Not part of the findings on write: the same response already carries `mapping_stale` (C3). */
-const LEFT_OUT_CHECK = "mapping.missing_screen";
-/** Neither are screens only used off any journey: the finding of the use case above them says the same. */
-const QUIET_CHECKS: ReadonlySet<string> = new Set([LEFT_OUT_CHECK, "journey.off_journey.screen"]);
+const MISSING_SCREEN_CHECK = "mapping.missing_screen";
 
 export type WriteReview = { before?: Baseline; failure?: string };
 
@@ -42,7 +40,7 @@ function present({ id, check, severity, refs, message, on_journey }: Finding): R
 }
 
 /** A node in `mapping.missing_screen`: a write parses no screen, so its own result cannot say whether the node is there. */
-const needsNodes = (id: string): boolean => id.startsWith(`${LEFT_OUT_CHECK}|`) && !id.split("|").at(-1)!.startsWith("screen:");
+const needsNodes = (id: string): boolean => id.startsWith(`${MISSING_SCREEN_CHECK}|`) && !id.split("|").at(-1)!.startsWith("screen:");
 
 /**
  * The ids that certainly do not occur (C31). `computed` is the result of this write, if it has one; what it cannot answer

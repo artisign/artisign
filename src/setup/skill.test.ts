@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { CLIENTS, claudeCode, claudeDesktop, codex, cursor, defaultClientEnv, opencode, vscode, type ClientEnv } from "./clients.js";
 import { installSkill, readSkill, refreshSkills, removeSkill, removeSkills, skillFile, skillStatus } from "./skill.js";
 import { runSetup, type SetupDeps } from "../cli/setup.js";
@@ -234,8 +234,38 @@ describe("the task skills", () => {
     await installSkill(cursor, env(), skill);
     expect(await skillStatus(cursor, env(), skill)).toEqual({ status: "installed", path: skillMd(cursor) });
     await rm(installedFile("artisign"));
-    await writeFile(installedFile("artisign-use-cases"), "mine\n");
     expect(await skillStatus(cursor, env(), skill)).toEqual({ status: "missing", path: skillMd(cursor) });
+  });
+
+  it("names a file of the user that a first install would replace, and keeps it on no", async () => {
+    const own = installedFile("artisign-use-cases");
+    await mkdir(dirname(own), { recursive: true });
+    await writeFile(own, "mine\n");
+    expect(await skillStatus(cursor, env(), skill)).toEqual({
+      status: "missing",
+      path: skillMd(cursor),
+      changed: [own],
+    });
+
+    await mkdir(join(home, ".cursor"), { recursive: true });
+    const ask = vi.fn(async () => "n");
+    await runSetup(
+      { cliEntry: "e", skill: true },
+      {
+        env: env(),
+        clients: [cursor],
+        version: "9.9.9",
+        isTTY: true,
+        ask,
+        restartDaemon: vi.fn(async () => "unchanged" as const),
+        log: () => {},
+        error: () => {},
+      },
+    );
+    expect(ask.mock.calls).toEqual([
+      [`Install the artisign skills for Cursor? It replaces: ${own}. [Y/n/r] `],
+    ]);
+    expect(await readFile(own, "utf8")).toBe("mine\n");
   });
 
   it("do not count without the main skill: missing, and an update installs nothing", async () => {

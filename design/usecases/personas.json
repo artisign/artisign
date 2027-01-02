@@ -41,6 +41,18 @@
         {
           "id": "coding-agent",
           "label": "Coding agent"
+        },
+        {
+          "id": "use-case-agent",
+          "label": "Use-case agent"
+        },
+        {
+          "id": "pm-agent",
+          "label": "PM agent"
+        },
+        {
+          "id": "validation-agent",
+          "label": "Validation agent"
         }
       ]
     },
@@ -239,6 +251,68 @@
       },
       "goals": [
         "Use the artisign tools without configuring a name"
+      ]
+    },
+    {
+      "id": "use-case-agent-uma",
+      "name": "Uma",
+      "kind": "agent",
+      "role": "Use-case agent",
+      "description": "An AI agent that writes and changes use cases and journeys through the MCP tools. Checks every write against the rest of the plan and never accepts a finding on a human's behalf.",
+      "avatar": {
+        "emoji": "🧩",
+        "color": "#7A6FB0"
+      },
+      "traits": {
+        "actor-type": "agent",
+        "role": "use-case-agent",
+        "experience": "regular"
+      },
+      "goals": [
+        "See only the findings its own write introduced or resolved",
+        "Reuse existing data objects and state names instead of inventing new ones",
+        "Hand over a clean change, or name what needs a human decision"
+      ]
+    },
+    {
+      "id": "pm-agent-pia",
+      "name": "Pia",
+      "kind": "agent",
+      "role": "PM agent",
+      "description": "An AI agent that specifies new features from the existing use cases, screens and journeys, and checks what a change would touch before it writes anything.",
+      "avatar": {
+        "emoji": "📐",
+        "color": "#B0803F"
+      },
+      "traits": {
+        "actor-type": "agent",
+        "role": "pm-agent",
+        "experience": "regular"
+      },
+      "goals": [
+        "Know the impact of a feature on what already exists before it is written",
+        "Extend an existing use case instead of writing a second one"
+      ]
+    },
+    {
+      "id": "validation-agent-vic",
+      "name": "Vic",
+      "kind": "agent",
+      "role": "Validation agent",
+      "description": "An AI agent that checks a running app against the specs. It drives the app, looks at it through Artisign Capture and records a result for every step of the validation plan. Changes neither the app nor the specs.",
+      "avatar": {
+        "emoji": "🔎",
+        "color": "#4C8AA0"
+      },
+      "traits": {
+        "actor-type": "agent",
+        "role": "validation-agent",
+        "experience": "regular"
+      },
+      "goals": [
+        "Get an ordered plan with the expected state of every step",
+        "Record what was seen, not what was expected",
+        "Tell a failed step from a step that could not be reached"
       ]
     }
   ]

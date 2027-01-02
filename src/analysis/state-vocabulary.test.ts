@@ -190,7 +190,12 @@ describe("vocabulary.near_duplicate", () => {
     ["loan", "loan-entry"],
     ["loan", "loan-record"],
     ["loan", "loan-info"],
+    ["loan", "loan-detail"],
     ["loan", "loan-details"],
+    ["loan", "loan-items"],
+    ["loan", "loan-entries"],
+    ["loan", "loan-records"],
+    ["loan", "loan-lists"],
     ["loan", "loan-list-data"],
     ["data", "data-list"],
     ["category", "categories"],
@@ -199,6 +204,9 @@ describe("vocabulary.near_duplicate", () => {
     ["dish", "dishes"],
     ["bus", "buses"],
     ["tie", "ties"],
+    ["cache", "caches"],
+    ["movie", "movies"],
+    ["use", "uses"],
     ["release", "releases"],
     ["status", "statuses"],
     ["warehouse", "warehouses"],
@@ -221,6 +229,8 @@ describe("vocabulary.near_duplicate", () => {
     ["analysis", "analysi"],
     ["gas", "ga"],
     ["data", "list"],
+    ["part", "party"],
+    ["plan", "plane"],
   ])("keeps %s and %s apart", (a, b) => {
     expect(pairs([a, b])).toEqual([]);
   });
@@ -248,11 +258,36 @@ describe("vocabulary.near_duplicate", () => {
     ]);
   });
 
+  it("compares the properties of two entities of one object", () => {
+    const entities = [
+      { id: "copy-dune", object: "copy" },
+      { id: "copy-emma", object: "copy" },
+    ];
+    const state = [
+      { subject: "copy-dune", property: "hold", value: 1 },
+      { subject: "copy-emma", property: "holds", value: 1 },
+    ];
+    expect(findingsOf(analyze([{ id: "a", state }], { entities }), CHECK)).toMatchObject([
+      { refs: ["state:copy.hold", "state:copy.holds"] },
+    ]);
+  });
+
   it("does not compare properties of different subjects", () => {
     const state = [
       { subject: "system", property: "hold", value: 1 },
       { subject: "reader", property: "holds", value: 1 },
     ];
     expect(findingsOf(analyze([{ id: "a", state }]), CHECK)).toEqual([]);
+  });
+});
+
+describe("state subject shared by a persona and an entity", () => {
+  it("takes the persona, so the entity's object does not resolve it", () => {
+    const result = analyze([{ id: "a", state: [{ subject: "sam", property: "away", value: 1 }] }], {
+      personas: [{ id: "sam" }],
+      entities: [{ id: "sam", object: "copy" }],
+    });
+    expect(findingsOf(result, "state.producer")).toEqual([]);
+    expect(notCheckableOf(result, "state.producer").map((n) => n.ref)).toEqual(["state:sam.away"]);
   });
 });

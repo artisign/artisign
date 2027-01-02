@@ -223,3 +223,37 @@ describe("analyzeSnapshot: on_journey", () => {
     for (const f of run({})) expect(f).not.toHaveProperty("on_journey");
   });
 });
+
+describe("analyzeSnapshot: independence from the order of use cases", () => {
+  const both = (spec: SnapshotSpec) => {
+    const snapshot = analysisSnapshot(spec);
+    const reversed = { ...snapshot, useCases: [...snapshot.useCases].reverse() };
+    return [analyzeSnapshot(snapshot), analyzeSnapshot(reversed)] as const;
+  };
+
+  it("sorts related when several cases share a finding", () => {
+    const spec = {
+      useCases: [
+        { id: "a", reads: ["loan"] },
+        { id: "b", reads: ["loan"] },
+      ],
+    };
+    for (const result of both(spec)) {
+      const [found] = findingsOf(result, "lifecycle.data_object.never_created");
+      expect(found!.related).toEqual(["use_case:a", "use_case:b"]);
+    }
+  });
+
+  it("keeps the id of a state finding when a property has two spellings", () => {
+    const need = (property: string) => ({ subject: "copy-dune", property, value: true });
+    const [first, second] = both({
+      entities: [{ id: "copy-dune", object: "copy" }],
+      useCases: [
+        { id: "a", state: [need("is_reserved")] },
+        { id: "b", state: [need("isReserved")] },
+      ],
+    }).map((result) => findingsOf(result, "state.producer").map((f) => f.id));
+    expect(first).toHaveLength(1);
+    expect(second).toEqual(first);
+  });
+});

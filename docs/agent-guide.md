@@ -534,6 +534,9 @@ A variant is a normal screen that declares a parent in its sidecar:
 `variant_of`; `variant_of: null` clears both. One parent, any depth, never
 derived from the name. Flows, refs and all write tools treat it like any other
 screen. A missing parent, a self-reference or a cycle is rejected.
+The same call takes `flow_role: "start"` or `"terminal"` to mark where a flow
+begins or ends (`null` clears it); set it on one screen, it counts for its
+variant family.
 
 Make it a variant when the screen is the same page or task in another
 condition, so a reviewer would look for it next to its parent. Make it a new

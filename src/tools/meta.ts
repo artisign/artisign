@@ -31,9 +31,12 @@ export type SetMetaInput = {
   /** Screen target only. `null` clears the parent (and with it `variant_kind`). */
   variant_of?: string | null;
   variant_kind?: string;
+  /** Screen target only. `null` clears the role (ADR-019 C5). */
+  flow_role?: string | null;
 };
 
 const VARIANT_KINDS: readonly string[] = ["state", "overlay", "step"];
+const FLOW_ROLES: readonly unknown[] = ["start", "terminal", null];
 
 /**
  * Resolves the variant fields a screen ends up with (ADR-006), or throws
@@ -121,12 +124,21 @@ export async function setMeta(store: Store, input: SetMetaInput): Promise<Record
     throw new ToolError("validation_failed", "variant_of/variant_kind only apply to screen targets");
   }
 
+  if (input.flow_role !== undefined) {
+    if (target.kind !== "screen") {
+      throw new ToolError("validation_failed", "flow_role only applies to screen targets");
+    }
+    if (!FLOW_ROLES.includes(input.flow_role)) {
+      throw new ToolError("validation_failed", `flow_role must be one of start, terminal or null, got ${JSON.stringify(input.flow_role)}`);
+    }
+  }
+
   if (target.kind === "screen") {
     if (input.idea !== undefined || input.decisions !== undefined || input.usage !== undefined || input.title !== undefined || input.description !== undefined) {
       throw new ToolError("validation_failed", "idea/decisions/usage/title/description only apply to design_system/component/pattern/mockup targets, not screen");
     }
-    if (input.notes === undefined && input.tags === undefined && input.variant_of === undefined && input.variant_kind === undefined) {
-      throw new ToolError("validation_failed", "at least one of notes/tags/variant_of/variant_kind is required for target kind \"screen\"");
+    if (input.notes === undefined && input.tags === undefined && input.variant_of === undefined && input.variant_kind === undefined && input.flow_role === undefined) {
+      throw new ToolError("validation_failed", "at least one of notes/tags/variant_of/variant_kind/flow_role is required for target kind \"screen\"");
     }
     if (!(await store.listScreens()).includes(target.screen)) {
       throw new ToolError("not_found", `screen "${target.screen}" was not found`);
@@ -139,10 +151,11 @@ export async function setMeta(store: Store, input: SetMetaInput): Promise<Record
 
     const current = await store.readScreenMeta(target.screen);
     const variant = await resolveVariantMeta(store, target.screen, current, input);
-    const meta: ScreenMeta = { notes: input.notes ?? current.notes, tags: input.tags ?? current.tags, ...variant };
+    const role = input.flow_role === undefined ? current.flow_role : ((input.flow_role as ScreenMeta["flow_role"] | null) ?? undefined);
+    const meta: ScreenMeta = { notes: input.notes ?? current.notes, tags: input.tags ?? current.tags, ...variant, ...(role ? { flow_role: role } : {}) };
     await store.writeScreenMeta(target.screen, meta);
     const commitResult = await store.commit(`set_meta: ${describeTarget(target)}`);
-    const updated = updatedFields(input, ["notes", "tags", "variant_of", "variant_kind"]);
+    const updated = updatedFields(input, ["notes", "tags", "variant_of", "variant_kind", "flow_role"]);
     // `variant_of: null` clears the kind with it, so it reports both.
     if (input.variant_of === null && !updated.includes("variant_kind")) updated.push("variant_kind");
     return { target, updated, ...commitFields(commitResult) };

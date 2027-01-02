@@ -205,6 +205,11 @@ describe(NEVER_CREATED, () => {
         analysisStep("save", { action: "Writes openDays" }),
       ],
       [
+        "a name unlike the id",
+        { id: "slip", name: "Receipt" },
+        analysisStep("save", { action: "Prints the receipt" }),
+      ],
+      [
         "the name",
         { id: "slip", name: "Lending slip" },
         analysisStep("save", { action: "Prints the lending slip" }),
@@ -223,10 +228,37 @@ describe(NEVER_CREATED, () => {
     });
 
     it.each([
+      ["caches", "cache", "Clears the caches"],
+      ["a singular", "movies", "Rates one movie"],
+      ["movies", "movie", "Lists movies"],
+      ["statuses", "status", "Shows statuses"],
+      ["uses", "use", "Counts uses"],
+    ])("matches %s in the step text against the object %s", (_how, id, action) => {
+      const { found, open } = check({ id, name: "x y" }, analysisStep("save", { action }));
+      expect(found).toEqual([]);
+      expect(open).toEqual([needs("save", id)]);
+    });
+
+    it.each([
+      ["part", "Plans the party"],
+      ["part", "Lists parties"],
+      ["plan", "Boards the plane"],
+    ])("does not match the object %s in: %s", (id, action) => {
+      const { found, open } = check({ id, name: "x y" }, analysisStep("save", { action }));
+      expect(found).toHaveLength(1);
+      expect(open).toEqual([]);
+    });
+
+    it.each([
       [
         "tokens that are not contiguous",
         { id: "loan-request", name: "x y" },
         analysisStep("save", { action: "Request a loan" }),
+      ],
+      [
+        "only the last word of the id",
+        { id: "loan-request", name: "x y" },
+        analysisStep("save", { action: "Sends the request" }),
       ],
       [
         "a longer word",
@@ -295,6 +327,13 @@ describe(NEVER_READ, () => {
     const steps = [{ op: "append", step: createStep("make", "audit-note") }];
     const variants = [{ id: "kid", title: "Kid", when: { age: ["child"] }, steps }];
     expect(run([{ id: "a", variants }])).toMatchObject([{ related: ["use_case:a"] }]);
+  });
+
+  it("is not quieted by a field of the object that names itself", () => {
+    const fields = [{ name: "parent", type: "ref", ref: "audit-note" }];
+    expect(run([writer], { dataObjects: [{ id: "audit-note", name: "x", fields }] })).toHaveLength(
+      1,
+    );
   });
 
   it.each(["ref", "list"])("is quiet when a %s field of another object names it", (type) => {

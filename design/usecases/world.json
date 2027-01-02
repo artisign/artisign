@@ -194,6 +194,16 @@
       },
       "traits": {},
       "object": "branch"
+    },
+    {
+      "id": "running-shop-app",
+      "name": "shop app, test build",
+      "type": "Running app",
+      "description": "The built shop app as a test build with test data, meant for a test device or a browser. Validated against the specs of the shop project.",
+      "avatar": {
+        "emoji": "📱"
+      },
+      "traits": {}
     }
   ],
   "relationship_types": [
@@ -246,6 +256,16 @@
       "id": "inside",
       "label": "lies inside",
       "inverse_label": "contains"
+    },
+    {
+      "id": "specifies",
+      "label": "writes the use cases of",
+      "inverse_label": "has its use cases written by"
+    },
+    {
+      "id": "validates",
+      "label": "validates",
+      "inverse_label": "is validated by"
     }
   ],
   "constellations": [
@@ -505,6 +525,76 @@
           "from": "project-cafe-website-design",
           "type": "inside",
           "to": "repo-cafe-website"
+        }
+      ]
+    },
+    {
+      "id": "plan-team-large-project",
+      "name": "Product owner with use-case, PM, design and coding agents on a large project",
+      "description": "Pablo owns the plan of the shop and decides, Uma and Pia write its use cases, Dex designs it, Coda implements it. Too many screens and use cases for one person to read.",
+      "traits": {
+        "project-size": "large"
+      },
+      "relationships": [
+        {
+          "from": "product-owner-pablo",
+          "type": "owns",
+          "to": "project-shop"
+        },
+        {
+          "from": "use-case-agent-uma",
+          "type": "specifies",
+          "to": "project-shop"
+        },
+        {
+          "from": "pm-agent-pia",
+          "type": "specifies",
+          "to": "project-shop"
+        },
+        {
+          "from": "design-agent-dex",
+          "type": "designs",
+          "to": "project-shop"
+        },
+        {
+          "from": "coding-agent-coda",
+          "type": "implements",
+          "to": "project-shop"
+        }
+      ]
+    },
+    {
+      "id": "built-app-large-project",
+      "name": "A built app next to its large project",
+      "description": "The shop exists as a test build. Vic validates it against the use cases, screens and journeys of the project; Pablo decides, Uma keeps the specs, Coda fixes the app.",
+      "traits": {
+        "project-size": "large"
+      },
+      "relationships": [
+        {
+          "from": "product-owner-pablo",
+          "type": "owns",
+          "to": "project-shop"
+        },
+        {
+          "from": "use-case-agent-uma",
+          "type": "specifies",
+          "to": "project-shop"
+        },
+        {
+          "from": "coding-agent-coda",
+          "type": "implements",
+          "to": "project-shop"
+        },
+        {
+          "from": "running-shop-app",
+          "type": "implements",
+          "to": "project-shop"
+        },
+        {
+          "from": "validation-agent-vic",
+          "type": "validates",
+          "to": "running-shop-app"
         }
       ]
     }

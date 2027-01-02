@@ -19,7 +19,7 @@ import { loadScreen } from "./context.js";
 import { loadAllDocuments } from "./definitions.js";
 import { parseNodeRef, formatNodeRef, requireScreenNodeRef } from "./node-ref.js";
 import { repeatedPatternWarningsForWrite } from "./writes.js";
-import { syncScreenFlows, belongsToScreen, fillFlowWarnings } from "./flows.js";
+import { syncScreenFlows, belongsToScreen, fillFlowWarnings, withFlowsLock } from "./flows.js";
 import { danglingBackdropWarnings } from "./backdrop.js";
 import { readVariantLinks } from "./variants.js";
 import { nodeToSubtree, convertToComponentInstance, subtreesStructurallyEqual } from "./node-convert.js";
@@ -677,30 +677,46 @@ async function deleteScreenEntity(store: Store, name: string, cascade: boolean, 
     );
   }
 
-  const allFlows = await store.readFlows();
   const inSubtree = (r: FlowRecord) => subtree.some((s) => belongsToScreen(r, s));
   const targetsSubtree = (r: { to: string }) => subtree.some((s) => r.to === s || r.to.startsWith(`${s}.`));
-  const outgoing = allFlows.filter(inSubtree);
-  const incoming = allFlows.filter((r) => !inSubtree(r) && targetsSubtree(r));
 
-  // Screens first, flows.json last: if a delete fails midway, flows.json
-  // still lists the flows of the screens that survived, and what was
-  // actually deleted is still pruned and committed before the error goes on.
   const mappingGuard = await guardMappings(store, subtree);
   const deleted: string[] = [];
+  let outgoing: FlowRecord[] = [];
+  let incoming: FlowRecord[] = [];
   let failure: unknown;
-  try {
-    for (const screen of subtree) {
-      await store.deleteScreen(screen);
-      deleted.push(screen);
+  // One queued section for files and flows.json: a parallel write of one of
+  // these screens syncs afterwards and sees what is on disk then.
+  await withFlowsLock(store, async () => {
+    // Read and evaluate before deleting: a flows.json that is unreadable or no
+    // list of flows must fail the call while the screens still exist.
+    const allFlows = await store.readFlows();
+    outgoing = allFlows.filter(inSubtree);
+    incoming = allFlows.filter((r) => !inSubtree(r) && targetsSubtree(r));
+    const remaining = allFlows.filter((r) => !inSubtree(r));
+    // Screens first, flows.json last: if a delete fails midway, flows.json
+    // still lists the flows of the screens that survived, and what was
+    // actually deleted is still pruned and committed before the error goes on.
+    try {
+      for (const screen of subtree) {
+        await store.deleteScreen(screen);
+        deleted.push(screen);
+      }
+    } catch (err) {
+      failure = err;
     }
-  } catch (err) {
-    failure = err;
-  }
+    if (deleted.length === 0) return;
+    try {
+      await store.writeFlows(
+        deleted.length === subtree.length ? remaining : allFlows.filter((r) => !deleted.some((s) => belongsToScreen(r, s))),
+      );
+    } catch (err) {
+      failure ??= err;
+    }
+  });
   let commitResult: Awaited<ReturnType<Store["commit"]>> | undefined;
   if (deleted.length > 0) {
     try {
-      await store.writeFlows(allFlows.filter((r) => !deleted.some((s) => belongsToScreen(r, s))));
       commitResult = await store.commit(
         descendants.length > 0 ? `delete_entity: screen:${name} (+${descendants.length} variants)` : `delete_entity: screen:${name}`,
       );

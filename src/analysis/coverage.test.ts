@@ -162,6 +162,17 @@ describe("coverage.dimension (persona scope)", () => {
     ).toEqual([]);
   });
 
+  it("covers a value reached only through the actors map of a variant", () => {
+    const variants = [
+      { id: "kid", title: "Kid", when: { age: ["young"] }, actors: { "adult-ana": "child-cem" } },
+    ];
+    const steps = [analysisStep("ring", { actor: "adult-ana" })];
+    const useCases = [{ id: "borrow", personas: ["adult-ana"], steps, variants }];
+    expect(
+      run({ dimensions: [membership("child", "adult")], personas: [adult, child], useCases }),
+    ).toEqual([]);
+  });
+
   it("does not count a persona that is only a step actor", () => {
     const steps = [analysisStep("ring", { actor: "child-cem" })];
     const spec = {

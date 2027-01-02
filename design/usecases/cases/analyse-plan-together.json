@@ -1,0 +1,328 @@
+{
+  "id": "analyse-plan-together",
+  "title": "Analyse the existing plan together and fix its gaps",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215"
+  ],
+  "status": "ready",
+  "personas": [
+    "product-owner-pablo",
+    "use-case-agent-uma"
+  ],
+  "constellations": [
+    "plan-team-large-project"
+  ],
+  "trigger": {
+    "text": "Pablo asks Uma to go through the existing use cases and find gaps and improvements.",
+    "actor": "product-owner-pablo",
+    "via": "chat"
+  },
+  "goal": "Pablo knows the gaps of the existing plan, has decided on each, and the agreed ones are fixed.",
+  "outcome": "Every reviewed finding is fixed, accepted as intended or left open on purpose. The interpretation stays readable next to the findings.",
+  "inputs": [
+    {
+      "object": "use-case",
+      "source": "usecases/cases/",
+      "example": {
+        "id": "return-order",
+        "status": "ready"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "use-case",
+      "target": "usecases/cases/",
+      "example": {
+        "id": "receive-return",
+        "status": "draft"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "request-analysis",
+      "actor": "use-case-agent-uma",
+      "action": "Asks for all open findings of the project",
+      "via": "MCP"
+    },
+    {
+      "id": "compute-findings",
+      "actor": "system",
+      "action": "Checks all use cases and returns the findings ranked by severity, those on a journey first",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "persona"
+        },
+        {
+          "object": "journey"
+        },
+        {
+          "object": "finding",
+          "after": {
+            "id": "coverage.persona|persona:warehouse-clerk",
+            "check": "coverage.persona",
+            "severity": "gap",
+            "refs": [
+              "persona:warehouse-clerk"
+            ],
+            "message": "persona \"warehouse-clerk\" appears in no use case"
+          }
+        }
+      ]
+    },
+    {
+      "id": "write-interpretation",
+      "actor": "use-case-agent-uma",
+      "action": "Groups the findings and writes in a comment what each group means for the product and which change would close it",
+      "data": [
+        {
+          "object": "finding"
+        },
+        {
+          "object": "comment",
+          "after": {
+            "id": "c-62",
+            "node": "use_case:return-order",
+            "body": "The return ends when the parcel is sent. Nobody in the warehouse receives it. I suggest a use case receive-return.",
+            "status": "open"
+          }
+        }
+      ],
+      "note": "The interpretation is the agent's text and is marked as such. The findings are computed.",
+      "via": "MCP"
+    },
+    {
+      "id": "read-together",
+      "actor": "product-owner-pablo",
+      "action": "Reads the findings with Uma's interpretation next to them",
+      "data": [
+        {
+          "object": "finding"
+        },
+        {
+          "object": "comment"
+        }
+      ],
+      "via": "browser preview"
+    },
+    {
+      "id": "decide-per-group",
+      "actor": "product-owner-pablo",
+      "action": "Decides for each group: fix it, accept it as intended or leave it open, and answers in the thread",
+      "target": {
+        "screen": "usecases-comments",
+        "node": "popover"
+      },
+      "data": [
+        {
+          "object": "comment",
+          "before": {
+            "id": "c-62",
+            "status": "open"
+          },
+          "after": {
+            "id": "c-62",
+            "status": "resolved"
+          }
+        }
+      ]
+    },
+    {
+      "id": "fix-agreed-findings",
+      "actor": "use-case-agent-uma",
+      "action": "Writes the use case receive-return for the warehouse clerk",
+      "data": [
+        {
+          "object": "comment"
+        },
+        {
+          "object": "use-case",
+          "after": {
+            "id": "receive-return",
+            "status": "draft"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "confirm-fixed-findings",
+      "actor": "system",
+      "action": "Returns the findings the change resolved and any it introduced",
+      "data": [
+        {
+          "object": "finding",
+          "before": {
+            "id": "coverage.persona|persona:warehouse-clerk"
+          }
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "plan-has-no-findings",
+      "title": "The plan has no open finding",
+      "from": "request-analysis",
+      "when": [
+        {
+          "subject": "system",
+          "property": "open_finding_count",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "not_checkable_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "report-no-findings",
+          "actor": "system",
+          "action": "Returns no open finding, no check that could not run, and the number of accepted ones",
+          "data": [
+            {
+              "object": "use-case"
+            },
+            {
+              "object": "finding"
+            },
+            {
+              "object": "acknowledgement"
+            }
+          ]
+        },
+        {
+          "id": "tell-clean-plan",
+          "actor": "use-case-agent-uma",
+          "action": "Tells Pablo that the plan is clean and how many findings were accepted earlier",
+          "via": "chat"
+        }
+      ],
+      "outcome": "Pablo knows that the checks found nothing. Nothing is changed."
+    },
+    {
+      "id": "analysis-not-checkable",
+      "title": "Some checks lack the data they need",
+      "from": "request-analysis",
+      "when": [
+        {
+          "subject": "system",
+          "property": "not_checkable_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "list-not-checkable",
+          "actor": "system",
+          "action": "Lists the checks that could not run apart from the findings, grouped by the data they miss",
+          "data": [
+            {
+              "object": "not-checkable",
+              "after": {
+                "check": "lifecycle.data_object.never_created",
+                "ref": "use_case:return-order/pay-refund",
+                "data_needed": "data (before/after) for \"refund\""
+              }
+            }
+          ]
+        },
+        {
+          "id": "complete-step-data",
+          "actor": "use-case-agent-uma",
+          "action": "Adds the data the existing steps already describe in words",
+          "data": [
+            {
+              "object": "not-checkable"
+            },
+            {
+              "object": "use-case",
+              "before": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "pay-refund"
+                  }
+                ]
+              },
+              "after": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "pay-refund",
+                    "data": [
+                      {
+                        "object": "refund",
+                        "after": {
+                          "status": "paid"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "compute-findings"
+    },
+    {
+      "id": "finding-is-intended",
+      "title": "Pablo says a finding is intended",
+      "from": "decide-per-group",
+      "when": [
+        {
+          "subject": "system",
+          "property": "finding_decision",
+          "value": "intended"
+        }
+      ],
+      "steps": [
+        {
+          "id": "accept-finding",
+          "actor": "product-owner-pablo",
+          "action": "Accepts the finding with a reason: the warehouse works in its own tool",
+          "data": [
+            {
+              "object": "acknowledgement",
+              "after": {
+                "id": "coverage.persona|persona:warehouse-clerk",
+                "reason": "The warehouse works in its own tool.",
+                "by": "human",
+                "at": "2027-01-02T10:20:00Z"
+              }
+            },
+            {
+              "object": "finding",
+              "before": {
+                "id": "coverage.persona|persona:warehouse-clerk"
+              },
+              "after": {
+                "id": "coverage.persona|persona:warehouse-clerk",
+                "acknowledged": {
+                  "reason": "The warehouse works in its own tool.",
+                  "by": "human",
+                  "at": "2027-01-02T10:20:00Z"
+                }
+              }
+            }
+          ],
+          "note": "The full flow is acknowledge-finding.",
+          "via": "browser preview"
+        }
+      ],
+      "outcome": "The finding no longer comes back. No use case is written for it."
+    }
+  ]
+}

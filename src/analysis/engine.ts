@@ -1,6 +1,8 @@
 import { checks as cost } from "./checks/cost.js";
 import { checks as coverage } from "./checks/coverage.js";
+import { checks as flow } from "./checks/flow.js";
 import { checks as lifecycle } from "./checks/lifecycle.js";
+import { checks as mapping } from "./checks/mapping.js";
 import { checks as state } from "./checks/state.js";
 import { checks as vocabulary } from "./checks/vocabulary.js";
 import { INVALID_PATHS_LIMIT } from "./constants.js";
@@ -17,7 +19,7 @@ import type {
   Snapshot,
 } from "./types.js";
 
-const checks = [...coverage, ...lifecycle, ...state, ...vocabulary, ...cost];
+const checks = [...coverage, ...lifecycle, ...state, ...vocabulary, ...mapping, ...flow, ...cost];
 const levels: Level[] = ["plan", "screens", "flows", "journeys"];
 
 function skippedLevels({ snapshot, edges }: Model): Skipped[] {

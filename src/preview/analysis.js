@@ -29,25 +29,32 @@ const CONTROLS = "button, a[href], summary, select, input, [role=button], [tabin
 /**
  * A press is never lost (CHR-1246): from pointerdown, or Space going down on a control, inside the tab until its click is
  * handled, new data waits, so that what is pressed is not redrawn under it. `waiting()` is a promise while a press is held,
- * else null.
+ * else null; it resolves only when no press is held any more.
  */
 function pressHold(doc, rootEl) {
   let press = null;
   let timer;
   /** The control Space is held on: a button acts only when it goes up. */
   let spaced = null;
+  /** A pointer is down. It and Space hold on their own: the release of one says nothing about the other. */
+  let pointing = false;
   const end = () => {
     spaced = null;
+    pointing = false;
     clearTimeout(timer);
     press?.resolve();
     press = null;
   };
   const release = () => {
-    if (!press) return;
+    if (!press || spaced || pointing) return;
     clearTimeout(timer);
     timer = setTimeout(end, CLICK_MS);
   };
   const on = (type, handle) => doc.addEventListener(type, handle, true);
+  /** One press can end and the next begin at once: only a moment without any press ends the wait. */
+  const untilFree = async () => {
+    while (press) await press.promise;
+  };
   const inside = (target) => rootEl.contains(target) || target.closest?.(OWN_LAYERS);
   const begin = () => {
     clearTimeout(timer); // the release of an earlier click must not end this press
@@ -57,15 +64,19 @@ function pressHold(doc, rootEl) {
       press = { promise, resolve };
     }
   };
+  const unpoint = () => {
+    pointing = false;
+    release();
+  };
   on("pointerdown", (event) => {
-    if (!inside(event.target) || event.button !== 0) return end();
-    spaced = null;
+    if (!inside(event.target) || event.button !== 0) return spaced ? undefined : end();
+    pointing = true;
     begin();
   });
-  on("pointerup", release);
-  on("pointercancel", release);
+  on("pointerup", unpoint);
+  on("pointercancel", unpoint);
   // A pointer that was lost shows with the next move without a button, or with the next key.
-  on("pointermove", (event) => event.buttons === 0 && release());
+  on("pointermove", (event) => event.buttons === 0 && unpoint());
   on("keydown", (event) => {
     const { target, key } = event;
     if (key === " " && event.repeat && spaced) return; // the same press
@@ -74,9 +85,17 @@ function pressHold(doc, rootEl) {
     spaced = target;
     begin();
   });
-  on("keyup", (event) => event.key === " " && spaced && release());
-  on("focusout", (event) => event.target === spaced && end());
-  return { waiting: () => press?.promise ?? null, end };
+  on("keyup", (event) => {
+    if (event.key !== " " || !spaced) return;
+    spaced = null;
+    release();
+  });
+  on("focusout", (event) => {
+    if (event.target !== spaced) return;
+    spaced = null;
+    if (!pointing) end();
+  });
+  return { waiting: () => (press ? untilFree() : null), end };
 }
 
 /**

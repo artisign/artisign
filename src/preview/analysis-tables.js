@@ -6,8 +6,8 @@ import { costRows, factorText, journeyRows, sortCostRows } from "./analysis-cost
 import { coverageTable, nobodyNamed, onlyGaps } from "./analysis-coverage-data.js";
 import { objectRows, uncheckedSteps } from "./analysis-objects-data.js";
 import {
-  basis, caseTarget, createPopover, focusByKey, keepFocus, onlyGapsButton, openFinding, pageHeader, placeChip, plural,
-  rowWindow, severityIcon, severityTag, spacerRow, warningLine,
+  VIRTUAL_ABOVE, basis, caseTarget, createPopover, createRowWindow, focusByKey, keepFocus, onlyGapsButton, openFinding, pageHeader, placeChip, plural,
+  severityIcon, severityTag, spacerRow, warningLine,
 } from "./analysis-view-parts.js";
 
 /** @typedef {{ el: HTMLElement, onGo: (target: Record<string, any>) => void, onFilter: (filters: Record<string, any>) => void, labels?: { project?: string } }} ViewOptions */
@@ -20,19 +20,28 @@ function createPage(el, name) {
   el.append(root);
   const popover = createPopover(root);
   let frame = 0;
-  /** Redraws a long table when it is scrolled. */
-  const onScroll = (scroller, draw) =>
+  let observer = null;
+  const later = (draw) => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(draw);
+  };
+  /** Redraws a long table when it is scrolled, and when the room for it changes. */
+  const onScroll = (scroller, draw) => {
     scroller.addEventListener("scroll", () => {
       popover.close(false);
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(draw);
+      later(draw);
     });
+    if (typeof ResizeObserver === "undefined") return;
+    observer = new ResizeObserver(() => later(draw));
+    observer.observe(root);
+  };
   function destroy() {
+    observer?.disconnect();
     cancelAnimationFrame(frame);
     popover.close(false);
     root.remove();
   }
-  return { root, popover, onScroll, destroy };
+  return { root, popover, onScroll, later, destroy };
 }
 
 /* ---- Coverage ---------------------------------------------------------------------------------------------------------- */
@@ -55,9 +64,11 @@ export function createCoverageView({ el, onGo, onFilter }) {
   let rows = []; // the refs of the rows that can be reached, top to bottom
   let columnKeys = [];
   let drawn = { start: 0, end: 0 };
+  let total = 0;
+  const rowWindow = createRowWindow(scroller, COVERAGE_ROW);
 
   page.onScroll(scroller, () => {
-    if (data) keepFocus(page.root, drawTable);
+    if (data && total > VIRTUAL_ABOVE) keepFocus(page.root, drawTable);
   });
 
   const title = (id) => data.titles[`use_case:${id}`] ?? id;
@@ -231,7 +242,8 @@ export function createCoverageView({ el, onGo, onFilter }) {
     }
     rows = lines.filter((l) => l.row).map((l) => l.row.ref);
     const span = table.columns.length + 2;
-    const slice = rowWindow(lines.length, scroller, COVERAGE_ROW);
+    total = lines.length;
+    const slice = rowWindow.slice(lines.length);
     drawn = slice;
     fill(
       scroller,
@@ -241,7 +253,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
         headEl(table.columns),
         h(
           "tbody",
-          null,
+          { dataset: { long: "" } },
           spacerRow(slice.before, span),
           lines.slice(slice.start, slice.end).map((line) => (line.row ? rowEl(line.row, table.columns) : sectionHead(line.section, span, line.isOpen, line.collapsible))),
           spacerRow(slice.after, span),
@@ -249,6 +261,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
       ),
     );
     applyRoving();
+    if (total > VIRTUAL_ABOVE && rowWindow.measure()) page.later(() => keepFocus(page.root, drawTable));
   }
 
   function gridCell([row, column]) {
@@ -294,7 +307,7 @@ export function createCoverageView({ el, onGo, onFilter }) {
     let target = gridCell(next);
     if (!target && next[0] !== "head") {
       // Outside the drawn window of a long table: scroll there and draw it.
-      scroller.scrollTop = Math.max(0, scroller.scrollTop + (ARROWS[event.key][0] || 1) * (drawn.end - drawn.start) * (COVERAGE_ROW / 2));
+      scroller.scrollTop = Math.max(0, scroller.scrollTop + (ARROWS[event.key][0] || 1) * (drawn.end - drawn.start) * (rowWindow.height() / 2));
       drawTable();
       target = gridCell(next);
     }
@@ -363,8 +376,10 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
   let data = null;
   let findings = null;
 
+  const rowWindow = createRowWindow(scroller, OBJECT_ROW);
+
   page.onScroll(scroller, () => {
-    if (data && data.data_objects.length > 100) keepFocus(page.root, draw);
+    if (data && data.data_objects.length > VIRTUAL_ABOVE) keepFocus(page.root, draw);
   });
 
   const caseTitle = (id) => data.titles[`use_case:${id}`] ?? id;
@@ -468,7 +483,7 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
     const rows = gapsOnly ? all.filter((r) => r.finding) : all;
     const cases = new Set(Object.keys(data.titles).filter((ref) => ref.startsWith("use_case:")));
     for (const object of data.data_objects) for (const [name] of LIFECYCLE) for (const id of object[name]) cases.add(`use_case:${id}`);
-    const slice = rowWindow(rows.length, scroller, OBJECT_ROW, scroller.querySelector("tbody")?.offsetTop ?? 0);
+    const slice = rowWindow.slice(rows.length);
     fill(
       scroller,
       pageHeader(
@@ -492,12 +507,13 @@ export function createObjectsView({ el, onGo, onFilter, labels = {} }) {
             "table",
             { class: "an-table an-objects", "aria-label": "Life cycle of the data objects" },
             h("thead", null, h("tr", null, h("th", { scope: "col" }, "Data object"), LIFECYCLE.map(([, label]) => h("th", { scope: "col" }, label)))),
-            h("tbody", null, spacerRow(slice.before, 5), rows.slice(slice.start, slice.end).map(rowEl), spacerRow(slice.after, 5)),
+            h("tbody", { dataset: { long: "" } }, spacerRow(slice.before, 5), rows.slice(slice.start, slice.end).map(rowEl), spacerRow(slice.after, 5)),
           ),
         ),
       ),
       unchecked(),
     );
+    if (rows.length > VIRTUAL_ABOVE && rowWindow.measure()) page.later(() => keepFocus(page.root, draw));
   }
 
   return {
@@ -527,8 +543,10 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
   let data = null;
   let findings = null;
 
+  const rowWindow = createRowWindow(scroller, COST_ROW);
+
   page.onScroll(scroller, () => {
-    if (data && all && data.metrics.use_cases.length > 100) keepFocus(page.root, draw);
+    if (data && all && data.metrics.use_cases.length > VIRTUAL_ABOVE) keepFocus(page.root, draw);
   });
 
   function sortedRows() {
@@ -613,7 +631,7 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
     const { rows, hasFrequency, active } = sortedRows();
     const noStart = rows.every((r) => r.entry_depth === null);
     const shown = all || rows.length <= FIRST_ROWS ? rows : rows.slice(0, FIRST_ROWS);
-    const slice = rowWindow(shown.length, scroller, COST_ROW, scroller.querySelector("tbody")?.offsetTop ?? 0);
+    const slice = rowWindow.slice(shown.length);
     const order = !sort && hasFrequency ? "most steps per year first" : `sorted by ${SORT_NAMES[active.column]}`;
     const span = hasFrequency ? 5 : 4;
     return h(
@@ -639,7 +657,7 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
               hasFrequency && sortHead("weighted_cost", "User steps per year", active, "Estimate"),
             ),
           ),
-          h("tbody", null, spacerRow(slice.before, span), shown.slice(slice.start, slice.end).map((r) => rowEl(r, hasFrequency, noStart)), spacerRow(slice.after, span)),
+          h("tbody", { dataset: { long: "" } }, spacerRow(slice.before, span), shown.slice(slice.start, slice.end).map((r) => rowEl(r, hasFrequency, noStart)), spacerRow(slice.after, span)),
         ),
         shown.length < rows.length &&
           h(
@@ -725,6 +743,7 @@ export function createCostView({ el, onGo, onFilter, canGo = () => true }) {
       journeysSection(),
       factors && h("p", { class: "an-footnote" }, `Per year: ${factors}. Good for comparing use cases, not for planning time.`),
     );
+    if (all && data.metrics.use_cases.length > VIRTUAL_ABOVE && rowWindow.measure()) page.later(() => keepFocus(page.root, draw));
   }
 
   return {

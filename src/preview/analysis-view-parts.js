@@ -146,19 +146,38 @@ const OVERSCAN = 10;
 const MIN_WINDOW = 40;
 
 /**
- * The rows of a long table that are drawn: all up to 100, above that a window around what is scrolled into view.
- * @param {number} count
+ * The rows of a long table that are drawn: all up to 100, above that a window around what is scrolled into view. It follows the
+ * measured height of the rows and where the body (`tbody[data-long]`) starts inside the scroller, so no strip stays empty.
  * @param {HTMLElement} scroller
- * @param {number} rowHeight
- * @param {number} [offset] where the first row starts inside the scroller
+ * @param {number} estimate the row height before a row has been drawn
  */
-export function rowWindow(count, scroller, rowHeight, offset = 0) {
-  if (count <= VIRTUAL_ABOVE) return { start: 0, end: count, before: 0, after: 0 };
-  const size = Math.max(MIN_WINDOW, Math.ceil(scroller.clientHeight / rowHeight) + 2 * OVERSCAN);
-  const first = Math.floor((scroller.scrollTop - offset) / rowHeight) - OVERSCAN;
-  const start = Math.max(0, Math.min(first, count - size));
-  const end = Math.min(count, start + size);
-  return { start, end, before: start * rowHeight, after: (count - end) * rowHeight };
+export function createRowWindow(scroller, estimate) {
+  let height = estimate;
+  const body = () => scroller.querySelector("tbody[data-long]");
+  return {
+    height: () => height,
+    /** @param {number} count */
+    slice(count) {
+      if (count <= VIRTUAL_ABOVE) return { start: 0, end: count, before: 0, after: 0 };
+      const tbody = body();
+      const offset = tbody ? tbody.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop : 0;
+      // The window's height, not the scroller's: a table card is only as high as what is in it.
+      const viewport = Math.max(scroller.clientHeight, scroller.ownerDocument.defaultView.innerHeight);
+      const size = Math.max(MIN_WINDOW, Math.ceil(viewport / Math.min(height, estimate)) + 2 * OVERSCAN);
+      const first = Math.floor((scroller.scrollTop - offset) / height) - OVERSCAN;
+      const start = Math.max(0, Math.min(first, count - size));
+      const end = Math.min(count, start + size);
+      return { start, end, before: start * height, after: (count - end) * height };
+    },
+    /** Takes the height of the drawn rows; true when it differs from what the window was computed with. */
+    measure() {
+      const rows = [...(body()?.querySelectorAll(":scope > tr:not(.an-spacer-row)") ?? [])];
+      const average = rows.reduce((sum, row) => sum + row.offsetHeight, 0) / (rows.length || 1);
+      if (!average || Math.abs(average - height) <= 2) return false;
+      height = average;
+      return true;
+    },
+  };
 }
 
 /** The empty row that stands for the rows that are not drawn. */

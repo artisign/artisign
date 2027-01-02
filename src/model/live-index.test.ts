@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { FsStore } from "../store/fs-store.js";
 import type { Store, TokensDocument, FlowRecord, ProjectChangeEvent, ScreenMeta, TagMeta, MockupMeta, DesignSystemMeta, CommitResult, HeadCommitResult } from "../store/index.js";
 import { initProject } from "../init/init-project.js";
+import type { Journey, Stage } from "../usecases/journey-schema.js";
 import type { DataObject, PersonaPool, UseCase, World } from "../usecases/schema.js";
 import { watchAndReindex } from "./live-index.js";
 import type { ProjectIndex } from "./index-builder.js";
@@ -83,6 +84,21 @@ class FakeStore implements Store {
   }
   async writeUseCase() {}
   async deleteUseCase() {}
+  async readStages(): Promise<Stage[]> {
+    return [];
+  }
+  async readStagesLenient() {
+    return { stages: [], invalid: [] };
+  }
+  async writeStages() {}
+  async readJourney(): Promise<Journey> {
+    throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+  }
+  async readJourneys() {
+    return { journeys: [], invalid: [] };
+  }
+  async writeJourney() {}
+  async deleteJourney() {}
   async listTagMetas(): Promise<string[]> {
     return [];
   }

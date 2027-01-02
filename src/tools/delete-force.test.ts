@@ -161,16 +161,32 @@ describe("delete_entity refuses a referenced pool entry unless force (CHR-1125)"
     });
   });
 
-  it("never refuses a use_case, and rejects force on it", async () => {
-    await expect(
-      deleteEntity(fx.store, { kind: "use_case", name: "borrow-book", force: true }),
-    ).rejects.toMatchObject({ code: "validation_failed" });
-    await expect(
-      deleteEntity(fx.store, { kind: "use_case", name: "borrow-book", force: false }),
-    ).resolves.toMatchObject({ kind: "use_case" });
+  it("deletes an unreferenced use case without force", async () => {
+    await deleteEntity(fx.store, { kind: "use_case", name: "borrow-book" });
+    expect(await fx.store.listUseCaseIds()).not.toContain("borrow-book");
   });
 
-  it.each(["screen", "component", "pattern", "mockup", "use_case"] as const)(
+  it("refuses a use case named by a stage unless forced", async () => {
+    await setUseCases(fx.store, {
+      stages: [{ id: "checkout", title: "Check out a book", use_case: "borrow-book" }],
+    });
+    const target = { kind: "use_case", name: "borrow-book" } as const;
+    await expect(deleteEntity(fx.store, target)).rejects.toMatchObject({
+      code: "conflict",
+      message: expect.stringContaining("checkout"),
+    });
+    expect(await fx.store.listUseCaseIds()).toContain("borrow-book");
+    await deleteEntity(fx.store, { ...target, force: true });
+    expect(await fx.store.listUseCaseIds()).not.toContain("borrow-book");
+  });
+
+  it.each([false, true])("answers not_found for an unknown use case with force: %s", async (force) => {
+    await expect(
+      deleteEntity(fx.store, { kind: "use_case", name: "missing", force }),
+    ).rejects.toMatchObject({ code: "not_found" });
+  });
+
+  it.each(["screen", "component", "pattern", "mockup"] as const)(
     "rejects force on %s with validation_failed before not_found",
     async (kind) => {
       await expect(

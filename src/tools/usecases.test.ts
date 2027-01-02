@@ -505,6 +505,15 @@ describe("use case tools", () => {
           expect(targets(res)).toEqual(["use_case:borrow-book#staff/pick"]);
         });
 
+        it("warns when the step loses its own target and the base step never had one", async () => {
+          await seed();
+          const base = { id: "done", actor: "system", action: "Confirms" };
+          await write({ steps: [base] });
+          await write({ variants: [staff(replace({ ...base, target: { screen: "sheet" } }))] });
+          const res = await write({ variants: [staff(replace(base))] });
+          expect(targets(res)).toEqual(["use_case:borrow-book#staff/done"]);
+        });
+
         it("warns when the base step gains its target in this write", async () => {
           await seed();
           const base = { id: "done", actor: "system", action: "Confirms" };

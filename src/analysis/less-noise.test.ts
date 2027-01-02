@@ -793,6 +793,11 @@ describe("C45.1: what the constellation of a case contains exists", () => {
     expect(run([other], visits("handoff", "collect"))).toEqual([missing("collect-0")]);
   });
 
+  it("needs the object in one of several constellations only", () => {
+    const either = { ...collect, constellations: ["visitor", "borrower"] };
+    expect(run([either], visits("handoff", "collect"))).toEqual([]);
+  });
+
   it("gives the object only: a required property still needs its producer", () => {
     const renewed = {
       ...collect,

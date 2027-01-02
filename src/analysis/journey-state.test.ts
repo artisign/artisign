@@ -510,6 +510,20 @@ describe(`${CHECK}: state at the branch point`, () => {
     ]);
   });
 
+  it.each([
+    ["the case's state", { state: [declined] }, { property: "open" }],
+    [
+      "the trigger's state",
+      { trigger: { text: "A request", state: [declined] } },
+      { property: "open" },
+    ],
+    ["the case's state beside the same condition", { state: [declined] }, { property: "declined" }],
+  ])("meets only branch conditions by main steps, not %s (C28)", (_what, extra, condition) => {
+    const when = [{ ...declined, ...condition }];
+    const snapshot = reply([choose], { ...extra, branches: [{ ...noTime, when }] });
+    expect(gaps(snapshot)).toEqual([missingDeclined]);
+  });
+
   it("keeps the case state gap because the unknown main step runs after entry", () => {
     const open = { ...declined, property: "open" };
     const snapshot = reply([unknown], {

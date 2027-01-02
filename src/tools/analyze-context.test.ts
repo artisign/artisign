@@ -265,7 +265,7 @@ describe("analyze in context mode", () => {
       checkCap(row, "provides", "provide_count", inputs.length, 3);
     for (const row of related.downstream) checkCap(row, "uses", "use_count", outputs.length, 3);
     checkCap(page, "screens", "screen_count", screens.length, 10);
-    checkCap(page, "data_objects", "data_object_count", inputs.length + outputs.length, 6);
+    checkCap(page, "data_objects", "data_object_count", inputs.length + outputs.length, 5);
     for (const screen of page.screens) {
       checkCap(screen, "nodes", "node_count", nodes.length, 3);
       checkCap(screen, "use_cases", "use_case_count", peers.length, 3);
@@ -273,7 +273,7 @@ describe("analyze in context mode", () => {
     }
   });
 
-  it.each([3, 4])("counts each lifecycle list independently with %i entries", async (n) => {
+  it.each([2, 3])("counts each lifecycle list independently with %i entries", async (n) => {
     const before = { reserved: false };
     const after = { reserved: true };
     const steps = [
@@ -289,16 +289,16 @@ describe("analyze in context mode", () => {
     const page = await forCase("manage-000");
     const copy = page.data_objects.find((row) => row.id === "copy")!;
     for (const key of ["create", "read", "update", "delete", "unknown"] as const) {
-      checkCap(copy, key, `${key}_count`, n, 3);
+      checkCap(copy, key, `${key}_count`, n, 2);
     }
     expect(page).not.toHaveProperty("data_object_count");
     expect(page).not.toHaveProperty("screen_count");
   });
 
-  it.each([10, 11])("caps cases, variants and both flow directions for %i screens", async (n) => {
+  it.each([5, 6])("caps cases, variants and both flow directions for %i screens", async (n) => {
     const variants = numberedIds("catalog-view", n);
     const rooms = numberedIds("room", n);
-    const nodes = numberedIds("open", n - 7);
+    const nodes = numberedIds("open", n - 3);
     const html = nodes.map((node) => `<button id="${node}">Open</button>`).join("");
     for (const name of ["catalog", ...variants, ...rooms]) {
       await fx.store.writeScreen(name, `<main id="root">${html}</main>`);
@@ -326,14 +326,14 @@ describe("analyze in context mode", () => {
 
     const page = await forScreen("catalog-view-000");
     expect(page.screen.family).toBe("catalog");
-    checkCap(page, "use_cases", "use_case_count", n, 6);
-    checkCap(page, "variants", "variant_count", n, 10);
+    checkCap(page, "use_cases", "use_case_count", n, 5);
+    checkCap(page, "variants", "variant_count", n, 5);
     for (const row of page.use_cases) checkCap(row, "steps", "step_count", n, 3);
     for (const row of page.variants) checkCap(row, "use_cases", "use_case_count", n, 3);
     for (const direction of ["in", "out"] as const) {
-      checkCap(page.flows, direction, `${direction}_count`, n, 10);
+      checkCap(page.flows, direction, `${direction}_count`, n, 5);
       for (const row of page.flows[direction])
-        checkCap(row, "triggers", "trigger_count", nodes.length, 3);
+        checkCap(row, "triggers", "trigger_count", nodes.length, 2);
     }
     expect(page.missing_edges).toEqual([]);
     expect(page).not.toHaveProperty("missing_edge_count");
@@ -372,7 +372,7 @@ describe("analyze in context mode", () => {
     );
   });
 
-  it.each([6, 7])("holds six data objects and six cases, here %i (C40.1)", async (n) => {
+  it.each([5, 6])("holds five data objects and five cases, here %i (C41)", async (n) => {
     await fx.store.writeScreen("catalog", '<main id="books"></main>');
     // Every case of the fixtures also reads the baseline object.
     const objects = numberedIds("note", n - 1);
@@ -380,8 +380,8 @@ describe("analyze in context mode", () => {
     await writeAnalysisPlan(fx.store, {
       useCases: numberedIds("browse", n).map((id) => ({ id, reads: objects, steps: [open] })),
     });
-    checkCap(await forCase("browse-000"), "data_objects", "data_object_count", n, 6);
-    checkCap(await forScreen("catalog"), "use_cases", "use_case_count", n, 6);
+    checkCap(await forCase("browse-000"), "data_objects", "data_object_count", n, 5);
+    checkCap(await forScreen("catalog"), "use_cases", "use_case_count", n, 5);
   });
 
   it.each([3, 4])("names three related refs of a finding with %i (C40.1)", async (n) => {
@@ -389,6 +389,76 @@ describe("analyze in context mode", () => {
     await writeAnalysisPlan(fx.store, { useCases: cases.map((id) => ({ id, reads: ["loan"] })) });
     const [finding] = (await forCase("renew-000")).findings;
     checkCap(finding as Finding & { related_count?: number }, "related", "related_count", n, 3);
+  });
+
+  /** Every list of both contexts runs into its cap, and every id has 20 to 30 characters. */
+  async function writeDescriptiveProject() {
+    const catalog = "library-catalog-screen";
+    const views = numberedIds("catalog-shelf-view-state", 12);
+    const rooms = numberedIds("reading-room-booking-page", 12);
+    const desks = numberedIds("returns-desk-overview", 6);
+    const nodes = numberedIds("reserve-book-copy-button", 4);
+    const objects = numberedIds("lending-agreement-record", 8);
+    const html = nodes.map((node) => `<button id="${node}">Pick</button>`).join("");
+    for (const name of [catalog, ...views, ...rooms, ...desks]) {
+      await fx.store.writeScreen(name, `<main id="root">${html}</main>`);
+    }
+    for (const name of views) {
+      const meta = { notes: "", tags: [], variant_of: catalog, variant_kind: "state" as const };
+      await fx.store.writeScreenMeta(name, meta);
+    }
+    await fx.store.writeFlows(
+      rooms.flatMap((room) =>
+        nodes.flatMap((node) => [
+          { from: `${room}.${node}`, event: "tap", to: catalog },
+          { from: `${catalog}.${node}`, event: "tap", to: room },
+        ]),
+      ),
+    );
+
+    const value = { returned: false };
+    const changes = [
+      {},
+      { after: value },
+      { before: value, after: { returned: true } },
+      { before: value },
+    ];
+    const targets = desks.flatMap((desk, i) => [views[i]!, desk]);
+    const steps = targets.map((screen, i) => {
+      const change = changes[i];
+      // Four steps carry the data, eight name an object without saying what they do with it.
+      const id = change ? `handle-lending-records-${i}` : `inspect-${objects[i - changes.length]!}`;
+      return analysisStep(id, {
+        actor: "library-member",
+        target: { screen, node: nodes[0]! },
+        ...(change ? { data: objects.map((object) => ({ object, ...change })) } : {}),
+      });
+    });
+    const examples = (list: string[]) => list.map((object) => ({ object, example: value }));
+    await writeAnalysisPlan(fx.store, {
+      personas: [{ id: "library-member" }],
+      useCases: numberedIds("borrow-from-the-shelf", 1_000).map((id) => ({
+        id,
+        inputs: examples(objects.slice(0, 6)),
+        outputs: examples(objects.slice(2)),
+        steps,
+      })),
+    });
+    return { useCase: "borrow-from-the-shelf-000", screen: catalog };
+  }
+
+  it("fits a screen in the context budget with descriptive ids and full lists (C41)", async () => {
+    const ids = await writeDescriptiveProject();
+    const byCase = await forCase(ids.useCase);
+    const byScreen = await forScreen(ids.screen);
+    expect(byCase.related).toHaveProperty("shares_screen_count", 999);
+    expect(byCase).toHaveProperty("data_object_count", 8);
+    expect(byCase).toHaveProperty("screen_count", 12);
+    expect(byScreen).toHaveProperty("use_case_count", 1_000);
+    expect(byScreen).toHaveProperty("variant_count", 12);
+    expect(byScreen).toHaveProperty("missing_edge_count");
+    for (const page of [byCase, byScreen]) expect(page).toHaveProperty("finding_count");
+    expect(estimateTokens(byScreen)).toBeLessThanOrEqual(TOKEN_BUDGETS.context);
   });
 
   it("fits each scope in the context budget on a project with 1,000 use cases", async () => {

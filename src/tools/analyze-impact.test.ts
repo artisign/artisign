@@ -722,6 +722,114 @@ describe("analyze in impact mode", () => {
     });
   });
 
+  describe("direct names, flow sources and unreadable input", () => {
+    /** Runs `call` with auto-commit on and expects neither a file nor a commit to change. */
+    async function unchanged<T>(call: () => Promise<T>): Promise<T> {
+      const config = await fx.store.readArtisignConfig();
+      config.settings.autoCommit = true;
+      await fx.store.writeArtisignConfig(config);
+      await promisify(execFile)("git", ["init"], { cwd: fx.dir });
+      const before = await projectState(fx.dir);
+      const result = await call();
+      expect(await projectState(fx.dir)).toEqual(before);
+      return result;
+    }
+
+    async function writeVisitedCase(): Promise<void> {
+      await setUseCases(fx.store, {
+        personas: [named("reader")],
+        use_cases: [
+          analysisCase({
+            id: "view-session",
+            personas: ["reader"],
+            reads: ["loan"],
+            steps: [at("catalog")],
+          }),
+          analysisCase({ id: "renew", personas: ["reader"] }),
+        ],
+        stages: [sessionStage],
+        journeys: [circleJourney("reader")],
+      });
+    }
+
+    it("names only the use case when the proposal changes its title alone", async () => {
+      await writeVisitedCase();
+      const proposal = { use_cases: [{ id: "view-session", title: "See the session" }] };
+      const impact = await unchanged(() => run({ proposal }));
+      expect(impact.affected).toEqual({
+        use_cases: ["view-session"],
+        screens: [],
+        data_objects: [],
+        journeys: [],
+      });
+      expect(impact.findings).toMatchObject({ introduced: [], resolved: [] });
+    });
+
+    it.each([
+      ["title", { title: "Pick a session" }, []],
+      ["use case", { use_case: "renew" }, ["renew", "view-session"]],
+    ])(
+      "names the journeys that visit a stage with a changed %s",
+      async (_name, change, useCases) => {
+        await writeVisitedCase();
+        const proposal = { stages: [{ id: "schedule", ...change }] };
+        const impact = await unchanged(() => run({ proposal }));
+        expect(impact.affected).toEqual({
+          use_cases: useCases,
+          screens: [],
+          data_objects: [],
+          journeys: ["reader"],
+        });
+      },
+    );
+
+    it("names the screens with a flow into a renamed screen", async () => {
+      for (const name of ["catalog", "home", "desk", "help"]) {
+        await fx.store.writeScreen(name, '<button id="go">Go</button>');
+      }
+      await fx.store.writeFlows([
+        { from: "home.go", event: "tap", to: "catalog" },
+        { from: "desk.go", event: "tap", to: "help" },
+      ]);
+      const rename = { ref: "screen:catalog", to: "books" };
+      const impact = await unchanged(() => run({ rename }));
+      expect(impact.affected.screens).toEqual(["catalog", "home"]);
+    });
+
+    it.each([
+      { proposal: { use_cases: [analysisCase({ id: "renew", reads: ["loan"] })] } },
+      { rename: { ref: "data_object:loan", to: "lending" } },
+    ])("answers with a warning when acknowledgements.json is unreadable", async (input) => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow", reads: ["loan"] }] });
+      await writeFile(join(fx.dir, "usecases", "acknowledgements.json"), "{");
+      const impact = await unchanged(() => run(input));
+      expect(impact.findings.open).toBe(1);
+      expect(impact.warnings).toContainEqual(
+        expect.objectContaining({
+          kind: "invalid_file",
+          target: "usecases/acknowledgements.json",
+        }),
+      );
+    });
+
+    it.each([
+      ["use_cases", { id: "renew" }],
+      ["personas", "reader"],
+      ["data_objects", 1],
+      ["stages", null],
+      ["journeys", [null]],
+      ["entities", ["main-shelf"]],
+    ])("refuses proposal.%s as %j", async (key, value) => {
+      await writeAnalysisPlan(fx.store, { useCases: [{ id: "borrow" }] });
+      await unchanged(async () => {
+        await expect(run({ proposal: { [key]: value } })).rejects.toMatchObject({
+          code: "validation_failed",
+          message: expect.stringContaining(key),
+        });
+      });
+    });
+  });
+
   it.each([
     {
       input: {

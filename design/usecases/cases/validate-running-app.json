@@ -1,0 +1,607 @@
+{
+  "id": "validate-running-app",
+  "title": "Validate the running app against the specs with agents",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215",
+    "chr-1619"
+  ],
+  "status": "ready",
+  "personas": [
+    "product-owner-pablo",
+    "validation-agent-vic"
+  ],
+  "constellations": [
+    "built-app-large-project"
+  ],
+  "trigger": {
+    "text": "Pablo wants to know whether the built app does what the specs for returns say.",
+    "actor": "product-owner-pablo",
+    "via": "AI tool"
+  },
+  "goal": "Pablo sees for every step in scope whether the running app matches the screen, the use case and the journey.",
+  "outcome": "Every step of the plan has a result or is shown as open. The preview shows what is validated, what failed and what is stale.",
+  "inputs": [
+    {
+      "object": "use-case",
+      "source": "usecases/cases/",
+      "example": {
+        "id": "return-order",
+        "status": "ready"
+      }
+    },
+    {
+      "object": "screen",
+      "source": "screens/",
+      "example": {
+        "screen": "return-items"
+      }
+    },
+    {
+      "object": "journey",
+      "source": "usecases/journeys/",
+      "example": {
+        "id": "customer",
+        "visits": [
+          {
+            "id": "return",
+            "stage": "return-item"
+          }
+        ]
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "validation-result",
+      "target": "usecases/validations/",
+      "example": {
+        "id": "use_case:return-order/request-return",
+        "result": "pass",
+        "spec": "3f2a91c07b1e-90ab12cd34ef",
+        "capture": "cap_4k2m9x",
+        "app_version": "1.8.0-test.3",
+        "by": "claude-code",
+        "at": "2027-01-02T14:05:00Z"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "start-agents",
+      "actor": "product-owner-pablo",
+      "action": "Starts Vic with the journey of the customer, which passes the return",
+      "note": "The scope can also be one use case or one of its branches. For more, Pablo starts several agents, each with its own scope.",
+      "via": "AI tool"
+    },
+    {
+      "id": "request-plan",
+      "actor": "validation-agent-vic",
+      "action": "Asks for the validation plan of the journey",
+      "via": "MCP"
+    },
+    {
+      "id": "return-plan",
+      "actor": "system",
+      "action": "Returns the use cases in the order of the journey, each with its preconditions, its steps with screen, data and spec fingerprint, and what to expect at the end",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        },
+        {
+          "object": "journey"
+        },
+        {
+          "object": "stage"
+        },
+        {
+          "object": "validation-plan",
+          "after": {
+            "total_steps": 2,
+            "segments": [
+              {
+                "visit": "return",
+                "use_case": "return-order",
+                "steps": [
+                  {
+                    "id": "use_case:return-order/request-return",
+                    "spec": "3f2a91c07b1e-90ab12cd34ef",
+                    "screen": "return-items"
+                  },
+                  {
+                    "id": "use_case:return-order/send-parcel",
+                    "spec": "a81d5c0f2e97-4bc6d1e0f358",
+                    "screen": "return-label"
+                  }
+                ],
+                "expect": {
+                  "outcome": "The parcel is on its way"
+                }
+              }
+            ],
+            "gaps": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "find-app",
+      "actor": "validation-agent-vic",
+      "action": "Finds the running app among the targets it may look at",
+      "via": "Artisign Capture"
+    },
+    {
+      "id": "capture-step",
+      "actor": "validation-agent-vic",
+      "action": "Brings the app to the next step of the plan and captures what it shows",
+      "data": [
+        {
+          "object": "validation-plan"
+        }
+      ],
+      "note": "Repeated for every step until finish-run. Vic drives the app with its own tools; Artisign neither starts nor watches it.",
+      "via": "Artisign Capture"
+    },
+    {
+      "id": "compare-step",
+      "actor": "validation-agent-vic",
+      "action": "Compares the capture with the step and its screen",
+      "data": [
+        {
+          "object": "screen"
+        },
+        {
+          "object": "validation-plan"
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "record-pass",
+      "actor": "validation-agent-vic",
+      "action": "Records the step as passed, with its fingerprint from the plan and the capture it judged",
+      "data": [
+        {
+          "object": "validation-result",
+          "after": {
+            "id": "use_case:return-order/request-return",
+            "result": "pass",
+            "spec": "3f2a91c07b1e-90ab12cd34ef",
+            "capture": "cap_4k2m9x",
+            "app_version": "1.8.0-test.3",
+            "by": "claude-code",
+            "at": "2027-01-02T14:05:00Z"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "finish-run",
+      "actor": "system",
+      "action": "Derives the status of each use case and journey from the results, and counts steps without a result as open",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "journey"
+        },
+        {
+          "object": "validation-result"
+        }
+      ]
+    },
+    {
+      "id": "review-results",
+      "actor": "product-owner-pablo",
+      "action": "Sees which use cases and journeys are validated, failed or stale, and opens a result with its step, its screen and what was seen",
+      "data": [
+        {
+          "object": "validation-result"
+        },
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        },
+        {
+          "object": "journey"
+        }
+      ],
+      "via": "browser preview"
+    }
+  ],
+  "branches": [
+    {
+      "id": "spec-changed",
+      "title": "A spec changed since the last run",
+      "from": "request-plan",
+      "when": [
+        {
+          "subject": "system",
+          "property": "spec_changed_since_last_run",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "return-changed-plan",
+          "actor": "system",
+          "action": "Returns the plan with the last result of each step and marks those as stale whose step or screen changed since",
+          "data": [
+            {
+              "object": "use-case"
+            },
+            {
+              "object": "screen"
+            },
+            {
+              "object": "journey"
+            },
+            {
+              "object": "stage"
+            },
+            {
+              "object": "validation-result"
+            },
+            {
+              "object": "validation-plan",
+              "after": {
+                "total_steps": 2,
+                "segments": [
+                  {
+                    "visit": "return",
+                    "use_case": "return-order",
+                    "steps": [
+                      {
+                        "id": "use_case:return-order/request-return",
+                        "spec": "3f2a91c07b1e-90ab12cd34ef",
+                        "screen": "return-items",
+                        "last": {
+                          "result": "pass"
+                        }
+                      },
+                      {
+                        "id": "use_case:return-order/send-parcel",
+                        "spec": "c40e7b9a1d26-4bc6d1e0f358",
+                        "screen": "return-label",
+                        "last": {
+                          "result": "pass",
+                          "stale": [
+                            "step"
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "gaps": []
+              }
+            }
+          ]
+        },
+        {
+          "id": "choose-stale-steps",
+          "actor": "validation-agent-vic",
+          "action": "Takes the stale and the open steps and keeps the results that still hold",
+          "data": [
+            {
+              "object": "validation-plan"
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "find-app"
+    },
+    {
+      "id": "step-without-screen",
+      "title": "A step names no screen",
+      "from": "capture-step",
+      "when": [
+        {
+          "subject": "system",
+          "property": "step_has_screen",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "compare-without-screen",
+          "actor": "validation-agent-vic",
+          "action": "Compares the capture with the action and data of the step only, because the plan names no screen for it",
+          "data": [
+            {
+              "object": "validation-plan"
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "record-without-screen",
+          "actor": "validation-agent-vic",
+          "action": "Records the step as passed and notes that no screen was compared; its fingerprint covers the step only",
+          "data": [
+            {
+              "object": "validation-result",
+              "after": {
+                "id": "use_case:return-order/create-label",
+                "result": "pass",
+                "spec": "b70c2d9e4f11",
+                "note": "Judged by action and data, the step names no screen.",
+                "capture": "cap_9h3n6c",
+                "app_version": "1.8.0-test.3",
+                "by": "claude-code",
+                "at": "2027-01-02T14:06:00Z"
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "finish-run"
+    },
+    {
+      "id": "app-not-reachable",
+      "title": "The app is not running or cannot be captured",
+      "from": "return-plan",
+      "when": [
+        {
+          "subject": "running-shop-app",
+          "property": "reachable",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "look-for-app",
+          "actor": "validation-agent-vic",
+          "action": "Looks for the app among the targets and does not find it",
+          "via": "Artisign Capture"
+        },
+        {
+          "id": "record-all-blocked",
+          "actor": "validation-agent-vic",
+          "action": "Records the steps of the plan as blocked with the reason, not as failed",
+          "data": [
+            {
+              "object": "validation-plan"
+            },
+            {
+              "object": "validation-result",
+              "after": {
+                "id": "use_case:return-order/request-return",
+                "result": "blocked",
+                "spec": "3f2a91c07b1e-90ab12cd34ef",
+                "note": "The app is not running.",
+                "by": "claude-code",
+                "at": "2027-01-02T14:02:00Z"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "see-blocked-run",
+          "actor": "product-owner-pablo",
+          "action": "Sees that nothing was validated and why",
+          "data": [
+            {
+              "object": "validation-result"
+            }
+          ],
+          "via": "browser preview"
+        }
+      ],
+      "outcome": "The run says nothing about the app. Pablo starts the app and then the agent again."
+    },
+    {
+      "id": "step-not-reachable",
+      "title": "The screen of a step cannot be reached",
+      "from": "find-app",
+      "when": [
+        {
+          "subject": "running-shop-app",
+          "property": "reachable",
+          "value": true
+        },
+        {
+          "subject": "running-shop-app",
+          "property": "step_screen_reachable",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "record-step-blocked",
+          "actor": "validation-agent-vic",
+          "action": "Records the step and those that depend on it as blocked, with what is missing, and goes on with the others",
+          "data": [
+            {
+              "object": "validation-plan"
+            },
+            {
+              "object": "validation-result",
+              "after": {
+                "id": "use_case:return-order/send-parcel",
+                "result": "blocked",
+                "spec": "a81d5c0f2e97-4bc6d1e0f358",
+                "note": "The test account has no order that can be returned.",
+                "app_version": "1.8.0-test.3",
+                "by": "claude-code",
+                "at": "2027-01-02T14:07:00Z"
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "finish-run"
+    },
+    {
+      "id": "step-fails",
+      "title": "The app shows something else than the spec",
+      "from": "compare-step",
+      "when": [
+        {
+          "subject": "running-shop-app",
+          "property": "step_matches_spec",
+          "value": false
+        }
+      ],
+      "steps": [
+        {
+          "id": "record-fail",
+          "actor": "validation-agent-vic",
+          "action": "Records the step as failed with the capture and a note on what differs, and goes on with the next step",
+          "data": [
+            {
+              "object": "validation-result",
+              "after": {
+                "id": "use_case:return-order/send-parcel",
+                "result": "fail",
+                "spec": "a81d5c0f2e97-4bc6d1e0f358",
+                "note": "The label is shown, the drop-off date is missing.",
+                "capture": "cap_7t1b3q",
+                "app_version": "1.8.0-test.3",
+                "by": "claude-code",
+                "at": "2027-01-02T14:09:00Z"
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "finish-run"
+    },
+    {
+      "id": "app-is-wrong",
+      "title": "Pablo decides that the app is wrong",
+      "from": "review-results",
+      "when": [
+        {
+          "subject": "system",
+          "property": "failed_result_count",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "failed_step_decision",
+          "value": "fix-app"
+        }
+      ],
+      "steps": [
+        {
+          "id": "fix-app",
+          "actor": "coding-agent-coda",
+          "action": "Reads the failed result with its use case and fixes the app",
+          "data": [
+            {
+              "object": "validation-result"
+            },
+            {
+              "object": "use-case"
+            },
+            {
+              "object": "screen"
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "validate-step-again",
+          "actor": "validation-agent-vic",
+          "action": "Captures the step in the new build and records it as passed; the new result replaces the old one",
+          "data": [
+            {
+              "object": "validation-result",
+              "before": {
+                "id": "use_case:return-order/send-parcel",
+                "result": "fail",
+                "app_version": "1.8.0-test.3"
+              },
+              "after": {
+                "id": "use_case:return-order/send-parcel",
+                "result": "pass",
+                "capture": "cap_2w8r5d",
+                "app_version": "1.8.0-test.4"
+              }
+            }
+          ],
+          "via": "Artisign Capture"
+        }
+      ],
+      "outcome": "The step is validated in the new build."
+    },
+    {
+      "id": "spec-is-wrong",
+      "title": "Pablo decides that the spec is wrong",
+      "from": "review-results",
+      "when": [
+        {
+          "subject": "system",
+          "property": "failed_result_count",
+          "op": "gt",
+          "value": 0
+        },
+        {
+          "subject": "system",
+          "property": "failed_step_decision",
+          "value": "change-spec"
+        }
+      ],
+      "steps": [
+        {
+          "id": "change-spec",
+          "actor": "use-case-agent-uma",
+          "action": "Changes the step of the use case to what Pablo wants",
+          "data": [
+            {
+              "object": "validation-result"
+            },
+            {
+              "object": "use-case",
+              "before": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "send-parcel",
+                    "action": "Shows the label and the drop-off date"
+                  }
+                ]
+              },
+              "after": {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "id": "send-parcel",
+                    "action": "Shows the label"
+                  }
+                ]
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "show-result-stale",
+          "actor": "system",
+          "action": "Shows the result of the step as stale, because its fingerprint no longer matches the spec",
+          "data": [
+            {
+              "object": "validation-result"
+            }
+          ]
+        }
+      ],
+      "outcome": "The step counts as neither validated nor failed until an agent checks it again."
+    }
+  ]
+}

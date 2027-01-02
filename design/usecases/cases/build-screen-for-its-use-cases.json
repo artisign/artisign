@@ -1,0 +1,462 @@
+{
+  "id": "build-screen-for-its-use-cases",
+  "title": "Build a screen for the use cases it serves",
+  "group": "plan-analysis",
+  "tags": [
+    "chr-1211",
+    "chr-1215"
+  ],
+  "status": "ready",
+  "personas": [
+    "design-agent-dex"
+  ],
+  "constellations": [
+    "plan-team-large-project"
+  ],
+  "trigger": {
+    "text": "A ticket asks Dex to rework the order detail screen.",
+    "actor": "product-owner-pablo",
+    "via": "ticket"
+  },
+  "goal": "The screen offers every action, state and piece of data its use cases need, and nothing no use case asks for.",
+  "outcome": "order-detail and its variants cover every step that uses the screen, each step points at its element, and no transition from the screen is missing.",
+  "inputs": [
+    {
+      "object": "screen",
+      "source": "Ticket",
+      "example": {
+        "screen": "order-detail"
+      }
+    },
+    {
+      "object": "use-case",
+      "source": "usecases/cases/",
+      "example": {
+        "id": "return-order"
+      }
+    }
+  ],
+  "outputs": [
+    {
+      "object": "screen",
+      "target": "screens/",
+      "example": {
+        "screen": "order-detail",
+        "tags": [
+          "chr-123"
+        ]
+      }
+    },
+    {
+      "object": "use-case",
+      "target": "usecases/cases/",
+      "example": {
+        "id": "return-order",
+        "steps": [
+          {
+            "id": "request-return",
+            "target": {
+              "screen": "order-detail",
+              "node": "btn-return"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "request-screen-context",
+      "actor": "design-agent-dex",
+      "action": "Asks for the context of order-detail in one call",
+      "via": "MCP"
+    },
+    {
+      "id": "return-screen-context",
+      "actor": "system",
+      "action": "Returns the use cases and steps that use the screen and its variants, the transitions that lead in and out, and those that are missing",
+      "data": [
+        {
+          "object": "use-case"
+        },
+        {
+          "object": "screen"
+        },
+        {
+          "object": "flow"
+        },
+        {
+          "object": "finding"
+        },
+        {
+          "object": "use-case-context",
+          "after": {
+            "screen": {
+              "name": "order-detail",
+              "family": "order-detail"
+            },
+            "use_cases": [
+              {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "step": "request-return",
+                    "screen": "order-detail"
+                  }
+                ]
+              },
+              {
+                "id": "track-order",
+                "steps": [
+                  {
+                    "step": "show-status",
+                    "screen": "order-detail"
+                  }
+                ]
+              }
+            ],
+            "flows": {
+              "in": [
+                {
+                  "screen": "order-list",
+                  "triggers": 1
+                }
+              ],
+              "out": []
+            },
+            "missing_edges": [
+              {
+                "from": "order-detail",
+                "to": "return-items",
+                "use_cases": [
+                  "return-order"
+                ]
+              }
+            ],
+            "findings": [
+              {
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "derive-screen-needs",
+      "actor": "design-agent-dex",
+      "action": "Reads these use cases and derives from every step and branch which actions, states and data the screen has to show",
+      "data": [
+        {
+          "object": "use-case-context"
+        },
+        {
+          "object": "use-case"
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "build-screen",
+      "actor": "design-agent-dex",
+      "action": "Reworks the screen so that it has one element per step that uses it",
+      "data": [
+        {
+          "object": "screen",
+          "before": {
+            "screen": "order-detail",
+            "tags": []
+          },
+          "after": {
+            "screen": "order-detail",
+            "tags": [
+              "chr-123"
+            ]
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "build-needed-states",
+      "actor": "design-agent-dex",
+      "action": "Adds a state variant for every branch that changes the screen, such as an order that can no longer be returned",
+      "data": [
+        {
+          "object": "screen",
+          "after": {
+            "screen": "order-detail-return-expired",
+            "variant_of": "order-detail",
+            "variant_kind": "state"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "map-steps",
+      "actor": "design-agent-dex",
+      "action": "Points each step at its element on the screen",
+      "data": [
+        {
+          "object": "use-case",
+          "before": {
+            "id": "return-order",
+            "steps": [
+              {
+                "id": "request-return",
+                "target": {
+                  "screen": "order-detail"
+                }
+              }
+            ]
+          },
+          "after": {
+            "id": "return-order",
+            "steps": [
+              {
+                "id": "request-return",
+                "target": {
+                  "screen": "order-detail",
+                  "node": "btn-return"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "add-missing-flow",
+      "actor": "design-agent-dex",
+      "action": "Adds the missing transition to the return",
+      "data": [
+        {
+          "object": "flow",
+          "after": {
+            "from": "order-detail.btn-return",
+            "to": "return-items",
+            "trigger": "tap"
+          }
+        }
+      ],
+      "via": "MCP"
+    },
+    {
+      "id": "ask-screen-findings",
+      "actor": "design-agent-dex",
+      "action": "Asks for the findings of the screen, because writing a screen does not report them",
+      "via": "MCP"
+    },
+    {
+      "id": "confirm-screen-findings",
+      "actor": "system",
+      "action": "Checks the plan and no longer finds the missing transition",
+      "data": [
+        {
+          "object": "finding",
+          "before": {
+            "id": "flow.missing_edge|screen:order-detail|screen:return-items"
+          }
+        }
+      ]
+    }
+  ],
+  "branches": [
+    {
+      "id": "no-use-case-for-screen",
+      "title": "No use case uses the screen",
+      "from": "request-screen-context",
+      "when": [
+        {
+          "subject": "system",
+          "property": "screen_use_case_count",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "report-screen-unused",
+          "actor": "system",
+          "action": "Returns a context without use cases and the hint that none touches the screen",
+          "data": [
+            {
+              "object": "finding",
+              "after": {
+                "id": "screen.unused|screen:order-detail",
+                "check": "screen.unused",
+                "severity": "hint",
+                "refs": [
+                  "screen:order-detail"
+                ],
+                "message": "no use case touches screen \"order-detail\" or its variants"
+              }
+            }
+          ]
+        },
+        {
+          "id": "ask-purpose",
+          "actor": "design-agent-dex",
+          "action": "Asks Pablo in a comment on the screen what people do there",
+          "data": [
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-66",
+                "node": "order-detail.main",
+                "body": "No use case uses this screen. What do people do here?",
+                "status": "open"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "read-purpose-question",
+          "actor": "product-owner-pablo",
+          "action": "Reads the question and has the use case written first",
+          "target": {
+            "screen": "comments-panel"
+          },
+          "data": [
+            {
+              "object": "comment"
+            }
+          ]
+        }
+      ],
+      "outcome": "Dex changes nothing until a use case says what the screen is for."
+    },
+    {
+      "id": "needs-conflict",
+      "title": "Two use cases need different things from the same element",
+      "from": "derive-screen-needs",
+      "when": [
+        {
+          "subject": "system",
+          "property": "screen_needs_conflict",
+          "value": true
+        }
+      ],
+      "steps": [
+        {
+          "id": "ask-which-need-wins",
+          "actor": "design-agent-dex",
+          "action": "Names both use cases in a comment and asks Pablo which one decides",
+          "data": [
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-67",
+                "node": "use_case:cancel-order",
+                "body": "cancel-order wants one button for the whole order, return-order one per item. Which one decides?",
+                "status": "open"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "decide-need",
+          "actor": "product-owner-pablo",
+          "action": "Decides and resolves the comment",
+          "target": {
+            "screen": "usecases-comments",
+            "node": "popover"
+          },
+          "data": [
+            {
+              "object": "comment",
+              "before": {
+                "id": "c-67",
+                "status": "open"
+              },
+              "after": {
+                "id": "c-67",
+                "status": "resolved"
+              }
+            }
+          ]
+        }
+      ],
+      "rejoin": "build-screen"
+    },
+    {
+      "id": "step-without-data",
+      "title": "A step does not say which data it needs",
+      "from": "derive-screen-needs",
+      "when": [
+        {
+          "subject": "system",
+          "property": "step_without_data_count",
+          "op": "gt",
+          "value": 0
+        }
+      ],
+      "steps": [
+        {
+          "id": "ask-for-step-data",
+          "actor": "design-agent-dex",
+          "action": "Asks Uma in a comment on the step instead of guessing the data",
+          "data": [
+            {
+              "object": "comment",
+              "after": {
+                "id": "c-68",
+                "node": "use_case:track-order/show-status",
+                "body": "Which order data does this step show?",
+                "status": "open"
+              }
+            }
+          ],
+          "via": "MCP"
+        },
+        {
+          "id": "complete-data-of-step",
+          "actor": "use-case-agent-uma",
+          "action": "Adds the data to the step and resolves the comment",
+          "data": [
+            {
+              "object": "use-case",
+              "before": {
+                "id": "track-order",
+                "steps": [
+                  {
+                    "id": "show-status"
+                  }
+                ]
+              },
+              "after": {
+                "id": "track-order",
+                "steps": [
+                  {
+                    "id": "show-status",
+                    "data": [
+                      {
+                        "object": "order"
+                      }
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "object": "comment",
+              "before": {
+                "id": "c-68",
+                "status": "open"
+              },
+              "after": {
+                "id": "c-68",
+                "status": "resolved"
+              }
+            }
+          ],
+          "via": "MCP"
+        }
+      ],
+      "rejoin": "build-screen"
+    }
+  ]
+}

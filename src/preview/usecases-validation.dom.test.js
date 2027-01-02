@@ -1058,6 +1058,234 @@ describe("a mark filter without the response it needs (R5)", () => {
   });
 });
 
+/** Something for the marks to change: a row, a filter count, the header and a card. */
+async function marksArrive() {
+  passStepB();
+  await emit("flows", "editor");
+}
+const filterButtons = () =>
+  $$("#uc-list-card .uc-filter-chip-main, #uc-list-card .uc-filter-chip[data-kind='toggle']");
+const filterButton = (label) => filterButtons().find((el) => text(el).includes(label));
+const FILTERS = [
+  "Persona",
+  "Constellation",
+  "Status",
+  "Validation",
+  "Tag",
+  "Screen",
+  "Has variants",
+  "Has findings",
+];
+const escape = async () => {
+  document.activeElement.dispatchEvent(
+    new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+  );
+  await flush();
+};
+/** No result and no finding anywhere yet. */
+function nothingRecorded() {
+  for (const id of Object.keys(summaryValidation))
+    summaryValidation[id] = { status: "open", counts: { passed: 0, total: 1 } };
+  caseValidation = {};
+  findings = [];
+}
+
+describe("marks arrive in the list (R8)", () => {
+  it("keeps every filter button and row, and changes only their chips", async () => {
+    await open();
+    const buttons = filterButtons();
+    const before = rows();
+    expect(buttons).toHaveLength(FILTERS.length);
+    await marksArrive();
+    expect(states(row("Take a book home"))).toEqual(["partial"]);
+    filterButtons().forEach((el, i) => expect(el, FILTERS[i]).toBe(buttons[i]));
+    rows().forEach((el, i) => expect(el, text(el)).toBe(before[i]));
+    expect(rows()).toHaveLength(before.length);
+  });
+
+  it.each(FILTERS)("keeps the focus on the filter %s", async (label) => {
+    await open();
+    const button = filterButton(label);
+    button.focus();
+    await marksArrive();
+    expect(document.activeElement).toBe(button);
+    expect(button.isConnected).toBe(true);
+  });
+
+  it("leaves the Persona menu open, and Escape returns to its button", async () => {
+    await open();
+    const button = filterButton("Persona");
+    button.focus();
+    button.click();
+    await flush();
+    const menu = $(".uc-menu");
+    const item = document.activeElement;
+    expect(menu.contains(item)).toBe(true);
+    await marksArrive();
+    expect(menu.isConnected).toBe(true);
+    expect(document.activeElement).toBe(item);
+    await escape();
+    expect(menu.isConnected).toBe(false);
+    expect(document.activeElement).toBe(button);
+  });
+
+  it("opens the case when marks arrive between press and release on its row", async () => {
+    await open();
+    const pressed = row("Take a book home");
+    pressed.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+    await marksArrive();
+    // A browser clicks only when the row that was pressed is still there at the release.
+    expect(pressed.isConnected).toBe(true);
+    pressed.dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    pressed.click();
+    await flush();
+    expect($("[data-case]").dataset.case).toBe("one");
+  });
+
+  it("keeps the focus on Has findings when it is toggled by keyboard", async () => {
+    await open();
+    for (const on of ["true", "false"]) {
+      const button = filterControl("has-findings");
+      button.focus();
+      // Space on a button arrives as a click.
+      button.click();
+      await flush();
+      expect(filterControl("has-findings").getAttribute("aria-pressed")).toBe(on);
+      expect(document.activeElement).toBe(filterControl("has-findings"));
+    }
+  });
+
+  it("adds the filters of the first result ever without touching the others", async () => {
+    const recorded = { summaries: { ...summaryValidation }, findings };
+    nothingRecorded();
+    await open();
+    const buttons = filterButtons();
+    expect(filterButton("Validation")).toBeUndefined();
+    expect(filterButton("Has findings")).toBeUndefined();
+    const persona = filterButton("Persona");
+    persona.focus();
+    Object.assign(summaryValidation, recorded.summaries);
+    findings = recorded.findings;
+    await emit("flows", "editor");
+    expect(filterButton("Validation")).toBeDefined();
+    expect(filterButton("Has findings")).toBeDefined();
+    for (const button of buttons) expect(filterButtons(), text(button)).toContain(button);
+    expect(document.activeElement).toBe(persona);
+  });
+
+  it("draws nothing when no shown mark changed", async () => {
+    await open();
+    let mutations = 0;
+    const observer = new MutationObserver((records) => (mutations += records.length));
+    observer.observe($("#uc-list-card"), { childList: true, subtree: true, attributes: true });
+    // Another step passed: the counts move, the state on the row does not.
+    summaryValidation.one = { status: "fail", counts: { passed: 2, total: 4 } };
+    await emit("flows", "editor");
+    observer.disconnect();
+    expect(mutations).toBe(0);
+  });
+});
+
+describe("the open drawer while marks arrive (R9)", () => {
+  async function openDrawer() {
+    await openCaseOne();
+    await drawer("one-b");
+    await flush();
+    return {
+      title: $("#step-drawer .sd-action"),
+      frame: $("#step-drawer .sd-media"),
+      picture: $("#step-drawer .sd-media").firstElementChild,
+      section: section(),
+      note: $("#step-drawer .sd-note"),
+    };
+  }
+  const select = (el) => {
+    window.getSelection().selectAllChildren(el);
+    return window.getSelection().toString();
+  };
+  const renders = () => calls.filter((c) => c.path.startsWith("/api/render/")).length;
+  function expectSamePicture({ title, frame, picture }) {
+    expect($("#step-drawer .sd-action")).toBe(title);
+    expect($("#step-drawer .sd-media")).toBe(frame);
+    expect(frame.firstElementChild).toBe(picture);
+  }
+
+  it.each([
+    [".sd-note", "note"],
+    [".sd-action", "title"],
+  ])(
+    "is not touched by a result for another step, text selected in %s",
+    async (_selector, part) => {
+      const before = await openDrawer();
+      const selected = select(before[part]);
+      const drawn = renders();
+      const data = oneValidation();
+      data.steps["use_case:one/one-a"] = { status: "fail", last: record("fail") };
+      caseValidation.one = data;
+      findings = findings.filter((f) => f.id !== "f5");
+      await emit("usecases", "validations/one");
+      expect(states(card("one-a"))).toEqual(["fail"]);
+      expectSamePicture(before);
+      expect(section()).toBe(before.section);
+      expect($("#step-drawer .sd-note")).toBe(before.note);
+      expect(window.getSelection().toString()).toBe(selected);
+      expect(renders()).toBe(drawn);
+    },
+  );
+
+  it("replaces only its own section for a result of this step", async () => {
+    const before = await openDrawer();
+    const focused = $('#step-drawer [data-sd="next"]');
+    focused.focus();
+    const selected = select(before.title);
+    const scroll = $("#step-drawer .sd-scroll");
+    scroll.scrollTop = 40;
+    const drawn = renders();
+    await marksArrive();
+    expect(states(section())).toEqual(["pass"]);
+    expectSamePicture(before);
+    expect(window.getSelection().toString()).toBe(selected);
+    expect(document.activeElement).toBe(focused);
+    expect($("#step-drawer .sd-scroll")).toBe(scroll);
+    expect(scroll.scrollTop).toBe(40);
+    expect(renders()).toBe(drawn);
+  });
+});
+
+describe("a flow nobody has checked in a case with results (R10)", () => {
+  const ids = ["one-a", "one-b", "one-c", "one-late-1"];
+  const cards = () => Object.fromEntries(ids.map((id) => [id, states(card(id))]));
+  const open4 = () => Object.fromEntries(ids.map((id) => [id, ["open"]]));
+
+  it("says Not validated on every card of such a variant, and counts them", async () => {
+    await openCaseOne();
+    $("#sb-variant-trigger").click();
+    await flush();
+    $$('#sb-variant-menu [role="menuitemradio"]')
+      .find((el) => text(el).includes("No human"))
+      .click();
+    await flush();
+    expect(cards()).toEqual(open4());
+    expect(text(card("one-b"))).toContain("Not validated");
+    expect(text($("[data-validation-summary]"))).toBe("In the app: 4 not validated");
+    expect(states($("#sb-head"))).toEqual(["fail"]);
+  });
+
+  it("does the same on the base flow when only a variant was checked", async () => {
+    caseValidation.one = {
+      ...emptyCase("one"),
+      status: "fail",
+      steps: {
+        ...emptyCase("one").steps,
+        "use_case:one#agent/one-a": { status: "fail", last: record("fail") },
+      },
+    };
+    await openCaseOne();
+    expect(cards()).toEqual(open4());
+    expect(text($("[data-validation-summary]"))).toBe("In the app: 4 not validated");
+  });
+});
+
 describe("live updates", () => {
   it("shows a new result without moving focus, selection or the drawer", async () => {
     await open();

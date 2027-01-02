@@ -1,0 +1,635 @@
+/* CHR-1226 — the Analysis tab (design `analysis-findings*`, components `an-*`). The view covers the window; only its floating parts take the pointer. Uses only --chrome-* members, so the theme switches the root. */
+
+#app[data-shell-view="analysis"] #analysis-view {
+  position: absolute;
+  inset: 0;
+  background: none;
+  pointer-events: none;
+}
+
+#analysis-view[hidden] {
+  display: none;
+}
+
+.an-switch,
+.an-card,
+.an-column,
+.an-status > * {
+  pointer-events: auto;
+}
+
+.an-card {
+  position: absolute;
+  z-index: 20;
+  top: var(--shell-top);
+  bottom: var(--space-xl);
+  left: var(--space-xl);
+  width: var(--size-nav-card);
+}
+
+.an-card-count,
+.an-result {
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.an-spacer {
+  flex: 1;
+}
+
+.an-card-fold {
+  display: none;
+}
+
+.an-filters {
+  padding-top: var(--space-md);
+}
+
+.an-result {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg) var(--space-xs);
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.an-checks {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 1px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-md) var(--space-pad);
+}
+
+.an-check {
+  flex: none;
+}
+
+.an-check .icon {
+  font-size: var(--size-icon-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.an-check[aria-pressed="true"] {
+  background: var(--chrome-accent-subtle);
+  color: var(--chrome-accent);
+  font-weight: 500;
+}
+
+/* ---- The column ---- */
+
+.an-column {
+  position: absolute;
+  top: 106px;
+  /* The padding below brings the content back to the design's edge, with room left for the card shadows. */
+  right: calc(var(--reserve-right) + var(--panel-right-extra, 0px) - var(--space-xl));
+  bottom: 0;
+  left: 336px;
+  overflow-y: auto;
+  padding: var(--space-xl);
+  container-type: inline-size;
+  font-size: var(--ui-base);
+}
+
+.an-findings[data-card="none"] .an-column {
+  left: 84px;
+}
+
+/* Without the filter card the tool bar moves to the window's edge (design `analysis-findings-none`). */
+#app[data-shell-view="analysis"]:has(.an-findings[data-card="none"]) #tool-bar {
+  left: var(--space-xl);
+}
+
+.an-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+/* Design: the actions of a row and "Show all" read as actions, not as disabled text. */
+.an-content .dialog-btn--ghost {
+  color: var(--chrome-text);
+}
+
+.an-card .uc-search-input {
+  font-size: var(--ui-sm);
+}
+
+.an-header {
+  padding: var(--space-xl) var(--space-xl) var(--space-xl) var(--space-3xl);
+  border-radius: var(--radius-card);
+  background: var(--chrome-float);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.an-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.an-summary {
+  margin: var(--space-xs) 0 0;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-tertiary);
+}
+
+.an-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  margin: var(--space-lg) 0 0;
+  font-size: var(--ui-sm);
+  color: var(--chrome-text-secondary);
+}
+
+.an-line .icon {
+  font-size: var(--size-icon-sm);
+}
+
+.an-line.is-warning .icon {
+  color: var(--chrome-warning);
+}
+
+.an-needed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-lg);
+  margin: var(--space-md) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ui-sm);
+}
+
+.an-needed li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.an-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+}
+
+.an-section-head {
+  position: sticky;
+  z-index: 1;
+  top: calc(-1 * var(--space-xl));
+  display: flex;
+  align-items: center;
+  gap: var(--space-pad);
+  min-height: var(--size-float-control);
+  padding-left: var(--space-sm);
+  background: var(--chrome-workspace);
+}
+
+.an-section-title {
+  margin: 0;
+  font-size: var(--ui-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.an-section-meta {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--chrome-text-tertiary);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.an-section-card {
+  overflow: clip;
+  border-radius: var(--radius-card);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-card);
+}
+
+.an-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.an-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-lg);
+  padding: var(--space-pad) var(--space-lg);
+  border-top: 1px solid var(--chrome-border);
+}
+
+.an-row:first-child,
+.an-gap + .an-row {
+  border-top: 0;
+}
+
+.an-row[data-type="acknowledged"] {
+  background: var(--chrome-sidebar);
+}
+
+.an-row:focus-visible,
+.an-ref:focus-visible,
+.an-more:focus-visible,
+.an-column:focus-visible,
+.an-reason:focus-visible {
+  outline: 2px solid var(--chrome-focus-ring);
+  outline-offset: -2px;
+}
+
+.an-row-lead {
+  display: inline-flex;
+  flex: none;
+  width: 92px;
+  padding-top: 1px;
+}
+
+.an-row-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.an-row-action {
+  flex: none;
+}
+
+.an-message {
+  margin: 0;
+  font-size: var(--ui-base);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.an-row[data-type="acknowledged"] .an-message,
+.an-message.an-id {
+  color: var(--chrome-text-secondary);
+}
+
+.an-message.an-id {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: var(--ui-xs);
+}
+
+.an-quote {
+  margin: 0;
+  padding-left: var(--space-md);
+  border-left: 2px solid var(--chrome-border-strong);
+  font-size: var(--ui-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.an-severity,
+.an-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: var(--ui-2xs);
+  font-weight: 500;
+  white-space: nowrap;
+  color: var(--chrome-text-secondary);
+}
+
+.an-severity .icon,
+.an-state .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.an-severity[data-severity="gap"] {
+  color: var(--an-warning-text);
+}
+
+.an-severity[data-severity="gap"] .icon {
+  color: var(--chrome-warning);
+}
+
+.an-severity[data-severity="inconsistency"] {
+  color: var(--chrome-error);
+  font-weight: 600;
+}
+
+.an-state.is-stale {
+  color: var(--chrome-info);
+}
+
+#analysis-view,
+.an-dialog {
+  --an-warning-text: #92520a;
+}
+
+:root[data-theme="dark"] #analysis-view,
+:root[data-theme="dark"] .an-dialog {
+  --an-warning-text: #fbbf24;
+}
+
+.an-refs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+}
+
+.an-ref {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-width: 0;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 var(--space-md) 0 var(--space-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--chrome-active);
+  color: var(--chrome-text);
+  font: inherit;
+  font-size: var(--ui-sm);
+  white-space: nowrap;
+}
+
+button.an-ref {
+  cursor: pointer;
+}
+
+.an-ref .icon {
+  flex: none;
+  font-size: var(--size-icon-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.an-ref-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.an-ref.is-missing {
+  border: 1px dashed var(--chrome-error);
+  background: none;
+  color: var(--chrome-error);
+}
+
+.an-ref.is-missing .icon {
+  color: inherit;
+}
+
+.an-more {
+  height: 22px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--chrome-accent);
+  font: inherit;
+  font-size: var(--ui-sm);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.an-who {
+  font-size: var(--ui-2xs);
+  color: var(--chrome-text-secondary);
+}
+
+/* ---- Empty, loading, notices ---- */
+
+.an-empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+  width: min(608px, 100%);
+  margin: 0 auto;
+  padding: var(--space-3xl);
+  border-radius: var(--radius-card);
+  background: var(--chrome-workspace);
+}
+
+/* The empty states stand in the middle of the column. */
+.an-content:has(> .an-empty) {
+  justify-content: center;
+  min-height: 100%;
+}
+
+.an-empty-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.an-empty p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.an-empty-text,
+.an-empty-foot {
+  color: var(--chrome-text-secondary);
+}
+
+.an-empty-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-pad);
+}
+
+.an-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-field);
+}
+
+.an-nomatch,
+.an-loading {
+  text-align: center;
+  color: var(--chrome-text-secondary);
+}
+
+.an-placeholder {
+  height: 64px;
+  border-radius: var(--radius-card);
+  background: var(--chrome-field);
+}
+
+.an-notice {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+  margin-bottom: var(--space-xl);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-card);
+  background: var(--chrome-raised);
+  box-shadow: var(--chrome-shadow-card);
+  color: var(--chrome-error);
+}
+
+.an-notice[hidden] {
+  display: none;
+}
+
+.an-notice span:nth-child(2) {
+  flex: 1;
+}
+
+.an-status {
+  position: absolute;
+  z-index: 30;
+  bottom: var(--space-xl);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.an-status:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius-pill);
+  background: var(--chrome-float);
+  box-shadow: var(--chrome-shadow-card);
+  white-space: nowrap;
+}
+
+/* ---- The dialog ---- */
+
+.an-dialog {
+  width: min(560px, calc(100vw - 32px));
+}
+
+/* Design: this short dialog sits in the middle, not at the shared dialogs' top edge. */
+dialog.float-dialog.an-dialog {
+  top: 50%;
+  max-height: calc(100vh - 2 * var(--space-2xl));
+  transform: translate(-50%, -50%);
+}
+
+.an-ack-finding {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-pad) var(--space-lg);
+  border-radius: var(--radius-sm);
+  background: var(--chrome-field);
+}
+
+.an-reason-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.an-reason-label {
+  font-size: var(--ui-xs);
+  font-weight: 600;
+  color: var(--chrome-text-secondary);
+}
+
+.an-reason {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 84px;
+  padding: var(--space-md) var(--space-lg);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--chrome-field);
+  color: var(--chrome-text);
+  font: inherit;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.an-reason[aria-invalid="true"] {
+  background: color-mix(in srgb, var(--chrome-error) 9%, transparent);
+  box-shadow: 0 0 0 2px var(--chrome-error);
+}
+
+.an-reason-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  font-size: var(--ui-xs);
+  color: var(--chrome-text-secondary);
+}
+
+.an-reason-hint {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.an-reason-hint[role="alert"],
+.an-reason-count.is-over {
+  color: var(--chrome-error);
+}
+
+.an-reason-hint .icon {
+  font-size: var(--size-icon-xs);
+}
+
+.an-reason-count {
+  font-variant-numeric: tabular-nums;
+}
+
+.an-dialog .float-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+}
+
+/* ---- Narrow ---- */
+
+@container (max-width: 599px) {
+  .an-row {
+    flex-wrap: wrap;
+  }
+
+  .an-row-action {
+    width: 100%;
+  }
+}
+
+@media (max-width: 899px) {
+  .an-card {
+    bottom: auto;
+    max-height: calc(100% - var(--shell-top) - var(--space-xl));
+  }
+
+  .an-card-fold {
+    display: inline-flex;
+  }
+
+  .an-card[data-open="false"] .float-card-body {
+    display: none;
+  }
+
+  .an-card[data-open="true"] {
+    z-index: 25;
+  }
+
+  .an-column,
+  .an-findings[data-card="none"] .an-column {
+    top: calc(var(--shell-top) + 56px);
+    left: 84px;
+  }
+
+  /* Under the folded card, at the window's edge. */
+  #app[data-shell-view="analysis"]:has(.an-findings[data-card="shown"]) #tool-bar {
+    top: calc(var(--shell-top) + 56px);
+    left: var(--space-xl);
+  }
+}

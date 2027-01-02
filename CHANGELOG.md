@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Findings after each change:** `set_use_cases` tells the agent which gaps and contradictions its own change introduced or resolved.
 - **Accepting findings:** a finding that is intended can be acknowledged with a reason, in the project files, and stops coming back.
 - **Start and end screens:** agents can mark a screen as the start or end of a flow with `set_meta` (`flow_role`).
+- **Analysis tab (Beta):** the preview lists the findings of the plan analysis with filters and search, opens the place of each one, and lets you acknowledge a finding with a reason or take that back.
 - **Journeys:** agents can describe the order in which each persona passes the use cases, with stages, visits, transitions and meeting points, through `set_use_cases`; `list_use_cases` and `get_use_case` return them.
 
 ### Changes

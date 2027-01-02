@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { ownerOf, staleIds, type Finding, type Snapshot } from "../analysis/index.js";
 import { analyzeReviewed, type Reviewed } from "../analysis/cache.js";
 import { layoutOf } from "../analysis/layout.js";
-import { cost, coverage, graph, lifecycle } from "./analysis-parts.js";
+import { actorsByUseCase, cost, coverage, graph, lifecycle } from "./analysis-parts.js";
 import type { Store } from "../store/index.js";
 import { poolEntryWarnings } from "../tools/usecases.js";
 import type { Warning } from "../tools/types.js";
@@ -45,7 +45,11 @@ function openByUseCase(findings: Finding[]): Record<string, number> {
   return Object.fromEntries(counts);
 }
 
-function findings({ result, acknowledgements: { entries } }: Reviewed): Record<string, unknown> {
+function findings({
+  snapshot,
+  result,
+  acknowledgements: { entries },
+}: Reviewed): Record<string, unknown> {
   return {
     findings: result.findings.map((finding) => {
       const accepted = entries.get(finding.id);
@@ -60,6 +64,7 @@ function findings({ result, acknowledgements: { entries } }: Reviewed): Record<s
     skipped: result.skipped,
     stale_acknowledgements: staleIds(result, entries.keys()).map((id) => entries.get(id)),
     open_by_use_case: openByUseCase(result.findings.filter((finding) => !entries.has(finding.id))),
+    actors: actorsByUseCase(snapshot),
   };
 }
 

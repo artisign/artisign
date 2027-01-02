@@ -1,0 +1,153 @@
+// CHR-1226 — the Analysis tab's shell: the view switch, loading, errors and refresh. Each view (findings first, CHR-1226) is a module that
+// names the part of /api/analysis it shows and renders it; a later view adds one entry to VIEW_FACTORIES and to ANALYSIS_VIEWS.
+
+import { h, icon } from "./usecases-dom.js";
+import { ANALYSIS_VIEWS, analysisRouteFor } from "./analysis-route.js";
+import { createFindingsView } from "./analysis-findings.js";
+
+const VIEW_FACTORIES = { findings: createFindingsView };
+const VIEW_ICONS = { findings: "checklist" };
+/** The body stays empty this long before it says that it is working. */
+const SLOW_MS = 300;
+
+/**
+ * @param {{
+ *   rootEl: HTMLElement,
+ *   project: () => string | null,
+ *   api: { fetchAnalysis: Function, acknowledgeFinding: Function, reopenFinding: Function },
+ *   onGo: (target: Record<string, any>) => void,
+ *   onRoute: (hash: string, opts: { replace: boolean }) => void,
+ *   now?: () => number,
+ *   canGo?: (target: Record<string, any>) => boolean,
+ *   hasScreens?: () => boolean,
+ * }} options `canGo`: a place that cannot be opened yet is named, not linked
+ */
+export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = Date.now, canGo = () => true, hasScreens = () => true }) {
+  let current = ANALYSIS_VIEWS[0].id;
+  let shown = false;
+  let loadedFor = null;
+  /** The last answer per part, kept while the project stays. */
+  const cache = new Map();
+  let request = 0;
+  let slowTimer = null;
+
+  const views = Object.fromEntries(
+    ANALYSIS_VIEWS.map((v) => [
+      v.id,
+      VIEW_FACTORIES[v.id]({
+        project,
+        api,
+        onGo,
+        canGo,
+        now,
+        hasScreens,
+        onFilters: (filters) => onRoute(analysisRouteFor(v.id, filters), { replace: true }),
+        refresh: () => refresh(),
+      }),
+    ]),
+  );
+
+  const tabs = Object.fromEntries(
+    ANALYSIS_VIEWS.map((v) => {
+      const count = h("span", { class: "uc-view-tab-count" });
+      const el = h(
+        "button",
+        { type: "button", class: "uc-view-tab", role: "tab", dataset: { analysisView: v.id }, onClick: () => select(v.id) },
+        icon(VIEW_ICONS[v.id]),
+        h("span", { class: "uc-view-tab-label" }, v.label),
+        count,
+      );
+      return [v.id, { el, count }];
+    }),
+  );
+  const switchEl = h("div", { class: "uc-view-switch-anchor an-switch" }, h("div", { class: "uc-view-switch", role: "tablist", "aria-label": "Analysis views" }, Object.values(tabs).map((t) => t.el)));
+  const body = h("div", { class: "an-body" });
+  rootEl.append(switchEl, body);
+
+  function select(id) {
+    if (id === current) return;
+    setView(id);
+    onRoute(analysisRouteFor(id, views[id].filters()), { replace: false });
+    if (shown) void refresh();
+  }
+
+  function draw() {
+    const view = views[current];
+    if (view.el.parentNode !== body) body.replaceChildren(view.el);
+    for (const v of ANALYSIS_VIEWS) {
+      const selected = v.id === current;
+      const count = views[v.id].count(cache.get(views[v.id].part)?.data ?? null);
+      tabs[v.id].el.setAttribute("aria-selected", String(selected));
+      tabs[v.id].el.tabIndex = selected ? 0 : -1;
+      tabs[v.id].count.textContent = count === null ? "" : String(count);
+    }
+  }
+
+  const state = (extra = {}) => ({ data: cache.get(views[current].part)?.data ?? null, error: null, slow: false, ...extra });
+
+  async function refresh() {
+    const root = project();
+    if (!root) return;
+    if (loadedFor !== root) {
+      cache.clear();
+      loadedFor = root;
+    }
+    const view = views[current];
+    const cached = cache.get(view.part);
+    const mine = ++request;
+    clearTimeout(slowTimer);
+    if (!cached) {
+      draw();
+      view.render(state());
+      slowTimer = setTimeout(() => view.render(state({ slow: true })), SLOW_MS);
+    }
+    const res = await api.fetchAnalysis(root, view.part, cached?.etag);
+    if (mine !== request || project() !== root) return;
+    clearTimeout(slowTimer);
+    if (res.ok && res.notModified) {
+      if (view.failed()) view.render(state()); // the daemon answers again: only the notice goes
+      return;
+    }
+    if (res.ok) cache.set(view.part, { data: res.data, etag: res.etag });
+    draw();
+    view.render(state({ error: res.ok ? null : res.message }));
+  }
+
+  function setView(id, filters) {
+    current = views[id] ? id : ANALYSIS_VIEWS[0].id;
+    if (filters) views[current].setFilters(filters);
+    draw();
+  }
+
+  return {
+    async show() {
+      shown = true;
+      if (loadedFor !== project()) views[current].render({ data: null, error: null, slow: false });
+      draw();
+      await refresh();
+    },
+    hide() {
+      shown = false;
+      clearTimeout(slowTimer);
+      for (const view of Object.values(views)) view.hide();
+    },
+    setView,
+    view: () => current,
+    filters: () => views[current].filters(),
+    refresh,
+    /** Drops the data and the filters of the previous project. */
+    reset() {
+      request++;
+      clearTimeout(slowTimer);
+      cache.clear();
+      loadedFor = null;
+      for (const view of Object.values(views)) view.reset();
+      draw();
+      if (!shown) return;
+      onRoute(analysisRouteFor(current), { replace: true });
+      void refresh();
+    },
+    /** What the shell wires dragging to. */
+    card: () => views[current].card,
+  };
+}

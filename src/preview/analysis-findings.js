@@ -140,9 +140,10 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
     const main = h(
       "button",
       { type: "button", class: "uc-filter-chip-main", "aria-haspopup": "menu", "aria-expanded": "false", dataset: { filter: name }, onClick: () => openMenu({ anchor: main, label, items: items(), onPick, emptyText: "Nothing to pick." }) },
-      value ?? label,
+      h("span", { class: "an-chip-label" }, value ?? label),
       value === null ? icon("expand_more") : null,
     );
+    if (value !== null) main.setAttribute("title", value); // a long value is cut off on screen
     const clear = value === null ? null : h("button", { type: "button", class: "uc-filter-clear", "aria-label": `Clear ${label.toLowerCase()} filter`, onClick: onClear }, icon("close"));
     return h("span", { class: "uc-filter-chip", dataset: { state: value === null ? "idle" : "active" } }, main, clear);
   }
@@ -153,10 +154,12 @@ export function createFindingsView({ project, api, onGo, canGo, now, hasScreens,
 
   /** A filter set from outside: it is only named and dropped here. */
   function fixedChip(name, label, onClear) {
+    const main = h("span", { class: "uc-filter-chip-main", dataset: { filter: name } }, h("span", { class: "an-chip-label" }, label));
+    main.setAttribute("title", label);
     return h(
       "span",
       { class: "uc-filter-chip", dataset: { state: "active" } },
-      h("span", { class: "uc-filter-chip-main", dataset: { filter: name } }, label),
+      main,
       h("button", { type: "button", class: "uc-filter-clear", "aria-label": `Clear ${name.replace("-", " ")} filter`, onClick: onClear }, icon("close")),
     );
   }

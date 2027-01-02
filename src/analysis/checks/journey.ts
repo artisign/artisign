@@ -51,7 +51,7 @@ function unreadable(check: string, result: CheckResult): (ref: string, file: str
     const id = JSON.stringify([ref, file]);
     if (seen.has(id)) return;
     seen.add(id);
-    result.not_checkable.push({ check, ref, data_needed: `readable file: ${file}` });
+    result.not_checkable.push({ check, ref, data_needed: file });
   };
 }
 

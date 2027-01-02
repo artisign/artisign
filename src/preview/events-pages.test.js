@@ -198,6 +198,15 @@ describe("the fifth page (L2)", () => {
     expect(holding()).toBe("101011");
   });
 
+  it("keeps the longest hidden page first in line through a project change in it", async () => {
+    const four = await fourHidden();
+    four[1].connection.close();
+    four[1].connect("/town-library");
+    await vi.advanceTimersByTimeAsync(60_000);
+    await openPage();
+    expect(holding()).toBe("10111");
+  });
+
   it("is not released by its own announcement when it starts hidden", async () => {
     await fourHidden();
     await openPage({ state: "hidden" });

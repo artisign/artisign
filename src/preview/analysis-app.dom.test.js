@@ -2,6 +2,7 @@
 // CHR-1226 — the actual preview shell, routes and SSE connection against a fake daemon.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import html from "./index.html?raw";
+import { circles } from "./analysis-map.test-helper.js";
 import { findingsData, flow, mapping, note, project, stage } from "./analysis.test-helper.js";
 import { installDialogStubs } from "./dialog-stub.test-helper.js";
 import { baseBundle } from "./usecases.test-helper.js";
@@ -28,6 +29,7 @@ function stubDaemon() {
     const { pathname, searchParams } = new URL(input, location.href);
     const json = (body) => Response.json(body);
     if (pathname === "/api/projects") return json(projects);
+    if (pathname === "/api/journeys") return json(circles());
     if (pathname === "/api/analysis") {
       const root = searchParams.get("project");
       requests.push({ root, part: searchParams.get("part"), tag: new Headers(init?.headers).get("If-None-Match") });
@@ -113,7 +115,8 @@ afterEach(() => {
 });
 
 describe("Analysis in the preview", () => {
-  it("places Analysis Beta after Use Cases, loads Findings on open and removes its route on exit", async () => {
+  it("places Analysis Beta after Use Cases, opens the Journey map, loads Findings when selected and removes its route on exit", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
     await boot();
     expect(requests).toEqual([]);
     const tabs = [...document.querySelectorAll("#view-tabs [data-view]")].map((el) => el.dataset.view);
@@ -124,6 +127,14 @@ describe("Analysis in the preview", () => {
     expect(tab("analysis").getAttribute("aria-pressed")).toBe("true");
     expect($("#analysis-view").hidden).toBe(false);
     expect($("#screens-view").hidden).toBe(true);
+    expect(location.hash).toBe("#/analysis");
+    expect($('[data-analysis-view="journey"]').getAttribute("aria-selected")).toBe("true");
+    expect($('[data-map-stage="answer-late"]')).not.toBeNull();
+    // The map also reads findings for its marks. Count the Findings tab's own request.
+    requests.length = 0;
+    $('[data-analysis-view="findings"]').click();
+    await tick();
+    expect($('[data-analysis-view="findings"]').getAttribute("aria-selected")).toBe("true");
     expect(location.hash).toBe(route);
     expect(requests).toEqual([{ root: project, part: "findings", tag: null }]);
     expect(rows()).toEqual([flow.id, stage.id]);
@@ -199,8 +210,7 @@ describe("Analysis in the preview", () => {
 
 describe("live analysis", () => {
   it.each(["usecases", "flows", "screen"])("refetches 300 ms after the last %s change with the current tag", async (kind) => {
-    await boot();
-    await select("analysis");
+    await boot(route);
     requests.length = 0;
     changes = findingsData([note], { revision: "r2" });
     emit(kind);
@@ -229,8 +239,7 @@ describe("live analysis", () => {
   });
 
   it("stops pending refreshes on exit, ignores hidden changes and fetches again on return", async () => {
-    await boot();
-    await select("analysis");
+    await boot(route);
     requests.length = 0;
     emit("screen");
     await select("screens");

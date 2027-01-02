@@ -2,11 +2,16 @@
 //
 // CHR-1226 — Coverage, Data objects and Cost in the DOM. The data is the server's own (analysis-parts.ts over a library's
 // snapshot); hooks are the ones of the views contract.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { analyzeModel, analyzeSnapshot } from "../analysis/engine.ts";
 import { buildModel } from "../analysis/model.ts";
 import { cost, coverage, lifecycle } from "../http/analysis-parts.ts";
-import { analysisEdge, analysisSnapshot, analysisStep, numberedIds } from "../tools/test-fixtures.ts";
+import {
+  analysisEdge,
+  analysisSnapshot,
+  analysisStep,
+  numberedIds,
+} from "../tools/test-fixtures.ts";
 import { costRows, factorText } from "./analysis-cost-data.js";
 import { coverageTable } from "./analysis-coverage-data.js";
 import { placeTarget } from "./analysis-findings-data.js";
@@ -161,7 +166,8 @@ describe("coverage", () => {
 
   it("opens a closed dimension and scrolls to the requested value", () => {
     const extra = numberedIds("format", 5).map((id) => ({
-      id, values: [{ id: "child", label: "Child" }],
+      id,
+      values: [{ id: "child", label: "Child" }],
     }));
     const many = coverageFixture({ ...library, dimensions: [...library.dimensions, ...extra] });
     const view = mount(createCoverageView, many.data, many.findings);
@@ -226,7 +232,8 @@ describe("coverage", () => {
     action("open-cell", cell("persona:reader", "group:Circulation")).click();
     $('[data-place="use_case:borrow"]', popover()).focus();
     const next = coverageFixture({
-      ...library, useCases: library.useCases.filter((c) => !c.group?.startsWith("Circulation/")),
+      ...library,
+      useCases: library.useCases.filter((c) => !c.group?.startsWith("Circulation/")),
     });
     view.render(next.data, next.findings);
     expectClosedPopover();
@@ -469,18 +476,21 @@ describe("data objects", () => {
     expectPlace(view, data, findings, ref("loan"));
   });
 
-  it.each(["read", "update"])("restores a repeated case link in the same row and %s cell", (operation) => {
-    const plan = objectsFixture({
-      useCases: [{ id: "renew", reads: ["card", "loan"], creates: ["loan"] }],
-    });
-    const view = mount(createObjectsView, plan.data, plan.findings);
-    const link = () => $('[data-place="use_case:renew"]', cell("loan", operation));
-    link().focus();
-    view.render(structuredClone(plan.data), structuredClone(plan.findings));
-    expect(document.activeElement.closest("[data-row]")?.dataset.row).toBe(ref("loan"));
-    expect(document.activeElement.closest("[data-cell]")?.dataset.cell).toBe(operation);
-    expect(document.activeElement).toBe(link());
-  });
+  it.each(["read", "update"])(
+    "restores a repeated case link in the same row and %s cell",
+    (operation) => {
+      const plan = objectsFixture({
+        useCases: [{ id: "renew", reads: ["card", "loan"], creates: ["loan"] }],
+      });
+      const view = mount(createObjectsView, plan.data, plan.findings);
+      const link = () => $('[data-place="use_case:renew"]', cell("loan", operation));
+      link().focus();
+      view.render(structuredClone(plan.data), structuredClone(plan.findings));
+      expect(document.activeElement.closest("[data-row]")?.dataset.row).toBe(ref("loan"));
+      expect(document.activeElement.closest("[data-cell]")?.dataset.cell).toBe(operation);
+      expect(document.activeElement).toBe(link());
+    },
+  );
 
   it("does not give a different object focus when the same case survives on another row", () => {
     const view = mount(createObjectsView, data, findings);
@@ -497,11 +507,17 @@ describe("data objects", () => {
     const link = () => $('[data-place="use_case:list"]', popover());
     link().focus();
     const next = objectsFixture({
-      ...slips, useCases: [...slips.useCases, { id: "archive", title: "Archive loans", reads: ["loan"] }],
+      ...slips,
+      useCases: [...slips.useCases, { id: "archive", title: "Archive loans", reads: ["loan"] }],
     });
     view.render(next.data, next.findings);
     expect(popover()).not.toBeNull();
-    expect(places(popover()).sort()).toEqual(["use_case:archive", "use_case:check", "use_case:list", "use_case:renew"]);
+    expect(places(popover()).sort()).toEqual([
+      "use_case:archive",
+      "use_case:check",
+      "use_case:list",
+      "use_case:renew",
+    ]);
     expect(text(popover())).toContain("Archive loans");
     expect(document.activeElement).toBe(link());
   });
@@ -692,18 +708,24 @@ describe("cost", () => {
   it.each([
     ["No start screen is marked", { name: "home" }],
     ["Cannot be reached", { name: "home", flow_role: "start" }],
-  ])('distinguishes "No screen in this case" from "%s" when all distances are unknown', (reason, home) => {
-    const plan = costFixture([reading("ask", 1), reading("join", 1, "weekly", "desk")], {
-      screens: [home, { name: "list" }, { name: "desk" }],
-      edges: [analysisEdge("home", "list")],
-    });
-    mount(createCostView, plan.data, plan.findings);
-    for (const [id, expected] of [["join", reason], ["ask", "No screen in this case"]]) {
-      const depth = cell(id, "entry_depth");
-      expect(text(depth)).toBe("Unknown");
-      expect.soft(depth.title || $("[title]", depth)?.title, id).toBe(expected);
-    }
-  });
+  ])(
+    'distinguishes "No screen in this case" from "%s" when all distances are unknown',
+    (reason, home) => {
+      const plan = costFixture([reading("ask", 1), reading("join", 1, "weekly", "desk")], {
+        screens: [home, { name: "list" }, { name: "desk" }],
+        edges: [analysisEdge("home", "list")],
+      });
+      mount(createCostView, plan.data, plan.findings);
+      for (const [id, expected] of [
+        ["join", reason],
+        ["ask", "No screen in this case"],
+      ]) {
+        const depth = cell(id, "entry_depth");
+        expect(text(depth)).toBe("Unknown");
+        expect.soft(depth.title || $("[title]", depth)?.title, id).toBe(expected);
+      }
+    },
+  );
 
   it("draws the rows sorted by steps a year, each column with its basis", () => {
     mount(createCostView, data, findings);
@@ -823,5 +845,88 @@ describe("cost", () => {
     mount(createCostView, hostile.data, hostile.findings);
     expect(text(row(ref("ask")))).toContain(evil);
     expect($("img", el)).toBeNull();
+  });
+});
+
+describe("keyboard focus while a long table is scrolled", () => {
+  const ids = numberedIds("reader", 150);
+  const long = {
+    coverage: () => {
+      const personas = ids.map((id) => ({ id, name: id }));
+      return coverageFixture({ useCases: [{ id: "borrow", personas: [ids[0]] }], personas });
+    },
+    objects: () =>
+      objectsFixture({ useCases: [{ id: "borrow", creates: numberedIds("note", 150) }] }),
+    cost: () => costFixture(numberedIds("read", 150).map((id) => reading(id, 1, "daily"))),
+  };
+  const tables = [
+    ["Coverage", long.coverage, createCoverageView, 36, "persona:"],
+    ["Data objects", long.objects, createObjectsView, 64, ""],
+    ["Cost", long.cost, createCostView, 40, "use_case:"],
+  ];
+
+  // jsdom lays nothing out: the body of the table moves up by what is scrolled, as in a browser.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const body = this.matches("tbody[data-long]");
+      return new DOMRect(0, body ? -this.closest("[data-scroll]").scrollTop : 0, 0, 0);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The table of 150 rows, and the first thing in its 21st row that takes the focus. */
+  function open(fixture, create, prefix) {
+    const { data, findings } = fixture();
+    mount(create, data, findings);
+    action("show-more")?.click();
+    const rows = $$("[data-row]").filter((r) => r.dataset.row.startsWith(prefix));
+    return { first: rows[0].dataset.row, focused: $("[data-focus]", rows[20]) };
+  }
+
+  async function scrollToRow(index, height) {
+    const scroller = $("[data-scroll]", el);
+    scroller.scrollTop = index * height;
+    scroller.dispatchEvent(new Event("scroll"));
+    await new Promise((drawn) => requestAnimationFrame(drawn));
+    return scroller;
+  }
+
+  describe.each(tables)("%s", (_name, fixture, create, height, prefix) => {
+    it("keeps the focus in the table when the focused row is no longer drawn", async () => {
+      const { focused } = open(fixture, create, prefix);
+      focused.focus();
+      const scroller = await scrollToRow(100, height);
+
+      expect(focused.isConnected).toBe(false);
+      expect(document.activeElement).toBe(scroller);
+      // The arrow keys are left to the browser, which scrolls the focused scroller.
+      const arrow = new KeyboardEvent("keydown", {
+        key: "ArrowDown",
+        bubbles: true,
+        cancelable: true,
+      });
+      document.activeElement.dispatchEvent(arrow);
+      expect(arrow.defaultPrevented).toBe(false);
+    });
+
+    it("leaves the focus on a row that stays drawn", async () => {
+      const { first, focused } = open(fixture, create, prefix);
+      focused.focus();
+      const key = focused.dataset.focus;
+      const scroller = await scrollToRow(25, height);
+
+      expect(row(first), "the window has moved").toBeNull();
+      expect(document.activeElement).not.toBe(scroller);
+      expect(document.activeElement.dataset.focus).toBe(key);
+    });
+
+    it("never takes a focus from outside the table", async () => {
+      open(fixture, create, prefix);
+      const outside = document.body.appendChild(document.createElement("button"));
+      outside.focus();
+      await scrollToRow(100, height);
+
+      expect(document.activeElement).toBe(outside);
+    });
   });
 });

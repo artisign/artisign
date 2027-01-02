@@ -11,7 +11,6 @@ export const FREQUENCY_FACTORS = {
 
 export const INVALID_PATHS_LIMIT = 3;
 export const NEVER_CREATED_GAP_MIN_READERS = 2;
-export const PLURAL_IES_MIN_LENGTH = 5;
 export const PLURAL_S_MIN_LENGTH = 4;
 
 // Stored acknowledgements and validation results

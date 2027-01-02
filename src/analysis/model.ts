@@ -8,7 +8,7 @@ import {
 import { SYSTEM_ACTOR, type UseCaseStep } from "../usecases/schema.js";
 import { useCaseRef } from "./refs.js";
 import { stateObjects } from "./snapshot.js";
-import { propertyKey, tokens } from "./tokens.js";
+import { singular, singularCandidates, tokens } from "./tokens.js";
 import type {
   CaseModel,
   CasePath,
@@ -20,6 +20,17 @@ import type {
   Snapshot,
   StateRequirement,
 } from "./types.js";
+
+export function groupBy<T>(items: Iterable<T>, keyOf: (item: T) => string): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}
 
 function caseModel(
   useCase: EffectiveUseCase,
@@ -99,29 +110,34 @@ export function operationOf({
 }
 
 function indexUnknownSteps(model: Model): void {
-  const names = new Map<string, Set<string>>();
-  const lengths = new Set<number>();
+  const vocabulary = new Set<string>();
+  const byLastWord = new Map<string, { id: string; words: string[] }[]>();
   function add(id: string, name: string): void {
     const words = tokens(name);
     if (!words.length) return;
-    lengths.add(words.length);
-    const key = words.join(" ");
-    const ids = names.get(key) ?? new Set<string>();
-    ids.add(id);
-    names.set(key, ids);
+    for (const word of words) vocabulary.add(word);
+    // A step can supply a singular absent from the names. Verify the whole run with its vocabulary.
+    const last = words.at(-1)!;
+    for (const key of [last, ...singularCandidates(last)]) {
+      const entries = byLastWord.get(key) ?? [];
+      entries.push({ id, words });
+      byLastWord.set(key, entries);
+    }
   }
   for (const id of model.crud.keys()) add(id, id);
   for (const object of model.snapshot.dataObjects) add(object.id, object.name);
 
   function match(text: string, ref: string, baseRef: string): void {
-    const words = tokens(text);
-    for (const length of lengths) {
-      for (let i = 0; i + length <= words.length; i++) {
-        const ids = names.get(words.slice(i, i + length).join(" "));
-        for (const id of ids ?? []) {
-          const { unknown } = model.crud.get(id)!;
-          if (!unknown.has(baseRef)) unknown.add(ref);
-        }
+    const parts = tokens(text);
+    const textWords = new Set(parts);
+    const normalize = (word: string): string => singular(word, vocabulary, textWords);
+    const run = parts.map(normalize);
+    for (const [end, word] of run.entries()) {
+      for (const { id, words } of byLastWord.get(word) ?? []) {
+        const start = end + 1 - words.length;
+        if (start < 0 || !words.every((part, i) => normalize(part) === run[start + i])) continue;
+        const { unknown } = model.crud.get(id)!;
+        if (!unknown.has(baseRef)) unknown.add(ref);
       }
     }
   }
@@ -158,10 +174,11 @@ function indexCases(model: Model): void {
     return entry;
   }
   function produce(object: string, example: Record<string, unknown>): void {
-    for (const property of Object.keys(example)) {
-      const key = propertyKey(property);
-      producers.add(`${object}.${key}`);
-      producers.add(`*.${key}`);
+    const properties = Object.keys(example);
+    for (const prefix of [object, "*"]) {
+      const names = producers.get(prefix) ?? new Set<string>();
+      for (const property of properties) names.add(property);
+      producers.set(prefix, names);
     }
   }
   for (const object of snapshot.dataObjects) {
@@ -227,7 +244,7 @@ export function buildModel(snapshot: Snapshot): Model {
     edges: snapshot.edges.filter((edge) => edge.from_screen !== edge.to_screen),
     crud: new Map(),
     requirements: [],
-    producers: new Set(),
+    producers: new Map(),
   };
   indexCases(model);
   return model;

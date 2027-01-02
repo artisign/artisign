@@ -111,7 +111,8 @@ export type Model = {
   edges: Edge[];
   crud: Map<string, CrudRow>;
   requirements: StateRequirement[];
-  producers: Set<string>;
+  /** Authored property names per object and across all objects ("*"). */
+  producers: Map<string, Set<string>>;
   journeyCases: Set<string>;
 };
 

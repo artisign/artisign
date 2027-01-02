@@ -25,9 +25,9 @@
       "object": "finding",
       "source": "Plan analysis",
       "example": {
-        "id": "flow.missing_edge:order-detail>return-items",
+        "id": "flow.missing_edge|screen:order-detail|screen:return-items",
         "severity": "gap",
-        "status": "open"
+        "message": "no flow from \"order-detail\" to \"return-items\", needed by 1 use case(s)"
       }
     },
     {
@@ -168,13 +168,16 @@
         {
           "id": "show-clean-plan",
           "actor": "system",
-          "action": "Shows the journeys without markers, says which checks ran and lists those that could not run",
+          "action": "Shows the journeys without markers and lists the checks that could not run or were skipped",
           "data": [
             {
               "object": "journey"
             },
             {
               "object": "finding"
+            },
+            {
+              "object": "not-checkable"
             }
           ]
         }
@@ -246,24 +249,30 @@
       "rejoin": "compare-cost"
     },
     {
-      "id": "cost-not-checkable",
-      "title": "The cost of a use case cannot be computed",
+      "id": "entry-depth-unknown",
+      "title": "The project marks no start screen",
       "from": "read-interpretation",
       "when": [
         {
           "subject": "system",
-          "property": "use_case_cost_checkable",
-          "value": false
+          "property": "start_screen_count",
+          "value": 0
         }
       ],
       "steps": [
         {
-          "id": "show-cost-not-checkable",
+          "id": "show-entry-depth-unknown",
           "actor": "system",
-          "action": "Shows the cost as not checkable and names what is missing, such as steps without a screen, instead of showing zero",
+          "action": "Shows the steps and branches of each use case, and the entry depth as unknown instead of zero, because no screen is marked as a start",
           "data": [
             {
               "object": "use-case"
+            },
+            {
+              "object": "screen"
+            },
+            {
+              "object": "not-checkable"
             }
           ]
         }
@@ -290,21 +299,24 @@
             {
               "object": "acknowledgement",
               "after": {
-                "finding_id": "flow.missing_edge:order-detail>return-items",
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items",
                 "reason": "The return starts from the link in the delivery e-mail.",
-                "by": "Pablo",
+                "by": "human",
                 "at": "2027-01-02T11:05:00Z"
               }
             },
             {
               "object": "finding",
               "before": {
-                "id": "flow.missing_edge:order-detail>return-items",
-                "status": "open"
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items"
               },
               "after": {
-                "id": "flow.missing_edge:order-detail>return-items",
-                "status": "acknowledged"
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items",
+                "acknowledged": {
+                  "reason": "The return starts from the link in the delivery e-mail.",
+                  "by": "human",
+                  "at": "2027-01-02T11:05:00Z"
+                }
               }
             }
           ],

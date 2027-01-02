@@ -24,12 +24,25 @@
   "inputs": [
     {
       "object": "journey",
-      "source": "Project files",
+      "source": "usecases/journeys/",
       "example": {
         "id": "customer",
-        "persona": "customer",
-        "entry": "installs-app",
-        "end": "delete-account"
+        "visits": [
+          {
+            "id": "register",
+            "stage": "register",
+            "start": "self"
+          },
+          {
+            "id": "return",
+            "stage": "return-item"
+          },
+          {
+            "id": "leave",
+            "stage": "delete-account",
+            "end": true
+          }
+        ]
       }
     },
     {
@@ -44,19 +57,38 @@
   "outputs": [
     {
       "object": "journey",
-      "target": "Project files",
+      "target": "usecases/journeys/",
       "example": {
         "id": "customer",
         "visits": [
           {
-            "stage": "return-item",
-            "use_case": "return-order"
+            "id": "register",
+            "stage": "register",
+            "start": "self"
           },
           {
-            "stage": "collect-points",
-            "use_case": "collect-points"
+            "id": "return",
+            "stage": "return-item"
+          },
+          {
+            "id": "points",
+            "stage": "collect-points"
+          },
+          {
+            "id": "leave",
+            "stage": "delete-account",
+            "end": true
           }
         ]
+      }
+    },
+    {
+      "object": "stage",
+      "target": "usecases/stages.json",
+      "example": {
+        "id": "item-damaged",
+        "title": "Item arrives damaged",
+        "use_case": "report-damaged-return"
       }
     },
     {
@@ -82,6 +114,9 @@
       "data": [
         {
           "object": "journey"
+        },
+        {
+          "object": "stage"
         },
         {
           "object": "persona"
@@ -130,19 +165,23 @@
       "action": "Marks the stage on the clerk's row that no use case covers: the item arrives damaged",
       "data": [
         {
-          "object": "journey"
+          "object": "stage"
         },
         {
           "object": "finding",
           "after": {
-            "id": "journey.stage_without_use_case:warehouse-clerk/item-damaged",
+            "id": "journey.stage_without_use_case|stage:item-damaged",
             "check": "journey.stage_without_use_case",
             "severity": "gap",
-            "status": "open",
             "refs": [
-              "journey:warehouse-clerk"
+              "stage:item-damaged"
             ],
-            "message": "The stage item-damaged has no use case."
+            "related": [
+              "journey:warehouse-clerk/damaged",
+              "persona:warehouse-clerk"
+            ],
+            "message": "stage \"item-damaged\" has no use case",
+            "on_journey": true
           }
         }
       ]
@@ -161,15 +200,28 @@
         {
           "object": "finding",
           "after": {
-            "id": "journey.off_journey:collect-points",
-            "check": "journey.off_journey",
+            "id": "journey.off_journey.use_case|use_case:collect-points",
+            "check": "journey.off_journey.use_case",
             "severity": "gap",
-            "status": "open",
             "refs": [
-              "use_case:collect-points",
+              "use_case:collect-points"
+            ],
+            "message": "\"collect-points\" is on no journey and not marked cross-cutting"
+          }
+        },
+        {
+          "object": "finding",
+          "after": {
+            "id": "journey.off_journey.screen|screen:points-overview",
+            "check": "journey.off_journey.screen",
+            "severity": "hint",
+            "refs": [
               "screen:points-overview"
             ],
-            "message": "collect-points is on no journey. Only collect-points uses points-overview."
+            "related": [
+              "use_case:collect-points"
+            ],
+            "message": "\"points-overview\" is only used off any journey"
           }
         }
       ]
@@ -200,7 +252,7 @@
     {
       "id": "write-missing-use-case",
       "actor": "use-case-agent-uma",
-      "action": "Writes the missing use case and gives it its stage",
+      "action": "Writes the missing use case and names it on the stage",
       "data": [
         {
           "object": "comment"
@@ -213,23 +265,15 @@
           }
         },
         {
-          "object": "journey",
+          "object": "stage",
           "before": {
-            "id": "warehouse-clerk",
-            "visits": [
-              {
-                "stage": "item-damaged"
-              }
-            ]
+            "id": "item-damaged",
+            "title": "Item arrives damaged"
           },
           "after": {
-            "id": "warehouse-clerk",
-            "visits": [
-              {
-                "stage": "item-damaged",
-                "use_case": "report-damaged-return"
-              }
-            ]
+            "id": "item-damaged",
+            "title": "Item arrives damaged",
+            "use_case": "report-damaged-return"
           }
         }
       ],
@@ -238,16 +282,34 @@
     {
       "id": "place-off-journey",
       "actor": "use-case-agent-uma",
-      "action": "Places collect-points on the customer journey and resolves the comment",
+      "action": "Adds a stage for collect-points, places it on the customer journey and resolves the comment",
       "data": [
+        {
+          "object": "stage",
+          "after": {
+            "id": "collect-points",
+            "title": "Collect points",
+            "use_case": "collect-points"
+          }
+        },
         {
           "object": "journey",
           "before": {
             "id": "customer",
             "visits": [
               {
-                "stage": "return-item",
-                "use_case": "return-order"
+                "id": "register",
+                "stage": "register",
+                "start": "self"
+              },
+              {
+                "id": "return",
+                "stage": "return-item"
+              },
+              {
+                "id": "leave",
+                "stage": "delete-account",
+                "end": true
               }
             ]
           },
@@ -255,12 +317,22 @@
             "id": "customer",
             "visits": [
               {
-                "stage": "return-item",
-                "use_case": "return-order"
+                "id": "register",
+                "stage": "register",
+                "start": "self"
               },
               {
-                "stage": "collect-points",
-                "use_case": "collect-points"
+                "id": "return",
+                "stage": "return-item"
+              },
+              {
+                "id": "points",
+                "stage": "collect-points"
+              },
+              {
+                "id": "leave",
+                "stage": "delete-account",
+                "end": true
               }
             ]
           }
@@ -282,28 +354,24 @@
     {
       "id": "confirm-journeys",
       "actor": "system",
-      "action": "Checks the journeys again and resolves the findings",
+      "action": "Checks the journeys again and returns the findings as resolved",
       "data": [
         {
           "object": "finding",
           "before": {
-            "id": "journey.stage_without_use_case:warehouse-clerk/item-damaged",
-            "status": "open"
-          },
-          "after": {
-            "id": "journey.stage_without_use_case:warehouse-clerk/item-damaged",
-            "status": "resolved"
+            "id": "journey.stage_without_use_case|stage:item-damaged"
           }
         },
         {
           "object": "finding",
           "before": {
-            "id": "journey.off_journey:collect-points",
-            "status": "open"
-          },
-          "after": {
-            "id": "journey.off_journey:collect-points",
-            "status": "resolved"
+            "id": "journey.off_journey.use_case|use_case:collect-points"
+          }
+        },
+        {
+          "object": "finding",
+          "before": {
+            "id": "journey.off_journey.screen|screen:points-overview"
           }
         }
       ]
@@ -323,9 +391,9 @@
       ],
       "steps": [
         {
-          "id": "say-not-checkable",
+          "id": "say-no-journeys",
           "actor": "system",
-          "action": "Says that no journey is written and that the journey checks are therefore not checkable, instead of listing every use case as misplaced",
+          "action": "Says that no journey is written and that the journey checks were skipped, instead of listing every use case as misplaced",
           "data": [
             {
               "object": "journey"
@@ -341,7 +409,7 @@
         {
           "id": "draft-journeys",
           "actor": "use-case-agent-uma",
-          "action": "Writes one journey per persona from the existing use cases and leaves a stage empty where none fits",
+          "action": "Writes one journey per persona from the existing use cases and leaves a stage without a use case where none fits",
           "data": [
             {
               "object": "use-case"
@@ -350,20 +418,45 @@
               "object": "persona"
             },
             {
+              "object": "stage",
+              "after": {
+                "id": "return-item",
+                "title": "Return an item",
+                "use_case": "return-order"
+              }
+            },
+            {
+              "object": "stage",
+              "after": {
+                "id": "item-damaged",
+                "title": "Item arrives damaged"
+              }
+            },
+            {
               "object": "journey",
               "after": {
                 "id": "customer",
-                "persona": "customer",
-                "entry": "installs-app",
-                "end": "delete-account",
                 "visits": [
                   {
+                    "id": "register",
                     "stage": "register",
-                    "use_case": "register"
+                    "start": "self"
                   },
                   {
+                    "id": "return",
                     "stage": "return-item",
-                    "use_case": "return-order"
+                    "meets": [
+                      {
+                        "journey": "warehouse-clerk",
+                        "visit": "receive",
+                        "kind": "request"
+                      }
+                    ]
+                  },
+                  {
+                    "id": "leave",
+                    "stage": "delete-account",
+                    "end": true
                   }
                 ]
               }
@@ -372,16 +465,20 @@
               "object": "journey",
               "after": {
                 "id": "warehouse-clerk",
-                "persona": "warehouse-clerk",
-                "entry": "invited-by-shop",
-                "end": "leave-shop",
                 "visits": [
                   {
-                    "stage": "receive-return",
-                    "use_case": "receive-return"
+                    "id": "sign-in",
+                    "stage": "sign-in",
+                    "start": "self"
                   },
                   {
-                    "stage": "item-damaged"
+                    "id": "receive",
+                    "stage": "receive-return"
+                  },
+                  {
+                    "id": "damaged",
+                    "stage": "item-damaged",
+                    "end": true
                   }
                 ]
               }
@@ -407,10 +504,10 @@
         {
           "id": "show-no-gap",
           "actor": "system",
-          "action": "Marks no stage and says that both journeys reach their end",
+          "action": "Marks no stage on either row",
           "data": [
             {
-              "object": "journey"
+              "object": "stage"
             },
             {
               "object": "finding"
@@ -435,7 +532,7 @@
         {
           "id": "show-nothing-off-journey",
           "actor": "system",
-          "action": "Says that every use case and every screen is on a journey or cross-cutting",
+          "action": "Says that every use case is on a journey or cross-cutting, and that no screen is used only off a journey",
           "data": [
             {
               "object": "use-case"
@@ -486,14 +583,14 @@
           "action": "Marks reset-password as cross-cutting, so it needs no place on a journey, and resolves the comment",
           "data": [
             {
-              "object": "finding",
+              "object": "use-case",
               "before": {
-                "id": "journey.off_journey:reset-password",
-                "status": "open"
+                "id": "reset-password",
+                "cross_cutting": false
               },
               "after": {
-                "id": "journey.off_journey:reset-password",
-                "status": "resolved"
+                "id": "reset-password",
+                "cross_cutting": true
               }
             },
             {
@@ -508,8 +605,20 @@
               }
             }
           ],
-          "note": "Where the mark is stored is decided by the journey spec (chr-1242).",
           "via": "MCP"
+        },
+        {
+          "id": "drop-cross-cutting-finding",
+          "actor": "system",
+          "action": "Returns the finding for reset-password as resolved",
+          "data": [
+            {
+              "object": "finding",
+              "before": {
+                "id": "journey.off_journey.use_case|use_case:reset-password"
+              }
+            }
+          ]
         }
       ],
       "rejoin": "decide-places"
@@ -550,10 +659,13 @@
           "step": {
             "id": "show-merged",
             "actor": "system",
-            "action": "Returns the journeys with their shared stages and meeting points",
+            "action": "Returns all stages and journeys with their meeting points",
             "data": [
               {
                 "object": "journey"
+              },
+              {
+                "object": "stage"
               },
               {
                 "object": "persona"
@@ -567,7 +679,7 @@
           "step": {
             "id": "choose-personas",
             "actor": "use-case-agent-uma",
-            "action": "Narrows them to the customer and the warehouse clerk",
+            "action": "Keeps to the customer and the warehouse clerk and asks for the findings on their journeys",
             "data": [
               {
                 "object": "persona"

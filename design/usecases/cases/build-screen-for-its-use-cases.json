@@ -74,7 +74,7 @@
     {
       "id": "return-screen-context",
       "actor": "system",
-      "action": "Returns the use cases and steps that use the screen and its variants, the data they need, and the transitions that lead in and out or are missing",
+      "action": "Returns the use cases and steps that use the screen and its variants, the transitions that lead in and out, and those that are missing",
       "data": [
         {
           "object": "use-case"
@@ -86,27 +86,57 @@
           "object": "flow"
         },
         {
+          "object": "finding"
+        },
+        {
           "object": "use-case-context",
           "after": {
-            "kind": "screen",
-            "subject": "order-detail",
-            "related_use_cases": [
-              "track-order",
-              "return-order",
-              "cancel-order"
+            "screen": {
+              "name": "order-detail",
+              "family": "order-detail"
+            },
+            "use_cases": [
+              {
+                "id": "return-order",
+                "steps": [
+                  {
+                    "step": "request-return",
+                    "screen": "order-detail"
+                  }
+                ]
+              },
+              {
+                "id": "track-order",
+                "steps": [
+                  {
+                    "step": "show-status",
+                    "screen": "order-detail"
+                  }
+                ]
+              }
             ],
-            "data_objects": [
-              "order",
-              "return-label"
+            "flows": {
+              "in": [
+                {
+                  "screen": "order-list",
+                  "triggers": 1
+                }
+              ],
+              "out": []
+            },
+            "missing_edges": [
+              {
+                "from": "order-detail",
+                "to": "return-items",
+                "use_cases": [
+                  "return-order"
+                ]
+              }
             ],
-            "flow_edges": [
-              "order-list > order-detail"
-            ],
-            "missing_transitions": [
-              "order-detail > return-items"
-            ],
-            "open_findings": [
-              "flow.missing_edge:order-detail>return-items"
+            "findings": [
+              {
+                "id": "flow.missing_edge|screen:order-detail|screen:return-items"
+              }
             ]
           }
         }
@@ -115,7 +145,7 @@
     {
       "id": "derive-screen-needs",
       "actor": "design-agent-dex",
-      "action": "Derives from every step and branch which actions, states and data the screen has to show",
+      "action": "Reads these use cases and derives from every step and branch which actions, states and data the screen has to show",
       "data": [
         {
           "object": "use-case-context"
@@ -174,7 +204,10 @@
             "id": "return-order",
             "steps": [
               {
-                "id": "request-return"
+                "id": "request-return",
+                "target": {
+                  "screen": "order-detail"
+                }
               }
             ]
           },
@@ -211,19 +244,20 @@
       "via": "MCP"
     },
     {
+      "id": "ask-screen-findings",
+      "actor": "design-agent-dex",
+      "action": "Asks for the findings of the screen, because writing a screen does not report them",
+      "via": "MCP"
+    },
+    {
       "id": "confirm-screen-findings",
       "actor": "system",
-      "action": "Checks the screen against its use cases and returns the finding as resolved",
+      "action": "Checks the plan and no longer finds the missing transition",
       "data": [
         {
           "object": "finding",
           "before": {
-            "id": "flow.missing_edge:order-detail>return-items",
-            "status": "open"
-          },
-          "after": {
-            "id": "flow.missing_edge:order-detail>return-items",
-            "status": "resolved"
+            "id": "flow.missing_edge|screen:order-detail|screen:return-items"
           }
         }
       ]
@@ -245,18 +279,18 @@
         {
           "id": "report-screen-unused",
           "actor": "system",
-          "action": "Returns an empty context with the hint that no use case uses the screen",
+          "action": "Returns a context without use cases and the hint that none touches the screen",
           "data": [
             {
               "object": "finding",
               "after": {
-                "id": "screen.unused:order-detail",
+                "id": "screen.unused|screen:order-detail",
                 "check": "screen.unused",
                 "severity": "hint",
-                "status": "open",
                 "refs": [
                   "screen:order-detail"
-                ]
+                ],
+                "message": "no use case touches screen \"order-detail\" or its variants"
               }
             }
           ]
@@ -292,7 +326,7 @@
           ]
         }
       ],
-      "outcome": "Dex builds nothing until a use case says what the screen is for."
+      "outcome": "Dex changes nothing until a use case says what the screen is for."
     },
     {
       "id": "needs-conflict",
@@ -355,7 +389,7 @@
       "when": [
         {
           "subject": "system",
-          "property": "not_checkable_count",
+          "property": "step_without_data_count",
           "op": "gt",
           "value": 0
         }

@@ -33,14 +33,6 @@
   ],
   "outputs": [
     {
-      "object": "finding",
-      "target": "Plan analysis",
-      "example": {
-        "id": "coverage.persona:warehouse-clerk",
-        "status": "resolved"
-      }
-    },
-    {
       "object": "use-case",
       "target": "usecases/cases/",
       "example": {
@@ -73,14 +65,13 @@
         {
           "object": "finding",
           "after": {
-            "id": "coverage.persona:warehouse-clerk",
+            "id": "coverage.persona|persona:warehouse-clerk",
             "check": "coverage.persona",
             "severity": "gap",
-            "status": "open",
             "refs": [
               "persona:warehouse-clerk"
             ],
-            "message": "No use case has the persona warehouse-clerk."
+            "message": "persona \"warehouse-clerk\" appears in no use case"
           }
         }
       ]
@@ -168,12 +159,7 @@
         {
           "object": "finding",
           "before": {
-            "id": "coverage.persona:warehouse-clerk",
-            "status": "open"
-          },
-          "after": {
-            "id": "coverage.persona:warehouse-clerk",
-            "status": "resolved"
+            "id": "coverage.persona|persona:warehouse-clerk"
           }
         }
       ]
@@ -200,13 +186,16 @@
         {
           "id": "report-no-findings",
           "actor": "system",
-          "action": "Says that no finding is open and which checks ran",
+          "action": "Returns no open finding, no check that could not run, and the number of accepted ones",
           "data": [
             {
               "object": "use-case"
             },
             {
               "object": "finding"
+            },
+            {
+              "object": "acknowledgement"
             }
           ]
         },
@@ -214,11 +203,6 @@
           "id": "tell-clean-plan",
           "actor": "use-case-agent-uma",
           "action": "Tells Pablo that the plan is clean and how many findings were accepted earlier",
-          "data": [
-            {
-              "object": "acknowledgement"
-            }
-          ],
           "via": "chat"
         }
       ],
@@ -240,20 +224,14 @@
         {
           "id": "list-not-checkable",
           "actor": "system",
-          "action": "Lists the checks that could not run apart from the gaps, each with the use case and the field it misses",
+          "action": "Lists the checks that could not run apart from the findings, grouped by the data they miss",
           "data": [
             {
-              "object": "finding",
+              "object": "not-checkable",
               "after": {
-                "id": "lifecycle.data_object:refund",
-                "check": "lifecycle.data_object",
-                "status": "not_checkable",
-                "refs": [
-                  "data_object:refund"
-                ],
-                "data_needed": [
-                  "use_case:return-order/pay-refund.data"
-                ]
+                "check": "lifecycle.data_object.never_created",
+                "ref": "use_case:return-order/pay-refund",
+                "data_needed": "data (before/after) for \"refund\""
               }
             }
           ]
@@ -263,6 +241,9 @@
           "actor": "use-case-agent-uma",
           "action": "Adds the data the existing steps already describe in words",
           "data": [
+            {
+              "object": "not-checkable"
+            },
             {
               "object": "use-case",
               "before": {
@@ -316,21 +297,24 @@
             {
               "object": "acknowledgement",
               "after": {
-                "finding_id": "coverage.persona:warehouse-clerk",
+                "id": "coverage.persona|persona:warehouse-clerk",
                 "reason": "The warehouse works in its own tool.",
-                "by": "Pablo",
+                "by": "human",
                 "at": "2027-01-02T10:20:00Z"
               }
             },
             {
               "object": "finding",
               "before": {
-                "id": "coverage.persona:warehouse-clerk",
-                "status": "open"
+                "id": "coverage.persona|persona:warehouse-clerk"
               },
               "after": {
-                "id": "coverage.persona:warehouse-clerk",
-                "status": "acknowledged"
+                "id": "coverage.persona|persona:warehouse-clerk",
+                "acknowledged": {
+                  "reason": "The warehouse works in its own tool.",
+                  "by": "human",
+                  "at": "2027-01-02T10:20:00Z"
+                }
               }
             }
           ],

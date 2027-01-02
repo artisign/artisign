@@ -25,23 +25,22 @@
       "object": "finding",
       "source": "Plan analysis",
       "example": {
-        "id": "lifecycle.data_object:invoice",
-        "severity": "gap",
-        "status": "open",
-        "message": "invoice is created but no use case deletes it."
+        "id": "lifecycle.data_object.never_deleted|data_object:invoice",
+        "check": "lifecycle.data_object.never_deleted",
+        "severity": "hint",
+        "message": "data object \"invoice\" is never deleted, unlike \"cart\" in the same group"
       }
     }
   ],
   "outputs": [
     {
       "object": "acknowledgement",
-      "target": "Project files",
+      "target": "usecases/acknowledgements.json",
       "example": {
-        "finding_id": "lifecycle.data_object:invoice",
+        "id": "lifecycle.data_object.never_deleted|data_object:invoice",
         "reason": "Invoices are kept for ten years, nobody deletes them.",
-        "by": "Pablo",
-        "at": "2027-01-02T10:20:00Z",
-        "stale": false
+        "by": "human",
+        "at": "2027-01-02T10:20:00Z"
       }
     }
   ],
@@ -72,27 +71,29 @@
     {
       "id": "save-acknowledgement",
       "actor": "system",
-      "action": "Saves the acknowledgement with reason, person and time in the project files",
+      "action": "Saves the acknowledgement with the reason in the project files and adds who wrote it and when",
       "data": [
         {
           "object": "acknowledgement",
           "after": {
-            "finding_id": "lifecycle.data_object:invoice",
+            "id": "lifecycle.data_object.never_deleted|data_object:invoice",
             "reason": "Invoices are kept for ten years, nobody deletes them.",
-            "by": "Pablo",
-            "at": "2027-01-02T10:20:00Z",
-            "stale": false
+            "by": "human",
+            "at": "2027-01-02T10:20:00Z"
           }
         },
         {
           "object": "finding",
           "before": {
-            "id": "lifecycle.data_object:invoice",
-            "status": "open"
+            "id": "lifecycle.data_object.never_deleted|data_object:invoice"
           },
           "after": {
-            "id": "lifecycle.data_object:invoice",
-            "status": "acknowledged"
+            "id": "lifecycle.data_object.never_deleted|data_object:invoice",
+            "acknowledged": {
+              "reason": "Invoices are kept for ten years, nobody deletes them.",
+              "by": "human",
+              "at": "2027-01-02T10:20:00Z"
+            }
           }
         }
       ]
@@ -147,18 +148,10 @@
         {
           "id": "mark-acknowledgement-stale",
           "actor": "system",
-          "action": "Shows the acknowledgement as no longer needed, because a later change removed the finding",
+          "action": "Lists the acknowledgement as stale, because a later change removed the finding",
           "data": [
             {
-              "object": "acknowledgement",
-              "before": {
-                "finding_id": "lifecycle.data_object:invoice",
-                "stale": false
-              },
-              "after": {
-                "finding_id": "lifecycle.data_object:invoice",
-                "stale": true
-              }
+              "object": "acknowledgement"
             }
           ]
         },
@@ -170,8 +163,7 @@
             {
               "object": "acknowledgement",
               "before": {
-                "finding_id": "lifecycle.data_object:invoice",
-                "stale": true
+                "id": "lifecycle.data_object.never_deleted|data_object:invoice"
               }
             }
           ],
@@ -219,19 +211,7 @@
             {
               "object": "acknowledgement",
               "before": {
-                "finding_id": "lifecycle.data_object:invoice",
-                "stale": false
-              }
-            },
-            {
-              "object": "finding",
-              "before": {
-                "id": "lifecycle.data_object:invoice",
-                "status": "acknowledged"
-              },
-              "after": {
-                "id": "lifecycle.data_object:invoice",
-                "status": "open"
+                "id": "lifecycle.data_object.never_deleted|data_object:invoice"
               }
             }
           ],
@@ -245,7 +225,7 @@
     {
       "id": "recorded-by-agent",
       "title": "An agent records the human's decision",
-      "description": "Uma asks, Pablo decides in chat, Uma records the decision through MCP. The acknowledgement names Pablo, not Uma.",
+      "description": "Uma asks, Pablo decides in chat, Uma records the decision through MCP. Artisign notes Uma's client as the writer, so Uma names Pablo in the reason.",
       "when": {
         "actor-type": [
           "agent"
@@ -259,6 +239,18 @@
         "actor": "use-case-agent-uma",
         "via": "chat"
       },
+      "outputs": [
+        {
+          "object": "acknowledgement",
+          "target": "usecases/acknowledgements.json",
+          "example": {
+            "id": "lifecycle.data_object.never_deleted|data_object:invoice",
+            "reason": "Pablo: invoices are kept for ten years, nobody deletes them.",
+            "by": "claude-code",
+            "at": "2027-01-02T10:20:00Z"
+          }
+        }
+      ],
       "steps": [
         {
           "op": "replace",
@@ -301,8 +293,42 @@
           "step": {
             "id": "record-decision",
             "actor": "use-case-agent-uma",
-            "action": "Records the decision with the reason in Pablo's name",
+            "action": "Records the decision and names Pablo in the reason",
             "via": "MCP"
+          }
+        },
+        {
+          "op": "replace",
+          "step_id": "save-acknowledgement",
+          "step": {
+            "id": "save-acknowledgement",
+            "actor": "system",
+            "action": "Saves the acknowledgement with the reason in the project files and adds the agent's client and the time",
+            "data": [
+              {
+                "object": "acknowledgement",
+                "after": {
+                  "id": "lifecycle.data_object.never_deleted|data_object:invoice",
+                  "reason": "Pablo: invoices are kept for ten years, nobody deletes them.",
+                  "by": "claude-code",
+                  "at": "2027-01-02T10:20:00Z"
+                }
+              },
+              {
+                "object": "finding",
+                "before": {
+                  "id": "lifecycle.data_object.never_deleted|data_object:invoice"
+                },
+                "after": {
+                  "id": "lifecycle.data_object.never_deleted|data_object:invoice",
+                  "acknowledged": {
+                    "reason": "Pablo: invoices are kept for ten years, nobody deletes them.",
+                    "by": "claude-code",
+                    "at": "2027-01-02T10:20:00Z"
+                  }
+                }
+              }
+            ]
           }
         }
       ]

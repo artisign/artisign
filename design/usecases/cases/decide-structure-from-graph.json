@@ -61,7 +61,7 @@
     {
       "id": "return-use-case-context",
       "actor": "system",
-      "action": "Returns the use cases that share its screens or data, and how many use cases each of those screens already carries",
+      "action": "Returns the use cases that share its data or screens, and what comes before and after it",
       "data": [
         {
           "object": "use-case"
@@ -70,25 +70,38 @@
           "object": "screen"
         },
         {
-          "object": "flow"
-        },
-        {
           "object": "use-case-context",
           "after": {
-            "kind": "use_case",
-            "subject": "exchange-item",
-            "related_use_cases": [
-              "return-order",
-              "track-order"
-            ],
-            "screens": [
-              "order-detail",
-              "return-items"
-            ],
-            "data_objects": [
-              "order",
-              "return-label"
-            ]
+            "use_case": {
+              "id": "exchange-item",
+              "status": "draft"
+            },
+            "related": {
+              "shares_objects": [
+                {
+                  "id": "return-order",
+                  "objects": [
+                    "order",
+                    "return-label"
+                  ]
+                },
+                {
+                  "id": "track-order",
+                  "objects": [
+                    "order"
+                  ]
+                }
+              ],
+              "upstream": [
+                {
+                  "id": "place-order",
+                  "provides": [
+                    "order"
+                  ]
+                }
+              ]
+            },
+            "screens": []
           }
         }
       ]
@@ -96,13 +109,16 @@
     {
       "id": "compare-screens",
       "actor": "design-agent-dex",
-      "action": "Compares what the screens of the related use cases show with what the exchange needs",
+      "action": "Asks for the context of the screens the related use cases run on, and compares what they show and how many use cases they carry with what the exchange needs",
       "data": [
         {
           "object": "use-case-context"
         },
         {
           "object": "screen"
+        },
+        {
+          "object": "flow"
         }
       ],
       "via": "MCP"
@@ -161,7 +177,7 @@
     {
       "id": "confirm-structure",
       "actor": "system",
-      "action": "Checks the change and returns no introduced finding: the screen can be reached and every step has one",
+      "action": "Returns no introduced finding for the write: every transition the use case needs has a flow",
       "data": [
         {
           "object": "finding"

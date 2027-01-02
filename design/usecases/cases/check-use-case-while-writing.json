@@ -38,14 +38,6 @@
         "id": "return-order",
         "status": "ready"
       }
-    },
-    {
-      "object": "finding",
-      "target": "Response of the write",
-      "example": {
-        "id": "lifecycle.data_object:return-label",
-        "status": "resolved"
-      }
     }
   ],
   "steps": [
@@ -78,7 +70,12 @@
                 "id": "request-return"
               },
               {
-                "id": "send-parcel"
+                "id": "send-parcel",
+                "data": [
+                  {
+                    "object": "return-label"
+                  }
+                ]
               }
             ]
           }
@@ -89,20 +86,21 @@
     {
       "id": "report-introduced-findings",
       "actor": "system",
-      "action": "Checks the plan before and after the write and returns the findings the write introduced, plus the number of older ones it did not touch",
+      "action": "Checks the plan before and after the write and returns the findings the write introduced, and only the number of all open ones",
       "data": [
         {
           "object": "finding",
           "after": {
-            "id": "lifecycle.data_object:return-label",
-            "check": "lifecycle.data_object",
-            "severity": "gap",
-            "status": "open",
+            "id": "lifecycle.data_object.never_created|data_object:return-label",
+            "check": "lifecycle.data_object.never_created",
+            "severity": "hint",
             "refs": [
-              "use_case:return-order/send-parcel",
               "data_object:return-label"
             ],
-            "message": "return-label is read in return-order but no use case creates it."
+            "related": [
+              "use_case:return-order"
+            ],
+            "message": "data object \"return-label\" is read by 1 use case(s) but never created"
           }
         }
       ]
@@ -149,17 +147,12 @@
     {
       "id": "report-resolved-findings",
       "actor": "system",
-      "action": "Checks again and returns the finding as resolved",
+      "action": "Checks again and returns the finding as resolved: it no longer occurs",
       "data": [
         {
           "object": "finding",
           "before": {
-            "id": "lifecycle.data_object:return-label",
-            "status": "open"
-          },
-          "after": {
-            "id": "lifecycle.data_object:return-label",
-            "status": "resolved"
+            "id": "lifecycle.data_object.never_created|data_object:return-label"
           }
         }
       ]
@@ -231,7 +224,7 @@
         {
           "id": "report-clean-write",
           "actor": "system",
-          "action": "Says that the write introduced no finding and how many older ones exist",
+          "action": "Returns no introduced finding and the number of open ones in the whole plan",
           "data": [
             {
               "object": "finding"
@@ -255,22 +248,22 @@
       ],
       "steps": [
         {
+          "id": "ask-own-findings",
+          "actor": "use-case-agent-uma",
+          "action": "Asks for the analysis of return-order, because the write only reports findings and not the checks that could not run",
+          "via": "MCP"
+        },
+        {
           "id": "report-not-checkable",
           "actor": "system",
-          "action": "Reports the refund lifecycle as not checkable, not as missing, and names the step without data",
+          "action": "Lists the refund lifecycle as not checkable, not as a gap, and names the step without data",
           "data": [
             {
-              "object": "finding",
+              "object": "not-checkable",
               "after": {
-                "id": "lifecycle.data_object:refund",
-                "check": "lifecycle.data_object",
-                "status": "not_checkable",
-                "refs": [
-                  "data_object:refund"
-                ],
-                "data_needed": [
-                  "use_case:return-order/pay-refund.data"
-                ]
+                "check": "lifecycle.data_object.never_created",
+                "ref": "use_case:return-order/pay-refund",
+                "data_needed": "data (before/after) for \"refund\""
               }
             }
           ]
@@ -280,6 +273,9 @@
           "actor": "use-case-agent-uma",
           "action": "Adds the data the step creates and writes the use case again",
           "data": [
+            {
+              "object": "not-checkable"
+            },
             {
               "object": "use-case",
               "before": {
@@ -392,13 +388,16 @@
             {
               "object": "finding",
               "after": {
-                "id": "lifecycle.data_object:tracking-number",
-                "check": "lifecycle.data_object",
+                "id": "lifecycle.data_object.never_read|data_object:tracking-number",
+                "check": "lifecycle.data_object.never_read",
                 "severity": "gap",
-                "status": "open",
                 "refs": [
                   "data_object:tracking-number"
-                ]
+                ],
+                "related": [
+                  "use_case:return-order"
+                ],
+                "message": "data object \"tracking-number\" is created but never read"
               }
             }
           ]
@@ -443,12 +442,7 @@
             {
               "object": "finding",
               "before": {
-                "id": "lifecycle.data_object:tracking-number",
-                "status": "open"
-              },
-              "after": {
-                "id": "lifecycle.data_object:tracking-number",
-                "status": "resolved"
+                "id": "lifecycle.data_object.never_read|data_object:tracking-number"
               }
             }
           ]

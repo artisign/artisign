@@ -43,14 +43,21 @@
       "object": "impact-report",
       "target": "Shown to Pablo",
       "example": {
-        "proposed_change": "Add pay-with-store-credit",
-        "affected_use_cases": [
-          "pay-order",
-          "return-order"
-        ],
-        "affected_screens": [
-          "checkout-payment"
-        ]
+        "affected": {
+          "use_cases": [
+            "pay-order",
+            "return-order"
+          ],
+          "screens": [
+            "checkout-payment"
+          ],
+          "data_objects": [
+            "refund"
+          ],
+          "journeys": [
+            "customer"
+          ]
+        }
       }
     },
     {
@@ -83,23 +90,44 @@
         {
           "object": "use-case-context",
           "after": {
-            "kind": "use_case",
-            "subject": "pay-order",
-            "related_use_cases": [
-              "return-order"
-            ],
-            "upstream": [
-              "fill-cart"
-            ],
-            "downstream": [
-              "track-order"
-            ],
+            "use_case": {
+              "id": "pay-order",
+              "status": "ready"
+            },
+            "related": {
+              "shares_objects": [
+                {
+                  "id": "return-order",
+                  "objects": [
+                    "order"
+                  ]
+                }
+              ],
+              "upstream": [
+                {
+                  "id": "fill-cart",
+                  "provides": [
+                    "cart"
+                  ]
+                }
+              ],
+              "downstream": [
+                {
+                  "id": "track-order",
+                  "uses": [
+                    "order"
+                  ]
+                }
+              ]
+            },
             "screens": [
-              "checkout-payment"
-            ],
-            "data_objects": [
-              "order",
-              "refund"
+              {
+                "screen": "checkout-payment",
+                "family": "checkout-payment",
+                "use_cases": [
+                  "pay-order"
+                ]
+              }
             ]
           }
         }
@@ -119,7 +147,7 @@
     {
       "id": "report-impact",
       "actor": "system",
-      "action": "Computes the impact without writing anything: affected use cases, screens and data, and the findings the change would introduce or resolve",
+      "action": "Computes the impact without writing anything: affected use cases, screens, data and journeys, and the findings the change would introduce or resolve",
       "data": [
         {
           "object": "use-case"
@@ -128,18 +156,31 @@
           "object": "screen"
         },
         {
+          "object": "journey"
+        },
+        {
           "object": "impact-report",
           "after": {
-            "proposed_change": "Add pay-with-store-credit, let return-order pay out store credit",
-            "affected_use_cases": [
-              "pay-order",
-              "return-order"
+            "affected": {
+              "use_cases": [
+                "pay-order",
+                "return-order"
+              ],
+              "screens": [
+                "checkout-payment"
+              ],
+              "data_objects": [
+                "refund"
+              ],
+              "journeys": [
+                "customer"
+              ]
+            },
+            "upstream": [
+              "fill-cart"
             ],
-            "affected_screens": [
-              "checkout-payment"
-            ],
-            "affected_data_objects": [
-              "refund"
+            "downstream": [
+              "track-order"
             ]
           }
         }
@@ -239,7 +280,7 @@
     },
     {
       "id": "impact-not-checkable",
-      "title": "The impact on some use cases cannot be computed",
+      "title": "Some related use cases name no data",
       "from": "draft-change",
       "when": [
         {
@@ -251,21 +292,16 @@
       ],
       "steps": [
         {
-          "id": "report-partial-impact",
+          "id": "list-blind-spots",
           "actor": "system",
-          "action": "Computes the impact and lists the use cases it cannot judge, because they name no data",
+          "action": "Lists the checks that cannot run for cancel-order, because one of its steps names no data",
           "data": [
             {
-              "object": "impact-report",
+              "object": "not-checkable",
               "after": {
-                "proposed_change": "Add pay-with-store-credit, let return-order pay out store credit",
-                "affected_use_cases": [
-                  "pay-order",
-                  "return-order"
-                ],
-                "not_checkable": [
-                  "cancel-order"
-                ]
+                "check": "lifecycle.data_object.never_created",
+                "ref": "use_case:cancel-order/pay-back",
+                "data_needed": "data (before/after) for \"refund\""
               }
             }
           ]
@@ -276,13 +312,13 @@
           "action": "Names cancel-order as an unknown risk in the draft instead of calling it unaffected",
           "data": [
             {
-              "object": "impact-report"
+              "object": "not-checkable"
             }
           ],
           "via": "chat"
         }
       ],
-      "rejoin": "approve-impact"
+      "rejoin": "report-impact"
     },
     {
       "id": "impact-introduces-findings",
@@ -322,12 +358,20 @@
             {
               "object": "impact-report",
               "before": {
-                "introduced_findings": [
-                  "lifecycle.data_object:store-credit"
-                ]
+                "findings": {
+                  "introduced": [
+                    {
+                      "id": "lifecycle.data_object.never_created|data_object:store-credit"
+                    }
+                  ],
+                  "resolved": []
+                }
               },
               "after": {
-                "introduced_findings": []
+                "findings": {
+                  "introduced": [],
+                  "resolved": []
+                }
               }
             }
           ]

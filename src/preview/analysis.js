@@ -145,6 +145,8 @@ export function createAnalysisView({ rootEl, project, api, onGo, onRoute, now = 
     view: () => current,
     filters: () => views[current].filters(),
     refresh,
+    /** `/`: whether the view has a search field that now has the focus. */
+    focusSearch: () => views[current].focusSearch?.() ?? false,
     /** Drops the data and the filters of the previous project. */
     reset() {
       request++;

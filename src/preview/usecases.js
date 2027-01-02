@@ -40,6 +40,7 @@ import {
   GROUP_PAGE,
   FLAT_PAGE,
   PAGE_MAX,
+  hasMarkFilter,
   pageSize,
   warningSummary,
   plural,
@@ -51,6 +52,9 @@ import { avatar, statusDot } from "./usecases-parts.js";
 import { actorKind } from "./usecases-world-parts.js";
 import { renderLoadProblem, renderEntryNotice, savingPausedReason } from "./usecases-problem.js";
 import { createWorldPool } from "./usecases-world-pool.js";
+import { createMarks } from "./usecases-validation.js";
+import { VALIDATION_LABELS, VALIDATION_ORDER, projectValidates, caseValidates, flowSentence, matchesMarks } from "./usecases-validation-data.js";
+import { flowOrder } from "./usecases-drawer-data.js";
 import { avatarOf } from "./usecases-data.js";
 
 const SECTIONS = [
@@ -109,6 +113,8 @@ export function createUseCasesView(options) {
   const pool = emptyPool();
   const list = { req: 0, loading: false, error: "", total: 0, counts: null, facets: null, facetsTruncated: [], mode: "tree", tree: null, expanded: new Set(), groupState: new Map(), groupErrors: new Map(), ungrouped: { count: 0, rows: [], loading: false }, flat: { items: [], cursor: null, loading: false, error: "" }, activeKey: null };
   let detail = null; // { id, variantId, view, base, source, error, loading }
+  const marks = createMarks({ getProject: () => project, onChange: () => onMarks() });
+  let drawnCaseMarks = ""; // what the storyboard on screen shows of them
 
   // --- DOM skeleton --------------------------------------------------------------------------------------------
 
@@ -148,11 +154,15 @@ export function createUseCasesView(options) {
     },
     onFilterMenu: openFilterMenu,
     onClearFilter: (kind) => {
-      filters = { ...filters, [kind]: "" };
+      filters = { ...filters, [kind]: EMPTY_FILTERS[kind] };
       loadList();
     },
     onToggleHasVariants: () => {
       filters = { ...filters, hasVariants: !filters.hasVariants };
+      loadList();
+    },
+    onToggleHasFindings: () => {
+      filters = { ...filters, hasFindings: !filters.hasFindings };
       loadList();
     },
     onSortMenu: openSortMenu,
@@ -315,7 +325,7 @@ export function createUseCasesView(options) {
     const empty = isEmptyProject();
     const emptyText = `${plural(0, "use case")} · ${plural(pool.counts?.personas ?? 0, "persona")}`;
     // The reason is said once, in the tab's content; the list only says that there is none.
-    listPanel.update({ filters, sort, total: list.total, counts: list.counts, rows, selectedId: detail?.id ?? null, activeKey: list.activeKey, labels, loading: list.loading, error: list.error ? "Use cases could not be loaded." : "", empty: empty || Boolean(list.error), emptyText });
+    listPanel.update({ filters, sort, total: list.total, counts: list.counts, rows, selectedId: detail?.id ?? null, activeKey: list.activeKey, labels, loading: list.loading, error: list.error ? "Use cases could not be loaded." : "", empty: empty || Boolean(list.error), emptyText, marks: { validation: marks.validation, findings: marks.findings } });
   }
 
   function reportInvalidFiles(data) {
@@ -381,11 +391,12 @@ export function createUseCasesView(options) {
     const forProject = project;
     const req = ++list.req;
     const query = buildQuery(filters);
+    const marked = hasMarkFilter(filters);
     list.loading = true;
     list.error = "";
     list.groupErrors = new Map();
     const stale = () => req !== list.req || forProject !== project;
-    const first = await api.listUseCases(forProject, { ...query, sort, limit: sort === "group" ? 1 : FLAT_PAGE });
+    const first = await api.listUseCases(forProject, { ...query, sort, limit: marked ? PAGE_MAX : sort === "group" ? 1 : FLAT_PAGE });
     if (stale()) return;
     list.loading = false;
     listProblem = first.ok ? "" : errorMessage(first);
@@ -398,6 +409,11 @@ export function createUseCasesView(options) {
       list.mode = "flat";
       list.tree = null;
       list.flat = { items: [], cursor: null, loading: false, error: "" };
+      // A filtered run says it in the list: the tab's content stays.
+      if (marked) {
+        list.flat.error = listProblem;
+        list.error = listProblem = "";
+      }
       renderList();
       renderAll();
       return;
@@ -411,7 +427,24 @@ export function createUseCasesView(options) {
     reportInvalidFiles(data);
     const groupComplete = !list.facetsTruncated.includes("group") && Object.keys(list.facets.group ?? {}).every(isCanonicalGroup);
 
-    if (sort === "group" && groupComplete) {
+    if (marked) {
+      // The server does not know these filters: the list is flat, every page of the others is read and matched here.
+      list.mode = "flat";
+      list.tree = null;
+      const all = [...(data.use_cases ?? [])];
+      let cursor = data.next_cursor;
+      let error = "";
+      while (cursor !== undefined && error === "") {
+        const page = await api.listUseCases(forProject, { ...query, sort, limit: PAGE_MAX, cursor });
+        if (stale()) return;
+        if (!page.ok) error = errorMessage(page);
+        else all.push(...(page.data.use_cases ?? []));
+        cursor = page.ok ? page.data.next_cursor : undefined;
+      }
+      list.all = all;
+      list.flat = { items: [], cursor: null, loading: false, error };
+      applyMarkFilter();
+    } else if (sort === "group" && groupComplete) {
       list.mode = "tree";
       list.tree = buildGroupTree(list.facets.group);
       const grouped = Object.values(list.facets.group ?? {}).reduce((sum, n) => sum + n, 0);
@@ -454,6 +487,36 @@ export function createUseCasesView(options) {
     renderAll();
     if (!autoSelected && !detail) await autoSelectFirst(req);
     if (filters.query?.trim()) await selectFirstHit(req);
+  }
+
+  function applyMarkFilter() {
+    const known = { validation: marks.validation, findings: marks.findings };
+    list.flat.items = (list.all ?? []).filter((u) => matchesMarks({ states: filters.validation, hasFindings: filters.hasFindings }, u.id, known));
+    list.total = list.flat.items.length;
+  }
+
+  /** The validation or findings responses changed: the marks of the list and of the open case follow, nothing moves. */
+  function onMarks() {
+    if (hasMarkFilter(filters) && !list.loading) applyMarkFilter();
+    renderList();
+    if (caseOnScreen() && JSON.stringify(caseMarks()) !== drawnCaseMarks) {
+      renderCoverageSection();
+      storyboard.show({ ...detailCtx(), project, keepOpen: drawer?.pinned() === true });
+      drawnCaseMarks = JSON.stringify(caseMarks());
+      syncDrawer();
+    }
+  }
+
+  /** What the open case shows: null in a project (and case) without results and findings. Steps are those of the shown flow, in its order. */
+  function caseMarks() {
+    const id = detail?.id;
+    const useCase = detail?.view?.use_case;
+    if (!useCase) return null;
+    const data = marks.caseData(id)?.steps ? marks.caseData(id) : null;
+    const prefix = `use_case:${id}${detail.variantId ? `#${detail.variantId}` : ""}/`;
+    const steps = data ? Object.fromEntries(flowOrder(useCase).map(({ step }) => [step.id, data.steps[prefix + step.id] ?? { status: "open" }])) : {};
+    const validates = Boolean(data) && (projectValidates(marks.validation) || caseValidates(data.steps));
+    return { status: validates ? data.status : null, steps: validates ? steps : null, chips: caseValidates(steps), sentence: flowSentence(steps), findings: marks.findings?.get(id) ?? null };
   }
 
   /** After a search: when the open case is not among the hits, the detail moves to the first hit (the open case stays when it is one of them). */
@@ -521,6 +584,7 @@ export function createUseCasesView(options) {
   }
 
   async function loadMore(path) {
+    if (hasMarkFilter(filters)) return list.flat.error ? loadList() : undefined; // every page is read already: only Retry
     const req = list.req;
     if (list.mode === "flat" || path === null) {
       // Without a cursor only a failed first page (no rows, an error) may load: that is Retry.
@@ -602,6 +666,7 @@ export function createUseCasesView(options) {
     reloadTimer = setTimeout(async () => {
       if (!project) return;
       const hadDetail = Boolean(detail?.id); // a detail that loadList's auto-select opens is fresh already
+      marks.refresh();
       await Promise.all([loadPool(), loadList()]);
       renderPools();
       if (hadDetail && detail?.id) await reloadDetail();
@@ -612,6 +677,7 @@ export function createUseCasesView(options) {
   // --- Filter and sort menus --------------------------------------------------------------------------------------
 
   async function openFilterMenu(kind, anchor) {
+    if (kind === "validation") return openValidationMenu(anchor);
     if (kind === "screen") {
       const screens = options.getScreens().map((s) => s.name);
       return openMenu({
@@ -688,6 +754,27 @@ export function createUseCasesView(options) {
     });
   }
 
+  function openValidationMenu(anchor) {
+    const states = Object.values(marks.validation ?? {}).map((entry) => entry.status);
+    openMenu({
+      anchor,
+      label: "Validation",
+      multiple: true,
+      returnFocus: () => casesPanelEl.querySelector('[data-filter="validation"]'),
+      items: VALIDATION_ORDER.map((value) => ({ value, label: VALIDATION_LABELS[value], count: states.filter((s) => s === value).length, checked: filters.validation.includes(value) })),
+      onPick: (value) => {
+        const on = !filters.validation.includes(value);
+        filters = { ...filters, validation: VALIDATION_ORDER.filter((s) => (s === value ? on : filters.validation.includes(s))) };
+        loadList();
+      },
+      onClear: filters.validation.length > 0 ? () => {
+        filters = { ...filters, validation: [] };
+        loadList();
+      } : undefined,
+      clearLabel: "Clear validation filter",
+    });
+  }
+
   function openSortMenu(anchor) {
     openMenu({
       anchor,
@@ -709,6 +796,7 @@ export function createUseCasesView(options) {
     detail = { ...(detail?.id === id ? detail : {}), id, variantId, loading: true, error: "" };
     renderAll();
     renderList();
+    marks.showCase(id); // not awaited: the marks appear when they are there
     const [view, base, source, suggest] = await Promise.all([api.getUseCase(forProject, id, variantId), variantId ? api.getUseCase(forProject, id) : Promise.resolve(null), api.fetchUseCaseSource(forProject, id), api.suggestUseCaseVariants(forProject, id, 1)]);
     if (forProject !== project || detail?.id !== id || detail.variantId !== variantId) return;
     if (!view.ok && view.code === "not_found" && variantId && base?.ok) {
@@ -744,6 +832,7 @@ export function createUseCasesView(options) {
       variantId: detail.variantId,
       pool,
       coverageOpen,
+      marks: caseMarks(),
       paused: pausedReason(),
       handlers: {
         onVariant: (variantId) => openCase(detail.id, variantId),
@@ -754,6 +843,7 @@ export function createUseCasesView(options) {
         onAddVariant: () => editUseCase(detail.id, { variants: true, addVariant: true }),
         onShowCoverage: options.onShowCoverage, // CHR-1308: the variant menu's "Show coverage" opens the shell's Coverage panel
         onOpenPersonas: () => setSection("personas"),
+        onOpenFindings: () => options.onOpenFindings?.(detail.id),
         onDelete: () => deleteUseCase(detail.id),
       },
     };
@@ -829,6 +919,7 @@ export function createUseCasesView(options) {
     if (detail.loading && !detail.view) return content.replaceChildren(h("div", { class: "uc-placeholder" }, "Loading…"));
     if (detail.error) return content.replaceChildren(h("div", { class: "uc-placeholder" }, h("p", null, detail.error)));
     storyboard.show({ ...detailCtx(), project, keepOpen: drawer?.pinned() === true });
+    drawnCaseMarks = JSON.stringify(caseMarks());
     syncDrawer();
   }
 
@@ -1168,6 +1259,7 @@ export function createUseCasesView(options) {
     unreadableFiles = { warnings: [], total: undefined };
     brokenReferences = [];
     renderAll();
+    marks.refresh();
     await Promise.all([loadPool(), loadList()]);
     renderPools();
     renderAll();
@@ -1257,6 +1349,7 @@ export function createUseCasesView(options) {
       project = options.getProject();
       loadedFor = null;
       detail = null;
+      marks.reset();
       poolsZoom.reset(); // another project's pools open at 100 % at their start position, not where the last project's were left (CHR-1326)
       syncDrawer();
       shownInvalid = "";
@@ -1278,6 +1371,10 @@ export function createUseCasesView(options) {
       // Also while the tab is hidden (once it has loaded): otherwise the list, the detail and the pool a later edit works from would be stale.
       if (!project || loadedFor !== project) return;
       scheduleReload();
+    },
+    /** A `flows`, `screen` or `design-system` change: findings and outdated checks follow it. */
+    onPlanChange() {
+      if (project && loadedFor === project) marks.schedule();
     },
     /** Reconnect after a dropped event stream: refetch everything shown. */
     resync() {

@@ -11,7 +11,8 @@ import { actorKind, conditionList, timeChip, warnLine } from "./usecases-world-p
 import { actorMissing, hiddenNote } from "./usecases-orphans.js";
 import { participant, triggerObject, stateRows, warningLine } from "./usecases-world-data.js";
 import { constellationCard, unknownConstellationCard, participantAvatar, stateSection } from "./usecases-world-view.js";
-import { avatarOf, actorName, triggerText, plural } from "./usecases-data.js";
+import { avatarOf, actorName, triggerText, plural, frequencyLabel } from "./usecases-data.js";
+import { validationChip, severityMarks } from "./usecases-validation.js";
 
 export const WORLD_PANEL_ID = "sb-world-panel";
 
@@ -76,6 +77,8 @@ export function buildHeader(ctx, w, { worldOpen, facts, onToggleWorld }) {
         "span",
         { class: "sb-chips" },
         statusBadge(useCase.status),
+        ctx.marks?.status ? validationChip(ctx.marks.status) : null,
+        ctx.marks?.findings ? h("button", { type: "button", class: "sb-findings", id: "sb-findings", dataset: { action: "open-findings" }, title: "Open the findings of this use case", onClick: handlers.onOpenFindings }, severityMarks(ctx.marks.findings, { words: true })) : null,
         (useCase.tags ?? []).map((tag) => h("span", { class: "uc-chip" }, tag)),
         facts.count > 0 ? h("button", { type: "button", class: "sb-warn-chip", "aria-controls": WORLD_PANEL_ID, "aria-expanded": String(worldOpen), title: "Open the world panel", onClick: onToggleWorld }, icon("warning"), warningsText) : null,
       ),
@@ -147,6 +150,8 @@ function whenCell(ctx, w) {
   if (text) kids.push(h("span", { class: "sb-trigger-text" }, text));
   else if (kids.length === 0) kids.push(h("span", { class: "uc-muted" }, "—"));
   if (t.via !== undefined) kids.push(h("span", { class: "uc-chip sb-via" }, `via ${t.via}`));
+  const { frequency } = ctx.bundle.use_case;
+  if (frequency) kids.push(h("span", { class: "uc-chip sb-frequency" }, frequencyLabel(frequency)));
   const lines = [warningLine(w.trigger), ...[...w.triggerState.values()].flat().map((x) => x.message)].filter(Boolean);
   return cell("when", "bolt", "When", [h("span", { class: "sb-trigger" }, kids), lines.map((line) => warnLine(line))], { changed: ctx.diff?.overridden.has("when") });
 }

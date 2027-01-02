@@ -20,6 +20,8 @@ import { createShotLoader, noShot } from "./usecases-shot.js";
 import { buildHeader, buildWorldPanel, worldFacts, WORLD_PANEL_ID } from "./usecases-storyboard-head.js";
 import { diffOf, diffSummary, changeBadge, badgeKind, changeWords, branchChange, branchEmptied, ghostStep, ghostLane } from "./usecases-storyboard-diff.js";
 import { createFlowZoom } from "./usecases-storyboard-zoom.js";
+import { validationChip } from "./usecases-validation.js";
+import { VALIDATION_LABELS } from "./usecases-validation-data.js";
 
 /**
  * @param {{
@@ -94,6 +96,7 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
     const useCase = bundle.use_case;
     const key = `${useCase.id}#${variantId ?? ""}`;
     const focusedStep = root.contains(document.activeElement) ? document.activeElement?.closest?.("[data-step]")?.dataset.step : null;
+    const findingsFocus = root.contains(document.activeElement) && document.activeElement?.id === "sb-findings";
     const variantFocus = root.contains(document.activeElement) && Boolean(document.activeElement?.closest?.("#sb-variant-trigger, #sb-variant-menu")); // picking a variant redraws the header: focus stays on its pill
     const follow = key !== shownKey && ctx.keepOpen === true ? selected : null; // a pinned drawer stays open: on the same step when the other flow has it, else on the first
     if (key !== shownKey) {
@@ -181,6 +184,7 @@ export function createStoryboard({ root, surfaceEl = root, fetchRender, handlers
     if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => board === next && syncScrollers()); // once more after the first paint (fonts, shots)
     onZoomChange?.();
     if (focusedStep) cards().find((card) => card.dataset.step === focusedStep)?.focus({ preventScroll: true });
+    else if (findingsFocus) board.querySelector("#sb-findings")?.focus({ preventScroll: true });
     else if (variantFocus) board.querySelector("#sb-variant-trigger")?.focus({ preventScroll: true });
   }
 
@@ -246,7 +250,8 @@ function buildFlow(ctx, w, loader) {
   const screenText = missing > 0 ? `${plural(screens.size, "screen")} (${missing} missing)` : plural(screens.size, "screen");
   const meta = [plural(steps.length, "step"), numbered.length > 0 ? plural(numbered.length, "branch", "branches") : null, screenText].filter(Boolean).join(", ");
   const diff = ctx.diff;
-  const head = h("div", { class: "sb-flow-head" }, h("h2", { class: "sb-flow-title" }, "Flow"), h("span", { class: "sb-flow-meta" }, meta), diff ? diffSummary(ctx) : null);
+  const sentence = ctx.marks?.sentence;
+  const head = h("div", { class: "sb-flow-head" }, h("h2", { class: "sb-flow-title" }, "Flow"), h("span", { class: "sb-flow-meta" }, sentence ? `${meta}.` : meta), sentence ? h("span", { class: "sb-flow-meta", dataset: { validationSummary: "" } }, sentence) : null, diff ? diffSummary(ctx) : null);
   if (steps.length === 0 && numbered.length === 0 && !diff) return { el: h("section", { class: "sb-flow-section" }, head, h("p", { class: "uc-muted sb-flow-empty" }, "No steps yet.")), stepIds };
 
   // The columns of the main flow in reading order: a step, or the ghost of a step the variant removes (it keeps its place).
@@ -315,6 +320,10 @@ function buildFlow(ctx, w, loader) {
   return { el: h("section", { class: "sb-flow-section" }, head, h("div", { class: "sb-flow-scroll" }, h("div", { class: "sb-flow-zoom" }, list))), stepIds };
 }
 
+/** The validation state a card shows: null while the case has no result at all. */
+const stepState = (ctx, step) => (ctx.marks?.chips ? (ctx.marks.steps?.[step.id]?.status ?? "open") : null);
+const stateWords = (state) => (state ? `, ${VALIDATION_LABELS[state].toLowerCase()}` : "");
+
 /** One card of the main flow (design uc-step-card). */
 function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
   const { bundle, pool } = ctx;
@@ -328,9 +337,10 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
   const lostObjects = missingObjects(ctx, step);
   const attention = scope === "stale" || warnings.length > 0 || Boolean(note) || missingActor || lostObjects.length > 0;
   const change = ctx.diff ? step.change : undefined; // the base flow carries no diff marks
+  const state = stepState(ctx, step);
   return h(
     "article",
-    { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}: ${step.action}`, title: step.action },
+    { class: "sb-step", tabindex: "0", dataset: { step: step.id, number: String(number), scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}${stateWords(state)}: ${step.action}`, title: step.action },
     h(
       "div",
       { class: "sb-step-head" },
@@ -347,6 +357,7 @@ function mainCard(ctx, step, number, { forking, rejoining }, w, loader) {
     h(
       "div",
       { class: "sb-foot" },
+      state ? validationChip(state) : null,
       step.target ? targetChip(scope, step.target.screen, step.target.node) : null,
       objectMark(lostObjects),
       forking.length > 0 ? h("span", { class: "sb-fork-hint" }, icon("call_split"), `${plural(forking.length, "branch", "branches")} fork${forking.length === 1 ? "s" : ""} here`) : null,
@@ -441,10 +452,11 @@ function laneStep(ctx, entry, step, position, w, loader, wide) {
   const media = step.target ? loader.build({ screen: step.target.screen, node: step.target.node, scope, unstable: Boolean(found?.mapping?.unstable), exists: found?.screen.exists !== false, size: "mini", label: `${step.target.screen}${step.target.node ? `, ${step.target.node}` : ""}` }) : noShot(step, pool.objectsById, { size: "mini" });
   const head = h("div", { class: "sb-step-head" }, h("span", { class: "sb-n is-branch" }, String(position)), participantAvatar(p, "sm"), h("b", { class: missingActor ? "sb-actor is-orphan" : "sb-actor", dataset: missingActor ? { orphan: "actor" } : {} }, p.name, missingActor ? [icon("warning"), hiddenNote("missing from the persona pool")] : null), wide && step.via ? h("span", { class: "uc-chip sb-via" }, `via ${step.via}`) : null, h("span", { class: "sb-spacer" }), badgeKind(change) ? changeBadge(badgeKind(change)) : null, attention ? attentionMark(scope, found, step, warnings, [missingActor ? `${step.actor} is missing from the persona pool.` : null, ...lostObjects.map((id) => `Data object ${id} is missing from the pool.`)].filter(Boolean)) : null);
   const action = h("p", { class: "sb-action" }, step.action);
-  const marks = [missingActor ? h("span", { class: "sb-orphan-note", dataset: { orphan: "actor" } }, icon("warning"), "Missing from the persona pool") : null, objectMark(lostObjects)];
+  const state = stepState(ctx, step);
+  const marks = [state ? validationChip(state) : null, missingActor ? h("span", { class: "sb-orphan-note", dataset: { orphan: "actor" } }, icon("warning"), "Missing from the persona pool") : null, objectMark(lostObjects)];
   return h(
     "article",
-    { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}: ${step.action}`, title: step.action },
+    { class: `sb-lane-step${wide ? " is-wide" : ""}`, tabindex: "0", dataset: { step: step.id, number, scope, change: change ?? "", attention: attention ? "true" : "false" }, "aria-label": `Step ${number}, ${p.name}${changeWords(change)}${stateWords(state)}: ${step.action}`, title: step.action },
     wide ? [h("div", { class: "sb-media" }, media), h("div", { class: "sb-lane-step-text" }, head, action, marks)] : [head, action, h("div", { class: "sb-media" }, media), marks],
   );
 }

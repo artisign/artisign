@@ -825,6 +825,7 @@ const useCases = createUseCasesView({
   },
   fetchRender,
   fetchScreenNodes,
+  onOpenFindings: (id) => openFindings(id),
   openScreen: async (screen, node) => {
     pauseFollow();
     setView("screens");
@@ -1500,8 +1501,17 @@ async function loadScreensSelectingFirst() {
   if (currentScreen === null && currentMockup === null && screens.length > 0) await selectScreen(pickInitialScreen(screens, null));
 }
 
+/** The storyboard's findings chip: Analysis, Findings, filtered to this use case. */
+function openFindings(useCaseId) {
+  history.pushState(null, "", `${location.pathname}${location.search}#/analysis/findings?use_case=${encodeURIComponent(useCaseId)}`);
+}
+
+/** Change events besides `usecases` that the plan analysis and the validation state depend on. */
+const PLAN_EVENTS = new Set(["screen", "flows", "tokens", "component", "pattern", "asset", "design-system"]);
+
 async function handleChangeEvent(event) {
   branchUi.changed(); // the open project's files changed: the comparison with the default branch is read again (CHR-1526)
+  if (PLAN_EVENTS.has(event.kind)) useCases.onPlanChange(); // findings and outdated checks follow the screens and the design system
   if (event.kind === "screen") {
     const previousScreens = screens;
     await loadScreensSelectingFirst();

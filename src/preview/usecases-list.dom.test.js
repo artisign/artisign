@@ -47,7 +47,7 @@ describe("list panel", () => {
     expect(panel.totalRows()).toBe(5000);
     expect(panel.renderedRows()).toBeLessThan(40);
     expect($(".uc-result-text").textContent).toBe("5,000 use cases");
-    expect($(".uc-tree-spacer").style.height).toBe(`${5000 * 46}px`);
+    expect($(".uc-tree-spacer").style.height).toBe(`${5000 * 50}px`);
   });
 
   it("marks the tree for assistive tech: tree / treeitem, levels, expanded state, the selected case", () => {

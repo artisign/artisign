@@ -128,8 +128,8 @@ describe("virtual list", () => {
 
   it("computes tops from per-kind heights", () => {
     const { tops, total } = rowTops([{ kind: "group" }, { kind: "case" }, { kind: "more" }]);
-    expect(tops).toEqual([0, 28, 74]);
-    expect(total).toBe(100);
+    expect(tops).toEqual([0, 28, 78]);
+    expect(total).toBe(104);
   });
 
   it("windows a thousand rows to a handful", () => {
@@ -137,10 +137,10 @@ describe("virtual list", () => {
     const win = visibleWindow(tops, 0, 400, 4);
     expect(win.start).toBe(0);
     expect(win.end).toBeLessThan(20);
-    const mid = visibleWindow(tops, 46 * 500, 400, 4);
+    const mid = visibleWindow(tops, 50 * 500, 400, 4);
     expect(mid.start).toBe(496);
     expect(mid.end - mid.start).toBeLessThan(25);
-    const end = visibleWindow(tops, 46 * 999, 400, 4);
+    const end = visibleWindow(tops, 50 * 999, 400, 4);
     expect(end.end).toBe(1000);
     expect(visibleWindow([], 0, 100)).toEqual({ start: 0, end: 0 });
   });

@@ -809,13 +809,13 @@ describe("review fixes", () => {
     expect(more).toHaveLength(1);
     expect(more[0]).toMatchObject({ group: "big", limit: 25 });
     expect(more[0].cursor).toBe("4");
-    expect($(".uc-tree-spacer").style.height).toBe(`${28 + 29 * 46 + 26}px`); // group row, 29 cases, "Show more"
+    expect($(".uc-tree-spacer").style.height).toBe(`${28 + 29 * 50 + 26}px`); // group row, 29 cases, "Show more"
     // a refresh of what is loaded pages by cursor too
     emit({ type: "change", kind: "usecases", name: "cases/uc-1" });
     await new Promise((r) => setTimeout(r, 300));
     await flush();
     expect(Math.max(...calls.filter((c) => c.tool === "list_use_cases").map((c) => c.body.limit ?? 50))).toBeLessThanOrEqual(100);
-    expect($(".uc-tree-spacer").style.height).toBe(`${28 + 29 * 46 + 26}px`); // the 29 loaded rows survive the refresh
+    expect($(".uc-tree-spacer").style.height).toBe(`${28 + 29 * 50 + 26}px`); // the 29 loaded rows survive the refresh
   });
 
   it("a failed flat page stops auto-paging and offers Retry", async () => {
@@ -863,7 +863,7 @@ describe("review fixes", () => {
     await flush();
     expect($(".uc-error-row")).toBeNull();
     expect($$(".uc-list-row").length).toBeGreaterThan(4);
-    expect($(".uc-tree-spacer").style.height).toBe(`${28 + 29 * 46 + 26}px`);
+    expect($(".uc-tree-spacer").style.height).toBe(`${28 + 29 * 50 + 26}px`);
   });
 
   it("a failed first page in flat-with-headers mode shows the error row with Retry and Retry loads it", async () => {

@@ -814,3 +814,14 @@ describe("the use case and finding filters", () => {
     expect(view.filters()).toEqual(empty);
   });
 });
+
+describe("the persona filter with the daemon's actors", () => {
+  it.each([
+    ["member", [mapping, note]],
+    ["guest", [flow]],
+    ["organiser", []],
+  ])("shows the findings of the cases %s acts in", async (persona, matches) => {
+    await show(findingsData(open, { actors: { borrow: ["member"], reserve: ["guest"] } }), { persona });
+    expect(rows()).toEqual(matches.map((f) => f.id));
+  });
+});

@@ -15594,210 +15594,6 @@
     "to_kind": "screen"
   },
   {
-    "from": "analysis-findings.f-on-journey",
-    "event": "tap",
-    "to": "analysis-findings-filtered",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.f-acknowledged",
-    "event": "tap",
-    "to": "analysis-findings-acknowledged",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-1-ref-1",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-1-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-2-ref-1",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-2-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-3-ref-1",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-3-ref-2",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-3-ref-3",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-3-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-4-ref-1",
-    "event": "tap",
-    "to": "analysis-journey-map",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-4-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-5-ref-1",
-    "event": "tap",
-    "to": "analysis-journey-map-split",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-5-ref-2",
-    "event": "tap",
-    "to": "analysis-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-5-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-6-ref-1",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-6-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-7-ref-1",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-7-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-8-ref-1",
-    "event": "tap",
-    "to": "analysis-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.finding-8-ack",
-    "event": "tap",
-    "to": "analysis-findings-acknowledge",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.project-picker",
-    "event": "tap",
-    "to": "workspace-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.tab-screens",
-    "event": "tap",
-    "to": "app-shell",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.tab-board",
-    "event": "tap",
-    "to": "board-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.tab-ds",
-    "event": "tap",
-    "to": "design-system-view",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.tab-usecases",
-    "event": "tap",
-    "to": "usecases-storyboard",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.tab-analysis",
-    "event": "tap",
-    "to": "analysis-journey-map",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.an-tab-map",
-    "event": "tap",
-    "to": "analysis-journey-map",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.an-tab-findings",
-    "event": "tap",
-    "to": "analysis-findings",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.an-tab-coverage",
-    "event": "tap",
-    "to": "analysis-coverage",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.an-tab-data",
-    "event": "tap",
-    "to": "analysis-data-objects",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.an-tab-cost",
-    "event": "tap",
-    "to": "analysis-cost",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.an-tab-graph",
-    "event": "tap",
-    "to": "analysis-graph",
-    "to_kind": "screen"
-  },
-  {
-    "from": "analysis-findings.toolbar-side-key",
-    "event": "tap",
-    "to": "analysis-journey-map-key",
-    "to_kind": "screen"
-  },
-  {
     "from": "analysis-journey-map-stage.stage-ask-volunteers",
     "event": "tap",
     "to": "analysis-journey-map-stage",
@@ -16255,6 +16051,1344 @@
   },
   {
     "from": "analysis-journey-map-off-journey.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.f-on-journey",
+    "event": "tap",
+    "to": "analysis-findings-filtered",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.f-acknowledged",
+    "event": "tap",
+    "to": "analysis-findings-acknowledged",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-1-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-1-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-2-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-2-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-3-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-3-ref-2",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-3-ref-3",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-3-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-4-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-4-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-5-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map-split",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-5-ref-2",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-5-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-9-ref-1",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-9-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-6-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-6-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-7-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-7-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-8-ref-1",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.finding-8-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.an-tab-findings",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.f-on-journey",
+    "event": "tap",
+    "to": "analysis-findings-filtered",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.f-acknowledged",
+    "event": "tap",
+    "to": "analysis-findings-acknowledged",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-1-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-1-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-2-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-2-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-3-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-3-ref-2",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-3-ref-3",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-3-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-4-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-4-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-5-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map-split",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-5-ref-2",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-5-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-9-ref-1",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-9-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-6-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-6-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-7-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-7-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-8-ref-1",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.finding-8-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.an-tab-findings",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.ack-close",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.ack-cancel",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge.ack-confirm",
+    "event": "tap",
+    "to": "analysis-findings-acknowledged",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.f-on-journey",
+    "event": "tap",
+    "to": "analysis-findings-filtered",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.f-acknowledged",
+    "event": "tap",
+    "to": "analysis-findings-acknowledged",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-1-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-1-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-2-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-2-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-3-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-3-ref-2",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-3-ref-3",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-3-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-4-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-4-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-5-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map-split",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-5-ref-2",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-5-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-9-ref-1",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-9-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-6-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-6-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-7-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-7-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-8-ref-1",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.finding-8-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.an-tab-findings",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.ack-close",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledge-invalid.ack-cancel",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.f-on-journey",
+    "event": "tap",
+    "to": "analysis-findings-filtered",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.f-acknowledged",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.ack-1-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-1-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-1-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-2-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-2-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-3-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-3-ref-2",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-3-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-4-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-4-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-5-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map-split",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.finding-5-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.an-tab-findings",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-acknowledged.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.f-acknowledged",
+    "event": "tap",
+    "to": "analysis-findings-acknowledged",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.f-clear",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-2-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-2-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-3-ref-1",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-3-ref-2",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-3-ref-3",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-3-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-5-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map-split",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-5-ref-2",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-5-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-10-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-10-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-11-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.finding-11-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.an-tab-findings",
+    "event": "tap",
+    "to": "analysis-findings",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-filtered.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-4-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-4-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-5-ref-1",
+    "event": "tap",
+    "to": "analysis-journey-map-split",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-5-ref-2",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-5-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-9-ref-1",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-9-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-6-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-6-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-7-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-7-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-8-ref-1",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-8-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-10-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-10-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-11-ref-1",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.finding-11-ack",
+    "event": "tap",
+    "to": "analysis-findings-acknowledge",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-screens.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.empty-acknowledged",
+    "event": "tap",
+    "to": "analysis-findings-acknowledged",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-none.toolbar-side-key",
+    "event": "tap",
+    "to": "analysis-journey-map-key",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.empty-use-cases",
+    "event": "tap",
+    "to": "usecases-empty",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.project-picker",
+    "event": "tap",
+    "to": "workspace-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.tab-screens",
+    "event": "tap",
+    "to": "app-shell",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.tab-board",
+    "event": "tap",
+    "to": "board-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.tab-ds",
+    "event": "tap",
+    "to": "design-system-view",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.tab-usecases",
+    "event": "tap",
+    "to": "usecases-storyboard",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.tab-analysis",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.an-tab-map",
+    "event": "tap",
+    "to": "analysis-journey-map",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.an-tab-coverage",
+    "event": "tap",
+    "to": "analysis-coverage",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.an-tab-data",
+    "event": "tap",
+    "to": "analysis-data-objects",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.an-tab-cost",
+    "event": "tap",
+    "to": "analysis-cost",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.an-tab-graph",
+    "event": "tap",
+    "to": "analysis-graph",
+    "to_kind": "screen"
+  },
+  {
+    "from": "analysis-findings-no-use-cases.toolbar-side-key",
     "event": "tap",
     "to": "analysis-journey-map-key",
     "to_kind": "screen"

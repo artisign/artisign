@@ -116,6 +116,9 @@ class FakeStore implements Store {
   async deleteValidations() {
     return false;
   }
+  async sourceSignatures(): Promise<Map<string, string>> {
+    return new Map();
+  }
   async listTagMetas(): Promise<string[]> {
     return [];
   }
@@ -173,9 +176,6 @@ class FakeStore implements Store {
   async appendComment() {}
   async readAsset(): Promise<Buffer> {
     throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-  }
-  async sourceSignatures(): Promise<Map<string, string>> {
-    return new Map();
   }
   async readCacheIndex(): Promise<unknown> {
     return this.cache;

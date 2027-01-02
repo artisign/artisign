@@ -109,7 +109,7 @@ function journeys(
 }
 
 function warningsOf(
-  { invalid: files }: Snapshot,
+  files: string[],
   { invalid, unreadable }: Reviewed["acknowledgements"],
 ): Warning[] {
   const file = "usecases/acknowledgements.json";
@@ -158,7 +158,7 @@ export async function handleAnalysisRoute(
   sendJson(res, 200, {
     revision,
     warnings: [
-      ...warningsOf(snapshot, analysis.acknowledgements),
+      ...warningsOf(analysis.unreadable, analysis.acknowledgements),
       ...validationWarnings(validations.invalid),
     ],
     titles: titles(snapshot),

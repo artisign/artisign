@@ -1,12 +1,12 @@
 /** The last analysis per store, in memory and rebuildable from the project files (ADR-019 §12). */
 import type { Store } from "../store/index.js";
 import { analyzeSnapshot } from "./engine.js";
-import { isComplete, loadAcknowledgements, loadSnapshot, readSources, sha256, type Acknowledgements, type Sources } from "./load.js";
+import { isComplete, loadAcknowledgements, loadSnapshot, readSources, sha256, unreadableFiles, type Acknowledgements, type Sources } from "./load.js";
 import { buildModel } from "./model.js";
 import { applyChanges } from "./snapshot.js";
 import type { AnalysisResult, Model, Snapshot, SnapshotChanges } from "./types.js";
 
-export type Analysis = { revision: string; snapshot: Snapshot; result: AnalysisResult };
+export type Analysis = { revision: string; snapshot: Snapshot; result: AnalysisResult; unreadable: string[] };
 export type Reviewed = Analysis & { model: Model; etag: string; acknowledgements: Acknowledgements };
 
 /** `complete: false` marks a result computed without all screen data (C4): a write may compare against it, a read may not return it. */
@@ -18,7 +18,7 @@ const running = new WeakMap<Store, { revision: string; entry: Promise<Entry> }>(
 
 async function compute(store: Store, sources: Sources): Promise<Entry> {
   const snapshot = await loadSnapshot(store, sources);
-  const analysis = { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot) };
+  const analysis = { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot), unreadable: unreadableFiles(snapshot, sources) };
   const entry = { analysis, complete: true };
   entries.set(store, entry);
   return entry;
@@ -65,7 +65,7 @@ export async function analyzeBeforeWrite(store: Store): Promise<Baseline> {
   const cached = entries.get(store);
   if (cached?.analysis.revision === sources.revision) return { sources, analysis: cached.analysis };
   const snapshot = await loadSnapshot(store, sources, { parseNodes: false });
-  return { sources, analysis: { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot) } };
+  return { sources, analysis: { revision: sources.revision, snapshot, result: analyzeSnapshot(snapshot), unreadable: unreadableFiles(snapshot, sources) } };
 }
 
 /** Whether nothing but `written` differs, so the snapshot with the changes applied is the project as it is now. */
@@ -84,7 +84,8 @@ export async function analyzeAfterWrite(store: Store, before: Baseline, changes:
   const result = analyzeSnapshot(snapshot);
   const sources = await readSources(store);
   if (onlyWritten(before.sources, sources, new Set(written))) {
-    entries.set(store, { analysis: { revision: sources.revision, snapshot, result }, complete: isComplete(snapshot) });
+    const analysis = { revision: sources.revision, snapshot, result, unreadable: unreadableFiles(snapshot, sources) };
+    entries.set(store, { analysis, complete: isComplete(snapshot) });
   }
   return result;
 }

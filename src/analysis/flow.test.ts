@@ -380,7 +380,7 @@ describe(DEAD_END, () => {
         id: `${DEAD_END}|screen:detail`,
         severity: "gap",
         refs: ["screen:detail"],
-        related: [],
+        related: ["use_case:a/a"],
         message: '"detail" has no way out and is not marked terminal',
       },
     ]);
@@ -389,6 +389,7 @@ describe(DEAD_END, () => {
   it("reports a family another family leads to, even when no use case touches it", () => {
     const found = run(screens("home", "detail"), ["home>detail", "home>x"]);
     expect(found.map((f) => f.refs[0])).toEqual(["screen:detail"]);
+    expect(found[0]!.related).toEqual([]);
   });
 
   it("is quiet for a family nothing touches and nothing leads to", () => {
@@ -405,6 +406,44 @@ describe(DEAD_END, () => {
       ]);
     },
   );
+
+  it("lists the steps of every case that lead to the family, sorted (C26)", () => {
+    const found = run(
+      screens("detail", "home"),
+      ["home>x"],
+      [
+        {
+          id: "b",
+          steps: [user("open", "detail"), user("leave", "home")],
+          branches: [late({ steps: [user("retry", "detail")] })],
+        },
+        { id: "a", steps: [user("look", "detail")] },
+      ],
+    );
+    const detail = found.find((f) => f.refs[0] === "screen:detail")!;
+    expect(detail.related).toEqual(["use_case:a/look", "use_case:b/open", "use_case:b/retry"]);
+  });
+
+  it("lists a step that targets a variant of the screen under the family (C26)", () => {
+    expect(run(family, [], touch("detail-sheet"))).toMatchObject([
+      { id: `${DEAD_END}|screen:detail`, related: ["use_case:a/a"] },
+    ]);
+  });
+
+  it("lists a variant's step only when its base case does not have it (C26)", () => {
+    const found = run(
+      screens("detail"),
+      [],
+      [
+        {
+          id: "a",
+          steps: [user("open", "detail")],
+          variants: [kid([{ op: "append", step: user("again", "detail") }])],
+        },
+      ],
+    );
+    expect(found[0]!.related).toEqual(["use_case:a#kid/again", "use_case:a/open"]);
+  });
 
   it("does not count edges inside the family as incoming", () => {
     expect(run(family, ["detail>detail-sheet"])).toEqual([]);

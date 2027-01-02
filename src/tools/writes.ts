@@ -778,6 +778,14 @@ export async function setFlow(store: Store, input: SetFlowInput): Promise<Record
       : "";
     throw new ToolError("not_found", `node "${input.node}" was not found${hint}`);
   }
+  // A text node has no tag to carry data-flow-*, so the edge would be dropped on serialize.
+  const { kind, parentId } = doc.nodes[nodeId];
+  if (kind === "text") {
+    throw new ToolError(
+      "validation_failed",
+      `node "${input.node}" is a text node and cannot carry a flow — set it on its parent element "${formatNodeRef(screen, parentId!)}"`,
+    );
+  }
 
   // The edge is written into the trigger node's data-flow-target/-trigger
   // attributes, not flows.json alone — flows.json is a derived mirror kept
